@@ -18,8 +18,11 @@ It is a library and a set of files, not a program:
 - The kit (from tehas `host/fun/kit/`), if the 2.2 planning session moves
   it here.
 
-tehas-industry takes the crates as a Cargo git dependency pinned by tag
-and serves the pages and files from its own axum server. No new program,
+tehas-industry takes the crates pinned by tag and serves the pages and
+files from its own axum server. How it takes them is open: industry
+vendors `tehas-ports` as a path crate (`cargo xtask tehas pull`) and its
+`deny.toml` refuses git sources, and industry is public while this
+repository is private (see the implementation plan, Q1). No new program,
 unit, port, setting or secret on a host.
 
 ## What moves here, and what stays
