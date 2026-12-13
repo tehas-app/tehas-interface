@@ -1,0 +1,34 @@
+# The factory's files at one tehas release, written by
+# `cargo xtask tehas pull <tag>`. Never edit this folder by hand:
+# run the step with the new tag. `cargo xtask tehas check` pulls
+# the tag again and compares.
+tag v2.1.0-beta.4
+commit 307c68b34ea28ea0ccede5a506b1ff0ba3b5c3af
+release tehas-v2.1.0-beta.4-linux-x86_64.tar.gz 31de7ed5e5fecd33633b27387a08ffcff175e9615b356c48219c9a12dcb91dca
+file c0e69c21a78b60c7163402ee00848dab851eaad9eb21d67e04f56e1feae08f72 LICENSE
+file 3b3e4fbb91a6f6d370cfa5997962790851f2fe1c68931aacbba1ed6a9bc1231e NOTICE
+file d0283623ef57e722fd0eb688a8041589670c608ab780cd3612d06ba6f153d3fd host/fun/IBMPlex-OFL.txt
+file 08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7 host/fun/IBMPlexMono-400.woff2
+file 01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22 host/fun/IBMPlexMono-500.woff2
+file 3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e host/fun/IBMPlexSans-400.woff2
+file 0717336fb31fcdcde4b8deb3675bb4a0f7f6d484864afcd6751ac29975962203 host/fun/IBMPlexSans-500.woff2
+file 8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f host/fun/IBMPlexSans-600.woff2
+file 42e7b0c143c19df9d99fd896e76b48f846edf0902d200bc29796b34d12c33aa7 host/fun/IBMPlexSans-700.woff2
+file b36abffe51fcce2c5654875eb5f86df2635604eefba5560b0a6abaf5ed3ef9ab host/fun/favicon.svg
+file 34a33f5a6bc55363ebc4c24697bf8a4a3a9cda6757c4c91d8f48c66c609a44c6 host/fun/kit/MANIFEST
+file a18cb0e9c616a755e74a0cc9d035d005440762e395da0313ca3ef54e425f08aa host/fun/kit/events.js
+file 7f9c4e66ded2899fc499eec5809ec50f27c7c45d483e9d6b9a9d64d4218842c9 host/fun/kit/feed.js
+file d131794e53cd91bac789fdf73867fbea65f5aa370a93b603bd14ec7b8060bd17 host/fun/kit/island.js
+file 2c23133c667ad3aed838b84819d345df755073b01fce6f58d3805108695fc23a host/fun/kit/kit.css
+file b37375272f71710308cff761214268a9b7c79cafe8ec388a06edfb75c5213a3d host/fun/kit/parts.js
+file 5a78034ab4a0a47a1c377949d8048961ef8706427aab901a2d3d8a30b117af94 host/fun/kit/plugin-view.js
+file aa2bb391df002f6cdd4625092da19d52f5c75f6e3e4801108479f934b1a511ec host/fun/kit/press.js
+file 1b7f4ba3bdb65c0aa43593ae27a695ed23d789710cfa600edf48fbd0ab2dc17d host/fun/kit/request.js
+file b369a912a152959844ee9061be48968450073d6aa503e177f6716134d6d8bded host/fun/kit/state.js
+file 832ae2f5c19c368f5e376d1c68e86483be4f05582eacd5cfbdb4566bc0ce6938 host/fun/kit/stream.js
+file 4cd1ea8eaad82a14b83a0f15d6856ba5d612e8623bcff305f81811563401b055 host/fun/kit/vendor/LICENSES
+file 220ab928d102d4bb715c43e6b9aac6817a6e33b98db0b6f29e6b97daa15a67be host/fun/kit/vendor/solid.d.ts
+file 4c1e1d2703e21f0fec57357acef7b5334cbcb261374c659989a3e75a3442f681 host/fun/kit/vendor/solid.js
+file 20e7cb855285296083f9d0ddd00448cb9a4eb129ce4e511326b3747f81e2b94b host/fun/pages.css
+file 62e50ae9d0356035646d95fc411df29054d469ed7b60d95aa801c72eb2292fef host/fun/tehas-logotype.svg
+file b7015abbcd3bcf4a64fee91e36bd58b343ae576b2d8a200f81769d61fc5f279d host/fun/theme-beesknees26.css

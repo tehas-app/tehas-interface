@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# The gate of this repository: what must pass before a change is proposed
+# (docs/plans/2026-12-13-implementation.md section 4.5).
+#
+#   scripts/verify.sh    the format (rustfmt), the lints (clippy, every
+#                        warning an error), every test of the workspace,
+#                        the node tests of the assets and their tests,
+#                        the generated assets (cargo xtask web check),
+#                        the vendored tehas front (cargo xtask tehas
+#                        check), the sync against the recorded industry
+#                        tag (cargo xtask sync check), the architecture
+#                        test (scripts/architecture.py) and the prototype
+#                        oracle (prototype/oracle).
+#
+# A step whose file does not exist yet is skipped with a line that names
+# the ticket that brings it: the crates join with A2 to A7 and A9, the
+# architecture test with A8, the oracle with A7. Nothing is skipped at the
+# release tags, where every step exists; the release workflow runs this
+# gate and fails on any skip line once the move is whole.
+#
+# Needs cargo with rustfmt and clippy, and node for the asset tests. A
+# missing tool is a failure, not a skip. Cargo fetches the crates the
+# first time it builds. Prints one line per step.
+#
+# The property tests run at their small numbers here; the release gate
+# runs them at their larger numbers (the release workflow, A0).
+#
+# Exit: 0 everything passed or was a declared skip, 1 a step failed.
+set -uo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root" || exit 1
+failed=0
+
+step() { # name command...
+  local name=$1 out
+  shift
+  if out=$("$@" 2>&1); then
+    echo "ok    $name"
+  else
+    echo "FAIL  $name"
+    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    failed=1
+  fi
+}
+
+skip() { # name reason
+  echo "skip  $1 — $2"
+}
+
+step "format (cargo fmt --check)" cargo fmt --all --check
+step "lints (cargo clippy -D warnings)" \
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+step "tests (cargo test)" cargo test --workspace --all-targets --locked
+
+# The node tests of the assets and their tests (A6 moves them in; A10's
+# wizard tests join with its ticket).
+node_tests=()
+for f in crates/*/assets/*.test.js crates/*/tests/*.test.mjs; do
+  [ -e "$f" ] && node_tests+=("$f")
+done
+if [ "${#node_tests[@]}" -gt 0 ]; then
+  step "node tests (${#node_tests[@]} files)" node --test "${node_tests[@]}"
+else
+  skip "node tests" "no test files yet; A6 brings them"
+fi
+
+step "the generated assets (cargo xtask web check)" cargo xtask web check
+step "the vendored tehas front (cargo xtask tehas check)" cargo xtask tehas check
+# The sync against the industry tag recorded in sync.toml (A9). The
+# checkout is the sibling clone, or INDUSTRY_CHECKOUT where CI keeps it.
+step "the sync (cargo xtask sync check)" \
+  cargo xtask sync check "${INDUSTRY_CHECKOUT:-../tehas-industry}"
+if [ -f scripts/architecture.py ]; then
+  step "architecture (scripts/architecture.py)" python3 -I scripts/architecture.py
+else
+  skip "architecture" "scripts/architecture.py is not here yet; A8 brings it"
+fi
+if [ -f prototype/oracle/package.json ]; then
+  step "the prototype oracle (prototype/oracle)" \
+    env -C prototype/oracle bash -c 'npm ci --silent && npm test'
+else
+  skip "the prototype oracle" "prototype/ is not here yet; A7 brings it"
+fi
+
+exit "$failed"
