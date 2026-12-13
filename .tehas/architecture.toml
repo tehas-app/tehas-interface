@@ -1,0 +1,134 @@
+# The architecture test's checks (tehas-standard std4, section 4.6 of
+# docs/plans/2026-12-13-implementation.md): the checks scripts/architecture.py
+# counts, measured on this repository. They are industry's checks for the
+# files that moved here (tehas-industry v2.1.0-beta.2), scoped to this
+# repository's layout: crates/pages/assets is industry's
+# crates/workshop/assets, crates/pages/tests its crates/workshop/tests, and
+# the wizard's front end is not here (A10). No count here is above
+# industry's for the same files; where it is below, the why names why.
+# Each std4-required check (kit-*, vendor-unlisted, the escape counts,
+# model-pure) is present; the checks of industry's other rules read crates
+# industry keeps.
+version = 1
+
+[[check]]
+id = "pages-untyped"
+rule = "R4"
+what = "the pages' JSDoc types say what crosses a seam, never any or object"
+pattern = "@(param|returns?|type|typedef|property|prop)\\s*\\{[^}]*\\b(any|object|Object)\\b"
+comment = "//"
+files = ["crates/*/assets/**/*.js"]
+allowed = ["crates/*/assets/**/*.test.js"]
+max = 1
+why = "1 at the copy, measured here, equal to industry's 1 for the same file: kit.js's props, the one industry left under the owner's written departure of 2026-11-29 (D2, #1984). No other page script names any or object in its JSDoc. The aim: 0."
+
+[[check]]
+id = "kit-solid-import"
+rule = "R11"
+what = "no import of the kit's Solid outside a render file"
+pattern = "[\"'](?:solid-js|@solidjs/[A-Za-z0-9./_-]+|[A-Za-z0-9./_-]*solid[A-Za-z0-9._-]*\\.js)[\"']"
+comment = "//"
+files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
+allowed = ["crates/pages/assets/*.render.js"]
+max = 0
+why = "0 here, as in industry for the same files: the pages' own drawing happens in the render files, the only files allowed to import the kit's Solid (the kit of tehas, vendored under vendor/tehas and named by its manifest). No other web file imports it. The aim: it stays so."
+
+[[check]]
+id = "kit-copy"
+rule = "R11"
+what = "no kit file copied outside the kit's home"
+pattern = "(?<=[\"' /])(?<!/tehas/host/fun/kit/)(?<!/tehas/host/fun/kit/vendor/)(?:solid[A-Za-z0-9._-]*\\.js|kit\\.css|island\\.js|feed\\.js|stream\\.js|press\\.js|state\\.js|parts\\.js|request\\.js|events\\.js)\\b"
+comment = "//"
+files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
+max = 0
+why = "0 here, below industry's 2 for the same files: industry's two are the JSDoc prose of crates/wizard/assets/industry-wizard.wire.js, and the wizard's front end is not in this repository (A10). The count is a kit name loaded from outside the kit's home; loads from the home are skipped by the lookbehinds, and this repository's own island state files fail the anchor. The aim: it stays so."
+
+[[check]]
+id = "kit-own-fetch"
+rule = "R11"
+what = "no own fetch: data goes through the kit"
+pattern = "\\bfetch\\s*\\("
+comment = "//"
+files = ["crates/pages/assets/industry-ask.render.js", "crates/pages/assets/industry-chat-bar.render.js", "crates/pages/assets/industry-chat-queue.render.js", "crates/pages/assets/industry-chat-talk.render.js", "crates/pages/assets/industry-ticket.render.js", "crates/pages/assets/industry-chat-bar.js", "crates/pages/assets/industry-chat-queue.js", "crates/pages/assets/industry-chat-talk.js", "crates/pages/assets/industry-chat.wire.js", "crates/pages/assets/industry-ticket.wire.js", "crates/pages/assets/industry-chat.state.js", "crates/pages/assets/industry-ticket.state.js", "crates/pages/assets/chat.test.html"]
+max = 3
+why = "3 at the copy, measured here, equal to industry's 3 for the same files: industry-chat.wire.js fetches twice for the chat's data instead of going through the kit's feed.js or stream.js, and chat.test.html, the kit's test page, fetches once to load what it checks. The island and render files hold none. The front-end clean-up (tehas-industry#2374) is the step that takes the two wire fetches through the kit; the test page's own load can stay with a written reason or go. The aim: 0 outside a written reason."
+
+[[check]]
+id = "kit-raw-html"
+rule = "R11"
+what = "no raw HTML writing outside the kit"
+pattern = "\\b(?:innerHTML|outerHTML|insertAdjacentHTML)\\b|\\bdocument\\.write\\b"
+comment = "//"
+files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
+allowed = ["crates/pages/assets/kit.js"]
+max = 19
+why = "19 at the copy, measured here, equal to industry's 19 for the same files: the two test pages name raw HTML 14 times (eleven reads of innerHTML or outerHTML in chat.test.html's failure messages, two wrappers of the Element.prototype setters, one skeleton write in ticket.test.html), and landing.js and swap.js draw with innerHTML instead of the kit's Solid (5). The kit's own home is not copied here; this repository's kit.js is allowed: it holds the page helpers, and it writes no raw HTML today. The front-end clean-up (tehas-industry#2374) takes these down. The aim: 0."
+
+[[check]]
+id = "vendor-unlisted"
+rule = "R11"
+what = "no path into a vendor folder the vendor list does not name"
+pattern = "(?:vendor|node_modules)/[A-Za-z0-9.@_/-]+"
+comment = "//"
+files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
+max = 30
+why = "measured here, below industry's 38 for the same files: every match is a path into vendor/tehas, the kit and the tehas files vendored under vendor/tehas/host/fun/ and named file by file with a hash by vendor/tehas/MANIFEST (the cargo xtask tehas check step fails when a vendored file differs from its manifest, so the list is kept true by that, not by this count). No web file names a path into a vendor or node_modules folder the manifest does not name. The aim: it stays so; a new third party comes only as a verified vendor library, listed with its hash."
+
+[[check]]
+id = "model-pure"
+rule = "R13"
+what = "the model code does no IO and reaches no UI state"
+pattern = "\\b(?:document|window|localStorage)\\b|Date\\.now|new Date\\(|\\bfetch\\s*\\(|\\btehas\\."
+comment = "//"
+files = ["crates/pages/assets/*.model.js"]
+max = 5
+why = "5 at the copy, measured here, equal to industry's 5 for the same files: industry-ticket.model.js has two new Date() and industry-chat-talk.model.js has two, each to format the time from the nowMs the model is given, which R13 answers by taking the clock from outside. The fifth is HIDE_KEY in industry-ticket.model.js: its name holds tehas. as text, a key named for the tehas ticket page, not a call. The models read no document, window, storage or fetch. The front-end clean-up (tehas-industry#2374) takes these to 0. The aim: 0."
+
+[[check]]
+id = "ts-strict"
+rule = "R12"
+what = "no opting out of TypeScript's strict mode"
+pattern = "--(?:strictNullChecks|noImplicitAny|strict)[\"']?\\s*[,=]\\s*[\"']?\\s*$|\\b(?:strictNullChecks|noImplicitAny|strict)[\"']?\\s*:\\s*[\"']?\\s*$|@ts-nocheck\\s*$"
+mode = "spans"
+start = "--(?:strictNullChecks|noImplicitAny|strict)\\b|\\b(?:strictNullChecks|noImplicitAny|strict)[\"']?\\s*:\\s*|@ts-nocheck"
+end = "[\"']?false[\"']?\\s*[,;\\]\\s]*$|(?<=@ts-nocheck)"
+files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs", "crates/xtask/src/types.rs"]
+max = 1
+why = "1 at the copy, measured here, equal to industry's 1 for the same file: crates/xtask/src/types.rs, the type checker A3 copied from industry, runs tsc with strict off for the kit's untyped vendor scripts, the opt-out industry measures too. The check spans from a strict flag item to a false value item and counts the pair. The check holds no comment key on purpose: with one set to // the script drops every line that begins with // before matching, so a // @ts-nocheck on its own line, the shape an opt-out in a web file takes, would count 0. The aim: 0 when the checker runs strict or the vendor scripts carry their own types."
+
+[[check]]
+id = "ts-escape"
+rule = "R12"
+what = "no TypeScript escape: @ts-ignore, @ts-nocheck, @ts-expect-error, any or {*}"
+pattern = "@ts-(?:ignore|nocheck|expect-error)|\\A(?!\\s*//).*(?:\\bany\\b|\\{\\*\\})"
+files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
+max = 81
+why = "measured here, below industry's 83 for the same files: the word any in plain language and JSDoc of the pages' own scripts. industry's 83 held 2 in the wizard's model, which is not in this repository (A10); the tests industry counts under workshop/tests arrive with A6 and are the same files. None here is an @ts directive and none is {*}. The check holds no comment key on purpose, the reason sh-escape names. The aim: 0, with a written reason where the word is plain language."
+
+[[check]]
+id = "rs-escape"
+rule = "R12"
+what = "no lint is switched off in Rust: clippy runs with -D warnings and nothing escapes it"
+pattern = "#!?\\[allow\\("
+comment = "//"
+files = ["crates/**/*.rs"]
+max = 1
+why = "1 at the copy, measured here, below industry's 44: the one allow(dead_code) of crates/xtask/tests/it/support.rs, line 36, which the file carries in industry too; industry's 44 also counted the crates that stay in industry (settings, github-client, the workshop's own). clippy runs with -D warnings everywhere (scripts/verify.sh); nothing else escapes it. The aim: 0 as each copied allow's item goes or earns a fix."
+
+[[check]]
+id = "py-escape"
+rule = "R12"
+what = "no type check is switched off in Python"
+pattern = "#\\s*type:\\s*ignore|\\bAny\\b"
+comment = "#"
+files = ["scripts/*.py"]
+max = 1
+why = "1, a floor: the single match is scripts/architecture.py:83, a docstring line that begins 'Any other value', prose rather than an escape. That script is tehas-standard's, the same file in every tehas repository and vendored byte for byte at the stamp's hash, so it is never edited here. No file switches a type check off. The aim: it stays so."
+
+[[check]]
+id = "sh-escape"
+rule = "R12"
+what = "no shellcheck warning is switched off in shell"
+pattern = "#\\s*shellcheck\\s+disable"
+files = ["scripts/*.sh"]
+max = 0
