@@ -14,13 +14,16 @@
 #
 # A step whose file does not exist yet is skipped with a line that names
 # the ticket that brings it: the crates join with A2 to A7 and A9, the
-# architecture test with A8, the oracle with A7. Nothing is skipped at the
-# release tags, where every step exists; the release workflow runs this
-# gate and fails on any skip line once the move is whole.
+# architecture test with A8, the oracle with A7. While the placeholder
+# xtask (A1) answers an xtask step, that step reads as a skip too: the
+# stub says so on its line, and this script sees the line. With
+# GATE_STRICT=1 a skip line is a failure: the release workflow sets it,
+# so no tag goes out while any step is still a stub or missing.
 #
-# Needs cargo with rustfmt and clippy, and node for the asset tests. A
-# missing tool is a failure, not a skip. Cargo fetches the crates the
-# first time it builds. Prints one line per step.
+# Needs cargo with rustfmt and clippy, and node once the assets' tests are
+# here (A6): the workflow puts a pinned node on the PATH, and a test that
+# cannot run its node fails rather than skips. Cargo fetches the crates
+# the first time it builds. Prints one line per step.
 #
 # The property tests run at their small numbers here; the release gate
 # runs them at their larger numbers (the release workflow, A0).
@@ -31,6 +34,7 @@ set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 1
 failed=0
+strict=${GATE_STRICT:-0}
 
 step() { # name command...
   local name=$1 out
@@ -45,7 +49,27 @@ step() { # name command...
 }
 
 skip() { # name reason
-  echo "skip  $1 — $2"
+  if [ "$strict" = 1 ]; then
+    echo "FAIL  $1 — a step is missing where no skip is allowed: $2"
+    failed=1
+  else
+    echo "skip  $1 — $2"
+  fi
+}
+
+xtask_step() { # name command...
+  local name=$1 out rc
+  shift
+  out=$("$@" 2>&1) && rc=0 || rc=1
+  if [ "$rc" -ne 0 ]; then
+    echo "FAIL  $name"
+    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    failed=1
+  elif printf '%s' "$out" | grep -q "the A1 stub answers"; then
+    skip "$name" "the placeholder xtask answers for it; A3 and A9 make it real"
+  else
+    echo "ok    $name"
+  fi
 }
 
 step "format (cargo fmt --check)" cargo fmt --all --check
@@ -65,12 +89,17 @@ else
   skip "node tests" "no test files yet; A6 brings them"
 fi
 
-step "the generated assets (cargo xtask web check)" cargo xtask web check
-step "the vendored tehas front (cargo xtask tehas check)" cargo xtask tehas check
-# The sync against the industry tag recorded in sync.toml (A9). The
-# checkout is the sibling clone, or INDUSTRY_CHECKOUT where CI keeps it.
-step "the sync (cargo xtask sync check)" \
-  cargo xtask sync check "${INDUSTRY_CHECKOUT:-../tehas-industry}"
+xtask_step "the generated assets (cargo xtask web check)" cargo xtask web check
+xtask_step "the vendored tehas front (cargo xtask tehas check)" cargo xtask tehas check
+# The sync against the industry tag recorded in sync.toml (A9): the tag
+# is read there, the checkout is the sibling clone, or INDUSTRY_CHECKOUT
+# where CI keeps one.
+if [ -f sync.toml ]; then
+  xtask_step "the sync (cargo xtask sync check)" \
+    cargo xtask sync check "${INDUSTRY_CHECKOUT:-../tehas-industry}"
+else
+  skip "the sync" "sync.toml is not here yet; A9 brings it"
+fi
 if [ -f scripts/architecture.py ]; then
   step "architecture (scripts/architecture.py)" python3 -I scripts/architecture.py
 else
@@ -78,7 +107,7 @@ else
 fi
 if [ -f prototype/oracle/package.json ]; then
   step "the prototype oracle (prototype/oracle)" \
-    env -C prototype/oracle bash -c 'npm ci --silent && npm test'
+    bash -c 'cd prototype/oracle && npm ci --silent && npm test'
 else
   skip "the prototype oracle" "prototype/ is not here yet; A7 brings it"
 fi
