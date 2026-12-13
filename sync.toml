@@ -1,0 +1,197 @@
+[source]
+repository = "tehas-app/tehas-industry"
+tag = "v2.1.0-beta.2"
+commit = "f2830bd6205bf52c6d170dcc2cf35ac012164919"
+
+[[file]]
+industry = ".cargo/config.toml"
+here = ".cargo/config.toml"
+sha256 = "716b49c90c25aeeebc4b0359b111a62927d166a1d7f02c4fe83b89d55fb74887"
+mode = "verbatim"
+
+[[file]]
+industry = "deny.toml"
+here = "deny.toml"
+sha256 = "959190fcc6ed4ca5fc67d7c0d63b063ad9e768e8deba82d541355fed752c522a"
+mode = "verbatim"
+
+[[file]]
+industry = "rust-toolchain.toml"
+here = "rust-toolchain.toml"
+sha256 = "a921a3e0e157bbc4e9d73cd384c6fd00250409b08edb739626416140ba2e1463"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/LICENSE"
+here = "vendor/tehas/LICENSE"
+sha256 = "c0e69c21a78b60c7163402ee00848dab851eaad9eb21d67e04f56e1feae08f72"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/MANIFEST"
+here = "vendor/tehas/MANIFEST"
+sha256 = "49249cc6fd9e83e67b310581e04cdc55516694d81b60511fcc6f775747ea57a8"
+mode = "edited"
+reason = "trimmed to the lines of the files copied here: the vendor lines for the files that stayed in industry (api/**, the ports crate) do not belong to the vendored front"
+
+[[file]]
+industry = "vendor/tehas/NOTICE"
+here = "vendor/tehas/NOTICE"
+sha256 = "3b3e4fbb91a6f6d370cfa5997962790851f2fe1c68931aacbba1ed6a9bc1231e"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/PIN"
+here = "vendor/tehas/PIN"
+sha256 = "31e2ce197c28527732fba5f82ac5cd72e108e61d2fa976e4ae8386be18782de1"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlex-OFL.txt"
+here = "vendor/tehas/host/fun/IBMPlex-OFL.txt"
+sha256 = "d0283623ef57e722fd0eb688a8041589670c608ab780cd3612d06ba6f153d3fd"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlexMono-400.woff2"
+here = "vendor/tehas/host/fun/IBMPlexMono-400.woff2"
+sha256 = "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlexMono-500.woff2"
+here = "vendor/tehas/host/fun/IBMPlexMono-500.woff2"
+sha256 = "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlexSans-400.woff2"
+here = "vendor/tehas/host/fun/IBMPlexSans-400.woff2"
+sha256 = "3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlexSans-500.woff2"
+here = "vendor/tehas/host/fun/IBMPlexSans-500.woff2"
+sha256 = "0717336fb31fcdcde4b8deb3675bb4a0f7f6d484864afcd6751ac29975962203"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlexSans-600.woff2"
+here = "vendor/tehas/host/fun/IBMPlexSans-600.woff2"
+sha256 = "8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/IBMPlexSans-700.woff2"
+here = "vendor/tehas/host/fun/IBMPlexSans-700.woff2"
+sha256 = "42e7b0c143c19df9d99fd896e76b48f846edf0902d200bc29796b34d12c33aa7"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/favicon.svg"
+here = "vendor/tehas/host/fun/favicon.svg"
+sha256 = "b36abffe51fcce2c5654875eb5f86df2635604eefba5560b0a6abaf5ed3ef9ab"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/MANIFEST"
+here = "vendor/tehas/host/fun/kit/MANIFEST"
+sha256 = "34a33f5a6bc55363ebc4c24697bf8a4a3a9cda6757c4c91d8f48c66c609a44c6"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/events.js"
+here = "vendor/tehas/host/fun/kit/events.js"
+sha256 = "a18cb0e9c616a755e74a0cc9d035d005440762e395da0313ca3ef54e425f08aa"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/feed.js"
+here = "vendor/tehas/host/fun/kit/feed.js"
+sha256 = "7f9c4e66ded2899fc499eec5809ec50f27c7c45d483e9d6b9a9d64d4218842c9"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/island.js"
+here = "vendor/tehas/host/fun/kit/island.js"
+sha256 = "d131794e53cd91bac789fdf73867fbea65f5aa370a93b603bd14ec7b8060bd17"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/kit.css"
+here = "vendor/tehas/host/fun/kit/kit.css"
+sha256 = "2c23133c667ad3aed838b84819d345df755073b01fce6f58d3805108695fc23a"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/parts.js"
+here = "vendor/tehas/host/fun/kit/parts.js"
+sha256 = "b37375272f71710308cff761214268a9b7c79cafe8ec388a06edfb75c5213a3d"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/plugin-view.js"
+here = "vendor/tehas/host/fun/kit/plugin-view.js"
+sha256 = "5a78034ab4a0a47a1c377949d8048961ef8706427aab901a2d3d8a30b117af94"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/press.js"
+here = "vendor/tehas/host/fun/kit/press.js"
+sha256 = "aa2bb391df002f6cdd4625092da19d52f5c75f6e3e4801108479f934b1a511ec"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/request.js"
+here = "vendor/tehas/host/fun/kit/request.js"
+sha256 = "1b7f4ba3bdb65c0aa43593ae27a695ed23d789710cfa600edf48fbd0ab2dc17d"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/state.js"
+here = "vendor/tehas/host/fun/kit/state.js"
+sha256 = "b369a912a152959844ee9061be48968450073d6aa503e177f6716134d6d8bded"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/stream.js"
+here = "vendor/tehas/host/fun/kit/stream.js"
+sha256 = "832ae2f5c19c368f5e376d1c68e86483be4f05582eacd5cfbdb4566bc0ce6938"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/vendor/LICENSES"
+here = "vendor/tehas/host/fun/kit/vendor/LICENSES"
+sha256 = "4cd1ea8eaad82a14b83a0f15d6856ba5d612e8623bcff305f81811563401b055"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/vendor/solid.d.ts"
+here = "vendor/tehas/host/fun/kit/vendor/solid.d.ts"
+sha256 = "220ab928d102d4bb715c43e6b9aac6817a6e33b98db0b6f29e6b97daa15a67be"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/kit/vendor/solid.js"
+here = "vendor/tehas/host/fun/kit/vendor/solid.js"
+sha256 = "4c1e1d2703e21f0fec57357acef7b5334cbcb261374c659989a3e75a3442f681"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/pages.css"
+here = "vendor/tehas/host/fun/pages.css"
+sha256 = "20e7cb855285296083f9d0ddd00448cb9a4eb129ce4e511326b3747f81e2b94b"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/tehas-logotype.svg"
+here = "vendor/tehas/host/fun/tehas-logotype.svg"
+sha256 = "62e50ae9d0356035646d95fc411df29054d469ed7b60d95aa801c72eb2292fef"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/fun/theme-beesknees26.css"
+here = "vendor/tehas/host/fun/theme-beesknees26.css"
+sha256 = "b7015abbcd3bcf4a64fee91e36bd58b343ae576b2d8a200f81769d61fc5f279d"
+mode = "verbatim"

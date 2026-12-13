@@ -20,6 +20,11 @@ askama = { version = "0.14", default-features = false, features = ["config", "de
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# The xtask's sync helper (A9) hashes the copied files and rewrites their
+# record. The pair and their bare feature sets follow industry's workspace
+# at the sync tag, so a build of one reuses what the other compiled.
+sha2 = "0.10"
+toml_edit = "0.22"
 
 [workspace.package]
 version = "2.2.0-alpha.1"
