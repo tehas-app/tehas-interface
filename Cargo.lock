@@ -497,6 +497,7 @@ dependencies = [
  "askama",
  "chrono",
  "serde_json",
+ "sha2",
  "tehas-interface-site",
 ]
 
