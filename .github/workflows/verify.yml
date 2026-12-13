@@ -130,5 +130,21 @@ jobs:
             rm -f "$dir/tsc.tgz"
           fi
           echo "INDUSTRY_TSC=$bin" >> "$GITHUB_ENV"
+      - name: the tehas-industry checkout for the sync check
+        run: |
+          # cargo xtask sync check (A9) reads tehas-industry at the tag
+          # recorded in sync.toml, always with git show at that tag and
+          # never from a working tree: a blobless, no-checkout clone of the
+          # public repository answers it. Kept between runs like the node;
+          # a later run only fetches the tags.
+          dir=$HOME/.cache/tehas-interface-industry
+          if [ ! -d "$dir/.git" ]; then
+            rm -rf "$dir"
+            git clone --quiet --filter=blob:none --no-checkout \
+              https://github.com/tehas-app/tehas-industry "$dir"
+          else
+            git -C "$dir" fetch --quiet --tags origin || true
+          fi
+          echo "INDUSTRY_CHECKOUT=$dir" >> "$GITHUB_ENV"
       - name: scripts/verify.sh
         run: scripts/verify.sh
