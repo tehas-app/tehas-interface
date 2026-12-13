@@ -1,0 +1,173 @@
+# The release of a tag: the gate, strict, and the tag's GitHub Release.
+# The Interface is a library and a set of files: no binaries are built,
+# signed or published (the plan, section 4.5). tehas-industry takes its
+# crates pinned by tag, and Cargo.lock records the commit, so a moved tag
+# fails --locked there: tags are never moved, and each goes out on
+# tehas-pm7's go (AGENTS.md, Releasing the Interface).
+#
+# A tag is vX.Y.Z, or a pre-release vX.Y.Z-alpha.N, vX.Y.Z-beta.N or
+# vX.Y.Z-rc.N. A pre-release is published as a GitHub pre-release and
+# never as the latest release. The version line follows the set: the
+# first release is v2.2.0, with tehas-factory 2.2 and tehas-industry 2.2.
+#
+# The gate runs strict (GATE_STRICT=1): a step that scripts/verify.sh
+# would skip, because its file is not here yet, fails the release. At an
+# rc or the final, the property tests also run at their larger numbers.
+# The release body is the tag's section of CHANGELOG.md.
+#
+# Written by a person: CI files are protected (gate files, AGENTS.md).
+name: release
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    # The org's runner: cargo, bash, git, jq, curl and python3, no sudo.
+    runs-on: [self-hosted, tehas]
+    environment: release
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: the tag is the workspace version
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          # The workspace version is the one thing every crate inherits:
+          # the version line of [workspace.package] in the root manifest.
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
+          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
+          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
+          if [[ $TAG == *-* ]]; then
+            echo "PRERELEASE=true" >>"$GITHUB_ENV"
+            echo "MAKE_LATEST=false" >>"$GITHUB_ENV"
+          else
+            echo "PRERELEASE=false" >>"$GITHUB_ENV"
+            echo "MAKE_LATEST=true" >>"$GITHUB_ENV"
+          fi
+          # An rc and the final run the property tests at their larger
+          # numbers; an alpha and a beta run them at their small ones.
+          if [[ $TAG == *-rc.* || $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "LARGE=true" >>"$GITHUB_ENV"
+          else
+            echo "LARGE=false" >>"$GITHUB_ENV"
+          fi
+      - name: the cargo build kept between runs
+        run: |
+          dir=$HOME/.cache/tehas-interface-target/$RUNNER_NAME
+          mkdir -p "$dir"
+          echo "CARGO_TARGET_DIR=$dir" >> "$GITHUB_ENV"
+      - name: node at the pinned version
+        env:
+          # The same pair verify.yml installs; a tag must pass the gate the
+          # pull requests passed.
+          NODE_VERSION: 26.15.0
+          NODE_SHA256: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+        run: |
+          root=$HOME/.cache/tehas-interface-node
+          dir=$root/$NODE_VERSION
+          bin=$dir/bin/node
+          if [ "$("$bin" --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
+            mkdir -p "$root"
+            find "$root" -maxdepth 1 -name '.new.*' -mmin +120 -exec rm -rf {} +
+            new=$(mktemp -d "$root/.new.XXXXXX")
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              -o "$new/node.tar.xz" \
+              "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz"
+            echo "$NODE_SHA256  $new/node.tar.xz" | sha256sum -c -
+            tar -xJf "$new/node.tar.xz" -C "$new" --strip-components=1
+            rm -f "$new/node.tar.xz"
+            test "$("$new/bin/node" --version)" = "v$NODE_VERSION"
+            if [ "$("$bin" --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
+              rm -rf "$dir"
+              mv -T "$new" "$dir"
+            fi
+            rm -rf "$new"
+          fi
+          test "$("$bin" --version)" = "v$NODE_VERSION"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+      - name: the browser and the type checker the pages' tests need
+        env:
+          BROWSER_VERSION: 157.0.8103.50
+          BROWSER_SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+          TSC_VERSION: 7.0.2
+          TSC_SHA256: 7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3
+        run: |
+          # The same two tools verify.yml installs, under the same cache
+          # roots: the release gate runs what the pull-request gate runs.
+          dir=$HOME/.cache/tehas-interface-browser/$BROWSER_VERSION
+          bin=$dir/chrome-headless-shell-linux64/chrome-headless-shell
+          if [ ! -x "$bin" ]; then
+            rm -rf "$dir" && mkdir -p "$dir"
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              -o "$dir/shell.zip" \
+              "https://storage.googleapis.com/chrome-for-testing-public/$BROWSER_VERSION/linux64/chrome-headless-shell-linux64.zip"
+            echo "$BROWSER_SHA256  $dir/shell.zip" | sha256sum -c -
+            python3 -m zipfile -e "$dir/shell.zip" "$dir"
+            chmod +x "$bin"
+            rm -f "$dir/shell.zip"
+          fi
+          "$bin" --version
+          echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
+          dir=$HOME/.cache/tehas-interface-tsc/$TSC_VERSION
+          bin=$dir/package/lib/tsc
+          if [ ! -x "$bin" ]; then
+            rm -rf "$dir" && mkdir -p "$dir"
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              -o "$dir/tsc.tgz" \
+              "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-$TSC_VERSION.tgz"
+            echo "$TSC_SHA256  $dir/tsc.tgz" | sha256sum -c -
+            tar -xzf "$dir/tsc.tgz" -C "$dir"
+            rm -f "$dir/tsc.tgz"
+          fi
+          echo "INDUSTRY_TSC=$bin" >> "$GITHUB_ENV"
+      - name: the gate, strict
+        env:
+          GATE_STRICT: "1"
+        run: scripts/verify.sh
+      - name: the property tests at their larger numbers, at an rc or the final
+        run: |
+          if [ "$LARGE" != true ]; then
+            echo "small numbers at $TAG: the gate above ran them"
+            exit 0
+          fi
+          # The one test that raises the property numbers (A6, the
+          # islands' contract): the same run industry's release gate
+          # starts at the tag attempt.
+          cargo test -p tehas-interface-pages --test it --locked \
+            islands::the_property_files_run_at_the_larger_numbers
+      - name: publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # The body is the tag's CHANGELOG.md section, from its heading
+          # to the next one. A tag with no section there is a tag that
+          # forgot its changelog: it fails.
+          version=${TAG#v}
+          body=$(awk -v h="## [$version]" '
+            index($0, h " ") == 1 || $0 == h {inbody=1; next}
+            inbody && /^## / {exit}
+            inbody {print}
+          ' CHANGELOG.md)
+          [ -n "$body" ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          api=https://api.github.com/repos/$REPO
+          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          payload=$(jq -n --arg tag "$TAG" --argjson pre "$PRERELEASE" --arg latest "$MAKE_LATEST" --arg body "$body" \
+            '{tag_name: $tag, name: $tag, draft: false, prerelease: $pre, make_latest: $latest, body: $body}')
+          curl -fsS "${auth[@]}" -X POST "$api/releases" -d "$payload" >/dev/null
+          echo "published $TAG"

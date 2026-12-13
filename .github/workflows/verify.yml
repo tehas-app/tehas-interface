@@ -1,0 +1,134 @@
+# The gate, on every pull request and on main: scripts/verify.sh, which
+# runs rustfmt, clippy, the workspace's tests, the node tests of the
+# assets, and the xtask checks (the generated assets, the vendored tehas
+# front, the sync). release.yml runs it again, strict, before a tag. The
+# Interface holds no secrets: a run needs no credential.
+#
+# The org is on GitHub Free, so a private repository cannot require this
+# check: a red run warns, it does not block a merge.
+name: verify
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+# A new push to a pull request cancels the run it supersedes. Runs on main
+# are never cancelled, so every commit on main gets a result.
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  verify:
+    # The org's own runner: rustup and cargo on its PATH, no sudo. rustup
+    # installs the version rust-toolchain.toml names on the first run.
+    runs-on: [self-hosted, tehas]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: the cargo build kept between runs
+        run: |
+          # Outside the workspace, so the checkout's git clean keeps it: one
+          # per runner instance, so two jobs never wait on each other's lock.
+          dir=$HOME/.cache/tehas-interface-target/$RUNNER_NAME
+          mkdir -p "$dir"
+          echo "CARGO_TARGET_DIR=$dir" >> "$GITHUB_ENV"
+      - name: node at the pinned version
+        env:
+          # The version and sha256 of tehas's host/versions.env at the
+          # vendored tag (v2.1.0-beta.4): the same node the pages' tests
+          # run under on a host and in industry's gate.
+          NODE_VERSION: 26.15.0
+          NODE_SHA256: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+        run: |
+          # Kept between runs. On the PATH, so the page scripts' node tests
+          # run: under CI a missing node fails them. The host's runners
+          # share the cache: a node is unpacked in a folder of its own,
+          # run, and only then moved into place, so a cancelled run leaves
+          # no half a node there. One that does not run is replaced.
+          root=$HOME/.cache/tehas-interface-node
+          dir=$root/$NODE_VERSION
+          bin=$dir/bin/node
+          if [ "$("$bin" --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
+            mkdir -p "$root"
+            find "$root" -maxdepth 1 -name '.new.*' -mmin +120 -exec rm -rf {} +
+            new=$(mktemp -d "$root/.new.XXXXXX")
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              -o "$new/node.tar.xz" \
+              "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz"
+            echo "$NODE_SHA256  $new/node.tar.xz" | sha256sum -c -
+            tar -xJf "$new/node.tar.xz" -C "$new" --strip-components=1
+            rm -f "$new/node.tar.xz"
+            test "$("$new/bin/node" --version)" = "v$NODE_VERSION"
+            # Another runner may have put a good one there meanwhile.
+            if [ "$("$bin" --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
+              rm -rf "$dir"
+              mv -T "$new" "$dir"
+            fi
+            rm -rf "$new"
+          fi
+          test "$("$bin" --version)" = "v$NODE_VERSION"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+      - name: the headless browser the page tests run in
+        env:
+          # A new version: one from Chrome for Testing's known-good list, and
+          # the sha256 of its chrome-headless-shell-linux64.zip. The same
+          # pair industry's gate pins, so the copied browser.rs tests run
+          # the same pages here (A6).
+          BROWSER_VERSION: 157.0.8103.50
+          BROWSER_SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+        run: |
+          # Kept between runs, like the node: the archive is 128 MB.
+          dir=$HOME/.cache/tehas-interface-browser/$BROWSER_VERSION
+          bin=$dir/chrome-headless-shell-linux64/chrome-headless-shell
+          if [ ! -x "$bin" ]; then
+            rm -rf "$dir" && mkdir -p "$dir"
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              -o "$dir/shell.zip" \
+              "https://storage.googleapis.com/chrome-for-testing-public/$BROWSER_VERSION/linux64/chrome-headless-shell-linux64.zip"
+            echo "$BROWSER_SHA256  $dir/shell.zip" | sha256sum -c -
+            if command -v unzip > /dev/null; then
+              unzip -q "$dir/shell.zip" -d "$dir"
+            else
+              python3 -m zipfile -e "$dir/shell.zip" "$dir"
+              chmod +x "$bin"
+            fi
+            rm -f "$dir/shell.zip"
+          fi
+          # Named in INDUSTRY_TEST_BROWSER, so the pages must run: a browser
+          # that will not start fails the gate, here and in the tests (the
+          # copied browser.rs reads this name, as it does in industry). It
+          # needs the system libraries in its deb.deps (glib, nss, atk,
+          # X11, gbm and so on); a runner without them is a runner to fix.
+          "$bin" --version
+          echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
+      - name: the type checker the pages' scripts pass
+        env:
+          # A new version: the same as TSC_VERSION in crates/xtask/src/types.rs
+          # (A3 copies it from industry), and the sha256 of npm's
+          # @typescript/typescript-linux-x64 tarball of it, which holds the
+          # native tsc and the lib files it reads.
+          TSC_VERSION: 7.0.2
+          TSC_SHA256: 7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3
+        run: |
+          # Kept between runs, like the browser. Named in INDUSTRY_TSC, so
+          # the type check must run: a tsc that will not start fails the
+          # gate (the copied types tests read this name, as they do in
+          # industry).
+          dir=$HOME/.cache/tehas-interface-tsc/$TSC_VERSION
+          bin=$dir/package/lib/tsc
+          if [ ! -x "$bin" ]; then
+            rm -rf "$dir" && mkdir -p "$dir"
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              -o "$dir/tsc.tgz" \
+              "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-$TSC_VERSION.tgz"
+            echo "$TSC_SHA256  $dir/tsc.tgz" | sha256sum -c -
+            tar -xzf "$dir/tsc.tgz" -C "$dir"
+            rm -f "$dir/tsc.tgz"
+          fi
+          echo "INDUSTRY_TSC=$bin" >> "$GITHUB_ENV"
+      - name: scripts/verify.sh
+        run: scripts/verify.sh
