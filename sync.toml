@@ -32,7 +32,7 @@ industry = "vendor/tehas/MANIFEST"
 here = "vendor/tehas/MANIFEST"
 sha256 = "49249cc6fd9e83e67b310581e04cdc55516694d81b60511fcc6f775747ea57a8"
 mode = "edited"
-reason = "trimmed to the lines of the files copied here: the vendor lines for the files that stayed in industry (api/**, the ports crate) do not belong to the vendored front"
+reason = "trimmed to the lines of the files copied here: the removed vendor lines name files that stayed in industry — api/**, the vendored ports crate, console/ops/src/update/**, bootstrap.sh, host/docs/api.md, host/labels.tsv, host/markers.tsv, host/release/install, host/release/minisign.pub, host/versions.env — none of them part of the vendored front"
 
 [[file]]
 industry = "vendor/tehas/NOTICE"
