@@ -32,6 +32,15 @@
 //! The `here` bytes of an `edited` file are not checked against anything:
 //! the record holds only its industry sha, and what the hand port looks
 //! like is between the file and its tests.
+//!
+//! Values hand-copied out of files that stay in industry are the
+//! exception: the `[[const]]` entries hold them to their originals. Each
+//! names the industry file, the file here that carries the copy, and the
+//! name of the constant; `check` compares the constant's doc comments and
+//! definition, byte for byte, industry at the tag against the copy here.
+//! A constant missing on either side, or different, is an error line, so
+//! drift fails the gate instead of waiting for B1 (decision 200, the
+//! attach limits `ticket_parts.rs` carries).
 
 use std::fs;
 use std::io::Write as _;
@@ -64,6 +73,17 @@ struct SyncFile {
     reason: Option<String>,
 }
 
+/// One `[[const]]` entry of the record: a constant hand-copied out of a
+/// file that stays in industry, held to it by the law.
+struct SyncConst {
+    /// The path in tehas-industry the constant is read from at the tag.
+    industry: String,
+    /// The path here that carries the copy.
+    here: String,
+    /// The name of the constant, as both files spell it.
+    name: String,
+}
+
 /// The record as read from `sync.toml`.
 struct Sync {
     /// The tag every recorded sha was taken at.
@@ -72,6 +92,8 @@ struct Sync {
     commit: String,
     /// The copied files, in the file's order.
     files: Vec<SyncFile>,
+    /// The hand-copied constants, in the file's order.
+    consts: Vec<SyncConst>,
 }
 
 /// The repository's root, as industry's xtask names it.
@@ -229,10 +251,61 @@ fn load(text: &str) -> Result<Sync, Vec<String>> {
     if files.is_empty() && errors.is_empty() {
         errors.push(format!("{SYNC_TOML}: no [[file]] entries"));
     }
+    let mut consts = Vec::new();
+    if let Some(entries) = doc
+        .get("const")
+        .and_then(toml_edit::Item::as_array_of_tables)
+    {
+        for (n, entry) in entries.iter().enumerate() {
+            let what = format!("const #{}", n + 1);
+            let industry = get_str(entry, "industry", &what, &mut errors);
+            let here = get_str(entry, "here", &what, &mut errors);
+            let name = get_str(entry, "name", &what, &mut errors);
+            consts.push(SyncConst {
+                industry,
+                here,
+                name,
+            });
+        }
+    }
     if !errors.is_empty() {
         return Err(errors);
     }
-    Ok(Sync { tag, commit, files })
+    Ok(Sync {
+        tag,
+        commit,
+        files,
+        consts,
+    })
+}
+
+/// The block of one constant: its doc comment and attribute lines and
+/// the definition itself, from the first such line above `pub const
+/// <name>` to the line that ends it. `None` is a file without that
+/// name, or one whose definition never ends. Both sides of the law are
+/// compared on this block, so a dropped doc comment is a drift too.
+fn const_block(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let lines: Vec<&str> = text.lines().collect();
+    let head = format!("pub const {name}");
+    let def = lines.iter().position(|l| l.starts_with(&head))?;
+    let mut start = def;
+    while start > 0
+        && (lines[start - 1].trim_start().starts_with("///")
+            || lines[start - 1].trim_start().starts_with("#["))
+    {
+        start -= 1;
+    }
+    let mut end = def;
+    while !lines[end].trim_end().ends_with(';') {
+        if end + 1 == lines.len() {
+            return None;
+        }
+        end += 1;
+    }
+    let mut block = lines[start..=end].join("\n");
+    block.push('\n');
+    Some(block.into_bytes())
 }
 
 /// What `check` found, one line per drifted file plus the tag lines. An
@@ -296,6 +369,53 @@ fn check_lines(sync: &Sync, given: Option<&str>, checkout: &Path, root: &Path) -
                 file.industry
             )),
             Err(e) => lines.push(format!("{}: {e}", file.here)),
+        }
+    }
+    // The law of decision 200: a hand-copied constant is its industry
+    // block — docs and definition — byte for byte, or the gate stops.
+    for c in &sync.consts {
+        let industry = match at_tag(checkout, tag, &c.industry) {
+            Ok(Some(bytes)) => const_block(&bytes, &c.name),
+            Ok(None) => {
+                lines.push(format!(
+                    "{}: const {}: {} holds no {} at {tag}",
+                    c.here,
+                    c.name,
+                    checkout.display(),
+                    c.industry
+                ));
+                continue;
+            }
+            Err(e) => {
+                lines.push(format!("{}: const {}: {e}", c.here, c.name));
+                continue;
+            }
+        };
+        let here = fs::read(root.join(&c.here))
+            .ok()
+            .and_then(|bytes| const_block(&bytes, &c.name));
+        match (industry, here) {
+            (Some(want), Some(have)) if want == have => {}
+            (Some(_), None) => lines.push(format!(
+                "{}: const {}: no pub const {} in the copy, only {} at {tag}",
+                c.here, c.name, c.name, c.industry
+            )),
+            (None, Some(_)) => lines.push(format!(
+                "{}: const {}: {} holds no pub const {} at {tag}",
+                c.here, c.name, c.industry, c.name
+            )),
+            (None, None) => lines.push(format!(
+                "{}: const {}: neither the copy nor {} at {tag} spells it",
+                c.here, c.name, c.industry
+            )),
+            (Some(want), Some(have)) => lines.push(format!(
+                "{}: const {} differs from {} at {tag}: the copy hashes {}, the original {}",
+                c.here,
+                c.name,
+                c.industry,
+                sha_hex(&have),
+                sha_hex(&want)
+            )),
         }
     }
     lines
@@ -718,5 +838,98 @@ mod tests {
 
         let _ = fs::remove_dir_all(&checkout);
         let _ = fs::remove_dir_all(&here);
+    }
+
+    #[test]
+    fn check_holds_a_hand_copied_const_to_its_industry_original() {
+        let checkout = scratch("checkout");
+        let here = scratch("here");
+        scratch_git(&checkout, &["init", "-q", "-b", "main"]);
+        let attach = "/// The largest file, as sent.\npub const FILE_MAX: u64 = 1 << 20;\n";
+        fs::write(checkout.join("attach.rs"), attach).unwrap();
+        scratch_git(&checkout, &["add", "-A"]);
+        scratch_git(&checkout, &["commit", "-q", "-m", "v1"]);
+        scratch_git(&checkout, &["tag", "v1"]);
+        let commit = tag_commit(&checkout, "v1").expect("v1");
+        let text = format!(
+            "[source]\n\
+             repository = \"tehas-app/tehas-industry\"\n\
+             tag = \"v1\"\n\
+             commit = \"{commit}\"\n\n\
+             [[file]]\n\
+             industry = \"attach.rs\"\n\
+             here = \"parts.rs\"\n\
+             sha256 = \"{}\"\n\
+             mode = \"edited\"\n\
+             reason = \"the constants join the file's own parts\"\n\n\
+             [[const]]\n\
+             industry = \"attach.rs\"\n\
+             here = \"parts.rs\"\n\
+             name = \"FILE_MAX\"\n",
+            sha_hex(attach.as_bytes())
+        );
+        let sync = load(&text).expect("the record loads");
+
+        // The copy carries the block — docs and definition — byte for
+        // byte among its own lines: nothing is reported.
+        fs::write(
+            here.join("parts.rs"),
+            format!("use serde_json::Value;\n\n{attach}"),
+        )
+        .unwrap();
+        assert_eq!(
+            check_lines(&sync, None, &checkout, &here),
+            Vec::<String>::new()
+        );
+
+        // A copy that dropped the doc comment is drift: the law names
+        // the constant and both hashes.
+        fs::write(
+            here.join("parts.rs"),
+            "pub const FILE_MAX: u64 = 1 << 20;\n",
+        )
+        .unwrap();
+        let lines = check_lines(&sync, None, &checkout, &here);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].contains("FILE_MAX") && lines[0].contains("differs"),
+            "{}",
+            lines[0]
+        );
+
+        // A copy that lost the constant altogether says so, as does one
+        // that never had it.
+        fs::write(here.join("parts.rs"), "use serde_json::Value;\n").unwrap();
+        let lines = check_lines(&sync, None, &checkout, &here);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("no pub const"), "{}", lines[0]);
+
+        let _ = fs::remove_dir_all(&checkout);
+        let _ = fs::remove_dir_all(&here);
+    }
+
+    #[test]
+    fn load_names_a_const_entry_that_lost_its_name() {
+        let checkout = scratch("checkout");
+        scratch_git(&checkout, &["init", "-q", "-b", "main"]);
+        fs::write(checkout.join("a.txt"), "one\n").unwrap();
+        fs::write(checkout.join("b.txt"), "two\n").unwrap();
+        scratch_git(&checkout, &["add", "-A"]);
+        scratch_git(&checkout, &["commit", "-q", "-m", "v1"]);
+        scratch_git(&checkout, &["tag", "v1"]);
+        let mut text = record(&checkout, &sha_hex(b"one\n"), &sha_hex(b"two\n"));
+        text.push_str("\n[[const]]\nindustry = \"attach.rs\"\nhere = \"parts.rs\"\n");
+        let errors = match load(&text) {
+            Ok(_) => panic!("the record loaded although the name is missing"),
+            Err(errors) => errors,
+        };
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("const #1") && e.contains("name")),
+            "{errors:?}"
+        );
+
+        let _ = fs::remove_dir_all(&checkout);
     }
 }
