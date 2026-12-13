@@ -16,9 +16,12 @@
 # the ticket that brings it: the crates join with A2 to A7 and A9, the
 # architecture test with A8, the oracle with A7. While the placeholder
 # xtask (A1) answers an xtask step, that step reads as a skip too: the
-# stub says so on its line, and this script sees the line. With
-# GATE_STRICT=1 a skip line is a failure: the release workflow sets it,
-# so no tag goes out while any step is still a stub or missing.
+# stub says so on its line, and this script sees the line. A real step
+# whose target folder is not in the repository yet prints a line with
+# XTASK-SKIP (A3's protocol: web and types wait for crates/pages/assets,
+# which A5 brings), and this script counts that line as a skip as well.
+# With GATE_STRICT=1 a skip line is a failure: the release workflow sets
+# it, so no tag goes out while any step is still a stub or missing.
 #
 # Needs cargo with rustfmt and clippy, and node once the assets' tests are
 # here (A6): the workflow puts a pinned node on the PATH, and a test that
@@ -67,6 +70,8 @@ xtask_step() { # name command...
     failed=1
   elif printf '%s' "$out" | grep -q "the A1 stub answers"; then
     skip "$name" "the placeholder xtask answers for it; A3 and A9 make it real"
+  elif printf '%s' "$out" | grep -q "XTASK-SKIP"; then
+    skip "$name" "$(printf '%s\n' "$out" | grep "XTASK-SKIP" | head -n 1)"
   else
     echo "ok    $name"
   fi

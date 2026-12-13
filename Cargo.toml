@@ -19,12 +19,20 @@ members = [
 # tokio in 2.2.
 askama = { version = "0.14", default-features = false, features = ["config", "derive", "std"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+# The xtask's vendoring (A3), each at industry's version and feature set at
+# the tag it copies from: the release tarball's gzip and tar, the release
+# key's minisign, and the manifest's SHA-256.
+flate2 = "1"
+minisign-verify = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The xtask's sync helper (A9) hashes the copied files and rewrites their
 # record. The pair and their bare feature sets follow industry's workspace
-# at the sync tag, so a build of one reuses what the other compiled.
+# at the sync tag, so a build of one reuses what the other compiled. The
+# vendored pull (A3) hashes the release files with the same sha2 and reads
+# the release tarball with tar.
 sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 toml_edit = "0.22"
 
 [workspace.package]

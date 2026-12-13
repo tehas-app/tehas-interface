@@ -1,0 +1,601 @@
+//! The vendored folder is exactly what the pull wrote: the
+//! gate fails when a file in it differs from the tag its manifest names, or
+//! one was added or removed by hand. `cargo xtask tehas check` pulls the tag
+//! again to show the manifest itself is the release's.
+//!
+//! Three of industry's tests are left out, as they test steps whose files
+//! live there: the branch-reach test of a commit pull (`on_branch`, which
+//! the Interface's steps do not take), the commit-source take
+//! (`take_commit`), and the vendored job's branch mode (`check_mode`),
+//! which this repository's plain check does not run.
+
+use std::collections::BTreeMap;
+
+use crate::support::TestDir;
+use xtask::{
+    Commit, FRONT_PIN, INDUSTRY_BRANCH, KEY, KIT, LEGAL, MANIFEST, Manifest, PIN, Pin,
+    TEHAS_BRANCH, VENDOR, check_folder, check_kit, differences, from_release, from_source,
+    front_pin, kit_pin_refused, pin_refused, pull_kit, read_folder, release_tag, root, sha256_hex,
+    tag_commit, tehas_front, untar, verify_front, verify_release, with_kit, without_kit,
+};
+
+/// A commit of 40 `c`s, or of any other hex digit.
+fn commit(digit: char) -> Commit {
+    Commit::parse(&digit.to_string().repeat(40)).unwrap()
+}
+
+/// The vendored folder holds to its manifest in either form. Which form
+/// may merge where is the vendored job's: a plain check refuses a commit
+/// pull, and the job asks --branch only on a pull request into
+/// industry's v2 branch.
+#[test]
+fn the_vendored_folder_matches_its_manifest() {
+    let manifest = check_folder(&root().join(VENDOR)).unwrap();
+    if let Pin::Tag { tag, .. } = &manifest.pin {
+        assert!(release_tag(tag).is_some(), "{tag}");
+    }
+    let pin = std::fs::read_to_string(root().join(VENDOR).join(PIN)).unwrap();
+    assert_eq!(pin, manifest.name());
+    // The Interface vendors what its pages wear: the theme, the kit and
+    // the release key the front and the tarball are checked with.
+    for want in [
+        "host/fun/theme-beesknees26.css",
+        "host/fun/kit/MANIFEST",
+        KEY,
+    ] {
+        assert!(manifest.files.contains_key(want), "{want}");
+    }
+}
+
+#[test]
+fn the_manifest_is_as_the_step_writes_it() {
+    let dir = root().join(VENDOR);
+    let text = std::fs::read_to_string(dir.join(MANIFEST)).unwrap();
+    let parsed = Manifest::parse(&text).unwrap();
+    assert_eq!(parsed.render(), text);
+}
+
+fn sample() -> (Manifest, BTreeMap<String, Vec<u8>>) {
+    let files: BTreeMap<String, Vec<u8>> = [
+        ("api/status.busy.json".to_owned(), b"{}\n".to_vec()),
+        ("host/labels.tsv".to_owned(), b"tehas:ready\n".to_vec()),
+    ]
+    .into();
+    let pin = Pin::Tag {
+        tag: "v0.25.6".into(),
+        release: "b".repeat(64),
+        kit: None,
+    };
+    (Manifest::of(pin, &commit('a'), &files), files)
+}
+
+/// The same files as a commit pull.
+fn sample_commit() -> (Manifest, BTreeMap<String, Vec<u8>>) {
+    let (_, files) = sample();
+    let pin = Pin::Commit {
+        branch: TEHAS_BRANCH.into(),
+    };
+    (Manifest::of(pin, &commit('c'), &files), files)
+}
+
+#[test]
+fn a_changed_added_or_missing_file_is_named() {
+    let (m, mut files) = sample();
+    assert!(differences(&m, &files).is_empty());
+    files.insert("api/status.busy.json".into(), b"{\"x\":1}\n".to_vec());
+    files.insert("api/extra.json".into(), b"{}".to_vec());
+    files.remove("host/labels.tsv");
+    assert_eq!(
+        differences(&m, &files),
+        [
+            "api/status.busy.json: differs from v0.25.6",
+            "host/labels.tsv: missing",
+            "api/extra.json: not from v0.25.6",
+        ]
+    );
+}
+
+#[test]
+fn a_folder_edited_by_hand_fails_the_check() {
+    let dir = TestDir::new("xtask-vendored");
+    let (m, files) = sample();
+    xtask::write(&dir, &m, &files).unwrap();
+    assert_eq!(check_folder(&dir).unwrap(), m);
+    assert_eq!(read_folder(&dir).unwrap(), files);
+    std::fs::write(dir.join("host/labels.tsv"), "tehas:ready\ntehas:new\n").unwrap();
+    let err = check_folder(&dir).unwrap_err();
+    assert_eq!(err, "host/labels.tsv: differs from v0.25.6");
+}
+
+#[test]
+fn a_manifest_it_cannot_read_is_refused() {
+    assert!(Manifest::parse("tag v0.25.6\ncommit x\n").is_err());
+    assert!(Manifest::parse("tag main\ncommit x\nrelease t h\n").is_err());
+    assert!(Manifest::parse("tag v0.25.6\ncommit x\nrelease t h\nsomething else\n").is_err());
+}
+
+#[test]
+fn only_release_tags_go_into_a_url() {
+    for good in ["v0.25.6", "v1.0.0-beta.7", "v1.0.0-alpha.1", "v1.2.3-rc.12"] {
+        assert!(release_tag(good).is_some(), "{good}");
+    }
+    for bad in [
+        "0.25.6",
+        "v0.25",
+        "v0.25.6-rc1",
+        "v0.25.6-rc.",
+        "v0.25.6-rc.1a",
+        "v0.25.6-pre.1",
+        "v0.25.6-beta.1.2",
+        "v0.25.6-beta.1/../x",
+        "v0.25.6-",
+        "v0.25.6/../x",
+        "main",
+        "v..1",
+    ] {
+        assert!(release_tag(bad).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn a_number_with_a_leading_zero_goes_into_no_url() {
+    for tag in ["v01.2.3", "v1.02.3", "v1.2.03", "v1.2.3-rc.01"] {
+        assert!(release_tag(tag).is_none(), "{tag}");
+    }
+}
+
+#[test]
+fn the_step_takes_only_the_files_it_names() {
+    for take in [
+        "host/labels.tsv",
+        "host/versions.env",
+        KEY,
+        "host/fun/theme-beesknees26.css",
+        "host/fun/pages.css",
+        "host/fun/favicon.svg",
+        "host/fun/tehas-logotype.svg",
+        "host/fun/IBMPlex-OFL.txt",
+        "host/fun/IBMPlexSans-400.woff2",
+        "host/fun/kit/MANIFEST",
+        "host/fun/kit/vendor/solid.js",
+        "host/release/install",
+        "bootstrap.sh",
+    ] {
+        assert!(from_release(take), "{take}");
+    }
+    for leave in [
+        "host/fun/index.html",
+        "host/fun/panels.js",
+        "host/fun/IBMPlex/x.woff2",
+        "host/env.sh",
+        "bin/tehas",
+        "host/fun/kit/",
+        "host/fun/kitchen.js",
+        "install.sh",
+        "host/docs/bootstrap.md",
+    ] {
+        assert!(!from_release(leave), "{leave}");
+    }
+    assert!(from_source("api/status.schema.json"));
+    assert!(!from_source("api/"));
+    assert!(!from_source("src/api/x.json"));
+    assert!(from_source("console/ports/Cargo.toml"));
+    assert!(from_source("console/ports/src/fake/world.rs"));
+    assert!(!from_source("console/ports/"));
+    assert!(!from_source("console/core/src/lib.rs"));
+    assert!(from_source("console/ops/src/update/release.rs"));
+    assert!(from_source("console/ops/src/update/mod.rs"));
+    assert!(!from_source("console/ops/src/update/"));
+    assert!(!from_source("console/ops/Cargo.toml"));
+    for take in LEGAL {
+        assert!(from_source(take), "{take}");
+    }
+    for leave in [
+        "LICENSE.md",
+        "LICENSE-MIT",
+        "NOTICE.txt",
+        "console/core/LICENSE",
+        "host/NOTICE",
+        "licence",
+    ] {
+        assert!(!from_source(leave), "{leave}");
+    }
+}
+
+#[test]
+fn an_annotated_tag_gives_the_commit_it_points_at() {
+    let tag = "a".repeat(40);
+    let commit = commit('b');
+    let out = format!("{tag}\trefs/tags/v0.25.6\n{commit}\trefs/tags/v0.25.6^{{}}\n");
+    assert_eq!(tag_commit(&out, "v0.25.6").unwrap(), commit);
+    let light = format!("{commit}\trefs/tags/v0.25.6\n");
+    assert_eq!(tag_commit(&light, "v0.25.6").unwrap(), commit);
+    assert!(tag_commit("", "v0.25.6").is_err());
+    assert!(tag_commit(&format!("{commit}\trefs/tags/v0.25.60\n"), "v0.25.6").is_err());
+}
+
+#[test]
+fn untar_strips_the_top_folder_and_keeps_what_is_asked() {
+    let mut builder = tar::Builder::new(Vec::new());
+    for (path, data) in [
+        ("tehas-v0.25.6/host/labels.tsv", &b"labels"[..]),
+        ("tehas-v0.25.6/host/env.sh", &b"env"[..]),
+    ] {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(data.len() as u64);
+        h.set_mode(0o644);
+        h.set_cksum();
+        builder.append_data(&mut h, path, data).unwrap();
+    }
+    let raw = builder.into_inner().unwrap();
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut gz, &raw).unwrap();
+    let got = untar(&gz.finish().unwrap(), from_release).unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got["host/labels.tsv"], b"labels");
+}
+
+#[test]
+fn a_tarball_whose_hash_is_not_the_named_one_is_refused() {
+    let key = std::fs::read_to_string(root().join(VENDOR).join(KEY)).unwrap();
+    let err = verify_release(&key, b"data", "", "0000  x", "v0.25.6").unwrap_err();
+    assert!(err.contains("its hash"), "{err}");
+    let line = format!("{}  x", sha256_hex(b"data"));
+    let err = verify_release(&key, b"data", "not a signature", &line, "v0.25.6").unwrap_err();
+    assert!(err.contains("signature"), "{err}");
+}
+
+/// A kit as tehas writes it: files by their path inside the kit, with its
+/// MANIFEST.
+fn kit(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
+    let mut out: BTreeMap<String, Vec<u8>> = files
+        .iter()
+        .map(|(p, d)| ((*p).to_owned(), d.as_bytes().to_vec()))
+        .collect();
+    let mut manifest = String::from("kit 1\n");
+    for (p, d) in &out {
+        manifest.push_str(&format!("file {} {} {p}\n", sha256_hex(d), d.len()));
+    }
+    out.insert(MANIFEST.to_owned(), manifest.into_bytes());
+    out
+}
+
+#[test]
+fn a_kit_holds_to_its_own_manifest() {
+    let good = kit(&[("feed.js", "feed"), ("vendor/solid.js", "solid")]);
+    assert_eq!(check_kit(&good).unwrap(), 1);
+
+    let mut changed = good.clone();
+    changed.insert("feed.js".into(), b"feed!".to_vec());
+    assert_eq!(
+        check_kit(&changed).unwrap_err(),
+        "kit feed.js: not the file its MANIFEST names"
+    );
+    let mut extra = good.clone();
+    extra.insert("more.js".into(), b"".to_vec());
+    assert_eq!(
+        check_kit(&extra).unwrap_err(),
+        "kit more.js: not in its MANIFEST"
+    );
+    let mut missing = good.clone();
+    missing.remove("vendor/solid.js");
+    assert_eq!(
+        check_kit(&missing).unwrap_err(),
+        "kit vendor/solid.js: in its MANIFEST, not in the kit"
+    );
+    let mut unnumbered = good.clone();
+    unnumbered.insert(MANIFEST.into(), b"kit one\n".to_vec());
+    assert!(check_kit(&unnumbered).is_err());
+    let mut none = good;
+    none.remove(MANIFEST);
+    assert!(check_kit(&none).is_err());
+}
+
+#[test]
+fn the_vendored_kit_holds_to_its_own_manifest() {
+    let all = read_folder(&root().join(VENDOR)).unwrap();
+    let inside: BTreeMap<String, Vec<u8>> = all
+        .iter()
+        .filter_map(|(p, d)| Some((p.strip_prefix(KIT)?.to_owned(), d.clone())))
+        .collect();
+    assert_eq!(check_kit(&inside).unwrap(), 1);
+    for want in [
+        "island.js",
+        "feed.js",
+        "state.js",
+        "parts.js",
+        "kit.css",
+        "vendor/solid.js",
+    ] {
+        assert!(inside.contains_key(want), "{want}");
+    }
+}
+
+#[test]
+fn a_kit_from_a_commit_replaces_only_the_kit_and_says_where_it_is_from() {
+    let (m, files) = sample();
+    let mut old = files.clone();
+    old.insert(format!("{KIT}gone.js"), b"old".to_vec());
+    let new: BTreeMap<String, Vec<u8>> = [(format!("{KIT}feed.js"), b"feed".to_vec())].into();
+    let commit = commit('c');
+    let (m2, files2) = with_kit(&m, &old, &new, &commit).unwrap();
+    let Pin::Tag { kit, .. } = &m2.pin else {
+        panic!("{:?}", m2.pin)
+    };
+    assert_eq!(kit.as_ref(), Some(&commit));
+    assert_eq!((m2.name(), &m2.commit), (m.name(), &m.commit));
+    assert!(!files2.contains_key(&format!("{KIT}gone.js")));
+    assert_eq!(files2[&format!("{KIT}feed.js")], b"feed");
+    assert_eq!(without_kit(&files2), files);
+    assert!(differences(&m2, &files2).is_empty());
+
+    let text = m2.render();
+    assert!(text.contains(&format!("\nkit {commit}\n")), "{text}");
+    assert_eq!(Manifest::parse(&text).unwrap(), m2);
+    assert!(Manifest::parse(&text.replace(commit.as_str(), "main")).is_err());
+}
+
+#[test]
+fn the_check_refuses_a_kit_from_a_commit() {
+    let (m, files) = sample();
+    assert_eq!(kit_pin_refused(&m), None);
+    let commit = commit('c');
+    let kit: BTreeMap<String, Vec<u8>> = [(format!("{KIT}feed.js"), b"feed".to_vec())].into();
+    let (pinned, _) = with_kit(&m, &files, &kit, &commit).unwrap();
+    let why = kit_pin_refused(&pinned).expect("a dev pin does not pass");
+    assert!(
+        why.contains(commit.as_str()) && why.contains("v0.25.6"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_commit_pull_names_the_branch_the_commit_and_unsigned() {
+    let (m, files) = sample_commit();
+    let text = m.render();
+    assert!(text.starts_with("# NOT A RELEASE, and unsigned."), "{text}");
+    let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(
+        lines[..3],
+        [
+            format!("branch {TEHAS_BRANCH}"),
+            format!("commit {}", "c".repeat(40)),
+            "unsigned".to_owned(),
+        ]
+    );
+    assert!(
+        !text.contains("\ntag ") && !text.contains("\nrelease "),
+        "{text}"
+    );
+    assert_eq!(Manifest::parse(&text).unwrap(), m);
+    assert!(differences(&m, &files).is_empty());
+
+    let dir = TestDir::new("xtask-vendored-commit");
+    xtask::write(&dir, &m, &files).unwrap();
+    assert_eq!(check_folder(&dir).unwrap(), m);
+    std::fs::write(dir.join("host/labels.tsv"), "tehas:new\n").unwrap();
+    let err = check_folder(&dir).unwrap_err();
+    assert_eq!(
+        err,
+        format!("host/labels.tsv: differs from commit {}", "c".repeat(40))
+    );
+}
+
+#[test]
+fn a_manifest_of_neither_form_or_both_is_refused() {
+    let (m, _) = sample_commit();
+    let text = m.render();
+    let c = "c".repeat(40);
+    for (bad, why) in [
+        (text.replace("unsigned\n", ""), "not marked unsigned"),
+        (
+            text.replace(&format!("branch {TEHAS_BRANCH}\n"), ""),
+            "no branch",
+        ),
+        (text.replace(TEHAS_BRANCH, "main"), "branch main"),
+        (
+            text.replace("unsigned\n", "unsigned\ntag v1.2.0\n"),
+            "one form or the other",
+        ),
+        (
+            text.replace("unsigned\n", &format!("unsigned\nkit {c}\n")),
+            "a kit line",
+        ),
+        (text.replace(&c, &c[..12]), "is not a commit"),
+        (
+            text.replace(&format!("commit {c}\n"), ""),
+            "names no commit",
+        ),
+    ] {
+        let err = Manifest::parse(&bad).unwrap_err();
+        assert!(err.contains(why), "{why}: {err}");
+    }
+    let (t, _) = sample();
+    let tag = t.render();
+    let err =
+        Manifest::parse(&tag.replace("tag v0.25.6\n", "tag v0.25.6\nunsigned\n")).unwrap_err();
+    assert!(err.contains("one form or the other"), "{err}");
+}
+
+#[test]
+fn a_plain_check_takes_only_a_tag_and_check_branch_only_a_commit() {
+    let (tag, _) = sample();
+    let (commit, files) = sample_commit();
+    assert_eq!(pin_refused(&tag, false), None);
+    assert_eq!(pin_refused(&commit, true), None);
+    let why = pin_refused(&commit, false).expect("a plain check refuses a commit pull");
+    assert!(
+        why.contains("unsigned")
+            && why.contains(INDUSTRY_BRANCH)
+            && why.contains(commit.commit.as_str()),
+        "{why}"
+    );
+    let why = pin_refused(&tag, true).expect("check --branch refuses a tag");
+    assert!(why.contains("not a branch pull"), "{why}");
+    let kit: BTreeMap<String, Vec<u8>> = [(format!("{KIT}feed.js"), b"feed".to_vec())].into();
+    let err = with_kit(&commit, &files, &kit, &self::commit('d')).unwrap_err();
+    assert!(err.contains("pull --commit"), "{err}");
+}
+
+#[test]
+fn a_commit_pull_takes_only_a_full_sha() {
+    Commit::parse(&"a".repeat(40)).unwrap();
+    for bad in [
+        "a".repeat(12),
+        TEHAS_BRANCH.to_owned(),
+        "main".to_owned(),
+        "A".repeat(40),
+        "g".repeat(40),
+        format!("{}0", "a".repeat(40)),
+        String::new(),
+    ] {
+        let err = Commit::parse(&bad).unwrap_err();
+        assert!(err.contains("40 lower-case hex"), "{bad}: {err}");
+    }
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.org",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn the_kit_is_taken_from_a_checkouts_committed_files() {
+    let dir = TestDir::new("xtask-kit");
+    let files = kit(&[("feed.js", "feed"), ("vendor/solid.js", "solid")]);
+    for (p, d) in &files {
+        let to = dir.join(KIT).join(p);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, d).unwrap();
+    }
+    std::fs::write(dir.join("README.md"), "not the kit").unwrap();
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "kit"]);
+    // Not committed, so not taken.
+    std::fs::write(dir.join(KIT).join("feed.js"), "edited").unwrap();
+    std::fs::write(dir.join(KIT).join("new.js"), "new").unwrap();
+
+    let (_, got) = pull_kit(&dir, None).unwrap();
+    let want: BTreeMap<String, Vec<u8>> = files
+        .iter()
+        .map(|(p, d)| (format!("{KIT}{p}"), d.clone()))
+        .collect();
+    assert_eq!(got, want);
+
+    std::fs::write(dir.join(KIT).join("feed.js"), "feed?").unwrap();
+    git(&dir, &["commit", "-q", "-am", "edit the kit by hand"]);
+    let err = pull_kit(&dir, None).unwrap_err();
+    assert_eq!(err, "kit feed.js: not the file its MANIFEST names");
+}
+
+#[test]
+fn the_kit_is_taken_at_the_commit_named_and_not_at_head() {
+    let dir = TestDir::new("xtask-kit-at");
+    let first = kit(&[("feed.js", "feed")]);
+    for (p, d) in &first {
+        let to = dir.join(KIT).join(p);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, d).unwrap();
+    }
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "kit"]);
+    let at = String::from_utf8(
+        std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap()
+    .trim()
+    .to_owned();
+    for (p, d) in kit(&[("feed.js", "feed2"), ("press.js", "press")]) {
+        std::fs::write(dir.join(KIT).join(p), d).unwrap();
+    }
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "kit 2"]);
+
+    let (commit, got) = pull_kit(&dir, Some(&at)).unwrap();
+    assert_eq!(commit.as_str(), at);
+    let want: BTreeMap<String, Vec<u8>> = first
+        .iter()
+        .map(|(p, d)| (format!("{KIT}{p}"), d.clone()))
+        .collect();
+    assert_eq!(got, want);
+    let (head, _) = pull_kit(&dir, None).unwrap();
+    assert_ne!(head.as_str(), at);
+
+    let short = pull_kit(&dir, Some(&at[..12])).unwrap_err();
+    assert!(short.contains("40 lower-case hex"), "{short}");
+    let missing = pull_kit(&dir, Some(&"0".repeat(40))).unwrap_err();
+    assert!(missing.contains("no commit"), "{missing}");
+}
+
+#[test]
+fn the_front_pin_names_the_front_of_its_tag_and_its_hash() {
+    assert_eq!(tehas_front("v1.2.0"), "tehas-front-v1.2.0-linux-x86_64");
+    let pin = front_pin("v1.2.0", b"front");
+    let lines: Vec<&str> = pin.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(
+        lines,
+        [
+            "tag v1.2.0".to_owned(),
+            format!(
+                "file {} tehas-front-v1.2.0-linux-x86_64",
+                sha256_hex(b"front")
+            ),
+        ]
+    );
+    let committed = std::fs::read_to_string(root().join(FRONT_PIN)).unwrap();
+    assert!(committed.starts_with("# The tehas front"), "{committed}");
+}
+
+#[test]
+fn a_front_with_no_good_signature_is_refused() {
+    let key = std::fs::read_to_string(root().join(VENDOR).join(KEY)).unwrap();
+    let err = verify_front(&key, b"front", "not a signature", "v1.2.0").unwrap_err();
+    assert!(
+        err.contains("tehas-front-v1.2.0-linux-x86_64's signature"),
+        "{err}"
+    );
+}
+
+#[test]
+fn the_pin_file_names_what_the_manifest_names() {
+    for (m, files) in [sample(), sample_commit()] {
+        let dir = TestDir::new("xtask-vendored-pin");
+        xtask::write(&dir, &m, &files).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join(PIN)).unwrap(), m.name());
+        assert_eq!(check_folder(&dir).unwrap(), m);
+        std::fs::write(dir.join(PIN), "v9.9.9").unwrap();
+        let err = check_folder(&dir).unwrap_err();
+        assert!(err.starts_with("PIN: \"v9.9.9\""), "{err}");
+        std::fs::remove_file(dir.join(PIN)).unwrap();
+        assert!(check_folder(&dir).unwrap_err().starts_with("PIN: "));
+    }
+}
+
+// `a_commit_source_with_every_file_and_the_trusted_key_is_taken`, which
+// took a commit's whole source through `take_commit`, is left out with
+// that step: the commit-pull form is industry's, and the Interface's
+// vendored folder is only ever a signed tag. `RELEASE_FILES`, `LEGAL` and
+// the commit-pull manifest forms are still held by the tests above.

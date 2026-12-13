@@ -8,11 +8,22 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The sync helper (A9): sha2 hashes the copied files against the record,
-# toml_edit reads the record and rewrites it in place. The versions and
-# the bare feature sets follow industry's workspace at the sync tag.
+# The vendoring of `cargo xtask tehas` (A3): the tarball's gzip and tar, the
+# release key's minisign and the manifest's SHA-256, as tehas-industry
+# holds them at v2.1.0-beta.2. The sync helper (A9): sha2 hashes the copied
+# files against the record, toml_edit reads the record and rewrites it in
+# place. The versions and the bare feature sets follow industry's workspace
+# at the sync tag.
+flate2.workspace = true
+minisign-verify.workspace = true
 sha2.workspace = true
+tar.workspace = true
 toml_edit.workspace = true
+# The theme `cargo xtask web` reads, from the site crate (A4): industry's
+# xtask imports site::theme, and this one now reads it through
+# tehas-interface-site. The coexistence copy this replaces retired when
+# A4 merged.
+tehas-interface-site = { path = "../site" }
 
 [lints]
 workspace = true
