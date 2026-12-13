@@ -84,6 +84,12 @@ alphas, then betas (the API frozen from beta.1), release candidates, the
 final. The Interface's own public surface starts empty and only adds
 within 2.x.
 
+## Licence
+
+Apache-2.0, as tehas-industry (the owner, 2026-12-13), with the same
+holders in `NOTICE`. The repository stays private until the owner makes
+it public.
+
 ## The standard
 
 The Interface follows whatever tehas-standard line the 2.2 core follows
@@ -97,5 +103,3 @@ other core repositories do.
 
 - The kit moving here from tehas-factory.
 - tehas-standard rule A7 ("the industry serves the pages") reworded.
-- The licence. tehas-industry is Apache-2.0; this repository has none
-  until the owner says.
