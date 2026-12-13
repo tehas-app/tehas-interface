@@ -13,4 +13,4 @@ Nothing is built yet. The first target is v2.2.0, released with the 2.2
 set of tehas-factory and tehas-industry, through alphas, betas and release
 candidates to the final. See [the plan](docs/plans/2026-12-13-interface.md).
 
-Apache-2.0, see `LICENSE` and `NOTICE`. Private for now.
+Apache-2.0, see `LICENSE` and `NOTICE`.

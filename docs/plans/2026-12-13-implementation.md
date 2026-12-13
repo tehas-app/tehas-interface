@@ -574,8 +574,7 @@ At tehas-industry v2.1.0-beta.2:
 One fact shapes the design: `/annex/obeya/*` is not Obeya's API. It is
 industry's API, which Obeya's plant calls with its key and the person's
 frame session (`docs/contract.md`, "The routes Obeya and the wizard call
-on the workshop"; Obeya's caller is `crates/adapters/src/industry/read.rs`
-in tehas-annex-obeya). A door that forwarded `/annex/obeya/...` to Obeya's
+on the workshop"; the caller is Obeya's industry adapter). A door that forwarded `/annex/obeya/...` to Obeya's
 plant would send the plant its own calls. So the end state has two
 doors, and section 10 plans both:
 
@@ -619,7 +618,7 @@ step needs compatibility code for a URL.
 
 | # | Question or risk | Who decides |
 | --- | --- | --- |
-| Q1 | tehas-industry is public and tehas-interface is private. A public crate with a git dependency on a private repository cannot be built by anyone outside, and its CI needs a credential. Either the Interface goes public by B5, or CI holds a read credential (a secret) and outside builds break | the owner |
+| Q1 | Settled: the owner made tehas-interface public on 2026-12-13, so tehas-industry, which is public, can take its crates with no credential. How it takes them (a vendored path crate as with `tehas-ports`, or a git source allowed in `deny.toml`) is Q2 and Q3. | the owner |
 | Q2 | The decided pattern says "the same as `tehas-ports`". `tehas-ports` is not a git dependency: `cargo xtask tehas pull` vendors it into `vendor/tehas/console/ports/` and the workspace builds it as a path crate (`Cargo.toml` line 89, `docs/specs/2026-11-23-taking-tehas-ports.md`). Keep the git dependency (this plan), or vendor the Interface the same way (no credential, but the source lands in the public industry repository, which publishes it) | the owner, with Q1 |
 | Q3 | `deny.toml` denies every git source (`unknown-git = "deny"`, `allow-git = []`) | the programme manager |
 | Q4 | The Interface's standard pin in window A: `std4` until the std5 stamp, or no pin | the programme manager |
@@ -652,9 +651,6 @@ step needs compatibility code for a URL.
 - `crates/wizard` has a front end of its own, not named in the brief.
 - `tehas-ports` is vendored, not a git dependency, and `deny.toml` forbids
   git dependencies (Q2, Q3).
-- tehas-docs `wiki/decisions/small-cores.md` at d9f0f04 has no section
-  "A third core package: the Interface" (unverified whether it is written
-  elsewhere).
 
 ## 10. The second workstream: the router built from registrations
 

@@ -19,10 +19,10 @@ It is a library and a set of files, not a program:
   it here.
 
 tehas-industry takes the crates pinned by tag and serves the pages and
-files from its own axum server. How it takes them is open: industry
-vendors `tehas-ports` as a path crate (`cargo xtask tehas pull`) and its
-`deny.toml` refuses git sources, and industry is public while this
-repository is private (see the implementation plan, Q1). No new program,
+files from its own axum server. How it takes them is for the 2.2
+window: industry vendors `tehas-ports` as a path crate (`cargo xtask
+tehas pull`) and its `deny.toml` refuses git sources (the implementation
+plan, Q2 and Q3). No new program,
 unit, port, setting or secret on a host.
 
 ## What moves here, and what stays
@@ -90,8 +90,8 @@ within 2.x.
 ## Licence
 
 Apache-2.0, as tehas-industry (the owner, 2026-12-13), with the same
-holders in `NOTICE`. The repository stays private until the owner makes
-it public.
+holders in `NOTICE`. Public since 2026-12-13, so tehas-industry, which is
+public, can take its crates (the implementation plan, Q1).
 
 ## The standard
 
