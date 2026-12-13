@@ -1,0 +1,17 @@
+[package]
+name = "tehas-interface-site"
+description = "The Interface's page layer, moved from tehas-industry's site crate at v2.1.0-beta.2: the one HTML escape and the askama escaper, the one Markdown renderer, the theme and fonts, and the plain number words of the pages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+askama.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -5,6 +5,7 @@ resolver = "2"
 # them: a2ui (A2), site (A4), pages (A5), model (P1 to P3), routes and
 # server (R1, R2), views (U2a), auth (U3a).
 members = [
+    "crates/site",
     "crates/xtask",
 ]
 
