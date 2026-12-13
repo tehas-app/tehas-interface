@@ -1,0 +1,8 @@
+# The pages are templates among the files they load, and every value they
+# write goes through the one HTML escape, the site crate's.
+[general]
+dirs = ["assets"]
+
+[[escaper]]
+path = "interface_site::Html"
+extensions = ["html"]

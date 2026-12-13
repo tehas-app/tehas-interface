@@ -1,0 +1,22 @@
+[package]
+name = "tehas-interface-pages"
+description = "The Interface's pages, moved from tehas-industry's workshop crate at v2.1.0-beta.2: the page structs and their askama templates, the ticket page's parts drawn from its JSON, and the pages' scripts and styles under assets/"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+askama.workspace = true
+# The pages' one `<time>`, `when`, reads the clock to format a moment.
+chrono.workspace = true
+# The one escape, the escaper, the Markdown renderer, the theme and the
+# plain number words, from the Interface's site crate (A4). The dependency
+# is named as industry will pin it (the plan's section 4.4), so the
+# templates and the moved code name it as they always did.
+interface-site = { package = "tehas-interface-site", path = "../site" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

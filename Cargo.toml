@@ -6,6 +6,7 @@ resolver = "2"
 # server (R1, R2), views (U2a), auth (U3a).
 members = [
     "crates/a2ui",
+    "crates/pages",
     "crates/site",
     "crates/xtask",
 ]
