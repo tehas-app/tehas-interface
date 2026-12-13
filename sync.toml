@@ -195,3 +195,438 @@ industry = "vendor/tehas/host/fun/theme-beesknees26.css"
 here = "vendor/tehas/host/fun/theme-beesknees26.css"
 sha256 = "b7015abbcd3bcf4a64fee91e36bd58b343ae576b2d8a200f81769d61fc5f279d"
 mode = "verbatim"
+
+# The a2ui crate (A2) and its vendored api input (decision 135).
+
+[[file]]
+industry = "crates/a2ui/Cargo.toml"
+here = "crates/a2ui/Cargo.toml"
+sha256 = "ab5b4fcb342b79f571970ef2a0f55926170c9ea0f1887e4fd55101e541c47186"
+mode = "edited"
+reason = "package renamed tehas-interface-a2ui; [lib] name kept a2ui (plan 1.1)"
+
+[[file]]
+industry = "crates/a2ui/src/json.rs"
+here = "crates/a2ui/src/json.rs"
+sha256 = "b114b5576063c72cb9545679f56011cd417b663b427cfeda8a8083a8d830346d"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/src/lib.rs"
+here = "crates/a2ui/src/lib.rs"
+sha256 = "91f698b8a61f5f5d165e471e7c21f9f315288d2d2407cf90347d309d5563cb8d"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/src/message.rs"
+here = "crates/a2ui/src/message.rs"
+sha256 = "ff60e24060e10766857e88f2d3b050e24fb4e8a346452b891b568077d1d4d52e"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/src/pointer.rs"
+here = "crates/a2ui/src/pointer.rs"
+sha256 = "5bb78f29650543db0db9ddcb20e25c97cad6949ebdf6357e14e50349048daf1a"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/src/reader.rs"
+here = "crates/a2ui/src/reader.rs"
+sha256 = "240edae86e36a1934d835613bf9c7d31609a9e6ca4317667135826a740590bd3"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/src/render.rs"
+here = "crates/a2ui/src/render.rs"
+sha256 = "61c6d07ba115fe2ca99a8f354773809150567cd60e7f8e3ba2d5a680e54ccfe5"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/LICENSE"
+here = "crates/a2ui/tests/cases/LICENSE"
+sha256 = "8c8b5b632d56c4c1658296963c693db5396772a33caaddb9a22593c4155c437a"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/README.md"
+here = "crates/a2ui/tests/cases/README.md"
+sha256 = "a44d5019f05e2df5e2d72528992f810ca923908999b7c3a629c53f26c3b18efe"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/button_checks.json"
+here = "crates/a2ui/tests/cases/button_checks.json"
+sha256 = "1fafaab78eaca43beab1c2b5193a6378dc0c5098b37b2f4b5145867e7ccc752d"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/call_function_message.json"
+here = "crates/a2ui/tests/cases/call_function_message.json"
+sha256 = "9854d2b3c75638f228d398cd77ff1fd4a837889dedb2ce333818569bc36e9fba"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/catalog.basic.json"
+here = "crates/a2ui/tests/cases/catalog.basic.json"
+sha256 = "d4ce11f8fff2da8d5fd0b2793db524f6aa7eef541eefb6fe2b71f0efc17cbfa9"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/checkable_components.json"
+here = "crates/a2ui/tests/cases/checkable_components.json"
+sha256 = "ac34b896ba215368a528d6ca37adaae19795dcbf872bb0b33e2df0348bd667d2"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/contact_form_example.jsonl"
+here = "crates/a2ui/tests/cases/contact_form_example.jsonl"
+sha256 = "3aebbac244c539bfd2c2c80ef657e215a86bd6338f793996766c5b52b9165e04"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/contact_form_example_test.json"
+here = "crates/a2ui/tests/cases/contact_form_example_test.json"
+sha256 = "212c4ba0d21b7747c91470749b70df5d21e21bbaec638d287c50b0c3d550da82"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/dynamic_value_validation.json"
+here = "crates/a2ui/tests/cases/dynamic_value_validation.json"
+sha256 = "7b6ebaae9257c66b624cc5c79312f88154bd3c8b2b1e8af512556fc6a58ad065"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/function_catalog_validation.json"
+here = "crates/a2ui/tests/cases/function_catalog_validation.json"
+sha256 = "aa340b56e0aa97e941b52d7f06ed558d0eef8a60588899bee2db5b6f0d75b51b"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/icon_checks.json"
+here = "crates/a2ui/tests/cases/icon_checks.json"
+sha256 = "1c26b1f353212fec66e9482c0f9a17db9051edf19f63237bc29fc829dbe3d58f"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/initial_state_validation.json"
+here = "crates/a2ui/tests/cases/initial_state_validation.json"
+sha256 = "5f5daeaf0dafeafc1d6f1fb54905256d5b85f9a8205488461f7b9a5383323e1e"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/tabs_checks.json"
+here = "crates/a2ui/tests/cases/tabs_checks.json"
+sha256 = "390e42fab63f9c2918f094177b32d88c2d50661d71737abe77a03969618f451b"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/testing_catalog.json"
+here = "crates/a2ui/tests/cases/testing_catalog.json"
+sha256 = "12a5f4dc96b7973596035f92ab5af2d6cd6be1045d32a71a72e55426a4d54807"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/cases/text_variants.json"
+here = "crates/a2ui/tests/cases/text_variants.json"
+sha256 = "c104f9ffd0ea02225d247ee50fd77f2b9b00eeb9c297e69a82d297237f39bf80"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/it/apply.rs"
+here = "crates/a2ui/tests/it/apply.rs"
+sha256 = "9ae131adabe2e819d4339f917bc54ecc19003f12f430078ef63de2694dc6728c"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/it/conformance.rs"
+here = "crates/a2ui/tests/it/conformance.rs"
+sha256 = "3d24bd1f881d5c0988e8a961c67cd42d5439469d536dcd69224670f09000b95f"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/it/envelope.rs"
+here = "crates/a2ui/tests/it/envelope.rs"
+sha256 = "81b5efea8cbf8f9aeb9706ffcf74eca6ec64419ceff130e5cb98655c1a690e0e"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/it/main.rs"
+here = "crates/a2ui/tests/it/main.rs"
+sha256 = "0348417e18d1d42a188f12d08826a01e9107be24ddecb3a8ccea93c2d71060c7"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/a2ui/tests/it/render.rs"
+here = "crates/a2ui/tests/it/render.rs"
+sha256 = "e1d248305e0786c53bebb5e7ce0f3ef65e43bcc2967e93c8a5bd69c9968aea0f"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/LICENSE"
+here = "api/a2ui/LICENSE"
+sha256 = "8c8b5b632d56c4c1658296963c693db5396772a33caaddb9a22593c4155c437a"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/MANIFEST"
+here = "api/a2ui/MANIFEST"
+sha256 = "c9914503472bee5984b4301775ebd02715a86c4750da3198a4c0dd4340a911b4"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/README.md"
+here = "api/a2ui/README.md"
+sha256 = "ac49133dd363afe3410c0f53f04ecfb94a3f82cd7571a403e54f5b2e7faad353"
+mode = "edited"
+reason = "one line appended, ruled in decision 135: read-only vendored input, never served, industry owns api/ through 2.x"
+
+[[file]]
+industry = "api/a2ui/agent_capabilities.json"
+here = "api/a2ui/agent_capabilities.json"
+sha256 = "6a4282dfb26af95a73d960572a31b91c5d5c89d1f9e54cbb8d24c599afcbc3a2"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/agent_to_renderer.json"
+here = "api/a2ui/agent_to_renderer.json"
+sha256 = "2f575f783fdda0e4d175fe5d331661655e4a4901613262322792dae7e823761d"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/agent_to_renderer_list.json"
+here = "api/a2ui/agent_to_renderer_list.json"
+sha256 = "3d3fef882fe5cc22932d3a91713defaeeb329126200954c06bf9f2c56df51c56"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/agent_to_renderer_list_wrapper.json"
+here = "api/a2ui/agent_to_renderer_list_wrapper.json"
+sha256 = "e306af2521e731db673415115d55b3d0e66453945c071e34298b4cb1dff88014"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/catalog_definition.json"
+here = "api/a2ui/catalog_definition.json"
+sha256 = "836a48b2deb7ae76c3b68cb4e79c2faa24cba36d4d5396474894796797364d44"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/common_types.json"
+here = "api/a2ui/common_types.json"
+sha256 = "c4e78305be1de73eecb37f8179ba169730250611703683af291b18135a6430dc"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/renderer_capabilities.json"
+here = "api/a2ui/renderer_capabilities.json"
+sha256 = "3ebd2889764d892df16d034643ecd9e3a3fc02f298fa05577b95d9e287e703de"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/renderer_data_model.json"
+here = "api/a2ui/renderer_data_model.json"
+sha256 = "16f7d6a9aa31fed6fd3a1deb924db14a759ff6514bfe386a0dca8c48389cdbc8"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/renderer_to_agent.json"
+here = "api/a2ui/renderer_to_agent.json"
+sha256 = "58ecde02101f0f37566b5e238dc6ef6af628c3ff312fce0e17ab7670b7215465"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/renderer_to_agent_list.json"
+here = "api/a2ui/renderer_to_agent_list.json"
+sha256 = "98899d7d16222207af3bfd9aab12aa7b8f68dc8b5267dcf76d867236235ec5d8"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/renderer_to_agent_list_wrapper.json"
+here = "api/a2ui/renderer_to_agent_list_wrapper.json"
+sha256 = "a0dbcaf2340def4485c287c19888aa81041ddee75e5717129457d4a39fbcc593"
+mode = "verbatim"
+
+[[file]]
+industry = "api/a2ui/sample.json"
+here = "api/a2ui/sample.json"
+sha256 = "7df58a955dfcd5241bfd5631df8fd291eb02d66f2f9a12304d5395517d64202f"
+mode = "verbatim"
+
+[[file]]
+industry = "api/chat-catalog.schema.json"
+here = "api/chat-catalog.schema.json"
+sha256 = "a400f270a6af1c4e27242e0a4721f02e6bd7e69e3cd4fe17cb9be87e474c0577"
+mode = "verbatim"
+
+# The site crate (A4).
+
+[[file]]
+industry = "crates/site/Cargo.toml"
+here = "crates/site/Cargo.toml"
+sha256 = "771bb1b2a87989f56e44e2ad5b143e240dfce3c28d5bfbd3bedcc1b5cc1f948e"
+mode = "edited"
+reason = "written here: package tehas-interface-site, dependencies from the workspace's 4.2 set"
+
+[[file]]
+industry = "crates/site/src/lib.rs"
+here = "crates/site/src/html.rs"
+sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+mode = "edited"
+reason = "slice of lib.rs lines 167-198 at the tag (escape, Html); module doc added, askama's Escaper import brought in with it"
+
+[[file]]
+industry = "crates/site/src/lib.rs"
+here = "crates/site/src/lib.rs"
+sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+mode = "edited"
+reason = "written here: the wiring of the four pieces; industry's lib.rs holds the escaper import and more"
+
+[[file]]
+industry = "crates/site/src/markdown.rs"
+here = "crates/site/src/markdown.rs"
+sha256 = "530d359f5e10c6dac28dbb075d4fee4a626c0eef94bb725a0308dfac13c936ca"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/src/usage.rs"
+here = "crates/site/src/numbers.rs"
+sha256 = "0a2a60b1eb5019316345440cc5955a911389ab28dc0b9c748fe1d40b4f200bc0"
+mode = "edited"
+reason = "full, compact, plural, ago taken from usage.rs (docs 189-245); pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry"
+
+[[file]]
+industry = "crates/site/src/theme.rs"
+here = "crates/site/src/theme.rs"
+sha256 = "81f9bb450db75bba6a789774feae148251651080bf4eb35cdda729baa54bd41a"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/site/tests/it/main.rs"
+here = "crates/site/tests/it/main.rs"
+sha256 = "6a1b4542c312fcfec49af6208136051bb8263a08abfabdd71c3705feea8a0b88"
+mode = "edited"
+reason = "industry's harness with the mods for gzip, kit and modules dropped: one module here, markdown; its doc header kept verbatim"
+
+[[file]]
+industry = "crates/site/tests/it/markdown.rs"
+here = "crates/site/tests/it/markdown.rs"
+sha256 = "5757c1bbedb229c98f8eb15573a42e003e5109f27d95bfeda74e14eeefc5001e"
+mode = "edited"
+reason = "use path site:: to tehas_interface_site::, nothing else"
+
+# The prototype and its oracle (A7).
+
+[[file]]
+industry = "prototype/README.md"
+here = "prototype/README.md"
+sha256 = "6faca7a6c8651a25c04dd0771a4d008fd1843901c9421a974bd93c55bffc539c"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/index.html"
+here = "prototype/index.html"
+sha256 = "8015790adf653387880b351ce46edef20975af4ab17647224cd24136a36fed82"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit.sha256"
+here = "prototype/oracle/kit.sha256"
+sha256 = "c4a43a576f2c6699446eb9181adb26ec780a4887baea67619e7e1b1b00791463"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/browser.js"
+here = "prototype/oracle/kit/browser.js"
+sha256 = "9eef44b5df5291b9978c6ff637f0a21d0f1556a82c07e9b75f8d915e08f9486f"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/config.js"
+here = "prototype/oracle/kit/config.js"
+sha256 = "1d9d18a26a04ba99e1ccec56a55a28618889f499b0545ea53e5bd2ebeaee2e03"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/driver-built.js"
+here = "prototype/oracle/kit/driver-built.js"
+sha256 = "de858b891089984f52e10e1d3226228135485b086c4ab444ac25448976d4bf84"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/driver-prototype.js"
+here = "prototype/oracle/kit/driver-prototype.js"
+sha256 = "7135b3794452bd6e6731c2ae247d4d47d6ce135c951c1d27ee90e24bd2065dd5"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/fresh.js"
+here = "prototype/oracle/kit/fresh.js"
+sha256 = "9931d7450eaed0548152cb87aef38324c56bbabafc7af54320659a32d50f969f"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/harness.js"
+here = "prototype/oracle/kit/harness.js"
+sha256 = "67e0940f6962100f83a01e7eb11c096bab104653c8bf8f16d80dbfcf8a2f59b3"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/page.js"
+here = "prototype/oracle/kit/page.js"
+sha256 = "0a5988219e1fc8a0625ff3d65ba37ae9237ca20be8fb1531d6c74ecd848f2383"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/poll.js"
+here = "prototype/oracle/kit/poll.js"
+sha256 = "2f388bcf3bf4abf66c7c2ed4c73da6e6a1ca7b26f12cb3e0b54130b238cc44b7"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/run.js"
+here = "prototype/oracle/kit/run.js"
+sha256 = "d6ceb780f60c352a47937331c2bb68a5303e3c37d2828ee3dd3602b3fe5aed5a"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/scenario.js"
+here = "prototype/oracle/kit/scenario.js"
+sha256 = "8197de794f566eebdfcde15efd6c27842d17f483773935a5d96e890b9dc9cbe5"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/serve.js"
+here = "prototype/oracle/kit/serve.js"
+sha256 = "dd6e1f4c09c485dd4fa79bff3afaf3927ddfd11427363e7209538d95733ac680"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/kit/types.js"
+here = "prototype/oracle/kit/types.js"
+sha256 = "33d2072c48ee3859c13c04e2c156ef270a871aa30ca5d42f5e716310c33fb8c6"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/oracle.config.js"
+here = "prototype/oracle/oracle.config.js"
+sha256 = "16fefd48fec162881fa3def9f103de042366bf5e926894a51e931834e5cc7a8f"
+mode = "edited"
+reason = "the built section and its header lines taken out: the prototype run only; the built run stays in industry until B7 (risk R6)"
+
+[[file]]
+industry = "prototype/oracle/package-lock.json"
+here = "prototype/oracle/package-lock.json"
+sha256 = "00a5f6f2f92a192b9e7999010b4f39b5c6ef322280f68cc051782cdd9a827cb3"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/package.json"
+here = "prototype/oracle/package.json"
+sha256 = "2497c1f825c39d19981e7d006de3ce2312c6c09dd508a69c31fdd74fc5e67c94"
+mode = "verbatim"
+
+[[file]]
+industry = "prototype/oracle/scenarios.js"
+here = "prototype/oracle/scenarios.js"
+sha256 = "d6ec2d38f4b95bba6d91186b4cce1583c0a9eed5244dfbc89df37ab7becfa9fc"
+mode = "verbatim"
