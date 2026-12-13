@@ -415,6 +415,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tehas-interface-a2ui"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tehas-interface-site"
 version = "2.2.0-alpha.1"
 dependencies = [
