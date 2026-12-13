@@ -279,16 +279,29 @@ fn load(text: &str) -> Result<Sync, Vec<String>> {
     })
 }
 
+/// True of a character that cannot continue an identifier: the name of
+/// a constant ends at the first of these.
+fn non_ident(c: char) -> bool {
+    !c.is_alphanumeric() && c != '_'
+}
+
 /// The block of one constant: its doc comment and attribute lines and
 /// the definition itself, from the first such line above `pub const
 /// <name>` to the line that ends it. `None` is a file without that
-/// name, or one whose definition never ends. Both sides of the law are
-/// compared on this block, so a dropped doc comment is a drift too.
+/// name — a suffixed rename is not this constant — or one whose
+/// definition never ends. Both sides of the law are compared on this
+/// block, so a dropped doc comment is a drift too.
 fn const_block(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(bytes).ok()?;
     let lines: Vec<&str> = text.lines().collect();
-    let head = format!("pub const {name}");
-    let def = lines.iter().position(|l| l.starts_with(&head))?;
+    let def = lines.iter().position(|l| {
+        // The name ends where an identifier cannot continue: a copy
+        // renamed with a suffix is not this constant.
+        l.strip_prefix("pub const ").is_some_and(|rest| {
+            rest.strip_prefix(name)
+                .is_some_and(|after| after.starts_with(non_ident))
+        })
+    })?;
     let mut start = def;
     while start > 0
         && (lines[start - 1].trim_start().starts_with("///")
@@ -900,6 +913,17 @@ mod tests {
         // A copy that lost the constant altogether says so, as does one
         // that never had it.
         fs::write(here.join("parts.rs"), "use serde_json::Value;\n").unwrap();
+        let lines = check_lines(&sync, None, &checkout, &here);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("no pub const"), "{}", lines[0]);
+
+        // A copy renamed with a suffix is no match either: a name ends
+        // where an identifier cannot continue.
+        fs::write(
+            here.join("parts.rs"),
+            "pub const FILE_MAX_X: u64 = 1 << 20;\n",
+        )
+        .unwrap();
         let lines = check_lines(&sync, None, &checkout, &here);
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("no pub const"), "{}", lines[0]);

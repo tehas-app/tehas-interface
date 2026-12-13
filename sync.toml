@@ -858,7 +858,7 @@ industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
 sha256 = "3ee25f4eeab2306a6da4663d78b685ca4fe35ae9e1cb8cde858d270f3a8173fd"
 mode = "edited"
-reason = "use paths to the site crate, and the four constants of workshop's attach.rs (ACCEPT, FILE_MAX, FILES_MAX, FILES_TOTAL) copied byte-identical per decision 200; the [[const]] law holds them to it"
+reason = "use paths and the module doc to the site crate, and the four constants of workshop's attach.rs (ACCEPT, FILE_MAX, FILES_MAX, FILES_TOTAL) copied byte-identical per decision 200 with their four call sites reading the local copies; the [[const]] law holds them to it"
 
 # The four attach limits ticket_parts.rs carries by hand (decision 200):
 # the law of the check compares each block, docs and definition, against
