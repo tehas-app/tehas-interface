@@ -9,6 +9,8 @@
 
 use std::process::exit;
 
+mod sync;
+
 /// The commands the gate names, and the ticket that makes each one real.
 const PENDING: &[(&str, &str)] = &[
     (
@@ -23,7 +25,6 @@ const PENDING: &[(&str, &str)] = &[
         "types",
         "A3 brings it (from industry's crates/xtask/src/types.rs)",
     ),
-    ("sync", "A9 brings it (the sync helper and sync.toml)"),
 ];
 
 fn main() {
@@ -35,6 +36,10 @@ fn main() {
         }
         exit(2);
     };
+    // A9 brought `sync` for real; the rest of the list is still the stub's.
+    if cmd == "sync" {
+        exit(sync::run(&args.collect::<Vec<String>>()));
+    }
     match PENDING.iter().find(|(name, _)| *name == cmd) {
         Some((_, note)) => {
             println!("xtask {cmd}: the A1 stub answers, nothing checked; {note}");
