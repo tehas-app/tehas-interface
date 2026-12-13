@@ -19,6 +19,11 @@ minisign-verify.workspace = true
 sha2.workspace = true
 tar.workspace = true
 toml_edit.workspace = true
+# The theme `cargo xtask web` reads, from the site crate (A4): industry's
+# xtask imports site::theme, and this one now reads it through
+# tehas-interface-site. The coexistence copy this replaces retired when
+# A4 merged.
+tehas-interface-site = { path = "../site" }
 
 [lints]
 workspace = true

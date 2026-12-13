@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use crate::sha256_hex;
-use crate::theme;
+use tehas_interface_site::theme;
 
 /// Where a crate's pages find their files: a folder, from the repository's
 /// root, and the names taken from it, or every file when `only` is empty.

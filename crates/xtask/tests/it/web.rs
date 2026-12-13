@@ -10,8 +10,8 @@
 
 use std::io::Write as _;
 
+use tehas_interface_site::theme;
 use xtask::root;
-use xtask::theme;
 use xtask::web::{
     File, HASH_LEN, PAGES_ASSETS, PAGES_TARGET, Source, TARGETS, Target, constant, generate,
     hashed_name, imports, kind, plain_graph, relative, resolve, rustfmt, target_files, text,
