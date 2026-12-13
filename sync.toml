@@ -637,7 +637,7 @@ industry = "crates/workshop/Cargo.toml"
 here = "crates/pages/Cargo.toml"
 sha256 = "54c7dd41850e6a0c1bed00285687ca74e43c885db87be5381a0906578ae63d6d"
 mode = "edited"
-reason = "written here: the package tehas-interface-pages, dependencies the plan's 4.2 set and the interface-site path (plan 4.4)"
+reason = "written here: the package tehas-interface-pages, dependencies the plan's 4.2 set and the interface-site path (plan 4.4); the A6 tests add [dev-dependencies] sha2 for the prototype kit's hash-list check"
 [[file]]
 industry = "crates/workshop/askama.toml"
 here = "crates/pages/askama.toml"
@@ -879,3 +879,106 @@ name = "FILES_MAX"
 industry = "crates/workshop/src/attach.rs"
 here = "crates/pages/src/ticket_parts.rs"
 name = "FILES_TOTAL"
+
+[[file]]
+industry = "crates/workshop/tests/ask_page.js"
+here = "crates/pages/tests/ask_page.js"
+sha256 = "aa908a7d7b758a330b04f1f81bec49ff06ed5b3f9fa696c67d379801fd18f11d"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/chat_models.test.mjs"
+here = "crates/pages/tests/chat_models.test.mjs"
+sha256 = "286acb94a9dcfbb42bebd95f07da47944b1f248fa3d961290af197e46bad8b75"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/kit_page.js"
+here = "crates/pages/tests/kit_page.js"
+sha256 = "f2ee9520922e2bce9c5731c033c685b2360c2c30ba62dee5ebfb4f7f35305dff"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/landing_models.test.mjs"
+here = "crates/pages/tests/landing_models.test.mjs"
+sha256 = "59986deb026b1e8f004a803f7d2d93d7c3dc91e3f94c821f269a2a92875a7814"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/ticket_models.test.mjs"
+here = "crates/pages/tests/ticket_models.test.mjs"
+sha256 = "e69e3627f7169a452159213fca13cd13ad17af1f5b0806a23176660467740337"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/it/browser.rs"
+here = "crates/pages/tests/it/browser.rs"
+sha256 = "9b539867ba70cdb13e0a5d168a2da622f1facd13d46049bdef7222ad8646b19a"
+mode = "edited"
+reason = "the runner imported from crate::support::browser in place of the testing crate, and the test pages' paths rewritten to crates/pages/assets"
+
+[[file]]
+industry = "crates/workshop/tests/it/islands.rs"
+here = "crates/pages/tests/it/islands.rs"
+sha256 = "bb596e50382155b3229c9e14d038c4933270250f0bcc3ac75bffe66e713e61b8"
+mode = "edited"
+reason = "the ratchet checks retargeted to the pages' own scripts; NO_DRAWING, the per-site loops and the module doc lost their wizard arms — the wizard is dropped, not moved (owner decisions 90 through 93 and 115, industry tehas-app/tehas-industry#2745)"
+
+[[file]]
+industry = "crates/workshop/tests/it/kit.rs"
+here = "crates/pages/tests/it/kit.rs"
+sha256 = "30589680e99f75d9e47991211316233f805d4f27000a524630ca0b45da52937d"
+mode = "edited"
+reason = "the single-copy check covers the pages' scripts alone; the wizard arm of the site loop dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745)"
+
+[[file]]
+industry = "crates/workshop/tests/it/main.rs"
+here = "crates/pages/tests/it/main.rs"
+sha256 = "8daa32bc0b18b6ae29fa8371562759a47b9a272617cdc565961f5838f0e7cda0"
+mode = "edited"
+reason = "seven modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9, and the property suite arrives with B1's sync from v2.1.0-beta.3 (decision 205)"
+
+[[file]]
+industry = "crates/workshop/tests/it/pages.rs"
+here = "crates/pages/tests/it/pages.rs"
+sha256 = "5c1669e3ff8800ae7bf4b6ebccffc8d3a3d95d05903e736ef227fa2993c6d7c1"
+mode = "edited"
+reason = "the eight page and escape tests kept; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9"
+
+[[file]]
+industry = "crates/workshop/tests/it/prototype_kit.rs"
+here = "crates/pages/tests/it/prototype_kit.rs"
+sha256 = "a81535cbfdc8b676c47dcd786909ee70da8902f4bfa755a16f7d6a0a7fd90858"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/it/support.rs"
+here = "crates/pages/tests/it/support.rs"
+sha256 = "b49e0fdb555a48464aa26a14371ea9def0b61dbf6896f6456e8a79e76f3bd986"
+mode = "edited"
+reason = "the fixtures and stubs the kept tests use; the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745)"
+
+[[file]]
+industry = "crates/testing/src/browser.rs"
+here = "crates/pages/tests/it/support/browser.rs"
+sha256 = "5967745eb861898ed9ffbe8dbce6604338e34f7fcd7fcf6b8a3a3451f7c3e029"
+mode = "edited"
+reason = "written here: the testing crate's headless-browser runner, brought in as a test-only module of the pages crate because the interface ships no testing crate (plan 4.4)"
+
+[[file]]
+industry = "crates/testing/src/node.rs"
+here = "crates/pages/tests/it/support/node.rs"
+sha256 = "c015d83be130d9d916c12c33410e75377c4d2ebbf36bb6b905f0ee72328737ca"
+mode = "edited"
+reason = "written here: the testing crate's Node runner, brought in as a test-only module of the pages crate because the interface ships no testing crate (plan 4.4)"
+
+[[file]]
+industry = "crates/workshop/tests/it/ticket_parts.rs"
+here = "crates/pages/tests/it/ticket_parts.rs"
+sha256 = "e7681c251d539b71ba9d645462a44f558e24547cd649184800f0e6f98692aede"
+mode = "edited"
+reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte"
