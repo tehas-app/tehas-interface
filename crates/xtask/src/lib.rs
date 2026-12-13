@@ -1,0 +1,1147 @@
+//! The one route for the factory's files into this repository: `cargo xtask
+//! tehas pull <tag>` takes them from that tehas release and writes them to
+//! `vendor/tehas/` with a manifest naming the tag. Nothing else copies a
+//! factory file here, and no crate or source is shared with the factory.
+//!
+//! Until the trio (tehas-obeya 1.0, tehas-industry 2.0, tehas 2.0) is
+//! tagged, nothing is tagged from tehas's [`TEHAS_BRANCH`], so `cargo xtask
+//! tehas pull --commit <sha>` takes the same files from the source of a
+//! commit on that branch, with a manifest that names the branch, the commit
+//! and `unsigned`. A plain `tehas check` refuses that form, and `tehas check
+//! --base <branch>` ([`check_mode`]) takes it only on a pull request into
+//! industry's [`INDUSTRY_BRANCH`]; at the trio the pin moves to tehas's
+//! signed v2.0.0 tag. Every pull also writes [`PIN`], the one line that
+//! names where the files are from, which industry includes as it is.
+//!
+//! The release tarball is checked against the release key already trusted
+//! (the vendored one, or `--key` for the first pull or a new key). `api/`,
+//! the ports crate ([`PORTS`]) and tehas's update module are not in the
+//! tarball, so they come from the source of the tag's commit, fetched from
+//! GitHub by that commit's hash.
+//!
+//! The front-end kit (`host/fun/kit/`) comes with the release from the tag
+//! that first ships it. Until then `cargo xtask tehas kit <checkout>` takes
+//! it from the committed files of a local tehas checkout, checked against
+//! the kit's own manifest, and the manifest here names that commit on a
+//! `kit` line, so the folder says it is not all from the tag. `cargo xtask
+//! tehas check` refuses a folder with that line ([`kit_pin_refused`]): a
+//! commit no tag ships cannot be checked against anything outside this
+//! repository, so it does not merge.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub mod theme;
+pub mod types;
+pub mod web;
+
+use minisign_verify::{PublicKey, Signature};
+use sha2::{Digest, Sha256};
+
+// Where the factory's releases and source are: the settings' default, so
+// the name is written once.
+//
+// tehas-industry's `crates/settings/src/lib.rs` `RELEASE_REPO_DEFAULT`,
+// written as a local constant because no Interface crate depends on an
+// industry crate (the implementation plan, section 4.1). The value is its
+// value at v2.1.0-beta.2.
+const REPO: &str = "tehas-app/tehas-factory";
+
+/// What every front of tehas's releases is called before its tag.
+///
+/// tehas-industry's `crates/provision/src/layout/release.rs` `TEHAS_FRONT`.
+const TEHAS_FRONT: &str = "tehas-front-";
+
+/// tehas's release tarball of a tag: what a machine installs and what the
+/// vendoring takes its files from.
+///
+/// tehas-industry's `crates/provision/src/layout/release.rs`
+/// `tehas_tarball`, local here like [`REPO`].
+pub fn tehas_tarball(tag: &str) -> String {
+    format!("tehas-{tag}-linux-x86_64.tar.gz")
+}
+
+/// tehas's front of a tag: a small `tehas` for a machine that runs no
+/// factory.
+///
+/// tehas-industry's `crates/provision/src/layout/release.rs` `tehas_front`,
+/// local here like [`REPO`].
+pub fn tehas_front(tag: &str) -> String {
+    format!("{TEHAS_FRONT}{tag}-linux-x86_64")
+}
+
+/// The git program a caller runs when nothing names another.
+///
+/// tehas-industry's `crates/argv-owners/src/git.rs` `PROGRAM`, local here
+/// like [`REPO`].
+const GIT_PROGRAM: &str = "git";
+
+/// `git <args>`: the words of a git command, the program first, so a
+/// caller writes none of it.
+///
+/// tehas-industry's `crates/argv-owners/src/git.rs` `argv`, local here like
+/// [`REPO`]: the words are its, byte for byte.
+fn git_argv<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let mut words = vec![GIT_PROGRAM];
+    words.extend_from_slice(args);
+    words
+}
+
+/// A digit run with no leading zero, parsed; None for anything else.
+///
+/// tehas-industry's `crates/queue/src/milestone.rs` `digits_no_lead`, local
+/// here like [`REPO`]: the words are its, byte for byte.
+fn digits_no_lead(p: &str) -> Option<u64> {
+    if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) || (p.len() > 1 && p.starts_with('0'))
+    {
+        return None;
+    }
+    p.parse().ok()
+}
+
+/// A release version, `X.Y.Z`.
+///
+/// tehas-industry's `crates/queue/src/milestone.rs` `Version`; the parse
+/// rules are its, only the milestone arithmetic it also carries is left
+/// out, as the vendoring asks for none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Version {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+}
+
+impl Version {
+    /// `X.Y.Z` or `vX.Y.Z`, nothing else.
+    fn parse(s: &str) -> Option<Version> {
+        let mut parts = s.strip_prefix('v').unwrap_or(s).split('.');
+        let v = Version {
+            major: digits_no_lead(parts.next()?)?,
+            minor: digits_no_lead(parts.next()?)?,
+            patch: digits_no_lead(parts.next()?)?,
+        };
+        parts.next().is_none().then_some(v)
+    }
+}
+
+/// A prerelease's stage, in the order they come.
+///
+/// tehas-industry's `crates/queue/src/milestone.rs` `PreStage`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PreStage {
+    Alpha,
+    Beta,
+    Rc,
+}
+
+impl PreStage {
+    fn word(self) -> &'static str {
+        match self {
+            PreStage::Alpha => "alpha",
+            PreStage::Beta => "beta",
+            PreStage::Rc => "rc",
+        }
+    }
+}
+
+/// A release tag: `vX.Y.Z`, or a prerelease of it,
+/// `vX.Y.Z-(alpha|beta|rc).N`. Only a final one is ever a [`Version`] a
+/// release manager tags or bumps to; a prerelease only says which minor is
+/// under way.
+///
+/// tehas-industry's `crates/queue/src/milestone.rs` `Tag`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Tag {
+    pub version: Version,
+    /// The stage and its number; None for a final release.
+    pub pre: Option<(PreStage, u64)>,
+}
+
+impl Tag {
+    /// `X.Y.Z`, `X.Y.Z-beta.N` and the like, with or without the `v`.
+    /// Nothing else: `1.0.0-beta`, `1.0.0-dev.1` and `1.0.0+build` are not
+    /// releases.
+    fn parse(s: &str) -> Option<Tag> {
+        let Some((head, pre)) = s.split_once('-') else {
+            return Version::parse(s).map(|version| Tag { version, pre: None });
+        };
+        let version = Version::parse(head)?;
+        let (stage, n) = pre.split_once('.')?;
+        let stage = [PreStage::Alpha, PreStage::Beta, PreStage::Rc]
+            .into_iter()
+            .find(|st| st.word() == stage)?;
+        let n = digits_no_lead(n)?;
+        Some(Tag {
+            version,
+            pre: Some((stage, n)),
+        })
+    }
+}
+
+/// A release tag as tehas names its tags: [`Tag::parse`]'s shape with the
+/// `v`, `vX.Y.Z` or `vX.Y.Z-(alpha|beta|rc).N`. None for anything else.
+///
+/// tehas-industry's `crates/queue/src/milestone.rs` `release_tag`, local
+/// here like [`REPO`].
+pub fn release_tag(s: &str) -> Option<Tag> {
+    s.starts_with('v').then(|| Tag::parse(s)).flatten()
+}
+
+/// The vendored folder, from the repository's root.
+pub const VENDOR: &str = "vendor/tehas";
+
+/// The file in the vendored folder that names the tag and every file's hash.
+pub const MANIFEST: &str = "MANIFEST";
+
+/// The file in the vendored folder that names, in one line with no newline,
+/// the tehas the files are from as messages say it: `v1.2.0`, or `commit
+/// <sha>`. The pull writes it from the manifest and the check holds it to
+/// the manifest, so a reader of the folder needs no parse of its own.
+pub const PIN: &str = "PIN";
+
+/// The release key, as the release carries it.
+pub const KEY: &str = "host/release/minisign.pub";
+
+/// The one tehas branch a commit pull takes from: tehas 2.0's, on which
+/// nothing is tagged until the trio.
+pub const TEHAS_BRANCH: &str = "refactor/coding-standard-v2";
+
+/// The one industry branch whose vendored folder may be a commit pull.
+pub const INDUSTRY_BRANCH: &str = "refactor/coding-standard-v2";
+
+/// The files taken from the release tarball by exact path. The fonts are
+/// taken by pattern, see [`from_release`]. `pages.css` is the factory
+/// dashboard's base, top bar, panel and foot, which the workshop's pages
+/// wear under their own rules. `tehas-logotype.svg` is the wordmark their
+/// top bars draw beside the logo. `host/docs/api.md` is the factory API's
+/// own words, which factory-api's tests hold its bounds to.
+/// `host/markers.tsv` is how each of tehas's markers is written, which the
+/// GitHub adapter's words are built from.
+/// `host/release/install` is the installer the create runs on every run,
+/// and `bootstrap.sh` the one it prepares the host with: the laws of the
+/// create's rerun at its tag read the factory's own scripts at the pinned
+/// tag, so both are vendored beside the key the installer checks with
+/// (tehas-app/tehas-industry#2701). The laws of the create's argv and of
+/// its rerun read the installer, and the law of the bootstrap's root part
+/// reads `bootstrap.sh`; the law of the resumed upgrade's same-tag update
+/// reads the update module [`from_source`] takes, tehas's
+/// `console/ops/src/update/`, whose `release.rs` the pull's own
+/// `check_source` holds it to.
+pub const RELEASE_FILES: [&str; 12] = [
+    "host/labels.tsv",
+    "host/markers.tsv",
+    "host/versions.env",
+    "host/docs/api.md",
+    KEY,
+    "host/fun/theme-beesknees26.css",
+    "host/fun/pages.css",
+    "host/fun/favicon.svg",
+    "host/fun/tehas-logotype.svg",
+    "host/fun/IBMPlex-OFL.txt",
+    "host/release/install",
+    "bootstrap.sh",
+];
+
+/// The front-end kit's folder, in a tehas checkout, its release tarball and
+/// the vendored folder.
+pub const KIT: &str = "host/fun/kit/";
+
+/// The repository's root.
+pub fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The refusal of a tag that is no release tag as tehas names them,
+/// `queue::milestone::release_tag`'s `vX.Y.Z` or `vX.Y.Z-(alpha|beta|rc).N`,
+/// before it goes into a URL. A prerelease is signed and checked the same
+/// way as a release.
+pub fn not_a_release_tag(tag: &str) -> String {
+    format!("{tag:?} is not a release tag like v0.25.6 or v1.0.0-beta.7")
+}
+
+/// tehas's repository, as git fetches it and its releases live under it.
+fn repo_url() -> String {
+    format!("https://github.com/{REPO}")
+}
+
+/// A file of the tehas release `tag`.
+fn release_url(tag: &str, file: &str) -> String {
+    format!("{}/releases/download/{tag}/{file}", repo_url())
+}
+
+/// The source of a tehas commit, as a gzipped tarball.
+fn source_url(commit: &Commit) -> String {
+    format!("https://codeload.github.com/{REPO}/tar.gz/{commit}")
+}
+
+/// A commit named by all 40 lower-case hex digits: a short sha could come
+/// to name another commit, and a branch name moves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit(String);
+
+impl Commit {
+    pub fn parse(text: &str) -> Result<Commit, String> {
+        if text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            Ok(Commit(text.to_owned()))
+        } else {
+            Err(format!(
+                "{text:?} is not a commit: name one by its 40 lower-case hex digits \
+                 (a short sha or a branch name is refused)"
+            ))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for Commit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A path inside the release tarball, below its top folder, is one to take.
+pub fn from_release(path: &str) -> bool {
+    RELEASE_FILES.contains(&path)
+        || (path.starts_with(KIT) && path.len() > KIT.len())
+        || path
+            .strip_prefix("host/fun/IBMPlex")
+            .is_some_and(|rest| rest.ends_with(".woff2") && !rest.contains('/'))
+}
+
+/// Where tehas's ports crate is, in tehas's source and in [`VENDOR`].
+/// Industry builds it as a path crate, so it comes whole: its manifest,
+/// `src/` with the laws and fakes, and `tests/`
+/// (docs/specs/2026-11-23-taking-tehas-ports.md).
+pub const PORTS: &str = "console/ports/";
+
+/// Where tehas's update module is, in tehas's source and in [`VENDOR`]:
+/// the code `tehas update` runs, whose unpack keeps a version that is
+/// already on the host, whose switch moves `current` and appends the
+/// history, and whose prune keeps the last three switches. A resumed
+/// upgrade runs `tehas update --to` the tag the machine already runs, so
+/// the law of that rerun reads this module at the pinned tag
+/// (tehas-app/tehas-industry#2701). The pull's own knowledge: the const
+/// is private, read by [`from_source`] and by [`check_source`] and named
+/// in this module's own tests; a law that reads a vendored file names
+/// that path itself.
+const UPDATE: &str = "console/ops/src/update/";
+
+/// tehas's licence and notice, at the root of its source. The vendored
+/// folder carries them while it holds tehas's files.
+pub const LEGAL: [&str; 2] = ["LICENSE", "NOTICE"];
+
+/// A path inside the source archive, below its top folder, is one to take.
+pub fn from_source(path: &str) -> bool {
+    LEGAL.contains(&path)
+        || ["api/", PORTS, UPDATE]
+            .iter()
+            .any(|dir| path.starts_with(dir) && path.len() > dir.len() && !path.ends_with('/'))
+}
+
+/// The source's files have tehas's ports crate, its manifest and its lib,
+/// the update module's `release.rs` that the same-tag law reads, and
+/// tehas's [`LEGAL`] files: a later tag that moves one of them fails the
+/// pull by these words, not a law far away.
+fn check_source(files: &BTreeMap<String, Vec<u8>>, what: &str) -> Result<(), String> {
+    for want in ["Cargo.toml", "src/lib.rs"] {
+        if !files.contains_key(&format!("{PORTS}{want}")) {
+            return Err(format!("{what} has no {PORTS}{want}"));
+        }
+    }
+    if !files.contains_key(&format!("{UPDATE}release.rs")) {
+        return Err(format!("{what} has no {UPDATE}release.rs"));
+    }
+    for want in LEGAL {
+        if !files.contains_key(want) {
+            return Err(format!("{what} has no {want}"));
+        }
+    }
+    Ok(())
+}
+
+/// Lowercase hex SHA-256.
+pub fn sha256_hex(data: &[u8]) -> String {
+    let mut out = String::with_capacity(64);
+    for b in Sha256::digest(data) {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+/// The tarball of `tag` is the one tehas signed with `key`: its hash is the
+/// one its `.sha256` names, the signature holds, and the trusted comment
+/// names that file of that tag, so a signed file of another release is
+/// refused.
+pub fn verify_release(
+    key: &str,
+    data: &[u8],
+    signature: &str,
+    sha256_line: &str,
+    tag: &str,
+) -> Result<(), String> {
+    let file = tehas_tarball(tag);
+    let named = sha256_line.split_whitespace().next().unwrap_or("");
+    if named != sha256_hex(data) {
+        return Err(format!(
+            "{file}: its hash is not the one {file}.sha256 names"
+        ));
+    }
+    verify_signed(key, data, signature, tag, &file)
+}
+
+/// `data` is the release `file` of `tag`, signed with `key`: the signature
+/// holds and its trusted comment is `tehas <tag> <file>`.
+fn verify_signed(
+    key: &str,
+    data: &[u8],
+    signature: &str,
+    tag: &str,
+    file: &str,
+) -> Result<(), String> {
+    let key = PublicKey::decode(key).map_err(|e| format!("the release key: {e}"))?;
+    let sig = Signature::decode(signature).map_err(|e| format!("{file}'s signature: {e}"))?;
+    key.verify(data, &sig, false)
+        .map_err(|e| format!("{file}: the signature does not hold: {e}"))?;
+    let want = format!("tehas {tag} {file}");
+    if sig.trusted_comment() != want {
+        return Err(format!(
+            "{file}: signed as {:?}, not as {want:?}",
+            sig.trusted_comment()
+        ));
+    }
+    Ok(())
+}
+
+/// The pin of the tehas front industry puts on a host, from the repository's
+/// root. It is apart from the vendored folder: the front may come from a
+/// release whose other files industry does not take yet.
+pub const FRONT_PIN: &str = "vendor/tehas-front.pin";
+
+/// `data` is the front of `tag`, signed with `key`.
+pub fn verify_front(key: &str, data: &[u8], signature: &str, tag: &str) -> Result<(), String> {
+    verify_signed(key, data, signature, tag, &tehas_front(tag))
+}
+
+/// The pin's text: the tag, and the front's hash and name, which the host
+/// checks its download against.
+pub fn front_pin(tag: &str, data: &[u8]) -> String {
+    format!(
+        "# The tehas front industry installs as /usr/local/bin/tehas on a host\n\
+         # that has no tehas, written by `cargo xtask tehas front <tag>`, which\n\
+         # checked its signature with the vendored release key. Never edit this\n\
+         # file by hand: run the step with the new tag.\n\
+         tag {tag}\n\
+         file {} {}\n",
+        sha256_hex(data),
+        tehas_front(tag)
+    )
+}
+
+/// Take the front of `tag`, trusting `key` alone, and give its pin.
+pub fn pull_front(tag: &str, key: &str) -> Result<String, String> {
+    release_tag(tag).ok_or_else(|| not_a_release_tag(tag))?;
+    let file = tehas_front(tag);
+    let base = release_url(tag, &file);
+    let data = fetch(&base)?;
+    let sig = String::from_utf8(fetch(&format!("{base}.minisig"))?)
+        .map_err(|e| format!("{file}.minisig: {e}"))?;
+    verify_front(key, &data, &sig, tag)?;
+    Ok(front_pin(tag, &data))
+}
+
+/// The commit a tag points at, from `git ls-remote` output: the peeled line
+/// of an annotated tag when there is one.
+pub fn tag_commit(ls_remote: &str, tag: &str) -> Result<Commit, String> {
+    let mut plain = None;
+    for line in ls_remote.lines() {
+        let Some((sha, name)) = line.split_once('\t') else {
+            continue;
+        };
+        let Ok(sha) = Commit::parse(sha) else {
+            continue;
+        };
+        if name == format!("refs/tags/{tag}^{{}}") {
+            return Ok(sha);
+        }
+        if name == format!("refs/tags/{tag}") {
+            plain = Some(sha);
+        }
+    }
+    plain.ok_or_else(|| format!("{REPO} has no tag {tag}"))
+}
+
+/// The regular files of a gzipped tarball that `keep` takes, by their path
+/// below the archive's top folder.
+pub fn untar(gz: &[u8], keep: impl Fn(&str) -> bool) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(gz));
+    let mut out = BTreeMap::new();
+    for entry in archive.entries().map_err(|e| format!("the archive: {e}"))? {
+        let mut entry = entry.map_err(|e| format!("the archive: {e}"))?;
+        if !entry.header().entry_type().is_file() {
+            continue;
+        }
+        let path = entry.path().map_err(|e| format!("the archive: {e}"))?;
+        let path = path.to_string_lossy().into_owned();
+        let Some((_, rest)) = path.split_once('/') else {
+            continue;
+        };
+        if rest.split('/').any(|p| p == ".." || p.is_empty()) || !keep(rest) {
+            continue;
+        }
+        let rest = rest.to_owned();
+        let mut data = Vec::new();
+        entry
+            .read_to_end(&mut data)
+            .map_err(|e| format!("{rest}: {e}"))?;
+        out.insert(rest, data);
+    }
+    Ok(out)
+}
+
+/// Where a pull's files are from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pin {
+    /// A signed tehas release: its tag, its tarball's hash, and the tehas
+    /// commit of the kit when `tehas kit` took it from a checkout.
+    Tag {
+        tag: String,
+        release: String,
+        kit: Option<Commit>,
+    },
+    /// A commit on tehas's `branch`, which no signature covers. Its kit is
+    /// the commit's.
+    Commit { branch: String },
+}
+
+/// What a pull took: where from, the commit, and every file's hash by its
+/// path in the vendored folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Manifest {
+    pub pin: Pin,
+    pub commit: Commit,
+    pub files: BTreeMap<String, String>,
+}
+
+impl Manifest {
+    /// The manifest of a pull's files.
+    pub fn of(pin: Pin, commit: &Commit, files: &BTreeMap<String, Vec<u8>>) -> Manifest {
+        Manifest {
+            pin,
+            commit: commit.clone(),
+            files: files
+                .iter()
+                .map(|(p, d)| (p.clone(), sha256_hex(d)))
+                .collect(),
+        }
+    }
+
+    /// The tehas the files are from, as messages name it and [`PIN`] holds
+    /// it: the tag, or the commit.
+    pub fn name(&self) -> String {
+        match &self.pin {
+            Pin::Tag { tag, .. } => tag.clone(),
+            Pin::Commit { .. } => format!("commit {}", self.commit),
+        }
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        match &self.pin {
+            Pin::Tag { tag, release, kit } => {
+                out.push_str(
+                    "# The factory's files at one tehas release, written by\n\
+                     # `cargo xtask tehas pull <tag>`. Never edit this folder by hand:\n\
+                     # run the step with the new tag. `cargo xtask tehas check` pulls\n\
+                     # the tag again and compares.\n",
+                );
+                let _ = writeln!(out, "tag {tag}");
+                let _ = writeln!(out, "commit {}", self.commit);
+                let _ = writeln!(out, "release {} {release}", tehas_tarball(tag));
+                if let Some(kit) = kit {
+                    let _ = writeln!(out, "kit {kit}");
+                }
+            }
+            Pin::Commit { branch } => {
+                let _ = write!(
+                    out,
+                    "# NOT A RELEASE, and unsigned. The factory's files at one commit\n\
+                     # on tehas's {branch}, written by\n\
+                     # `cargo xtask tehas pull --commit <sha>`, for industry's\n\
+                     # {INDUSTRY_BRANCH} only. At the trio it moves to tehas's\n\
+                     # signed v2.0.0 tag. Never edit this folder by hand.\n\
+                     # `cargo xtask tehas check --branch --again` pulls the commit\n\
+                     # again and compares.\n"
+                );
+                let _ = writeln!(out, "branch {branch}");
+                let _ = writeln!(out, "commit {}", self.commit);
+                out.push_str("unsigned\n");
+            }
+        }
+        for (path, hash) in &self.files {
+            let _ = writeln!(out, "file {hash} {path}");
+        }
+        out
+    }
+
+    /// A manifest of one form or the other: `tag` and `release`, or
+    /// `branch` and `unsigned`, never a mix, each with its `commit`.
+    pub fn parse(text: &str) -> Result<Manifest, String> {
+        let (mut tag, mut commit, mut release, mut kit) = (None, None, None, None);
+        let (mut branch, mut unsigned) = (None, false);
+        let mut files = BTreeMap::new();
+        for line in text.lines() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let words: Vec<&str> = line.split(' ').collect();
+            match words.as_slice() {
+                ["tag", t] => tag = Some((*t).to_owned()),
+                ["commit", c] => commit = Some((*c).to_owned()),
+                ["release", _, h] => release = Some((*h).to_owned()),
+                ["branch", b] => branch = Some((*b).to_owned()),
+                ["unsigned"] => unsigned = true,
+                ["kit", c] => kit = Some(Commit::parse(c)?),
+                ["file", h, p] => {
+                    files.insert((*p).to_owned(), (*h).to_owned());
+                }
+                _ => return Err(format!("{MANIFEST}: a line it cannot read: {line:?}")),
+            }
+        }
+        let commit = commit.ok_or(format!("{MANIFEST} names no commit"))?;
+        let commit = Commit::parse(&commit).map_err(|e| format!("{MANIFEST}: {e}"))?;
+        let pin = if branch.is_none() && !unsigned {
+            let tag: String = tag.ok_or(format!("{MANIFEST} names no tag"))?;
+            release_tag(&tag).ok_or_else(|| not_a_release_tag(&tag))?;
+            let release = release.ok_or(format!("{MANIFEST} names no release"))?;
+            Pin::Tag { tag, release, kit }
+        } else if tag.is_none() && release.is_none() {
+            let branch = branch.ok_or(format!("{MANIFEST}: unsigned, but names no branch"))?;
+            if !unsigned {
+                return Err(format!("{MANIFEST}: a branch, but not marked unsigned"));
+            }
+            if branch != TEHAS_BRANCH {
+                return Err(format!(
+                    "{MANIFEST}: branch {branch}: a commit pull takes from {TEHAS_BRANCH} only"
+                ));
+            }
+            if kit.is_some() {
+                return Err(format!(
+                    "{MANIFEST}: a kit line in a commit pull, which takes the kit with the commit"
+                ));
+            }
+            Pin::Commit { branch }
+        } else {
+            return Err(format!(
+                "{MANIFEST}: a tag or release with a branch or unsigned: one form or the other"
+            ));
+        };
+        Ok(Manifest { pin, commit, files })
+    }
+}
+
+/// The kit's files hold to the kit's own `MANIFEST`: its first line is
+/// `kit <n>`, then `file <sha256> <bytes> <path>` for every other file, and
+/// no file is left out. `files` are by their path inside the kit. Gives `n`.
+pub fn check_kit(files: &BTreeMap<String, Vec<u8>>) -> Result<u32, String> {
+    let text = files
+        .get(MANIFEST)
+        .ok_or_else(|| format!("the kit has no {MANIFEST}"))?;
+    let text = std::str::from_utf8(text).map_err(|e| format!("the kit's {MANIFEST}: {e}"))?;
+    let mut lines = text.lines();
+    let number = lines
+        .next()
+        .and_then(|l| l.strip_prefix("kit "))
+        .and_then(|n| n.parse().ok())
+        .ok_or_else(|| format!("the kit's {MANIFEST} does not start with kit <n>"))?;
+    let mut listed = std::collections::BTreeSet::new();
+    for line in lines.filter(|l| !l.is_empty()) {
+        let words: Vec<&str> = line.split(' ').collect();
+        let ["file", hash, size, path] = words.as_slice() else {
+            return Err(format!(
+                "the kit's {MANIFEST}: a line it cannot read: {line:?}"
+            ));
+        };
+        let data = files
+            .get(*path)
+            .ok_or_else(|| format!("kit {path}: in its {MANIFEST}, not in the kit"))?;
+        if sha256_hex(data) != *hash || data.len().to_string() != *size {
+            return Err(format!("kit {path}: not the file its {MANIFEST} names"));
+        }
+        listed.insert(*path);
+    }
+    for path in files.keys() {
+        if path != MANIFEST && !listed.contains(path.as_str()) {
+            return Err(format!("kit {path}: not in its {MANIFEST}"));
+        }
+    }
+    Ok(number)
+}
+
+/// The vendored folder's files and manifest with the kit replaced by
+/// `kit`, files by their path in the vendored folder, from tehas `commit`.
+/// A folder from a commit pull is refused: pull a commit with the kit.
+pub fn with_kit(
+    manifest: &Manifest,
+    files: &BTreeMap<String, Vec<u8>>,
+    kit: &BTreeMap<String, Vec<u8>>,
+    commit: &Commit,
+) -> Result<(Manifest, BTreeMap<String, Vec<u8>>), String> {
+    let Pin::Tag { tag, release, .. } = &manifest.pin else {
+        return Err(format!(
+            "{VENDOR} is from tehas {}: pull a commit that has the kit \
+             (cargo xtask tehas pull --commit <sha>)",
+            manifest.name()
+        ));
+    };
+    let mut out: BTreeMap<String, Vec<u8>> = without_kit(files);
+    out.extend(kit.iter().map(|(p, d)| (p.clone(), d.clone())));
+    let pin = Pin::Tag {
+        tag: tag.clone(),
+        release: release.clone(),
+        kit: Some(commit.clone()),
+    };
+    Ok((Manifest::of(pin, &manifest.commit, &out), out))
+}
+
+/// Why the check refuses `manifest`: its kit is from a tehas commit, not
+/// from its tag, and the check can compare that kit with nothing but the
+/// folder's own manifests. None when the whole folder is the tag's.
+pub fn kit_pin_refused(manifest: &Manifest) -> Option<String> {
+    let Pin::Tag { tag, kit, .. } = &manifest.pin else {
+        return None;
+    };
+    let kit = kit.as_ref()?;
+    Some(format!(
+        "the kit is from tehas commit {kit}, which tag {tag} does not ship: \
+         pull a tag that ships it (cargo xtask tehas pull <tag>) before this merges"
+    ))
+}
+
+/// Why the check refuses `manifest`: a plain check (`branch` false) takes
+/// only a signed tag, and `check --branch` only a commit pull. None when
+/// the mode fits.
+pub fn pin_refused(manifest: &Manifest, branch: bool) -> Option<String> {
+    match (&manifest.pin, branch) {
+        (Pin::Tag { .. }, false) | (Pin::Commit { .. }, true) => None,
+        (Pin::Commit { branch }, false) => Some(format!(
+            "{VENDOR} is an unsigned pull of tehas's {branch} at {}, not a signed release: \
+             only industry's {INDUSTRY_BRANCH} takes it, with check --branch; \
+             elsewhere run cargo xtask tehas pull <tag> with tehas's signed tag",
+            manifest.commit
+        )),
+        (Pin::Tag { tag, .. }, true) => Some(format!(
+            "{VENDOR} is tehas {tag}, not a branch pull: run cargo xtask tehas check"
+        )),
+    }
+}
+
+/// `files` without the kit's, which a manifest with a `kit` line has from
+/// a commit and not from its tag.
+pub fn without_kit<T: Clone>(files: &BTreeMap<String, T>) -> BTreeMap<String, T> {
+    files
+        .iter()
+        .filter(|(p, _)| !p.starts_with(KIT))
+        .map(|(p, d)| (p.clone(), d.clone()))
+        .collect()
+}
+
+/// The kit's committed files at commit `at` of the tehas checkout
+/// `checkout` (its HEAD when `None`), by their path in the vendored folder,
+/// and that commit. A commit is named by all 40 hex digits, so the pin is
+/// the one asked for. Files changed but not committed are not taken. The
+/// kit must hold to its own manifest.
+pub fn pull_kit(
+    checkout: &Path,
+    at: Option<&str>,
+) -> Result<(Commit, BTreeMap<String, Vec<u8>>), String> {
+    let dir = checkout.to_string_lossy();
+    let at = at.map(Commit::parse).transpose()?;
+    let name = at.as_ref().map_or("HEAD", Commit::as_str);
+    let rev = format!("{name}^{{commit}}");
+    let head = git(&["-C", &dir, "rev-parse", "--verify", "--quiet", &rev])
+        .map_err(|e| format!("{dir}: no commit {name}: {e}"))?;
+    let found = String::from_utf8_lossy(&head).trim().to_owned();
+    let commit = Commit::parse(&found)
+        .ok()
+        .filter(|c| at.as_ref().is_none_or(|a| a == c))
+        .ok_or_else(|| format!("{dir}: {name} is not a commit: {found:?}"))?;
+    let gz = git(&[
+        "-C",
+        &dir,
+        "archive",
+        "--format=tar.gz",
+        "--prefix=tehas/",
+        commit.as_str(),
+        KIT.trim_end_matches('/'),
+    ])?;
+    let files = untar(&gz, |p| p.starts_with(KIT))?;
+    let inside: BTreeMap<String, Vec<u8>> = files
+        .iter()
+        .map(|(p, d)| (p[KIT.len()..].to_owned(), d.clone()))
+        .collect();
+    check_kit(&inside)?;
+    Ok((commit, files))
+}
+
+/// Every file of a folder but its manifest and its [`PIN`], by its path
+/// inside it.
+pub fn read_folder(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+        let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for entry in entries {
+            let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
+            if path.is_dir() {
+                walk(base, &path, out)?;
+                continue;
+            }
+            let rel = path
+                .strip_prefix(base)
+                .map_err(|e| format!("{}: {e}", path.display()))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            if rel == MANIFEST || rel == PIN {
+                continue;
+            }
+            let data = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            out.insert(rel, data);
+        }
+        Ok(())
+    }
+    let mut out = BTreeMap::new();
+    walk(dir, dir, &mut out)?;
+    Ok(out)
+}
+
+/// What differs between the files a manifest names and the files there are:
+/// one line each, empty when they agree.
+pub fn differences(want: &Manifest, have: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    let mut out = Vec::new();
+    for (path, hash) in &want.files {
+        match have.get(path) {
+            None => out.push(format!("{path}: missing")),
+            Some(d) if &sha256_hex(d) != hash => {
+                out.push(format!("{path}: differs from {}", want.name()));
+            }
+            Some(_) => {}
+        }
+    }
+    for path in have.keys() {
+        if !want.files.contains_key(path) {
+            out.push(format!("{path}: not from {}", want.name()));
+        }
+    }
+    out
+}
+
+/// The vendored folder agrees with its manifest, and its [`PIN`] names
+/// what the manifest names.
+pub fn check_folder(dir: &Path) -> Result<Manifest, String> {
+    let text = std::fs::read_to_string(dir.join(MANIFEST))
+        .map_err(|e| format!("{}: {e}", dir.join(MANIFEST).display()))?;
+    let manifest = Manifest::parse(&text)?;
+    let mut diff = differences(&manifest, &read_folder(dir)?);
+    match std::fs::read_to_string(dir.join(PIN)) {
+        Ok(pin) if pin == manifest.name() => {}
+        Ok(pin) => diff.push(format!(
+            "{PIN}: {pin:?}, not {:?} as {MANIFEST} names",
+            manifest.name()
+        )),
+        Err(e) => diff.push(format!("{PIN}: {e}")),
+    }
+    if diff.is_empty() {
+        Ok(manifest)
+    } else {
+        Err(diff.join("\n"))
+    }
+}
+
+/// A git command whose words git's argv owner writes, run as [`run`] runs.
+fn git(args: &[&str]) -> Result<Vec<u8>, String> {
+    let words = git_argv(args);
+    run(words[0], &words[1..])
+}
+
+fn run(program: &str, args: &[&str]) -> Result<Vec<u8>, String> {
+    let out = Command::new(program)
+        .args(args)
+        .output()
+        .map_err(|e| format!("{program}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{program} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(out.stdout)
+}
+
+fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let tmp = std::env::temp_dir().join(format!(
+        "tehas-xtask-fetch-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    fetch_file(&tmp)?;
+    let tmp_name = tmp.to_string_lossy().into_owned();
+    let got = run("curl", &fetch_args(url, &tmp_name))
+        .and_then(|_| std::fs::read(&tmp).map_err(|e| format!("{}: {e}", tmp.display())));
+    let _ = std::fs::remove_file(&tmp);
+    got
+}
+
+/// Makes the file a fetch writes to, new and readable and writable by
+/// this user only. The name is in the shared temporary folder, so a file
+/// or a link already there under it is refused, never followed or reused:
+/// no other user can point the download elsewhere or read it.
+fn fetch_file(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map(drop)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The TLS floor of every release download: https only, TLS 1.2 or newer.
+/// [`fetch_args`] keeps it, and so does every download in the release
+/// workflows and the installer (the test `floor_gaps`).
+const TLS_FLOOR: [&str; 3] = ["--proto", "=https", "--tlsv1.2"];
+
+/// The curl flags of a release download. A transient network failure
+/// must not fail a check or a release, so every error is retried; `-o`
+/// gives a retry a whole file to replace, so a retried body is never
+/// appended to a partial one; the TLS floor is the release workflow's.
+fn fetch_args<'a>(url: &'a str, tmp: &'a str) -> [&'a str; 10] {
+    [
+        "-fsSL",
+        TLS_FLOOR[0],
+        TLS_FLOOR[1],
+        TLS_FLOOR[2],
+        "--retry",
+        "3",
+        "--retry-all-errors",
+        "-o",
+        tmp,
+        url,
+    ]
+}
+
+/// The release's files taken from `what` are all there, and carry the
+/// trusted `key` and not another, so a new key is never taken from a
+/// download.
+fn check_release_files(
+    files: &BTreeMap<String, Vec<u8>>,
+    what: &str,
+    key: &str,
+) -> Result<(), String> {
+    for want in RELEASE_FILES {
+        if !files.contains_key(want) {
+            return Err(format!("{what} has no {want}"));
+        }
+    }
+    if !files.keys().any(|p| p.ends_with(".woff2")) {
+        return Err(format!("{what} has no fonts"));
+    }
+    if String::from_utf8_lossy(&files[KEY]).trim() != key.trim() {
+        return Err(format!(
+            "{what} carries a release key other than the trusted one: check the new key \
+             out of band and pass it with --key"
+        ));
+    }
+    Ok(())
+}
+
+/// The source's files a tag pull takes: `api/`, the ports crate, the
+/// update module and the legal files of tehas at `tag`, checked by the
+/// same `check_source` the commit path uses. A test hands it a fake
+/// source, as `take_commit` can.
+fn take_tag_source(source: &[u8], tag: &str) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let api = untar(source, from_source)?;
+    if !api.keys().any(|p| p.starts_with("api/")) {
+        return Err(format!("{REPO} has no api/ at {tag}"));
+    }
+    check_source(&api, &format!("{REPO} at {tag}"))?;
+    Ok(api)
+}
+
+/// Take the factory's files at `tag`, trusting `key` alone: the release's
+/// tarball must be signed with it and must carry it, so a new key is never
+/// taken from the download.
+pub fn pull(tag: &str, key: &str) -> Result<(Manifest, BTreeMap<String, Vec<u8>>), String> {
+    release_tag(tag).ok_or_else(|| not_a_release_tag(tag))?;
+    let file = tehas_tarball(tag);
+    let base = release_url(tag, &file);
+    let data = fetch(&base)?;
+    let sig = String::from_utf8(fetch(&format!("{base}.minisig"))?)
+        .map_err(|e| format!("{file}.minisig: {e}"))?;
+    let sum = String::from_utf8(fetch(&format!("{base}.sha256"))?)
+        .map_err(|e| format!("{file}.sha256: {e}"))?;
+    verify_release(key, &data, &sig, &sum, tag)?;
+
+    let mut files = untar(&data, from_release)?;
+    check_release_files(&files, &file, key)?;
+
+    let refs = format!("refs/tags/{tag}");
+    let listed = git(&["ls-remote", &repo_url(), &refs, &format!("{refs}^{{}}")])?;
+    let commit = tag_commit(&String::from_utf8_lossy(&listed), tag)?;
+    let source = fetch(&source_url(&commit))?;
+    let api = take_tag_source(&source, tag)?;
+    files.extend(api);
+    let pin = Pin::Tag {
+        tag: tag.to_owned(),
+        release: sha256_hex(&data),
+        kit: None,
+    };
+    let manifest = Manifest::of(pin, &commit, &files);
+    Ok((manifest, files))
+}
+
+/// Replace the folder with a pull's files, its manifest and its [`PIN`].
+pub fn write(
+    dir: &Path,
+    manifest: &Manifest,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Result<(), String> {
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    for (path, data) in files {
+        let to = dir.join(path);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(&to, data).map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    let to = dir.join(PIN);
+    std::fs::write(&to, manifest.name()).map_err(|e| format!("{}: {e}", to.display()))?;
+    let to = dir.join(MANIFEST);
+    std::fs::write(&to, manifest.render()).map_err(|e| format!("{}: {e}", to.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fetch_retries_every_curl_error() {
+        assert_eq!(
+            fetch_args("u", "t"),
+            [
+                "-fsSL",
+                "--proto",
+                "=https",
+                "--tlsv1.2",
+                "--retry",
+                "3",
+                "--retry-all-errors",
+                "-o",
+                "t",
+                "u",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_fetch_file_is_new_and_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("tehas-xtask-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("fetch");
+        fetch_file(&file).unwrap();
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert!(fetch_file(&file).is_err(), "a file already there is reused");
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(dir.join("elsewhere"), &link).unwrap();
+        assert!(fetch_file(&link).is_err(), "a link is followed");
+        assert!(!dir.join("elsewhere").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The gzipped source holding `files`, as codeload gives it: one top
+    /// folder.
+    fn gz_source(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (path, data) in files {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(data.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            builder
+                .append_data(&mut h, format!("tehas-src/{path}"), *data)
+                .unwrap();
+        }
+        let raw = builder.into_inner().unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gz, &raw).unwrap();
+        gz.finish().unwrap()
+    }
+
+    /// The files every complete source holds: `api/`, the ports crate and
+    /// the update module's `release.rs` that the same-tag law reads.
+    fn whole_source<'a>() -> Vec<(&'a str, &'a [u8])> {
+        vec![
+            ("api/status.busy.json", b"{}".as_slice()),
+            ("console/ports/Cargo.toml", b"[package]".as_slice()),
+            ("console/ports/src/lib.rs", b"//! ports".as_slice()),
+            (
+                "console/ops/src/update/release.rs",
+                b"//! release".as_slice(),
+            ),
+        ]
+    }
+
+    /// The gzipped source of a tag holding the whole source and the legal
+    /// files named by `legal`.
+    fn tag_source(legal: &[&str]) -> Vec<u8> {
+        let mut files = whole_source();
+        for name in legal {
+            files.push((name, b"tehas".as_slice()));
+        }
+        gz_source(&files)
+    }
+
+    #[test]
+    fn a_tag_source_with_every_file_is_taken() {
+        let api = take_tag_source(&tag_source(&["LICENSE", "NOTICE"]), "v9.9.9").unwrap();
+        assert_eq!(api["LICENSE"], b"tehas");
+        assert_eq!(api["NOTICE"], b"tehas");
+        assert!(api.contains_key("api/status.busy.json"));
+        assert!(api.contains_key(&format!("{PORTS}src/lib.rs")));
+    }
+
+    #[test]
+    fn a_tag_source_with_no_licence_is_refused() {
+        let err = take_tag_source(&tag_source(&["NOTICE"]), "v9.9.9").unwrap_err();
+        assert_eq!(err, format!("{REPO} at v9.9.9 has no LICENSE"));
+    }
+
+    #[test]
+    fn a_tag_source_with_no_notice_is_refused() {
+        let err = take_tag_source(&tag_source(&["LICENSE"]), "v9.9.9").unwrap_err();
+        assert_eq!(err, format!("{REPO} at v9.9.9 has no NOTICE"));
+    }
+
+    /// The update module's `release.rs` is what the same-tag law reads: a
+    /// source without it stops the pull by that name, not a law far away.
+    #[test]
+    fn a_tag_source_with_no_update_release_is_refused() {
+        let mut files = whole_source();
+        files.retain(|(path, _)| *path != format!("{UPDATE}release.rs"));
+        files.push(("LICENSE", b"tehas".as_slice()));
+        files.push(("NOTICE", b"tehas".as_slice()));
+        let err = take_tag_source(&gz_source(&files), "v9.9.9").unwrap_err();
+        assert_eq!(err, format!("{REPO} at v9.9.9 has no {UPDATE}release.rs"));
+    }
+}
