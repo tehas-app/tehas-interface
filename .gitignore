@@ -1,0 +1,11 @@
+/target/
+.pi/work-state/
+.pi/permissions.json
+.pi/decisions.json
+# A local memory tool's files.
+/.claude/mind.mv2*
+.superpowers/
+# Python caches, from running scripts/architecture.py.
+__pycache__/
+# The node oracle's installs, from prototype/oracle (A7).
+prototype/oracle/node_modules/
