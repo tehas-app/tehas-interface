@@ -84,10 +84,18 @@ alphas, then betas (the API frozen from beta.1), release candidates, the
 final. The Interface's own public surface starts empty and only adds
 within 2.x.
 
+## The standard
+
+The Interface follows whatever tehas-standard line the 2.2 core follows
+(the owner, 2026-12-13). That is std5: the 2.2 work of tehas-factory and
+tehas-industry follows it from its first stamp, made when 2.2 work starts
+(roadmap item `r22-std5`, tehas-app/tehas-standard#128). The repository's
+`.tehas/tehas.toml` names it once that stamp exists, the same way the
+other core repositories do.
+
 ## Open, for the 2.2 planning session
 
 - The kit moving here from tehas-factory.
 - tehas-standard rule A7 ("the industry serves the pages") reworded.
-- The coding standard this repository follows (std5, once stamped).
 - The licence. tehas-industry is Apache-2.0; this repository has none
   until the owner says.
