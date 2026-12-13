@@ -491,6 +491,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tehas-interface-pages"
+version = "2.2.0-alpha.1"
+dependencies = [
+ "askama",
+ "chrono",
+ "serde_json",
+ "tehas-interface-site",
+]
+
+[[package]]
 name = "tehas-interface-site"
 version = "2.2.0-alpha.1"
 dependencies = [
