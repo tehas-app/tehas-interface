@@ -71,8 +71,8 @@ what = "no path into a vendor folder the vendor list does not name"
 pattern = "(?:vendor|node_modules)/[A-Za-z0-9.@_/-]+"
 comment = "//"
 files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
-max = 30
-why = "measured here, below industry's 38 for the same files: every match is a path into vendor/tehas, the kit and the tehas files vendored under vendor/tehas/host/fun/ and named file by file with a hash by vendor/tehas/MANIFEST (the cargo xtask tehas check step fails when a vendored file differs from its manifest, so the list is kept true by that, not by this count). No web file names a path into a vendor or node_modules folder the manifest does not name. The aim: it stays so; a new third party comes only as a verified vendor library, listed with its hash."
+max = 24
+why = "24 at the B1 sync from v2.1.0-beta.6, below the 30 the copy measured and industry's 38 for the same files: every match is a path into vendor/tehas, the kit and the tehas files vendored under vendor/tehas/host/fun/ and named file by file with a hash by vendor/tehas/MANIFEST (the cargo xtask tehas check step fails when a vendored file differs from its manifest, so the list is kept true by that, not by this count), or a path into the property tests' vendor folder, crates/pages/tests/vendor, whose files are pinned file by file by its VERSIONS and vendor.test.mjs. No web file names a path into a vendor or node_modules folder its list does not name. The aim: it stays so; a new third party comes only as a verified vendor library, listed with its hash."
 
 [[check]]
 id = "model-pure"
@@ -102,8 +102,8 @@ rule = "R12"
 what = "no TypeScript escape: @ts-ignore, @ts-nocheck, @ts-expect-error, any or {*}"
 pattern = "@ts-(?:ignore|nocheck|expect-error)|\\A(?!\\s*//).*(?:\\bany\\b|\\{\\*\\})"
 files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
-max = 81
-why = "measured here, below industry's 83 for the same files: the word any in plain language and JSDoc of the pages' own scripts. industry's 83 held 2 in the wizard's model, which is not in this repository (A10); the tests industry counts under workshop/tests arrive with A6 and are the same files. None here is an @ts directive and none is {*}. The check holds no comment key on purpose, the reason sh-escape names. The aim: 0, with a written reason where the word is plain language."
+max = 72
+why = "72 at the B1 sync from v2.1.0-beta.6, below the 81 the copy measured and industry's 83 for the same files: the word any in plain language and JSDoc of the pages' own scripts and of the property tests that arrived with the sync. The wizard's model went with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2749); the tests industry counts under workshop/tests are the same files. None here is an @ts directive and none is {*}. The check holds no comment key on purpose, the reason sh-escape names. The aim: 0, with a written reason where the word is plain language."
 
 [[check]]
 id = "rs-escape"
@@ -163,5 +163,5 @@ what = "std5 R13: every model and pure module has a property test (fast-check)"
 standard = "js-property-test"
 files = ["crates/pages/assets/*.model.js", "crates/pages/assets/*.pure.js"]
 only = ["crates/pages/tests/*.test.mjs"]
-max = 4
-why = "At the std5 move (v2.2.0-alpha.1), measured: the four page models (chat bar, chat queue, chat talk, ticket) were copied without their property tests, which stay in tehas-industry's crates/workshop/tests with its vendored fast-check until window B moves them here."
+max = 0
+why = "0 at B1's sync from v2.1.0-beta.6 (decision 205): the four page models' property suites (chat bar, chat queue, chat talk, ticket) arrived from industry with their runner and the vendored fast-check. At the std5 move they were the four places: the models had been copied without their property tests, which stayed in industry until window B moved them here."

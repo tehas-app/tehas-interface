@@ -684,7 +684,8 @@ fn the_property_files_run_at_their_larger_numbers() {
     let files: Vec<PathBuf> = PROPERTY_FILES.iter().map(|f| root().join(f)).collect();
     let mut args = vec![std::ffi::OsStr::new("--test")];
     args.extend(files.iter().map(|f| f.as_os_str()));
-    let Some(out) = crate::support::node::run(&dir, &args, "the property tests at the release numbers")
+    let Some(out) =
+        crate::support::node::run(&dir, &args, "the property tests at the release numbers")
     else {
         return;
     };
