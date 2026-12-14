@@ -5,6 +5,20 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.2.0-alpha.2] (2026-12-14)
+
+The first sync of the record: every copied file now follows
+tehas-industry v2.1.0-beta.6 (was v2.1.0-beta.2). The pages' tests gain
+the four property suites over a vendored fast-check and pure-rand, the
+chat models' tests carry the upstream security fixes' coverage, and the
+record's 179 files and 4 constants are held to the new tag by
+cargo xtask sync check. Two notes: the ticket wizard's arms went with
+the files the drop deleted upstream (owner decisions 90 through 93),
+and prototype/index.html is kept one line off the tag's bytes — the
+stray brace the wizard drop left there is filed as
+tehas-app/tehas-industry#2780 and returns to verbatim at the first tag
+carrying the fix.
+
 ## [2.2.0-alpha.1] (2026-12-14)
 
 The first release of the Interface, the UI layer leaving
