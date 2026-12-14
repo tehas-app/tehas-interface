@@ -5,7 +5,7 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
-## v2.2.0-alpha.1 (2026-12-14)
+## [2.2.0-alpha.1] (2026-12-14)
 
 The first release of the Interface, the UI layer leaving
 tehas-industry on the 2.2 line. An alpha: no compatibility promise, no
