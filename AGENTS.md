@@ -1,0 +1,72 @@
+# AGENTS.md
+
+This repository follows tehas-standard std4 (`.tehas/tehas.toml`):
+https://github.com/tehas-app/tehas-standard/tree/std4/std4
+One pull request of its own moves it to std5 at the first std5 stamp
+(tehas-pm7's ruling of 2026-12-13).
+
+Rules for agents working in this repository.
+
+## What this is
+
+The Interface: the pages for people, drawn from the views the other parts
+declare. It is a library and a set of files, not a program: tehas-industry
+takes its crates pinned by tag and serves the pages and files from its own
+axum server. It reads the Factory's and the Industry's APIs as any outside
+client would.
+
+The work is the move of the UI layer out of tehas-industry: the plan is
+`docs/plans/2026-12-13-implementation.md` (the tasks, the cut file by
+file, the risks) and `docs/plans/2026-12-13-interface.md` (the programme).
+The rules for moving a feature are
+`/mnt/bulk/work/tehas-docs/wiki/decisions/moving-features.md`. Tickets
+are the GitHub issues of this repository, labelled by window and by
+repository.
+
+## Hard rules
+
+1. **Mechanical copy.** The move copies tehas-industry's code as it is,
+   byte for byte where the plan says verbatim. No redesign, no rewrite,
+   no page moves from server-drawn to client-drawn in the A tasks. Every
+   copied file is recorded in `sync.toml` with its industry path, its
+   sha256 at the sync tag and its mode (`verbatim`, or `edited` with a
+   one-line reason) — the sync helper of A9 checks them.
+2. **Copy from a tag, read only.** The copy source is a tehas-industry
+   release tag, named in `sync.toml`. Read tehas-industry
+   (`/mnt/bulk/work/tehas-industry`) and tehas
+   (`/mnt/bulk/work/tehas`) only with `git show <tag>:<path>` and
+   `git grep` at that tag. Never check out, switch or commit in those
+   clones: other sessions work there.
+3. **No Interface crate depends on an industry crate.** Industry depends
+   on the Interface. Render functions are pure: inputs to `String` or
+   bytes, no hyper or axum type, no `App`, no store, no clock. Models are
+   `Serialize` and `Deserialize`. No industry name is compiled in: the
+   version is handed in (`set_version`), the asset URL prefix is one
+   constant.
+4. **The 2.x contract stays whole.** The Interface renders pages only;
+   every public name stays the Industry's. Nothing in this repository
+   changes a public route, setting, command or secret of industry.
+5. **Flags and pairs.** Everything new that can differ in behaviour is
+   behind a feature flag, and a replacing piece names the industry piece
+   it replaces; shipping the new one purges the old in the same release
+   set (plan section 12). No release ever offers a person both sides.
+6. **The gate.** `scripts/verify.sh` must pass before a change is
+   proposed, and CI must be green on the pull request. One pull request
+   per ticket; the ticket's "Done when" is its acceptance.
+7. **Nothing merges on its own.** Open a pull request and stop. Merges
+   are the lead's; tags need tehas-pm7's go. Gate files (`AGENTS.md`,
+   `.github/workflows/*`, `.pi/`) are the lead's, approved by the owner.
+8. **No secrets in the repository**, no tokens in command lines or logs.
+
+## Releasing the Interface
+
+A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
+`-beta.N` or `-rc.N` on a commit of main. Pushing the tag runs
+`.github/workflows/release.yml`: it checks the tag against the workspace
+version, runs the gate strict (`GATE_STRICT=1 scripts/verify.sh`, where
+any skipped step is a failure), runs the property tests at their larger
+numbers at an rc or final, and publishes a GitHub release, marked
+prerelease for alphas, betas and rcs, with the tag's `CHANGELOG.md`
+section as its body. There are no binaries: the Interface is a library.
+The API freezes at beta.1 (`api/surface-2.2.txt`, from B10), add-only
+after.

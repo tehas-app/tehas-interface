@@ -9,8 +9,23 @@ files, the A2UI reader and the kit. It holds no server of its own and no
 store. The Industry pins it by tag and serves it from its own web server;
 every route, setting and API stays the Industry's.
 
-Nothing is built yet. The first target is v2.2.0, released with the 2.2
-set of tehas-factory and tehas-industry, through alphas, betas and release
-candidates to the final. See [the plan](docs/plans/2026-12-13-interface.md).
+The first target is v2.2.0, released with the 2.2 set of tehas-factory
+and tehas-industry, through alphas, betas and release candidates to the
+final. The work runs in two windows: the mechanical copy (window A, this
+repository alone) and the 2.2 window, where the Industry takes the
+pinned crates and deletes its own copy. See
+[the plan](docs/plans/2026-12-13-interface.md) and
+[the implementation plan](docs/plans/2026-12-13-implementation.md).
+
+## Building
+
+The workspace is a plain Cargo workspace: `cargo test --workspace
+--locked`. The gate of the repository is `scripts/verify.sh` — rustfmt,
+clippy with every warning an error, the workspace's tests, the assets'
+node tests, the xtask checks (the generated assets, the vendored tehas
+front, the sync against the recorded industry tag), the architecture
+test and the prototype oracle. CI runs it on every pull request; the
+release workflow runs it strict before a tag, where no step may be
+skipped. Agents: see [AGENTS.md](AGENTS.md).
 
 Apache-2.0, see `LICENSE` and `NOTICE`.
