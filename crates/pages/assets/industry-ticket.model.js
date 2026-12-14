@@ -5,7 +5,6 @@
 export const PARTS = ["head", "progress", "chat", "logbook"];
 
 export const SEND = "Send";
-export const WITHDRAW = "Withdraw";
 
 // What the page says when the workshop refuses its stream: the server's
 // own words, the title of the answer's problem (#2093; the kit's
@@ -75,9 +74,3 @@ export function takeFiles(held, chosen, rules) {
 // tickets and reloads. It starts hidden: only a person who showed it sees
 // it, and storage that cannot be read hides it.
 export const HIDE_KEY = "tehas.ticket.status-hidden";
-
-// The wizard's origin a framed page takes its session from: a plain
-// origin, nothing more.
-export function isOrigin(parent) {
-  return /^https?:\/\/[^\/?#@\s]+$/.test(parent);
-}
