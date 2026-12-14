@@ -526,7 +526,8 @@ mode = "verbatim"
 industry = "prototype/index.html"
 here = "prototype/index.html"
 sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
-mode = "verbatim"
+mode = "edited"
+reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; the rest is the tag byte for byte; the next sync onto a tag carrying the fix returns this file to verbatim — do not let this stay edited once upstream is fixed"
 
 [[file]]
 industry = "prototype/oracle/kit.sha256"
