@@ -1,7 +1,7 @@
 [source]
 repository = "tehas-app/tehas-industry"
-tag = "v2.1.0-beta.2"
-commit = "f2830bd6205bf52c6d170dcc2cf35ac012164919"
+tag = "v2.1.0-beta.6"
+commit = "25557e60230af308e5d393f23f47bc03d221a781"
 
 [[file]]
 industry = ".cargo/config.toml"
@@ -30,7 +30,7 @@ mode = "verbatim"
 [[file]]
 industry = "vendor/tehas/MANIFEST"
 here = "vendor/tehas/MANIFEST"
-sha256 = "49249cc6fd9e83e67b310581e04cdc55516694d81b60511fcc6f775747ea57a8"
+sha256 = "a3e6b3711b7d706de552982fdac9693c5ac94e4b050dc9fc459e14f40f654878"
 mode = "edited"
 reason = "trimmed to the lines of the files copied here: the removed vendor lines name files that stayed in industry — api/**, the vendored ports crate, console/ops/src/update/**, bootstrap.sh, host/docs/api.md, host/labels.tsv, host/markers.tsv, host/release/install, host/release/minisign.pub, host/versions.env — none of them part of the vendored front"
 
@@ -43,7 +43,7 @@ mode = "verbatim"
 [[file]]
 industry = "vendor/tehas/PIN"
 here = "vendor/tehas/PIN"
-sha256 = "31e2ce197c28527732fba5f82ac5cd72e108e61d2fa976e4ae8386be18782de1"
+sha256 = "03c10b624a09c013daa5cec343cc9a168d46060d85912d4c88647e2269a59d63"
 mode = "verbatim"
 
 [[file]]
@@ -97,7 +97,7 @@ mode = "verbatim"
 [[file]]
 industry = "vendor/tehas/host/fun/kit/MANIFEST"
 here = "vendor/tehas/host/fun/kit/MANIFEST"
-sha256 = "34a33f5a6bc55363ebc4c24697bf8a4a3a9cda6757c4c91d8f48c66c609a44c6"
+sha256 = "b4ff79e51f4382ab26afaf53c627d7973f07dd91567712c061f6ef3ae793a8a1"
 mode = "verbatim"
 
 [[file]]
@@ -169,13 +169,13 @@ mode = "verbatim"
 [[file]]
 industry = "vendor/tehas/host/fun/kit/vendor/solid.d.ts"
 here = "vendor/tehas/host/fun/kit/vendor/solid.d.ts"
-sha256 = "220ab928d102d4bb715c43e6b9aac6817a6e33b98db0b6f29e6b97daa15a67be"
+sha256 = "fcc2b50214c7962ff0d3be535ce8f2c84bd1fefa4ebe9f50ecbb384cad2954be"
 mode = "verbatim"
 
 [[file]]
 industry = "vendor/tehas/host/fun/kit/vendor/solid.js"
 here = "vendor/tehas/host/fun/kit/vendor/solid.js"
-sha256 = "4c1e1d2703e21f0fec57357acef7b5334cbcb261374c659989a3e75a3442f681"
+sha256 = "02fbb2633ae2ea068e901376c00d1a0c9876a012bba4749ddd6010ca1364a79c"
 mode = "verbatim"
 
 [[file]]
@@ -519,13 +519,13 @@ reason = "use path site:: to tehas_interface_site::, nothing else"
 [[file]]
 industry = "prototype/README.md"
 here = "prototype/README.md"
-sha256 = "6faca7a6c8651a25c04dd0771a4d008fd1843901c9421a974bd93c55bffc539c"
+sha256 = "70ec91e5936c4c6d8172058ebe47a7283b8f6919e06616a1eaa653dab54c303c"
 mode = "verbatim"
 
 [[file]]
 industry = "prototype/index.html"
 here = "prototype/index.html"
-sha256 = "8015790adf653387880b351ce46edef20975af4ab17647224cd24136a36fed82"
+sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
 mode = "verbatim"
 
 [[file]]
@@ -628,7 +628,7 @@ mode = "verbatim"
 [[file]]
 industry = "prototype/oracle/scenarios.js"
 here = "prototype/oracle/scenarios.js"
-sha256 = "d6ec2d38f4b95bba6d91186b4cce1583c0a9eed5244dfbc89df37ab7becfa9fc"
+sha256 = "642a6e1caa09e4b17300ba8172dbc5c6d2be83f30da44c420cec915e2cc60ff3"
 mode = "verbatim"
 
 # The pages crate (A5): the moving half of industry's workshop pages code.
@@ -670,11 +670,6 @@ here = "crates/pages/assets/factory.html"
 sha256 = "1c6dfb9d7ddc5cd4ead18671e8ea515b4b68fba76c9cca129edee74fabeb89f9"
 mode = "verbatim"
 [[file]]
-industry = "crates/workshop/assets/industry-ask.render.js"
-here = "crates/pages/assets/industry-ask.render.js"
-sha256 = "e2867c75f2e2fc8d290c33061610e0b6a0a3512cbba52251268f609c2716f50b"
-mode = "verbatim"
-[[file]]
 industry = "crates/workshop/assets/industry-chat-bar.js"
 here = "crates/pages/assets/industry-chat-bar.js"
 sha256 = "d1f02bff1217a03183063695d902cf1d477f964d482595bd6bde541d7a93239c"
@@ -697,7 +692,7 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-queue.model.js"
 here = "crates/pages/assets/industry-chat-queue.model.js"
-sha256 = "b396756e2067cf34a532eede63c3223fb4194b16a6f93224cc2da77986740a38"
+sha256 = "da085ee72b2056abb5076503ba00b633fe267dcead93c0388c5a2bdee0375f84"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-queue.render.js"
@@ -732,27 +727,22 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.model.js"
 here = "crates/pages/assets/industry-ticket.model.js"
-sha256 = "15611afeee22c47aa41a8ad06154a1ec9071e69df28301a0e69647a95960796b"
+sha256 = "5b81d57cadff3aec75fd860c0674d44ca9f9725cca548bf493ac5b22837d2f80"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.render.js"
 here = "crates/pages/assets/industry-ticket.render.js"
-sha256 = "a06fe04127e0c8e516796cd81bb249074cd7b689a94c2fb6880735bb215c1ef3"
-mode = "verbatim"
-[[file]]
-industry = "crates/workshop/assets/industry-ticket.state.js"
-here = "crates/pages/assets/industry-ticket.state.js"
-sha256 = "badd730996cc70dccbcada530fbd8eb3b950d8655f890ad56e4393f377f417df"
+sha256 = "86aa4476519fb31070ff09de6e362a4d2f2f05afe925f8bda79dc695392fe6c1"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.wire.js"
 here = "crates/pages/assets/industry-ticket.wire.js"
-sha256 = "73d2154902140e3a0b9781cbb0efa16cc94c82ffd7638d343f48a8eb4611cf70"
+sha256 = "559b896f76f6fc7fa6ee229b66e9e6a97cd33c4226091824eef35a3b01f2e9b7"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/kit.js"
 here = "crates/pages/assets/kit.js"
-sha256 = "6dc63d5035869455e2b139080db49278a76af8b5edce7cb266c1275e111a58a4"
+sha256 = "444b2e6b22277c3379f5d40436006a791b206f190a933d0f2aa3fd764847c7a4"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/landing.html"
@@ -767,7 +757,7 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/landing.wire.js"
 here = "crates/pages/assets/landing.wire.js"
-sha256 = "2ba65f41d0af57847dc6b63ce03b279f094addeae034224b6d81b77dbdf84914"
+sha256 = "d1d8dd76eef8276869e602614fd7809e1693d83bcdd1635e742cb9ca0a5c7ff7"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/milestones.html"
@@ -803,7 +793,7 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/swap.js"
 here = "crates/pages/assets/swap.js"
-sha256 = "bd576b844997910875e99b848116745826d076759e323b1749b99bff14eff5b2"
+sha256 = "cf67970a03eaa28816c84fd8a9a67c05ef5dcbbc51142738fbb5923e02a0da60"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/theme-industry.css"
@@ -818,45 +808,45 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/ticket.html"
 here = "crates/pages/assets/ticket.html"
-sha256 = "4a33984efbf01311e45da1446996219723dc61be3c44594fbf6c1a92349a1bc5"
+sha256 = "c4463378fd85e1890d0092b072008f816930cee33875bb57944f46f44e8ba169"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/ticket.js"
 here = "crates/pages/assets/ticket.js"
-sha256 = "06b6d93ff57fad844e45a2d565009e2ef4071dbf86e039d2f062710df084cfe2"
+sha256 = "747fc55db49781113932f5fcd1cc227bd1c1020afb48f1b092c247eccf6a3b26"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/ticket.parts.test.js"
 here = "crates/pages/assets/ticket.parts.test.js"
-sha256 = "36672b157517512d17638497c10000cf4cd71f949299c9d7d846de9a52513c21"
+sha256 = "9eb63eeeb43c3104dc8a4a656b4f39e7058eb21698690c588d233d9b32f4a141"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/ticket.test.html"
 here = "crates/pages/assets/ticket.test.html"
-sha256 = "952e4b753d091ef0081200ca0cc3b1e527ebda03d5968923e074fab2fb0acb93"
+sha256 = "600db9bdddb6d4aa8d5aaa58fd5cddb1848810320402ebfce84e77e6448e045c"
 mode = "verbatim"
 [[file]]
 industry = "crates/workshop/src/assets.rs"
 here = "crates/pages/src/assets.rs"
-sha256 = "e021c2a01c3689ec18b3695ab11b8d4e4fdb1b8e9ddd92cab15021791479ebfb"
+sha256 = "e99d7fdfe62c2a902c0599917b0a732624ca094c8d6e164310e9c328ffd9da7e"
 mode = "edited"
 reason = "generated by cargo xtask web, never hand-written; whole-file equal to workshop's assets.rs at the tag"
 [[file]]
 industry = "crates/workshop/src/lib.rs"
 here = "crates/pages/src/lib.rs"
-sha256 = "c8246af6afc0ff221013bb5d68e9178a151b5cc42bbc98269cf324072ab0a8ce"
+sha256 = "2f43a034cd871433d151f690aa41ff48880c145ad1405bfc3353d7af7b9a1c06"
 mode = "edited"
 reason = "written here: the wiring of the crate and ASSETS_DIR (plan 4.3)"
 [[file]]
 industry = "crates/workshop/src/pages.rs"
 here = "crates/pages/src/pages.rs"
-sha256 = "e3fea7047a51335c3cc0b3ec1c4111b6a061e641824e1c86f949e73faec9d1c2"
+sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
 mode = "edited"
 reason = "the moving half of workshop pages.rs: interface_site paths, ago from numbers, three pub widenings, set_version/version over a OnceLock and landing_page; the staying half stays in industry"
 [[file]]
 industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
-sha256 = "3ee25f4eeab2306a6da4663d78b685ca4fe35ae9e1cb8cde858d270f3a8173fd"
+sha256 = "4c28eb1941afbc53c16b50d253cf0083354d906b514d2ff083c125c06e22fd21"
 mode = "edited"
 reason = "use paths and the module doc to the site crate, and the four constants of workshop's attach.rs (ACCEPT, FILE_MAX, FILES_MAX, FILES_TOTAL) copied byte-identical per decision 200 with their four call sites reading the local copies; the [[const]] law holds them to it"
 
@@ -890,7 +880,7 @@ reason = "the run-instruction comment, crates/workshop to crates/pages"
 [[file]]
 industry = "crates/workshop/tests/chat_models.test.mjs"
 here = "crates/pages/tests/chat_models.test.mjs"
-sha256 = "286acb94a9dcfbb42bebd95f07da47944b1f248fa3d961290af197e46bad8b75"
+sha256 = "0d634b0b4415c391ec11f5543e9561a0d5a299bfc5ccdf8816b60e9c5526f08c"
 mode = "edited"
 reason = "the run-instruction comment, crates/workshop to crates/pages"
 
@@ -910,7 +900,7 @@ reason = "the run-instruction comment, crates/workshop to crates/pages"
 [[file]]
 industry = "crates/workshop/tests/ticket_models.test.mjs"
 here = "crates/pages/tests/ticket_models.test.mjs"
-sha256 = "e69e3627f7169a452159213fca13cd13ad17af1f5b0806a23176660467740337"
+sha256 = "816b91cf3b0c990f161e243403911180cfd8c8aae75f190c5314039139914ede"
 mode = "edited"
 reason = "the run-instruction comment, crates/workshop to crates/pages"
 
@@ -924,28 +914,28 @@ reason = "the runner imported from crate::support::browser in place of the testi
 [[file]]
 industry = "crates/workshop/tests/it/islands.rs"
 here = "crates/pages/tests/it/islands.rs"
-sha256 = "bb596e50382155b3229c9e14d038c4933270250f0bcc3ac75bffe66e713e61b8"
+sha256 = "5e7b6fce400c5caafca409ac653c8a5ba88f3b25842a9dcc1916fa223fd8d5d5"
 mode = "edited"
 reason = "the ratchet checks retargeted to the pages' own scripts; NO_DRAWING, the per-site loops and the module doc lost their wizard arms — the wizard is dropped, not moved (owner decisions 90 through 93 and 115, industry tehas-app/tehas-industry#2745)"
 
 [[file]]
 industry = "crates/workshop/tests/it/kit.rs"
 here = "crates/pages/tests/it/kit.rs"
-sha256 = "30589680e99f75d9e47991211316233f805d4f27000a524630ca0b45da52937d"
+sha256 = "da3a241a495d988eba053f72dc3ee9d1fc6050d08316e66f64a273548b5f4f60"
 mode = "edited"
 reason = "the single-copy check covers the pages' scripts alone; the wizard arm of the site loop dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745)"
 
 [[file]]
 industry = "crates/workshop/tests/it/main.rs"
 here = "crates/pages/tests/it/main.rs"
-sha256 = "8daa32bc0b18b6ae29fa8371562759a47b9a272617cdc565961f5838f0e7cda0"
+sha256 = "89e9b350a63952c7afbaacc9400534bca7e144a6e403a2bef79ae1011a58364f"
 mode = "edited"
-reason = "seven modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9, and the property suite arrives with B1's sync from v2.1.0-beta.3 (decision 205)"
+reason = "seven modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
 here = "crates/pages/tests/it/pages.rs"
-sha256 = "5c1669e3ff8800ae7bf4b6ebccffc8d3a3d95d05903e736ef227fa2993c6d7c1"
+sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
 mode = "edited"
 reason = "the eight page and escape tests kept; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9"
 
@@ -958,14 +948,14 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/tests/it/support.rs"
 here = "crates/pages/tests/it/support.rs"
-sha256 = "b49e0fdb555a48464aa26a14371ea9def0b61dbf6896f6456e8a79e76f3bd986"
+sha256 = "8d75d73b443686da5dc03bcf081ce1449c9597f639d7d9ae01ba489a4c060e51"
 mode = "edited"
 reason = "the fixtures and stubs the kept tests use; the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745)"
 
 [[file]]
 industry = "crates/testing/src/browser.rs"
 here = "crates/pages/tests/it/support/browser.rs"
-sha256 = "5967745eb861898ed9ffbe8dbce6604338e34f7fcd7fcf6b8a3a3451f7c3e029"
+sha256 = "ca42002e3268d7055949a86efd22e7bf4d6ca76fc079a3a3668d120d3ce39f79"
 mode = "edited"
 reason = "written here: the testing crate's headless-browser runner, brought in as a test-only module of the pages crate because the interface ships no testing crate (plan 4.4)"
 
@@ -979,6 +969,138 @@ reason = "written here: the testing crate's Node runner, brought in as a test-on
 [[file]]
 industry = "crates/workshop/tests/it/ticket_parts.rs"
 here = "crates/pages/tests/it/ticket_parts.rs"
-sha256 = "e7681c251d539b71ba9d645462a44f558e24547cd649184800f0e6f98692aede"
+sha256 = "78edb7d92bdebe563aa07f428a0a2a9504ac9051508d0bb8d43399aaf9eb4169"
 mode = "edited"
 reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte"
+
+# The property suites, their runner and their vendored libraries (decision
+# 205, arriving with B1 from v2.1.0-beta.3; plan 1.5).
+
+[[file]]
+industry = "crates/workshop/tests/fast_check.mjs"
+here = "crates/pages/tests/fast_check.mjs"
+sha256 = "7c5eadbc1b486c7e45b91d410932b99614531a0674f74113fc5bf678b0c19dd5"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/fast_check.test.mjs"
+here = "crates/pages/tests/fast_check.test.mjs"
+sha256 = "350dabe3c38948ce55836196863185b69223c8562ed9a402464c7261d2591eb2"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/vendor.test.mjs"
+here = "crates/pages/tests/vendor.test.mjs"
+sha256 = "fca00de5a687cf47ab749dd9d4cfaf6846584326cbe4a3e5566682762a2b1e88"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/chat_bar_props.test.mjs"
+here = "crates/pages/tests/chat_bar_props.test.mjs"
+sha256 = "3ee7c47d9b9c3d43ef75403eea9d00b033b6fab0f65da7ad22cba5f3ce21a950"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/chat_queue_props.test.mjs"
+here = "crates/pages/tests/chat_queue_props.test.mjs"
+sha256 = "4a0a8512ccd1661ef53f97878f6f53c68d82503b0e70f993031fefd242458ae1"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/chat_talk_props.test.mjs"
+here = "crates/pages/tests/chat_talk_props.test.mjs"
+sha256 = "be29c655b21acbbc2604489d0ddf80dd111253eb91ee9811fe851f228234026d"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/ticket_props.test.mjs"
+here = "crates/pages/tests/ticket_props.test.mjs"
+sha256 = "ba1e95a31a2637a49659f26ef6f580c00b7915e1ea6870db1d7f2882dcf55492"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/VERSIONS"
+here = "crates/pages/tests/vendor/VERSIONS"
+sha256 = "734de21d876e08dfc64f7a21b7435f1abe06445019c0bae430314c9c14185f74"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/fast-check/LICENSE"
+here = "crates/pages/tests/vendor/fast-check/LICENSE"
+sha256 = "b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/fast-check/lib/fast-check.js"
+here = "crates/pages/tests/vendor/fast-check/lib/fast-check.js"
+sha256 = "daf16727417a6794d69e3b68d70c84adfefb3c722458817baa3481e18289cbd8"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/fast-check/lib/rolldown-runtime-D7D4PA-g.js"
+here = "crates/pages/tests/vendor/fast-check/lib/rolldown-runtime-D7D4PA-g.js"
+sha256 = "16a983b80655888fa521be8504570aef2fc3713d1a723ff439beddac3a2428c3"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/LICENSE"
+here = "crates/pages/tests/vendor/pure-rand/LICENSE"
+sha256 = "e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/distribution/uniformBigInt.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/distribution/uniformBigInt.js"
+sha256 = "a04008014caa5458b0978514e9dd2d571c1e13401c0ad2d3095635bc49e1e073"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/distribution/uniformInt.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/distribution/uniformInt.js"
+sha256 = "a58a6dca60ae1e91d5b769d71faecd6369fe90efd3fc89ca04f730516a7cafea"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/generator/congruential32.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/generator/congruential32.js"
+sha256 = "c9b8d1b495321b5907f8b9691d6a57d15c71b5e4e97be827b5aab8804f96cb7e"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/generator/mersenne.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/generator/mersenne.js"
+sha256 = "9a1a57a8868ed9925d068dbb17e65f33e72eeefa0b188a7b5b4939845fed8ee2"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/generator/xoroshiro128plus.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/generator/xoroshiro128plus.js"
+sha256 = "953f1a2e8c0af054300979118e7eefd193114f59733414d11dd0c88b3e2d7b4b"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/generator/xorshift128plus.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/generator/xorshift128plus.js"
+sha256 = "61dabd46663eccd14c8d2a76acefcb7689f0db9a52a3d23c60899038252a2d70"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/vendor/pure-rand/lib/esm/utils/skipN.js"
+here = "crates/pages/tests/vendor/pure-rand/lib/esm/utils/skipN.js"
+sha256 = "733f50dc3ace19d93efe2907720845bcaa60f3e485752f5620c9ca26e19c0151"
+mode = "verbatim"
+
+# The public status document the page models read (plan 2), copied by the
+# sync and read by the P1 test; its bytes at the tag are the record's sha.
+
+[[file]]
+industry = "api/status.sample.json"
+here = "api/status.sample.json"
+sha256 = "84f0d9bc0a6bf46a2ec9d525c6d5e480fe41bc22ae2094d5cbf8b3eac5403fee"
+mode = "verbatim"

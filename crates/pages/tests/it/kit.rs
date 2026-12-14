@@ -1,7 +1,6 @@
 //! The helpers the page scripts share live in `assets/kit.js` alone. The
-//! pages load it, so a second copy in any of their scripts would drift from
-//! it unnoticed. (Industry's check covers the ticket wizard's scripts
-//! beside the pages'; the wizard's side stays there until A10 moves it.)
+//! pages all load it, so a second copy in any of their scripts would drift
+//! from it unnoticed.
 
 use std::path::Path;
 
