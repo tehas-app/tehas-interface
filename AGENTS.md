@@ -1,7 +1,7 @@
 # AGENTS.md
 
-This repository follows tehas-standard std4 (`.tehas/tehas.toml`):
-https://github.com/tehas-app/tehas-standard/tree/std4/std4
+This repository follows tehas-standard std5 (`.tehas/tehas.toml`):
+https://github.com/tehas-app/tehas-standard/tree/std5/std5
 One pull request of its own moves it to std5 at the first std5 stamp
 (tehas-pm7's ruling of 2026-12-13).
 
