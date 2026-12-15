@@ -7,6 +7,10 @@
 //! [`WorkItem`] and [`Cycle`] stand in for the ports' ticket and
 //! `factory_api`'s line, with the fields the rule reads, and [`Kept::read`]
 //! is what industry's conversion to the page's model does.
+//!
+//! The stand-ins read less than industry does: parts come from `subIssues`
+//! alone, every merged change counts, and an outcome that is not a string
+//! reads as none. No test here reaches those cases.
 
 use std::collections::{BTreeMap, BTreeSet};
 
