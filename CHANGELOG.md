@@ -13,6 +13,13 @@ shell then carries them, and the APIs industry serves, as `data-flags` and
 `data-apis`, which the pages' scripts read with `flags.pure.js`. With nothing
 handed in every page is as it was.
 
+A crate of its own, tehas-interface-routes, holds the route registrations:
+what the core and each part register, the door document a plant serves at
+`GET /door`, and the function that makes one ordered route table of them,
+with what it dropped and why. No part can take or shadow a path of the core
+or of another part. It is unstable: every item is behind the cargo feature
+`unstable-routes`, off by default, and nothing uses it yet.
+
 ## [2.3.0-alpha.3] (2026-12-15)
 
 The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch

@@ -8,6 +8,7 @@ members = [
     "crates/a2ui",
     "crates/model",
     "crates/pages",
+    "crates/routes",
     "crates/site",
     "crates/xtask",
 ]

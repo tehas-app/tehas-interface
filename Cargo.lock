@@ -514,6 +514,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tehas-interface-routes"
+version = "2.3.0-alpha.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tehas-interface-routes",
+]
+
+[[package]]
 name = "tehas-interface-site"
 version = "2.3.0-alpha.3"
 dependencies = [
