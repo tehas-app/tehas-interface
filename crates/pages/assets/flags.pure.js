@@ -8,23 +8,35 @@
 // With no shell, no attribute or one that does not read, every feature is
 // off. Pure: the element's dataset is handed in.
 
-const SWITCH = /^(?:on|off)$/;
-// major.minor, as industry writes an API's version.
+// A pair, its name as industry names an API (crates/wire/build.rs).
+const PAIR = /^([a-z0-9-]+)=(.*)$/;
 const VERSION = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
+// Each number of a version is a u32 to industry (its annex/fits.rs); a
+// larger one does not read there, and here could be rounded.
+const U32_MAX = 4294967295;
+
+/** @param {string} value */
+const isSwitch = (value) => value === "on" || value === "off";
+
+/**
+ * Whether `value` is major.minor, as industry reads an API's version.
+ * @param {string} value
+ */
+const isVersion = (value) => VERSION.test(value) && value.split(".").every((n) => Number(n) <= U32_MAX);
 
 /**
  * The pairs of `name=value,name=value`. One that does not read, or a name
  * given twice, and there are none: a list half read is not trusted.
  * @param {string | null | undefined} text
- * @param {RegExp} value what each value is
+ * @param {(value: string) => boolean} reads whether a value reads
  * @returns {Map<string, string>}
  */
-function pairs(text, value) {
+function pairs(text, reads) {
   const out = new Map();
   if (typeof text !== "string") return out;
   for (const item of text.split(",")) {
-    const m = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)=(.*)$/.exec(item);
-    if (!m || !value.test(m[2]) || out.has(m[1])) return new Map();
+    const m = PAIR.exec(item);
+    if (!m || !reads(m[2]) || out.has(m[1])) return new Map();
     out.set(m[1], m[2]);
   }
   return out;
@@ -50,9 +62,9 @@ function answers(needed, served) {
  * @returns {boolean}
  */
 export function isOn(data, feature, needs) {
-  if (pairs(data?.flags, SWITCH).get(feature) !== "on") return false;
+  if (pairs(data?.flags, isSwitch).get(feature) !== "on") return false;
   if (needs === undefined) return true;
-  const needed = [...pairs(needs, VERSION)];
-  const served = pairs(data?.apis, VERSION);
+  const needed = [...pairs(needs, isVersion)];
+  const served = pairs(data?.apis, isVersion);
   return needed.length > 0 && needed.every(([api, version]) => answers(version, served.get(api)));
 }

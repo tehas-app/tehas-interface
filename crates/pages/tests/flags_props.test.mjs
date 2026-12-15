@@ -13,8 +13,12 @@ const NAMES = Object.values(FEATURE);
 const feature = fc.constantFrom(...NAMES);
 const flagsOf = (on) => NAMES.map((name) => `${name}=${on.has(name) ? "on" : "off"}`).join(",");
 const on = fc.subarray(NAMES).map((names) => new Set(names));
-const part = fc.nat({ max: 12 });
-const api = fc.constantFrom("obeya", "view-list", "a2ui", "gateway");
+// Small numbers, where two versions often meet, and those up to the largest
+// industry reads.
+const U32_MAX = 4294967295;
+const part = fc.oneof(fc.nat({ max: 12 }), fc.integer({ min: U32_MAX - 2, max: U32_MAX }), fc.integer({ min: 0, max: U32_MAX }));
+// Names as industry's crates/wire/build.rs takes them, odd ones too.
+const api = fc.constantFrom("obeya", "view-list", "a2ui", "gateway", "2fa", "a--b", "-");
 const apis = fc.uniqueArray(fc.tuple(api, part, part), { selector: ([name]) => name, maxLength: 4 });
 const apisOf = (list) => list.map(([name, major, minor]) => `${name}=${major}.${minor}`).join(",");
 
@@ -42,6 +46,25 @@ test("a feature that needs an API is on only when that API is served too", () =>
   );
 });
 
+test("a version with a number above a u32 neither answers nor is answered", () => {
+  const all = flagsOf(new Set(NAMES));
+  const above = fc.bigInt({ min: BigInt(U32_MAX) + 1n, max: 2n ** 80n });
+  check(
+    fc.property(feature, above, above, part, (name, one, other, small) => {
+      for (const [served, needs] of [
+        [`2.${one}`, `2.${other}`],
+        [`2.${one}`, `2.${one}`],
+        [`2.${one}`, `2.${small}`],
+        [`2.${small}`, `2.${one}`],
+        [`${one}.0`, `${one}.0`],
+      ]) {
+        assert.equal(isOn({ flags: all, apis: `obeya=${served}` }, name, `obeya=${needs}`), false, `${served} for ${needs}`);
+      }
+    }),
+    500,
+  );
+});
+
 test("a missing attribute is off", () => {
   const all = flagsOf(new Set(NAMES));
   for (const data of [undefined, null, {}, { flags: "" }, { apis: "obeya=2.0" }]) {
@@ -54,10 +77,10 @@ test("a missing attribute is off", () => {
 
 // One pair that does not read, put somewhere among pairs that do.
 const broken = fc.oneof(
-  fc.constantFrom("", "ui-door", "=on", "ui-door=", "ui-door=ON", "ui-door=true", " ui-door=on", "ui-door=on ", "UI=on", "ui-door=on\n", "ui--x=on", "a=on=on"),
-  fc.string().filter((s) => !s.split(",").every((p) => /^[a-z][a-z0-9-]*=(on|off)$/.test(p))),
+  fc.constantFrom("", "ui-door", "=on", "ui-door=", "ui-door=ON", "ui-door=true", " ui-door=on", "ui-door=on ", "UI=on", "ui-door=on\n", "ui_x=on", "a=on=on"),
+  fc.string().filter((s) => !s.split(",").every((p) => /^[a-z0-9-]+=(on|off)$/.test(p))),
 );
-const brokenApi = fc.constantFrom("", "obeya", "obeya=", "obeya=2", "obeya=2.0.1", "obeya=02.0", "obeya=2.x", "obeya=v2.0", "obeya =2.0", "Obeya=2.0");
+const brokenApi = fc.constantFrom("", "obeya", "obeya=", "obeya=2", "obeya=2.0.1", "obeya=02.0", "obeya=2.x", "obeya=v2.0", "obeya =2.0", "Obeya=2.0", "ob_eya=2.0", "obeya=2.4294967296", "obeya=4294967296.0", "obeya=2.9007199254740992");
 const putIn = (list, at, item) => [...list.slice(0, at), item, ...list.slice(at)].join(",");
 
 test("an attribute that does not read is off for every feature", () => {

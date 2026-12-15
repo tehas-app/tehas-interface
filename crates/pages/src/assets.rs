@@ -22,7 +22,7 @@ pub const FEATURES_PURE_JS: &str = "/features.pure.8413276d.js";
 /// `feed.js` as the pages name it.
 pub const FEED_JS: &str = "/feed.7f9c4e66.js";
 /// `flags.pure.js` as the pages name it.
-pub const FLAGS_PURE_JS: &str = "/flags.pure.957d6791.js";
+pub const FLAGS_PURE_JS: &str = "/flags.pure.e73bef23.js";
 /// `industry-chat-bar.js` as the pages name it.
 pub const INDUSTRY_CHAT_BAR_JS: &str = "/industry-chat-bar.d1f02bff.js";
 /// `industry-chat-bar.model.js` as the pages name it.
