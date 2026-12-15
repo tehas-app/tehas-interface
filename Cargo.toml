@@ -9,6 +9,7 @@ members = [
     "crates/model",
     "crates/pages",
     "crates/routes",
+    "crates/server",
     "crates/site",
     "crates/xtask",
 ]
@@ -18,15 +19,23 @@ members = [
 # a build of one crate reuses what a build of the workspace compiled. The
 # set follows the plan (docs/plans/2026-12-13-implementation.md section
 # 4.2): serde, serde_json, askama at the same 0.14 as industry so Cargo
-# builds one copy, chrono for the token panel (P3). No hyper, axum or
-# tokio in 2.2.
+# builds one copy, chrono for the token panel (P3). The server's own stack
+# (R2: axum, bytes, futures-util, http-body-util, hyper-util, ring, tokio,
+# tower-service) is at the versions of industry's Cargo.lock, and only
+# crates/server takes it.
 askama = { version = "0.14", default-features = false, features = ["config", "derive", "std"] }
+axum = { version = "0.8", default-features = false }
+bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 # The xtask's vendoring (A3), each at industry's version and feature set at
 # the tag it copies from: the release tarball's gzip and tar, the release
 # key's minisign, and the manifest's SHA-256.
 flate2 = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body-util = "0.1"
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 minisign-verify = "0.2"
+ring = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The xtask's sync helper (A9) hashes the copied files and rewrites their
@@ -36,7 +45,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # the release tarball with tar.
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml_edit = "0.22"
+tower-service = "0.3"
 
 [workspace.package]
 version = "2.3.0-alpha.3"
