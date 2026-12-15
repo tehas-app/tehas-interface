@@ -1393,3 +1393,12 @@ here = "crates/pages/tests/it/usage.rs"
 sha256 = "cf53c73343ed9ca0841c3d55eca558b0f0911f3f5a55e90b471d89a36159ef2f"
 mode = "edited"
 reason = "use paths and the names called through them; every test and assertion kept"
+
+# The files served (U1a): the asset arms, gzip, the plain names and their
+# tests. The route snapshots are one copy, which the page table (R3) can read.
+
+[[file]]
+industry = "crates/workshop/tests/fixtures/route-snapshots.json"
+here = "crates/pages/tests/fixtures/route-snapshots.json"
+sha256 = "f903a3cb682de9d726d37adc15f4370359c3450a571b5312eabce82b06843922"
+mode = "verbatim"
