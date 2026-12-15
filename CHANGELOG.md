@@ -5,66 +5,51 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
-The Interface keeps a feature record, `.tehas/features.toml`: ui-router,
-ui-files, ui-views, ui-signin and ui-door, all still being built and so all
-off. tehas-interface-pages names them in `features`, and takes the flag
-values industry settles in `flags::HandIn`, through `Shell::handing`. The
-shell then carries them, and the APIs industry serves, as `data-flags` and
-`data-apis`, which the pages' scripts read with `flags.pure.js`. With nothing
-handed in every page is as it was.
+## [2.3.0-alpha.4] (2026-12-15)
 
-A crate of its own, tehas-interface-routes, holds the route registrations:
-what the core and each part register, the door document a plant serves at
-`GET /door`, and the function that makes one ordered route table of them,
-with what it dropped and why. No part can take or shadow a path of the core
-or of another part. It is unstable: every item is behind the cargo feature
-`unstable-routes`, off by default, and nothing uses it yet.
+This alpha adds what the Interface needs to serve tehas-industry's pages
+itself: a route table, a server, the view lists and the sign-in. Industry
+does not use any of it yet, so nothing changes for anyone who runs it.
 
-Another, tehas-interface-server, answers for a site over that table: an axum
-router that checks who may ask each route and calls the handler bound to it,
-and the forwarding door, which passes a signed-in person's request under
-`/annex/<name>/` to that annex's plant, signed and with a short list of
-headers, and its JSON or its event stream back, with another short list. The
-door writes the type and the cache rule of each answer itself, and an open
-stream ends with its person's session, its route or its plant, whether or not
-the browser reads. An answer passes only with a status that data needs, and
-one that has no body is sent with none, whatever the plant sends. Industry
-hands in who is signed in, where the plants are, the clock and the limits. It
-is unstable in the same way, and nothing uses it yet.
+The new code is unstable. Its four new crates and the page table are behind
+the cargo feature `unstable-routes`, off by default, and may change in any
+release.
 
-The server crate also serves the files the pages load, with the answers
-industry gives: the same paths, types, cache rules, entity tags and gzip. On
-the chat and landing sites two files more are served, which industry does not
-have: features.pure.js and flags.pure.js, the scripts of the feature flags.
-Only the names on the fixed list are served, and nothing is read from disk.
-This is for ui-files, which is still being built and off.
+Some words below: an annex is a part that is added to an industry, such as
+Obeya, and its plant is the program that runs it.
 
-The core's page routes are a table, `routes` of tehas-interface-pages: for
-the landing site, the chat site and a factory's host site, each route
-industry answers there, with who may ask it and the name of its handler. A
-test holds it to industry's server source and its recorded answers: a route
-that comes, goes or is renamed there shows at the next sync, and so does an
-edit of the gate or of a handler whose checks the table names, but for those
-of a press on a ticket and what is checked in other files. It is behind
-`unstable-routes` too, and nothing uses it yet.
-
-A third, tehas-interface-views, holds the view lists and the annex views,
-copied from industry: the poll that asks each registered annex for its list
-and keeps it, the reading of a list, the views of an annex's embedded plugins
-that a page may frame, and the view site that serves their files. The rules,
-limits and answers are industry's. Industry hands in, over two traits, the
-registered annexes and the copies it vouched for. It is unstable in the same
-way, and nothing uses it yet.
-
-A crate of its own, tehas-interface-auth, has people's sign-in, as industry
-has it: the sessions and their cookies, the one-use codes between the sites,
-the sign-in inside Obeya's frame, the answers under `/auth` and the gate's
-for who is not signed in. Who gets in is as before. It knows no provider:
-industry hands in the address that signs a person in and the trade of the
-code for the person, and whether a person may read a factory's repository.
-The server crate's router and door take the same sessions from it. It is for
-ui-signin, which is still being built and off, and unstable as the two crates
-above.
+- **Feature flags.** `.tehas/features.toml` records five features, all still
+  being built and off: ui-router, ui-files, ui-views, ui-signin and ui-door.
+  Industry settles the values and hands them in with `Shell::handing`. The
+  page's top bar then carries them, with the APIs industry serves, and a
+  page's script can read them with `flags.pure.js`. With nothing handed in,
+  every page is as it was.
+- **The route table**, tehas-interface-routes. The core and each annex
+  register their routes, and one function makes one ordered table of them.
+  No annex can take a path of the core or of another annex. What was left
+  out is reported, with the reason.
+- **The server**, tehas-interface-server. A router checks who may ask each
+  route and calls its handler.
+  - Its forwarding door is new. It passes a signed-in person's request to an
+    annex's plant, signed and with a short list of headers, and passes back
+    only JSON and event streams. The door writes the type and the cache rule
+    of each answer itself. An open stream ends with the person's session, the
+    route or the plant.
+  - It also serves the files the pages load, with the answers industry gives:
+    the same types, cache rules, entity tags and gzip. Only names on a fixed
+    list are served. Two files are not industry's, the scripts of the feature
+    flags.
+- **The page table**, `routes` of tehas-interface-pages. It lists industry's
+  page routes for the landing site, the chat site and a factory's host site,
+  with who may ask each. Its doc names the routes that are left out. A test
+  compares it with industry's source and recorded answers.
+- **The view lists**, tehas-interface-views, copied from industry: what each
+  annex wants shown in the menus and pages, and the site that serves an
+  annex's views. The rules and limits are industry's.
+- **The sign-in**, tehas-interface-auth, copied from industry: the sessions
+  and cookies, the codes that pass a session between the sites, and the
+  answers under `/auth`. Who can sign in is as before. It holds no code of
+  GitHub's: industry hands in the exchange with the provider.
 
 ## [2.3.0-alpha.3] (2026-12-15)
 
