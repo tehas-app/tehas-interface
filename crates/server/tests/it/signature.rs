@@ -116,7 +116,7 @@ fn a_key_is_long_enough_and_never_printed() {
 #[test]
 fn an_origin_is_an_origin_alone() {
     let key = DoorKey::derive(ANNEX_KEY.as_bytes()).expect("a long key");
-    for good in ["http://10.0.0.1:8080", "https://obeya.example/"] {
+    for good in ["http://192.0.2.1:8080", "https://obeya.example/"] {
         assert!(Plant::new(good, key.clone()).is_ok(), "{good}");
     }
     let bad = [
@@ -135,7 +135,7 @@ fn an_origin_is_an_origin_alone() {
         assert_eq!(refused, Some(BadUrl), "{bad}");
         assert_eq!(site_at(bad), Err(BadOrigin), "{bad}");
     }
-    let plant = Plant::new("http://10.0.0.1", key).expect("an origin");
+    let plant = Plant::new("http://192.0.2.1", key).expect("an origin");
     for bad in ["", "a b", "me@obeya.example", "a/b"] {
         assert!(plant.clone().named(bad).is_err(), "{bad}");
     }

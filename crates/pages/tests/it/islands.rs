@@ -654,9 +654,9 @@ fn the_island_models_pass_their_node_tests() {
 /// holds the one list of those files.
 const PROPS_SUFFIX: &str = "_props.test.mjs";
 
-/// The one list of the property files, held here: the pull request's run
-/// and the release gate's run of them (the test below, and the step of
-/// the release workflow that names this one) both read it.
+/// The one list of the property files, held here: the run of a hundred cases
+/// and the run at the larger numbers (the test below, and the step of
+/// `scripts/verify.sh` that names it) both read it.
 const PROPERTY_FILES: [&str; 5] = [
     "crates/pages/tests/chat_bar_props.test.mjs",
     "crates/pages/tests/chat_queue_props.test.mjs",
@@ -665,15 +665,16 @@ const PROPERTY_FILES: [&str; 5] = [
     "crates/pages/tests/ticket_props.test.mjs",
 ];
 
-/// The release gate's run of the property files (std4's R13, the written
-/// departure of #2438 that the gate step ends): with
+/// The gate's run of the property files at their larger numbers (std4's R13,
+/// the written departure of #2438 that the gate step ends): with
 /// `INDUSTRY_PROPERTY_RUNS=release` the runner of each file runs every
 /// property at the larger number it names beside its call. Outside that
-/// setting the test is a skip that says nothing: the pull request's run of
+/// setting the test is a skip that says nothing: the run of
 /// a hundred cases of each property is
 /// [`the_island_models_pass_their_node_tests`], and the runner refuses any
-/// other value of the setting, so the release numbers run exactly once, in
-/// the gate's own step.
+/// other value of the setting, so the larger numbers run in the gate's own
+/// step alone: on every run of `scripts/verify.sh`, at a tag as on a pull
+/// request.
 #[test]
 fn the_property_files_run_at_their_larger_numbers() {
     if std::env::var_os("INDUSTRY_PROPERTY_RUNS").as_deref()

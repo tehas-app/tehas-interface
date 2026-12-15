@@ -5,6 +5,8 @@
 # A local memory tool's files.
 /.claude/mind.mv2*
 .superpowers/
+# The private names list of scripts/check-generic.sh.
+/scripts/check-generic.names
 # Python caches, from running scripts/architecture.py.
 __pycache__/
 # The node oracle's installs, from prototype/oracle (A7).

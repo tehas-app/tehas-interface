@@ -10,8 +10,8 @@ use interface_model::status::View;
 
 use crate::pages::{escape, when};
 
-/// The kind as a person reads it.
-fn kind_word(kind: Kind) -> &'static str {
+/// The kind as a person reads it. Industry says it in the chat's lines too.
+pub fn kind_word(kind: Kind) -> &'static str {
     match kind {
         Kind::Paused => "Paused",
         Kind::Frozen => "Frozen",

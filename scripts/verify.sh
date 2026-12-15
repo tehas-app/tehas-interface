@@ -2,7 +2,8 @@
 # The gate of this repository: what must pass before a change is proposed
 # (docs/plans/2026-12-13-implementation.md section 4.5).
 #
-#   scripts/verify.sh    the format (rustfmt), the lints (clippy, every
+#   scripts/verify.sh    the name lint (scripts/check-generic.sh), the
+#                        format (rustfmt), the lints (clippy, every
 #                        warning an error), every test of the workspace,
 #                        the node tests of the assets and their tests,
 #                        the generated assets (cargo xtask web check),
@@ -28,8 +29,8 @@
 # cannot run its node fails rather than skips. Cargo fetches the crates
 # the first time it builds. Prints one line per step.
 #
-# The property tests run at their small numbers here; the release gate
-# runs them at their larger numbers (the release workflow, A0).
+# The property tests run at their small numbers with the node tests, and at
+# the larger number each names in a step of their own, as in industry's gate.
 #
 # Exit: 0 everything passed or was a declared skip, 1 a step failed.
 set -uo pipefail
@@ -44,6 +45,22 @@ step() { # name command...
   shift
   if out=$("$@" 2>&1); then
     echo "ok    $name"
+  else
+    echo "FAIL  $name"
+    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    failed=1
+  fi
+}
+
+# The name lint says when it has no private list and read the addresses alone.
+# That is a note beside its ok and no skip: the list is never in the
+# repository, so a checkout without it is a whole one.
+names_step() { # name command...
+  local name=$1 out note
+  shift
+  if out=$("$@" 2>&1); then
+    note=$(printf '%s\n' "$out" | grep "names not checked" | head -n 1)
+    echo "ok    $name${note:+ (note: $note)}"
   else
     echo "FAIL  $name"
     printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
@@ -77,10 +94,17 @@ xtask_step() { # name command...
   fi
 }
 
+names_step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
 step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
   cargo clippy --workspace --all-targets --locked -- -D warnings
 step "tests (cargo test)" cargo test --workspace --all-targets --locked
+# Each property of the page models' tests at the larger number it names. The
+# runner takes only this word for the setting and refuses any other.
+step "the property tests at their larger numbers (node)" \
+  env INDUSTRY_PROPERTY_RUNS=release \
+  cargo test -q -p tehas-interface-pages --test it --locked \
+  islands::the_property_files_run_at_their_larger_numbers
 
 # The node tests of the assets and their tests (A6 moves them in; A10's
 # wizard tests join with its ticket).
