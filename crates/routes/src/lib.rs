@@ -20,7 +20,8 @@
 //!   itself included;
 //! - any other, as `/factory/{name}`, is that path alone, with no `/` after.
 //!
-//! `{name}` stands for one whole segment that is not empty. A prefix that is
+//! `{name}` stands for one whole segment that is not empty and holds no `%`:
+//! an escape is another spelling of a name, so it names nothing. A prefix that is
 //! not plain (`..`, `//`, a `%`, a control character) does not parse, so no
 //! registration holds one.
 //!
@@ -29,15 +30,19 @@
 //! [`build`] asks these in order, and the order of its input changes nothing.
 //! The same registration given twice is one registration.
 //!
-//! 1. **A part stays at home.** A door is under `/annex/<its part>/`, and a
-//!    view is nowhere under `/annex/`. Any other is dropped.
+//! 1. **A part stays at home.** A door is under `/annex/<its part>/` and keeps
+//!    the door document's rules ([`DoorRule`]), and a view is nowhere under
+//!    `/annex/`. Any other is dropped.
 //! 2. **The core wins.** A part's registration that touches a core route is
 //!    dropped, and the core route stays whole.
-//! 3. **Two parts that touch are both dropped.** Only those rules 1 and 2
-//!    left are compared, so a registration that is out anyway takes nobody
-//!    with it.
+//! 3. **Two parts that touch are both dropped.**
 //! 4. **One part's own overlap drops both** when some request, method and
 //!    path, would fit both: nothing says which of the two audiences holds.
+//!
+//! Rules 3 and 4 are judged together, on the one set that rules 1 and 2 left.
+//! So a registration those two dropped takes nobody with it, but one that
+//! falls to rule 3 or 4 still counts against the others: of `/x/` and `/x/a`
+//! of one part and `/x/b/` of another, all three are dropped.
 //!
 //! Between owners, two prefixes **touch** when some path fits both, whatever
 //! the methods: a path has one owner, and a `POST` beside the core's `GET`
@@ -53,6 +58,12 @@
 //! so [`build`] refuses the whole set: that is a mistake in our own code, and
 //! no part can cause it.
 //!
+//! A nested route can be missed for its wider one: under `/files/`, the route
+//! `/files/{name}` does not answer `/files/a%20b`, and the wider does. That
+//! must not let in more people, so [`build`] refuses the set too where the
+//! nested route asks more of a person than the wider, they share a method,
+//! and a `{name}` of the nested stands where the wider takes anything.
+//!
 //! So at most one route of a table fits a request, but where core routes
 //! nest, and there the first. [`Table::find`] answers by exactly that.
 
@@ -67,7 +78,7 @@ mod door;
 mod prefix;
 mod table;
 
-pub use door::{BODY_MAX, DOOR, DoorDocument, DoorRoute, ROUTES_MAX, Refused};
+pub use door::{BODY_MAX, DOOR, DoorDocument, DoorRoute, DoorRule, ROUTES_MAX, Refused};
 pub use prefix::{BadPrefix, PREFIX_MAX, Prefix, is_plain};
 pub use table::{CoreClash, Dropped, Found, Reason, Table, build};
 
@@ -104,7 +115,7 @@ pub enum Kind {
 
 /// Who may ask a route: the view list's words, and `public`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[serde(rename_all = "kebab-case", try_from = "String")]
 pub enum Audience {
     /// Anyone, signed in or not. A door document may not say it.
     Public,
@@ -116,9 +127,35 @@ pub enum Audience {
     Admins,
 }
 
+impl Audience {
+    /// Whether some person `other` lets in is not let in here. An admin may
+    /// be no reader of a repository, and a reader no admin.
+    fn asks_more_than(self, other: Audience) -> bool {
+        match self {
+            Audience::Public => false,
+            Audience::SignedIn => other == Audience::Public,
+            Audience::RepositoryReaders | Audience::Admins => other != self,
+        }
+    }
+}
+
+/// From a word alone: serde would read an enum from a map as well.
+impl TryFrom<String> for Audience {
+    type Error = &'static str;
+    fn try_from(word: String) -> Result<Audience, &'static str> {
+        match word.as_str() {
+            "public" => Ok(Audience::Public),
+            "signed-in" => Ok(Audience::SignedIn),
+            "repository-readers" => Ok(Audience::RepositoryReaders),
+            "admins" => Ok(Audience::Admins),
+            _ => Err("not an audience"),
+        }
+    }
+}
+
 /// A method a registration can name, written as HTTP does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "UPPERCASE")]
+#[serde(rename_all = "UPPERCASE", try_from = "String")]
 pub enum Method {
     Get,
     Head,
@@ -129,6 +166,15 @@ pub enum Method {
 }
 
 impl Method {
+    const ALL: [Method; 6] = [
+        Method::Get,
+        Method::Head,
+        Method::Post,
+        Method::Put,
+        Method::Patch,
+        Method::Delete,
+    ];
+
     /// The method as a request spells it.
     pub fn name(self) -> &'static str {
         match self {
@@ -139,6 +185,15 @@ impl Method {
             Method::Patch => "PATCH",
             Method::Delete => "DELETE",
         }
+    }
+}
+
+/// From a word alone, as [`Audience`].
+impl TryFrom<String> for Method {
+    type Error = &'static str;
+    fn try_from(word: String) -> Result<Method, &'static str> {
+        let named = Method::ALL.into_iter().find(|m| m.name() == word);
+        named.ok_or("not a method a route can name")
     }
 }
 

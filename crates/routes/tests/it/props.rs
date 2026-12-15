@@ -15,7 +15,7 @@ use tehas_interface_routes::{
 
 use crate::part;
 
-const CASES: u64 = 3_000;
+const CASES: u64 = 10_000;
 const METHODS: [Method; 3] = [Method::Get, Method::Head, Method::Post];
 
 /// SplitMix64.
@@ -47,7 +47,7 @@ impl Rng {
 
 fn registration(rng: &mut Rng) -> Registration {
     let name = rng.one(&["obeya", "kanban", "a"]);
-    let kind = rng.one(&[Kind::Core, Kind::Door, Kind::AnnexView]);
+    let kind = rng.one(&[Kind::Core, Kind::Core, Kind::Door, Kind::AnnexView]);
     let mut prefix = String::new();
     if kind == Kind::Door && rng.below(8) > 0 {
         prefix = format!("/annex/{name}");
@@ -70,13 +70,21 @@ fn registration(rng: &mut Rng) -> Registration {
         part: part(name),
         kind,
         methods,
-        audience: rng.one(&[Audience::SignedIn, Audience::Admins]),
+        audience: rng.one(&[
+            Audience::SignedIn,
+            Audience::SignedIn,
+            Audience::Admins,
+            Audience::Admins,
+            Audience::Public,
+            Audience::RepositoryReaders,
+        ]),
         stream: rng.below(2) == 0,
     }
 }
 
 /// Every set of the run, each with its table. A set whose core clashes with
-/// itself has none, and is held to have such a clash.
+/// itself has none, and is held to have two core routes that one request
+/// fits.
 fn each_table(mut check: impl FnMut(&mut Rng, &[Registration], &Table)) {
     let mut tables = 0;
     for case in 0..CASES {
@@ -102,16 +110,21 @@ fn each_table(mut check: impl FnMut(&mut Rng, &[Registration], &Table)) {
     assert!(tables > CASES * 3 / 4, "only {tables} sets gave a table");
 }
 
-/// Every path of up to five of the words the prefixes are made of, and `c`,
-/// which only a `{name}` fits, with and without a `/` at its end.
+/// What the paths are made of: the prefixes' words, one that only a `{name}`
+/// fits, and one with an escape, which none does.
+const WORDS: [&str; 7] = ["a", "b", "A", "annex", "obeya", "c", ESCAPED];
+const ESCAPED: &str = "c%20";
+
+/// Every path of up to five of [`WORDS`], the most a prefix here holds, with
+/// and without a `/` at its end.
 fn paths() -> &'static [String] {
     static PATHS: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
         let mut paths = vec!["/".to_owned()];
         let mut last = vec![String::new()];
-        for _ in 0..4 {
+        for _ in 0..5 {
             last = last
                 .iter()
-                .flat_map(|p| ["a", "b", "A", "annex", "obeya", "c"].map(|w| format!("{p}/{w}")))
+                .flat_map(|p| WORDS.map(|w| format!("{p}/{w}")))
                 .collect();
             paths.extend(last.iter().flat_map(|p| [p.clone(), format!("{p}/")]));
         }
@@ -128,7 +141,7 @@ fn requests() -> impl Iterator<Item = (&'static str, String)> {
 }
 
 /// Whether a request fits a registration, by the crate's page alone: the
-/// prefix eaten from the left, a `{name}` up to the next `/`.
+/// prefix eaten from the left, a `{name}` up to the next `/` and no escape.
 fn fits(r: &Registration, method: &str, path: &str) -> bool {
     let named = match &r.methods {
         Methods::Any => true,
@@ -143,7 +156,7 @@ fn fits(r: &Registration, method: &str, path: &str) -> bool {
         if c == '{' {
             want = want.split_once('}').unwrap().1;
             let end = got.find('/').unwrap_or(got.len());
-            if end == 0 {
+            if end == 0 || got[..end].contains('%') {
                 return false;
             }
             got = &got[end..];
@@ -179,9 +192,11 @@ fn every_registration_is_kept_or_reported_and_no_core_route_is_lost() {
         assert_eq!(all, given.into_iter().collect::<Vec<_>>());
         for d in table.dropped() {
             assert_ne!(d.registration.kind, Kind::Core);
+            let door = d.registration.kind == Kind::Door;
             // The reason names something that was given.
             let named = match &d.reason {
                 Reason::Outside => true,
+                Reason::NotADoor { .. } => door,
                 Reason::Core { prefix } => set
                     .iter()
                     .any(|r| r.kind == Kind::Core && r.prefix == *prefix),
@@ -192,21 +207,63 @@ fn every_registration_is_kept_or_reported_and_no_core_route_is_lost() {
             };
             assert!(named, "{d:?}");
         }
+        // What a door document may not say is not in a table either.
+        for r in table.routes().iter().filter(|r| r.kind == Kind::Door) {
+            assert!(r.audience != Audience::Public && r.methods != Methods::Any);
+            assert!(r.audience != Audience::RepositoryReaders, "no {{factory}}");
+            assert!(r.methods != Methods::Only(BTreeSet::new()), "{r:?}");
+            assert!(r.prefix.as_str().split('/').count() > 4 || !r.prefix.as_str().ends_with('/'));
+        }
     });
 }
 
-/// The heart of it, asked of every request: a part's route answers alone,
-/// whatever else was registered and whatever the method, so nothing of the
-/// core's or another part's is behind it; and where core routes nest, the
-/// first that fits answers.
+/// A path that fits `r`, its names and what is below it at random.
+fn path_in(rng: &mut Rng, r: &Registration) -> String {
+    let prefix = r.prefix.as_str();
+    let named = |s: &str| s.starts_with('{');
+    let segments = prefix.split('/').map(|s| {
+        if named(s) {
+            rng.one(&["a", "A", "c"])
+        } else {
+            s
+        }
+    });
+    let mut path = segments.collect::<Vec<_>>().join("/");
+    if prefix.len() > 1 && prefix.ends_with('/') {
+        let below: Vec<_> = (0..rng.below(3)).map(|_| rng.one(&WORDS)).collect();
+        path += &below.join("/");
+    }
+    path
+}
+
+/// How narrow `r` is, read from the left: a word, a `{name}`, the end. Of two
+/// that fit one path the narrower is the smaller.
+fn narrowness(r: &Registration) -> String {
+    let segments = r.prefix.as_str().split('/').filter(|s| !s.is_empty());
+    segments
+        .map(|s| if s.starts_with('{') { '1' } else { '0' })
+        .chain(['2'])
+        .collect()
+}
+
+/// The heart of it: a part's route answers alone, whatever else was
+/// registered and whatever the method, so nothing of the core's or another
+/// part's is behind it; and where core routes nest, the narrowest answers.
+/// Every kept route is asked for paths of its own, beside some of any.
 #[test]
 fn no_two_routes_overlap_but_core_in_core_and_the_lookup_agrees() {
-    // Every request against every set is slow, so each set gets its share.
     let all: Vec<_> = requests().collect();
-    let mut answered = 0;
+    let (mut answered, mut nested) = (0, 0);
     each_table(|rng, _, table| {
-        for _ in 0..400 {
-            let (method, path) = &all[rng.below(all.len())];
+        let mut asked: Vec<_> = (0..50).map(|_| all[rng.below(all.len())].clone()).collect();
+        for r in table.routes() {
+            for method in ["GET", "HEAD", "POST", "PROPFIND"] {
+                let path = path_in(rng, r);
+                assert!(fits(&any(r), method, &path), "{path} for {r:?}");
+                asked.push((method, path));
+            }
+        }
+        for (method, path) in &asked {
             let fit: Vec<_> = table
                 .routes()
                 .iter()
@@ -214,9 +271,11 @@ fn no_two_routes_overlap_but_core_in_core_and_the_lookup_agrees() {
                 .collect();
             let core = fit.iter().all(|r| r.kind == Kind::Core);
             assert!(core || fit.len() == 1, "{method} {path} fits {fit:?}");
-            let found = table.find(method, path);
-            assert_eq!(found.as_ref().map(|f| f.route), fit.first().copied());
+            let found = table.find(method, path).map(|f| f.route);
+            let narrowest = fit.iter().copied().min_by_key(|r| narrowness(r));
+            assert_eq!(found, narrowest, "{method} {path}");
             answered += usize::from(found.is_some());
+            nested += usize::from(fit.len() > 1);
 
             // The path has one owner, for every method.
             let mut owners: Vec<_> = table
@@ -228,8 +287,44 @@ fn no_two_routes_overlap_but_core_in_core_and_the_lookup_agrees() {
             owners.dedup();
             assert!(owners.len() <= 1, "{path} is of {owners:?}");
         }
+        assert!(table.routes().is_sorted(), "{:?}", table.routes());
+        assert!(table.dropped().is_sorted_by_key(|d| &d.registration));
     });
     assert!(answered > 10_000, "only {answered} requests were answered");
+    assert!(nested > 500, "only {nested} requests fit nested routes");
+}
+
+/// An escape in a path may move it from a nested core route to the wider one,
+/// and never to one that lets in somebody the nested does not.
+#[test]
+fn an_escape_never_lets_in_more_people() {
+    let who = |r: &Registration| match r.audience {
+        Audience::Public => vec!["anyone", "person", "reader", "admin"],
+        Audience::SignedIn => vec!["person", "reader", "admin"],
+        Audience::RepositoryReaders => vec!["reader"],
+        Audience::Admins => vec!["admin"],
+    };
+    let mut moved = 0;
+    each_table(|rng, _, table| {
+        for r in table.routes() {
+            for method in ["GET", "HEAD", "POST"] {
+                let path = path_in(rng, r).replace(ESCAPED, "c");
+                let escaped = path.replace('c', ESCAPED);
+                let plain = table.find(method, &path);
+                let Some(there) = table.find(method, &escaped) else {
+                    continue;
+                };
+                let plain = plain.expect("a route that takes the escape takes the word");
+                let (from, to) = (who(plain.route), who(there.route));
+                assert!(
+                    to.iter().all(|w| from.contains(w)),
+                    "{path}: {plain:?} {there:?}"
+                );
+                moved += usize::from(plain.route != there.route);
+            }
+        }
+    });
+    assert!(moved > 50, "only {moved} requests moved");
 }
 
 /// `r` with every method.
@@ -274,7 +369,7 @@ fn hostile_text_never_gets_through() {
     ];
     let doors = build([crate::route(Kind::Core, "industry", "/{x}/", &METHODS)]).unwrap();
     let mut parsed = 0;
-    for case in 0..CASES * 10 {
+    for case in 0..CASES * 3 {
         let rng = &mut Rng(case);
         let junk: String = (0..rng.below(8)).map(|_| rng.one(&bytes)).collect();
         if let Ok(prefix) = Prefix::parse(&junk) {

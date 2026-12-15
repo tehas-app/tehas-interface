@@ -2,7 +2,9 @@
 
 use tehas_interface_routes::Kind::{AnnexView, Core, Door};
 use tehas_interface_routes::Method::{Get, Head, Post};
-use tehas_interface_routes::{Methods, Reason, Registration, Table, build};
+use tehas_interface_routes::{
+    Audience, DoorRule, Methods, Prefix, Reason, Registration, Table, build,
+};
 
 use crate::{part, route};
 
@@ -96,7 +98,7 @@ fn two_parts_that_touch_are_both_dropped() {
     assert_eq!(kept(&t), ["/other/"]);
     let says = |name: &str, prefix: &str| Reason::Part {
         part: part(name),
-        prefix: tehas_interface_routes::Prefix::parse(prefix).unwrap(),
+        prefix: Prefix::parse(prefix).unwrap(),
     };
     assert_eq!(
         reasons(&t),
@@ -105,6 +107,55 @@ fn two_parts_that_touch_are_both_dropped() {
             ("/plugin/", &says("b", "/plugin/b/")),
         ]
     );
+}
+
+#[test]
+fn between_parts_the_case_and_a_slash_at_the_end_make_no_difference() {
+    for other in ["/Plugin/", "/plugin", "/PLUGIN"] {
+        let t = table(&[
+            route(AnnexView, "a", "/plugin/", &[Get]),
+            route(AnnexView, "b", other, &[Post]),
+        ]);
+        assert_eq!((kept(&t).len(), t.dropped().len()), (0, 2), "{other}");
+    }
+}
+
+/// One that falls to its own part's overlap still counts against another's.
+#[test]
+fn what_the_parts_do_to_each_other_is_judged_together() {
+    let t = table(&[
+        route(AnnexView, "a", "/x/", &[Get]),
+        route(AnnexView, "a", "/x/a", &[Get]),
+        route(AnnexView, "b", "/x/b/", &[Get]),
+    ]);
+    assert_eq!((kept(&t).len(), t.dropped().len()), (0, 3));
+}
+
+/// A door made by hand, or read from JSON, is held to what its document is.
+#[test]
+fn a_door_keeps_the_documents_rules() {
+    let good = route(Door, "obeya", "/annex/obeya/f/{factory}/", &[Get]);
+    let mut set = vec![good.clone()];
+    let mut broken = |rule, change: fn(&mut Registration)| {
+        let mut r = good.clone();
+        change(&mut r);
+        let t = table(std::slice::from_ref(&r));
+        assert_eq!(t.routes(), []);
+        assert_eq!(t.dropped()[0].reason, Reason::NotADoor { rule });
+        set.push(r);
+    };
+    broken(DoorRule::Public, |r| r.audience = Audience::Public);
+    broken(DoorRule::AnyMethod, |r| r.methods = Methods::Any);
+    broken(DoorRule::NoMethod, |r| r.methods = Methods::Only([].into()));
+    broken(DoorRule::NoPath, |r| {
+        r.prefix = Prefix::parse("/annex/obeya/").unwrap();
+    });
+    broken(DoorRule::NoFactory, |r| {
+        r.audience = Audience::RepositoryReaders;
+        r.prefix = Prefix::parse("/annex/obeya/f/{name}/").unwrap();
+    });
+    // And none of them takes the good one with it.
+    assert_eq!(table(&set).routes(), [good]);
 }
 
 #[test]
@@ -200,6 +251,39 @@ fn two_core_routes_of_one_shape_refuse_the_set() {
     // Each with its own methods is how a page and its press stand.
     let post = route(Core, "industry", "/f/{name}", &[Post]);
     assert_eq!(table(&[a, post]).routes().len(), 2);
+}
+
+/// `/files/a%20b` is not `/files/{name}` but is under `/files/`.
+#[test]
+fn a_nested_core_route_that_can_be_missed_may_not_be_stricter() {
+    let set = |nested: &str, strict, wide, methods: &[_]| {
+        let mut a = route(Core, "industry", nested, &[Get]);
+        let mut b = route(Core, "industry", "/files/", methods);
+        (a.audience, b.audience) = (strict, wide);
+        build([a, b])
+    };
+    let (admins, readers) = (Audience::Admins, Audience::RepositoryReaders);
+    let (public, signed_in) = (Audience::Public, Audience::SignedIn);
+    for (strict, wide) in [
+        (signed_in, public),
+        (admins, public),
+        (admins, signed_in),
+        (readers, signed_in),
+        (admins, readers),
+        (readers, admins),
+    ] {
+        let said = set("/files/{name}", strict, wide, &[Get]).unwrap_err();
+        assert!(said.to_string().contains("lets in more people"), "{said}");
+        // A word is never missed, and nor is a method the wider has not.
+        assert!(set("/files/all", strict, wide, &[Get]).is_ok());
+        assert!(set("/files/{name}", strict, wide, &[Post]).is_ok());
+    }
+    for (nested, wide) in [(public, signed_in), (signed_in, admins), (admins, admins)] {
+        let t = set("/files/{name}", nested, wide, &[Get]).expect("no stricter");
+        let at = |path| t.find("GET", path).unwrap().route.prefix.as_str();
+        assert_eq!(at("/files/a"), "/files/{name}");
+        assert_eq!(at("/files/a%20b"), "/files/");
+    }
 }
 
 /// What crosses to `industry status --json` reads back as it was written.

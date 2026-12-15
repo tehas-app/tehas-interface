@@ -117,10 +117,34 @@ fn a_path_that_hides_something_is_not_plain() {
         "/f#q",
         "/\u{e9}",
         "*",
+        "/f/..;/x",
+        "/f/.;a=b",
+        "/..;",
+        "/...;/x",
+        "/;/x",
+        "/f/..%3b/x",
+        "/f/..%3B",
+        "/%2e%2e;/x",
+        "/f/%c0%ae",
+        "/%c0%ae%c0%ae/x",
+        "/f/%C3",
+        "/f/%C3/%A9",
+        "/f/%ff",
+        "/f/%C2%85",
     ] {
         assert!(!is_plain(bad), "{bad:?} is plain");
     }
-    for good in ["/", "/f", "/f/", "/f/a%20b", "/f/%C3%A9", "/@a/b;c=d,e"] {
+    for good in [
+        "/",
+        "/f",
+        "/f/",
+        "/f/a%20b",
+        "/f/%C3%A9",
+        "/@a/b;c=d,e",
+        "/a..;b",
+        "/a%3Bb",
+        "/f/%E2%82%AC",
+    ] {
         assert!(is_plain(good), "{good:?} is not plain");
     }
 }
