@@ -63,6 +63,11 @@ impl Prefix {
         self.segments().any(|s| hole(s) == Some(name))
     }
 
+    /// All that is behind a part's door.
+    pub(crate) fn whole_door(part: &Part) -> Prefix {
+        Prefix(format!("/annex/{part}/"))
+    }
+
     /// A part's own prefix at its place behind the door.
     pub(crate) fn behind_door(&self, part: &Part) -> Prefix {
         Prefix(format!("/annex/{part}{}", self.0))
@@ -78,7 +83,8 @@ impl Prefix {
 
     /// Whether the prefix touches `/annex/`, where the doors are.
     pub(crate) fn near_doors(&self) -> bool {
-        self.touches(&Prefix("/annex/".to_owned()))
+        let first = self.segments().next();
+        first.is_some_and(|s| hole(s).is_some() || s.eq_ignore_ascii_case("annex"))
     }
 
     /// Its segments. Only the two ends of its text can be empty, and they are
@@ -92,49 +98,12 @@ impl Prefix {
         self.0.len() > 1 && self.0.ends_with('/')
     }
 
-    /// Whether some path fits both.
-    pub(crate) fn overlaps(&self, other: &Prefix) -> bool {
-        self.meets(other, |a, b| a == b, 1)
-    }
-
-    /// [`Prefix::overlaps`], with no heed to the letters' case or to a `/` at
-    /// the end: what two owners are held to.
-    pub(crate) fn touches(&self, other: &Prefix) -> bool {
-        self.meets(other, str::eq_ignore_ascii_case, 0)
-    }
-
-    /// Whether the two meet, where `same` compares two words and a tree's
-    /// paths are at least `below` segments longer than the tree.
-    fn meets(&self, other: &Prefix, same: fn(&str, &str) -> bool, below: usize) -> bool {
-        let reach = |p: &Prefix| {
-            let len = p.segments().count();
-            if p.is_tree() {
-                (len + below, usize::MAX)
-            } else {
-                (len, len)
-            }
-        };
-        let ((a_from, a_to), (b_from, b_to)) = (reach(self), reach(other));
-        a_from.max(b_from) <= a_to.min(b_to)
-            && self
-                .segments()
-                .zip(other.segments())
-                .all(|(a, b)| hole(a).is_some() || hole(b).is_some() || same(a, b))
-    }
-
-    /// Whether the two are the same but for the names in their braces.
-    pub(crate) fn same_shape(&self, other: &Prefix) -> bool {
-        self.shape() == other.shape()
-    }
-
-    /// What orders prefixes: each segment, a word before a `{name}`, and the
-    /// end after both, so that the longer is before the one it is in.
-    fn shape(&self) -> (Vec<Step<'_>>, bool) {
-        let steps = self.segments().map(|s| match hole(s) {
-            Some(_) => Step::Hole,
-            None => Step::Word(s),
-        });
-        (steps.chain([Step::End]).collect(), self.is_tree())
+    /// The prefix taken apart.
+    pub(crate) fn shape(&self) -> Shape<'_> {
+        Shape {
+            steps: self.segments().map(Step::of).collect(),
+            tree: self.is_tree(),
+        }
     }
 
     /// What each `{name}` stands for in `path`, if the path fits. The path is
@@ -157,16 +126,77 @@ impl Prefix {
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+/// A prefix taken apart once, for the many it is compared with.
+#[derive(PartialEq, Eq)]
+pub(crate) struct Shape<'a> {
+    steps: Vec<Step<'a>>,
+    tree: bool,
+}
+
+/// One segment, or the end of them, in the table's order: a word is before a
+/// `{name}`, and the end after both, so that the longer is before the one it
+/// is in.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Step<'a> {
     Word(&'a str),
     Hole,
     End,
 }
 
+impl<'a> Step<'a> {
+    fn of(segment: &'a str) -> Step<'a> {
+        match hole(segment) {
+            Some(_) => Step::Hole,
+            None => Step::Word(segment),
+        }
+    }
+}
+
+impl Shape<'_> {
+    /// Whether some path fits both.
+    pub(crate) fn overlaps(&self, other: &Shape) -> bool {
+        self.meets(other, |a, b| a == b, 1)
+    }
+
+    /// [`Shape::overlaps`], with no heed to the letters' case or to a `/` at
+    /// the end: what two owners are held to.
+    pub(crate) fn touches(&self, other: &Shape) -> bool {
+        self.meets(other, str::eq_ignore_ascii_case, 0)
+    }
+
+    /// Whether the two meet, where `same` compares two words and a tree's
+    /// paths are at least `below` segments longer than the tree.
+    fn meets(&self, other: &Shape, same: fn(&str, &str) -> bool, below: usize) -> bool {
+        let reach = |s: &Shape| {
+            let len = s.steps.len();
+            if s.tree {
+                (len + below, usize::MAX)
+            } else {
+                (len, len)
+            }
+        };
+        let ((a_from, a_to), (b_from, b_to)) = (reach(self), reach(other));
+        a_from.max(b_from) <= a_to.min(b_to)
+            && self.steps.iter().zip(&other.steps).all(|pair| match pair {
+                (Step::Word(a), Step::Word(b)) => same(a, b),
+                _ => true,
+            })
+    }
+
+    /// Whether a `{name}` of this one stands where the other, which overlaps
+    /// it, takes anything: a segment the name does not take then goes there.
+    pub(crate) fn can_miss_into(&self, wider: &Shape) -> bool {
+        let below = self.steps.get(wider.steps.len()..);
+        wider.tree && below.is_some_and(|steps| steps.contains(&Step::Hole))
+    }
+}
+
 impl Ord for Prefix {
     fn cmp(&self, other: &Prefix) -> Ordering {
-        (self.shape(), &self.0).cmp(&(other.shape(), &other.0))
+        let mine = self.segments().map(Step::of).chain([Step::End]);
+        mine.cmp(other.segments().map(Step::of).chain([Step::End]))
+            .then_with(|| self.is_tree().cmp(&other.is_tree()))
+            .then_with(|| self.0.cmp(&other.0))
     }
 }
 
@@ -197,9 +227,11 @@ fn is_word(segment: &str) -> bool {
 
 /// Whether a request's raw path is one a table reads: from `/`, with no
 /// empty segment but a last one, no `.` or `..`, nothing but printable ASCII
-/// and no `\`, `?` or `#`. An escape in it is whole, and hides none of
-/// `/ . % \` or a control character. A server in front may clean such a path
-/// and take it for another, so no route answers one.
+/// and no `\`, `?` or `#`. Its escapes are whole and spell UTF-8, and hide
+/// none of `/ . % \` or a control character. No segment is nothing but dots
+/// before a `;`, plain or escaped: some servers cut the `;` off, and are left
+/// with the dots, or with nothing. A server in front or behind may read such a
+/// path as another, so no route answers one.
 pub fn is_plain(path: &str) -> bool {
     let Some(rest) = path.strip_prefix('/') else {
         return false;
@@ -209,30 +241,31 @@ pub fn is_plain(path: &str) -> bool {
 }
 
 fn is_plain_segment(segment: &str) -> bool {
-    if matches!(segment, "" | "." | "..") {
-        return false;
-    }
+    let mut decoded = Vec::with_capacity(segment.len());
     let mut bytes = segment.bytes();
     let digit = |b: Option<u8>| b.and_then(|b| char::from(b).to_digit(16));
     while let Some(b) = bytes.next() {
-        let good = match b {
+        let is = match b {
             b'%' => match (digit(bytes.next()), digit(bytes.next())) {
-                (Some(high), Some(low)) => {
-                    let hidden = high * 16 + low;
-                    hidden >= 0x20
-                        && hidden != 0x7f
-                        && !['/', '.', '%', '\\'].map(u32::from).contains(&hidden)
-                }
-                _ => false,
+                (Some(high), Some(low)) => (high * 16 + low) as u8,
+                _ => return false,
             },
-            b'\\' | b'?' | b'#' => false,
-            _ => b.is_ascii_graphic(),
+            b if b.is_ascii_graphic() => b,
+            _ => return false,
         };
-        if !good {
+        let hidden = b == b'%' && b"/.%".contains(&is);
+        if hidden || is == b'\\' || (b != b'%' && b"?#".contains(&is)) {
             return false;
         }
+        decoded.push(is);
     }
-    true
+    let Ok(text) = String::from_utf8(decoded) else {
+        return false;
+    };
+    let dots = |s: &str| s.bytes().all(|b| b == b'.');
+    !matches!(text.as_str(), "" | "." | "..")
+        && !text.chars().any(char::is_control)
+        && !text.split_once(';').is_some_and(|(name, _)| dots(name))
 }
 
 impl TryFrom<String> for Prefix {

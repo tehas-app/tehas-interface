@@ -29,10 +29,6 @@ fn with(field: &str, to: Value) -> Result<DoorDocument, Refused> {
 fn the_sample_reads_and_registers_behind_the_door() {
     let doc = read(&sample()).expect("a document");
     assert_eq!(serde_json::to_value(&doc).unwrap(), sample());
-    assert_eq!(
-        serde_json::from_value::<DoorDocument>(sample()).unwrap(),
-        doc
-    );
     let registrations = doc.registrations();
     let [r] = registrations.as_slice() else {
         panic!("one route");
@@ -71,6 +67,10 @@ fn a_document_that_is_not_the_shape_is_refused_whole() {
         ("methods", json!(["get"])),
         ("methods", json!(["OPTIONS"])),
         ("methods", json!("any")),
+        ("methods", json!(["GET", "GET"])),
+        ("methods", json!([{"GET": null}])),
+        ("for", json!({"signed-in": null})),
+        ("for", json!(["signed-in"])),
         ("for", json!("public")),
         ("for", json!("everyone")),
         ("for", Value::Null),

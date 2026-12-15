@@ -4,7 +4,8 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::prefix::PREFIX_MAX;
@@ -24,8 +25,9 @@ pub const ROUTES_MAX: usize = 64;
 const DOOR_PREFIX_MAX: usize = PREFIX_MAX - "/annex/".len() - Part::MAX;
 
 /// A plant's door document. It is closed, and taken whole or refused whole.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "Wire")]
+/// [`DoorDocument::read`] is the one way to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub struct DoorDocument {
     /// [`DOOR`].
     pub door: u64,
@@ -41,7 +43,8 @@ pub struct DoorRoute {
     /// The paths on the plant; on the people's site `/annex/<part>` is in
     /// front of them. Not `/`: a plant names what it opens.
     pub prefix: Prefix,
-    /// One at least.
+    /// One at least, and none twice.
+    #[serde(deserialize_with = "each_once")]
     pub methods: BTreeSet<Method>,
     /// Never [`Audience::Public`]. [`Audience::RepositoryReaders`] needs a
     /// `{factory}` in the prefix.
@@ -59,35 +62,62 @@ struct Wire {
     routes: Vec<DoorRoute>,
 }
 
-impl TryFrom<Wire> for DoorDocument {
-    type Error = String;
-    fn try_from(wire: Wire) -> Result<DoorDocument, String> {
-        let Wire { door, part, routes } = wire;
-        if door != DOOR {
-            return Err(Refused::Version(door).to_string());
+/// The methods of a route, none of them twice.
+fn each_once<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<Method>, D::Error> {
+    let mut these = BTreeSet::new();
+    for method in Vec::<Method>::deserialize(d)? {
+        if !these.insert(method) {
+            return Err(D::Error::custom("a method is named twice"));
         }
-        if routes.len() > ROUTES_MAX {
-            return Err(format!("more than {ROUTES_MAX} routes"));
+    }
+    Ok(these)
+}
+
+/// What a door's registration must keep beside its place. The document's
+/// reader and [`crate::build`] both ask it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DoorRule {
+    /// It opens all of the part's door, and names no path.
+    NoPath,
+    /// It names no method.
+    NoMethod,
+    /// It takes every method, and names none.
+    AnyMethod,
+    /// It is open to anyone.
+    Public,
+    /// It is for a repository's readers, and no `{factory}` says which.
+    NoFactory,
+}
+
+impl DoorRule {
+    /// The first rule the door `r`, which is at home, breaks.
+    pub(crate) fn broken_by(r: &Registration) -> Option<DoorRule> {
+        if r.prefix == Prefix::whole_door(&r.part) {
+            Some(DoorRule::NoPath)
+        } else if r.methods == Methods::Any {
+            Some(DoorRule::AnyMethod)
+        } else if r.methods == Methods::Only(BTreeSet::new()) {
+            Some(DoorRule::NoMethod)
+        } else if r.audience == Audience::Public {
+            Some(DoorRule::Public)
+        } else if r.audience == Audience::RepositoryReaders && !r.prefix.names("factory") {
+            Some(DoorRule::NoFactory)
+        } else {
+            None
         }
-        for (i, route) in routes.iter().enumerate() {
-            let wrong = if route.prefix.as_str() == "/" {
-                "names no path of its own"
-            } else if route.prefix.as_str().len() > DOOR_PREFIX_MAX {
-                "has a prefix that is too long"
-            } else if route.methods.is_empty() {
-                "names no method"
-            } else if route.audience == Audience::Public {
-                "is open to anyone"
-            } else if route.audience == Audience::RepositoryReaders
-                && !route.prefix.names("factory")
-            {
-                "is for a repository's readers and has no {factory}"
-            } else {
-                continue;
-            };
-            return Err(format!("route {i} {wrong}"));
-        }
-        Ok(DoorDocument { door, part, routes })
+    }
+}
+
+impl fmt::Display for DoorRule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            DoorRule::NoPath => "names no path of its own",
+            DoorRule::NoMethod => "names no method",
+            DoorRule::AnyMethod => "takes every method",
+            DoorRule::Public => "is open to anyone",
+            DoorRule::NoFactory => "is for a repository's readers and has no {factory}",
+        })
     }
 }
 
@@ -127,9 +157,31 @@ impl DoorDocument {
         }
         // From the bytes again: the value has lost a field given twice, which
         // this refuses.
-        let document: DoorDocument = serde_json::from_slice(body).map_err(malformed)?;
-        if document.part != *part {
-            return Err(Refused::OtherPart(document.part));
+        let wire: Wire = serde_json::from_slice(body).map_err(malformed)?;
+        if wire.part != *part {
+            return Err(Refused::OtherPart(wire.part));
+        }
+        if wire.routes.len() > ROUTES_MAX {
+            return Err(Refused::Malformed(format!("more than {ROUTES_MAX} routes")));
+        }
+        let document = DoorDocument {
+            door: wire.door,
+            part: wire.part,
+            routes: wire.routes,
+        };
+        for (i, (route, r)) in document
+            .routes
+            .iter()
+            .zip(document.registrations())
+            .enumerate()
+        {
+            if route.prefix.as_str().len() > DOOR_PREFIX_MAX {
+                let why = format!("route {i} has a prefix that is too long");
+                return Err(Refused::Malformed(why));
+            }
+            if let Some(rule) = DoorRule::broken_by(&r) {
+                return Err(Refused::Malformed(format!("route {i} {rule}")));
+            }
         }
         Ok(document)
     }
