@@ -1393,3 +1393,60 @@ here = "crates/pages/tests/it/usage.rs"
 sha256 = "cf53c73343ed9ca0841c3d55eca558b0f0911f3f5a55e90b471d89a36159ef2f"
 mode = "edited"
 reason = "use paths and the names called through them; every test and assertion kept"
+
+# The view lists and the annex views (U2a): the list's schema and sample, and
+# the plugin manifest fixtures of the vendored tehas that the copied tests read.
+
+[[file]]
+industry = "api/view-list.schema.json"
+here = "api/view-list.schema.json"
+sha256 = "1479943237f5c38644da8e3e153b2c880c3bdfbe8745cdde788b0b4d5c854968"
+mode = "verbatim"
+
+[[file]]
+industry = "api/view-list.sample.json"
+here = "api/view-list.sample.json"
+sha256 = "517a9efa8e88a2e4d5a975a9c50700c8901e72980de8ec7e389a32676587e7e3"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/invalid/view-twice.json"
+here = "crates/views/tests/fixtures/manifest/invalid/view-twice.json"
+sha256 = "df2abf1a1bd328ecf203061aa96977a150eeac65bf0dabfc1b8f5045399b7a1e"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/invalid/views-over.json"
+here = "crates/views/tests/fixtures/manifest/invalid/views-over.json"
+sha256 = "2ac6cce32048b9c6b5d9a770a31b702673fe1d855b1a74f0bf9b651a5ccef038"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/invalid/views-empty.json"
+here = "crates/views/tests/fixtures/manifest/invalid/views-empty.json"
+sha256 = "320a9fcc5a1b0bbe3eeb57c2204bfac7f0137df689376ef55e512f48bf0e7edd"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/invalid/label-over.json"
+here = "crates/views/tests/fixtures/manifest/invalid/label-over.json"
+sha256 = "3e9536d799d5a701b92b72e8b268e198159874e8005386209c3595dacfc570af"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/invalid/missing-label.json"
+here = "crates/views/tests/fixtures/manifest/invalid/missing-label.json"
+sha256 = "1846c40d70e3c8a228177fc04e726df86a6225e610247d356209b61fd38c15f4"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/valid/full.json"
+here = "crates/views/tests/fixtures/manifest/valid/full.json"
+sha256 = "9b5ce5573027ff173b52ce2285db655c34d5c8ddb0f721ad512f9bc5d2c83610"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/api/fixtures/manifest/valid/versioned.json"
+here = "crates/views/tests/fixtures/manifest/valid/versioned.json"
+sha256 = "7b5c57cea910b7e8333d52c2e4019f4a81d19b211d98b7993bac43847547fbdb"
+mode = "verbatim"
