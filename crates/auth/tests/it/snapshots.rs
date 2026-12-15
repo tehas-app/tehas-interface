@@ -197,6 +197,7 @@ async fn every_route_of_the_sign_in_answers_as_recorded() {
             "/auth/take?code=bad",
             signed,
         ),
+        ("chat frame", "GET", "chat", &frame, signed),
         ("chat pass", "GET", "chat", "/auth/pass?state=zz", none),
         ("chat take post", "POST", "chat", "/auth/take", none),
         (
