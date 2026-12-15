@@ -1246,3 +1246,39 @@ here = "crates/pages/tests/it/support/line.rs"
 sha256 = "c4b192b40e0ad44b8ac45c15e4de09eb33f5228ad17a3a29e03cd754745aec09"
 mode = "edited"
 reason = "columns, and the head and problem cells panel worked out, as line_rows"
+
+# The token panel (P3): the usage answer's models, the panel and its tests.
+
+[[file]]
+industry = "crates/wire/src/usage.rs"
+here = "crates/model/src/usage.rs"
+sha256 = "eb9fe194d108fbc33d3c6bb4b1b3c276c251c54f23cd794b7bccc75a83e3a654"
+mode = "edited"
+reason = "whole; the module doc says what else is here, and the use of chrono for it"
+
+[[file]]
+industry = "crates/workshop-sync/src/board.rs"
+here = "crates/model/src/usage.rs"
+sha256 = "2e03ac99c02d068307f06fa2a9c4d20fe5d8bc195d46879e7604fffa0ab79a22"
+mode = "edited"
+reason = "read_live, SLOTS, USAGE_DAYS, Book and Usage with its impls; Usage gains serde derives through Answer (try_from and into); KeptUsage and the board stay in industry"
+
+[[file]]
+industry = "crates/workshop/tests/fixtures/usage.json"
+here = "crates/pages/tests/fixtures/usage.json"
+sha256 = "83fa96487143362a68b10d6825fac1fba258cba3d7bec4b32cc98354a3a3bccd"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/src/usage.rs"
+here = "crates/pages/src/usage.rs"
+sha256 = "0a2a60b1eb5019316345440cc5955a911389ab28dc0b9c748fe1d40b4f200bc0"
+mode = "edited"
+reason = "use paths to interface_model and interface_site; full, compact, plural and ago left out, which are in crates/site/src/numbers.rs"
+
+[[file]]
+industry = "crates/workshop/tests/it/usage.rs"
+here = "crates/pages/tests/it/usage.rs"
+sha256 = "cf53c73343ed9ca0841c3d55eca558b0f0911f3f5a55e90b471d89a36159ef2f"
+mode = "edited"
+reason = "use paths and the names called through them; every test and assertion kept"

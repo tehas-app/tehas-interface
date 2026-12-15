@@ -8,10 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The token panel's answer is kept with its moment parsed (P3).
+chrono.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
-# The tests read the status document and its sample.
+# A line of the gate's `live --json` is read here (P3); the tests read the
+# status document and its sample.
 serde_json.workspace = true
 
 [lints]

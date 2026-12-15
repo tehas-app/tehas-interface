@@ -8,6 +8,8 @@
 //! `interface_model` (P1, from tehas-industry at df6bec32). The axum server and its routes stay in
 //! industry; this crate only draws pages, from plain data in and markup
 //! out (the plan's section 4.1).
+//!
+//! The landing page's token panel is in [`usage`] (P3, from the same commit).
 
 pub mod alerts;
 // Generated whole by `cargo xtask web`, with a preload list for every
@@ -17,6 +19,7 @@ pub mod liveness_panel;
 pub mod pages;
 pub mod record;
 pub mod ticket_parts;
+pub mod usage;
 
 /// Where the pages' files lie on disk, for the tools that read them there
 /// — industry's oracle first (the plan's section 4.3).

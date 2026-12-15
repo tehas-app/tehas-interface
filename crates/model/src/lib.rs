@@ -5,7 +5,8 @@
 //!
 //! [`status`] and its parts ([`alerts`], [`disk`], [`line`], [`liveness`])
 //! are read from industry's public status document; the structs here are what
-//! the landing page needs beside it.
+//! the landing page needs beside it. [`usage`] is read from the gate's
+//! `usage --json` and `live --json` (P3).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,6 +17,7 @@ pub mod disk;
 pub mod line;
 pub mod liveness;
 pub mod status;
+pub mod usage;
 
 /// Seconds since the epoch, or a span of them, as `decision::Seconds` is.
 pub type Seconds = i64;
