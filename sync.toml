@@ -932,7 +932,7 @@ industry = "crates/workshop/tests/it/main.rs"
 here = "crates/pages/tests/it/main.rs"
 sha256 = "89e9b350a63952c7afbaacc9400534bca7e144a6e403a2bef79ae1011a58364f"
 mode = "edited"
-reason = "thirteen modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14); feature_record and flags are written here (F2)"
+reason = "thirteen modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14); feature_record and flags are written here (F2); ask_readers, markdown_shown, node, test_pages and page_scripts came with the checks B6 left to this repository (#22)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
@@ -1295,7 +1295,7 @@ industry = "crates/workshop/src/alerts.rs"
 here = "crates/pages/src/alerts.rs"
 sha256 = "f92f72d56de8fad838fb86bf69a366e42908b3c1d466866e5e961041f217c76c"
 mode = "edited"
-reason = "banners and what it calls, use paths to interface_model; said and keys stay in industry"
+reason = "banners and what it calls, use paths to interface_model; said and keys stay in industry; kind_word is public, for the chat lines industry writes"
 
 [[file]]
 industry = "crates/workshop/src/liveness_panel.rs"
@@ -1789,3 +1789,106 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/pages/tests/fixtures/industry/web.rs.txt"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "verbatim"
+
+# The checks of the pages that industry's gate had and this one had not, taken
+# over when industry's pages came from here (B6, #22).
+
+[[file]]
+industry = "crates/workshop/tests/it/ask_readers.rs"
+here = "crates/pages/tests/it/ask_readers.rs"
+sha256 = "f3f1fc87fc3f6645d01942311fa614d4bb4400afb54dbd14de6f7db1c3031315"
+mode = "edited"
+reason = "the run of ask_page.js alone, by crate::support::node; the Rust reader and the fixture both are held to stay in industry with that reader"
+
+[[file]]
+industry = "crates/workshop/tests/it/markdown_shown.rs"
+here = "crates/pages/tests/it/markdown_shown.rs"
+sha256 = "d631f886b265275e50959b967e9a4b71209ea5e1ee4b8fbf83a20f455f857d0e"
+mode = "edited"
+reason = "the test of the scripts alone; the test of the workshop's chat lines stays in industry with that code"
+
+[[file]]
+industry = "crates/testing/tests/it/browser.rs"
+here = "crates/pages/tests/it/test_pages.rs"
+sha256 = "336d1b90a76048dcf7247f41d6698ffed2e98a7ad034b43f30f9bb844d0b9fb4"
+mode = "edited"
+reason = "the runner imported from crate::support::browser in place of the testing crate, and the fixtures' paths rewritten to crates/pages/tests/fixtures"
+
+[[file]]
+industry = "crates/testing/tests/fixtures/pass.test.html"
+here = "crates/pages/tests/fixtures/pass.test.html"
+sha256 = "8d051a1f5f6b7f5b5ebe032638ac7acf7d520973d95a697f5aa4d5a5057744d6"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/testing/tests/fixtures/fail.test.html"
+here = "crates/pages/tests/fixtures/fail.test.html"
+sha256 = "44320e14413396406a79393c0c83d82e1df2e532b52e475cd55f5655a8d69ac9"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/testing/tests/it/node.rs"
+here = "crates/pages/tests/it/node.rs"
+sha256 = "750b560ae1ffbe42fc8594d3e5f7f074140b9a2ee090f5b088b2fc114d1bf39f"
+mode = "edited"
+reason = "the runner's root from crate::support::browser, this repository's step names and cache folder, the step's comments left out of the comparison, and no comparison with tehas's versions.env, which is not vendored here"
+
+[[file]]
+industry = "crates/workshop/tests/it/ticket_page.rs"
+here = "crates/pages/tests/it/page_scripts.rs"
+sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
+mode = "edited"
+reason = "what four tests ask of the scripts and of pages:: directly; what they ask of the routes stays in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/web.rs"
+here = "crates/pages/tests/it/page_scripts.rs"
+sha256 = "05ae4705e21d823bbdee8c6ed2e34126b32b0e6048b813952d4f1e3f9660e3c3"
+mode = "edited"
+reason = "the script half of the test that the chat and the milestones link tickets into the shell; the rest stays in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/pages.rs"
+here = "crates/pages/tests/it/page_scripts.rs"
+sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
+mode = "edited"
+reason = "what four tests ask of landing.js and the chat's talk scripts, read from the folder in place of the server; the rest stays in industry"
+
+[[file]]
+industry = "crates/xtask/tests/it/types.rs"
+here = "crates/xtask/tests/it/types.rs"
+sha256 = "e8ef495996413058a0e77fe8b7a5fefdcd2c0acdbce6902e8fe7055cf7459a99"
+mode = "edited"
+reason = "the pages' target alone, its assets folder, and TestDir and write_exe from crate::support"
+
+[[file]]
+industry = "retired.names"
+here = "retired.names"
+sha256 = "ea855d6f8e9f00a09832770f3749e9e39b0bc2275ffbc34b422734a353fc7855"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/xtask/tests/it/retired.rs"
+here = "crates/xtask/tests/it/retired.rs"
+sha256 = "9d6176e4416f52f4924e31bff7248d8445d70e746f0e667cab443cdd96f6b80f"
+mode = "edited"
+reason = "the scan reads the pages' crates alone and passes over a name that an issue of this repository retired, which moved here; the tests of industry's own entries and of the standard's script stay in industry"
+
+[[file]]
+industry = "crates/xtask/tests/it/texts.rs"
+here = "crates/xtask/tests/it/texts.rs"
+sha256 = "3c1891fa826d855e70a8d297979d12071751d0d62259ea11a42a299c919b9469"
+mode = "verbatim"
+
+[[file]]
+industry = "scripts/check-generic.sh"
+here = "scripts/check-generic.sh"
+sha256 = "d5a1dd3089230543b12dd2d02f6653afa7ea549299c05ae7d51b9a0470cfd51f"
+mode = "verbatim"
+
+[[file]]
+industry = ".tehas/architecture.toml"
+here = ".tehas/architecture.toml"
+sha256 = "308ab6ad566afab5d7d060e2635e8cbb543d6dc4f3e048b6c7ec342fb60a394e"
+mode = "edited"
+reason = "the checks std5 requires and industry's checks of the pages' files, each scoped to this repository's layout at the count measured here"

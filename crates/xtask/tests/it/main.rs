@@ -9,7 +9,9 @@
 //! commit-pull form and the TLS-floor agreement of industry's release
 //! workflows, which this repository does not run.
 
+mod retired;
 mod support;
+mod texts;
 mod types;
 mod vendored;
 mod web;

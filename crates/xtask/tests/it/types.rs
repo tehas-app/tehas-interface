@@ -9,9 +9,9 @@ use crate::support::{TestDir, write_exe};
 use xtask::root;
 use xtask::types::{
     OPTIONS, TSC_VAR, TSC_VERSION, args, check, check_targets, choose, find_tsc, held_errors,
-    parse_version,
+    parse_version, scripts,
 };
-use xtask::web::{PAGES_ASSETS, TARGETS};
+use xtask::web::{PAGES_ASSETS, PAGES_TARGET, TARGETS};
 
 /// The pinned `tsc`, or `None` after saying the check did not run: on
 /// stderr past cargo's capture, and in the GitHub Actions job summary. A
@@ -39,6 +39,13 @@ fn tsc_or_skip(test: &str) -> Option<PathBuf> {
         ));
     }
     found
+}
+
+fn names(paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
 }
 
 #[test]
@@ -101,6 +108,29 @@ fn a_type_error_in_a_script_fails_the_check() {
     let unknown = script("unknown.js", "Kit.ago(0, 60);\n".to_owned());
     let err = check(&tsc, &root(), &[other, unknown]).unwrap_err();
     assert!(err.contains("unknown.js(1,1): error TS2304"), "{err}");
+}
+
+#[test]
+fn the_pages_scripts_are_all_checked() {
+    let pages = names(&scripts(&root(), &PAGES_TARGET).unwrap());
+    for want in [
+        "chat.js",
+        "kit.js",
+        "landing.js",
+        "stream.js",
+        "swap.js",
+        "ticket.js",
+    ] {
+        assert!(pages.iter().any(|n| n == want), "{want}: {pages:?}");
+    }
+    assert!(
+        !pages.iter().any(|n| n.contains(".test.")),
+        "no test files: {pages:?}"
+    );
+    assert!(
+        !pages.iter().any(|n| n.ends_with(".css")),
+        "no styles: {pages:?}"
+    );
 }
 
 #[test]
@@ -167,6 +197,12 @@ fn what_tsc_reports_is_the_error() {
     check(&fine, &root(), &[]).unwrap();
 }
 
-// `ci_installs_the_pinned_tsc`, which read `.github/workflows/verify.yml`
-// for the pinned version, is left out: the workflow is A0's gate file, not
-// this crate's. It returns with the workflow.
+#[test]
+fn ci_installs_the_pinned_tsc() {
+    let workflow = std::fs::read_to_string(root().join(".github/workflows/verify.yml")).unwrap();
+    assert!(
+        workflow.contains(&format!("TSC_VERSION: {TSC_VERSION}\n")),
+        "verify.yml installs another tsc than {TSC_VERSION}"
+    );
+    assert!(workflow.contains("INDUSTRY_TSC=$bin"), "and names it");
+}

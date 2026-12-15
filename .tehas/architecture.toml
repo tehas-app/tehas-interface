@@ -165,3 +165,111 @@ files = ["crates/pages/assets/*.model.js", "crates/pages/assets/*.pure.js"]
 only = ["crates/pages/tests/*.test.mjs"]
 max = 0
 why = "0 at B1's sync from v2.1.0-beta.6 (decision 205): the four page models' property suites (chat bar, chat queue, chat talk, ticket) arrived from industry with their runner and the vendored fast-check. At the std5 move they were the four places: the models had been copied without their property tests, which stayed in industry until window B moved them here."
+
+# Industry's checks of the pages' files that were not here when its pages came
+# from this repository (tehas-app/tehas-interface#22). Its other checks read
+# what no page holds: an adapter of its own, its crates or its settings.
+
+[[check]]
+id = "pages-json-parse"
+rule = "R4"
+what = "the pages parse JSON only in their one client, the page's wire module (*.wire.js), at the edge"
+pattern = '\bJSON\.parse\('
+files = ["crates/*/assets/**/*.js"]
+allowed = ["crates/*/assets/*.wire.js", "crates/*/assets/**/*.test.js"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files: each page's readings are in its wire module, its one client, allowed. Industry's check had these scripts until its pages came from here (#22). The aim: it stays so."
+
+[[check]]
+id = "label-words"
+rule = "R1"
+what = "tehas's label words are written only in queue::ticket::label, in code and in the pages"
+pattern = '(?<!<!-- )\btehas:[a-z][a-z-]*\b(?! by=)|needs-human-attention'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs", "crates/pages/assets/**/*.js"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner named, queue::ticket::label, is industry's crate; the pages draw the labels they are given. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+
+[[check]]
+id = "markers"
+rule = "R1"
+what = "each HTML comment marker is written only in its owner module"
+pattern = '<!-- (tehas|industry|pi-rukas|tehas-om)[:-]'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs", "crates/pages/assets/**/*.js"]
+comment = "//"
+max = 1
+why = "1 at the copy, measured here, equal to industry's 1 for the same file: industry-chat-queue.model.js:9 says the blocked marker's sentence to a person, as queue/src/order.rs writes it in industry, and a test of industry's workshop holds the two equal. A floor: a page cannot import Rust. The scope is the crates that draw the pages; the other crates are not counted here."
+
+[[check]]
+id = "industry-headers"
+rule = "R1"
+what = "the x-industry-* header names are constants of one module"
+pattern = '[xX]-[iI]ndustry-[A-Za-z]+'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs", "crates/pages/assets/**/*.js"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files: the pages name no such header. The server's door has four, constants of crates/server/src/headers.rs. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+
+[[check]]
+id = "github-state-words"
+rule = "R1"
+what = "GitHub's state and mergeable words (OPEN, CLOSED, MERGED, CONFLICTING, MERGEABLE, COMPLETED, NOT_PLANNED) are read only in the GitHub adapter"
+pattern = '"(OPEN|CLOSED|MERGED|CONFLICTING|MERGEABLE|COMPLETED|NOT_PLANNED)"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The adapter is industry's github-client; the pages read the states industry gives them. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+
+[[check]]
+id = "github-remote-parse"
+rule = "R1"
+what = "a GitHub URL (remote, issue, pull) is turned into owner/name and number only in the GitHub adapter"
+pattern = 'strip_prefix\("(https://github\.com/|git@github\.com:|ssh://git@github\.com/)'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 1
+why = "1 at the copy, measured here, equal to industry's 1 for the same file: ticket_parts.rs cuts an issue's or a pull request's address to the repository and number it shows. Industry held it as a written departure (tehas-app/tehas-industry#1977). The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, when the page is given the two apart."
+
+[[check]]
+id = "github-web-urls"
+rule = "R1"
+what = "github.com web URLs are built only in the GitHub adapter"
+pattern = '(?<!strip_prefix\()"https://github\.com/'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The scripts build two, in industry-chat-queue.model.js and milestones.js, which this check did not read in industry either. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+
+[[check]]
+id = "untyped-signatures"
+rule = "R4"
+what = "no serde_json Value in a function's signature"
+pattern = '\bValue\b'
+mode = "spans"
+start = '\bfn\s+\w+'
+end = '[{;]'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 24
+why = "24 at the copy, measured here, all in ticket_parts.rs, which draws a ticket from the JSON its page is sent; equal to industry's 24 for the same file. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, when the ticket has a typed model in crates/model as the panels have."
+
+[[check]]
+id = "untyped-fields"
+rule = "R4"
+what = "no serde_json Value in a public field of a type"
+pattern = '^\s*pub\s+\w+\s*:.*\bValue\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+
+[[check]]
+id = "untyped-defaults"
+rule = "R4"
+what = "a field read from untyped JSON is required and refused when missing, not defaulted with unwrap_or"
+pattern = '\["[A-Za-z_]+"\].*\.(unwrap_or|unwrap_or_default|unwrap_or_else)\(|\.get\("[a-z_][A-Za-z_]*"\).*\.(unwrap_or|unwrap_or_default|unwrap_or_else)\(|\.pointer\(.*\.(unwrap_or|unwrap_or_default)\('
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 8
+why = "8 at the copy, measured here, all in ticket_parts.rs, equal to industry's 8 for the same file: a part of the ticket's JSON that is missing is drawn as empty. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, with the ticket's typed model."

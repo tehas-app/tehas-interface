@@ -4,6 +4,7 @@
 //! industry with that code.
 
 use interface_model::Known;
+use interface_model::alerts::Kind;
 use interface_model::status::View;
 use serde_json::{Value, json};
 use tehas_interface_pages::{alerts, pages};
@@ -97,4 +98,18 @@ fn a_link_that_is_not_https_is_not_drawn() {
     let html = alerts::banners(Some(&status(json!([a]), json!([]))), NOW);
     assert!(!html.contains("javascript:"), "{html}");
     assert!(html.contains("Held by one ticket"));
+}
+
+/// The words industry's chat lines are written with too, so the banner and the
+/// chat name an alert alike.
+#[test]
+fn each_kind_has_its_words() {
+    for (kind, words) in [
+        (Kind::Paused, "Paused"),
+        (Kind::Frozen, "Frozen"),
+        (Kind::HeldByOne, "Held by one ticket"),
+        (Kind::Liveness, "liveness"),
+    ] {
+        assert_eq!(alerts::kind_word(kind), words);
+    }
 }

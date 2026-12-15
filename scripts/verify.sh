@@ -2,7 +2,8 @@
 # The gate of this repository: what must pass before a change is proposed
 # (docs/plans/2026-12-13-implementation.md section 4.5).
 #
-#   scripts/verify.sh    the format (rustfmt), the lints (clippy, every
+#   scripts/verify.sh    the name lint (scripts/check-generic.sh), the
+#                        format (rustfmt), the lints (clippy, every
 #                        warning an error), every test of the workspace,
 #                        the node tests of the assets and their tests,
 #                        the generated assets (cargo xtask web check),
@@ -77,6 +78,7 @@ xtask_step() { # name command...
   fi
 }
 
+step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
 step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
   cargo clippy --workspace --all-targets --locked -- -D warnings
