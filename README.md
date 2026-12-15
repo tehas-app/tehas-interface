@@ -9,11 +9,12 @@ files, the A2UI reader and the kit. It holds no server of its own and no
 store. The Industry pins it by tag and serves it from its own web server;
 every route, setting and API stays the Industry's.
 
-The first target is v2.2.0, released with the 2.2 set of tehas-factory
+The first target is v2.3.0, released with the 2.3 set of tehas-factory
 and tehas-industry, through alphas, betas and release candidates to the
 final. The work runs in two windows: the mechanical copy (window A, this
-repository alone) and the 2.2 window, where the Industry takes the
-pinned crates and deletes its own copy. See
+repository alone) and the 2.3 window, where the Industry takes the
+pinned crates and deletes its own copy. The plans were written when this
+was the 2.2 line; a note at the top of each says what changed. See
 [the plan](docs/plans/2026-12-13-interface.md) and
 [the implementation plan](docs/plans/2026-12-13-implementation.md).
 
