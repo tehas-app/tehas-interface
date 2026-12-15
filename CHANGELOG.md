@@ -39,6 +39,23 @@ have: features.pure.js and flags.pure.js, the scripts of the feature flags.
 Only the names on the fixed list are served, and nothing is read from disk.
 This is for ui-files, which is still being built and off.
 
+The core's page routes are a table, `routes` of tehas-interface-pages: for
+the landing site, the chat site and a factory's host site, each route
+industry answers there, with who may ask it and the name of its handler. A
+test holds it to industry's server source and its recorded answers: a route
+that comes, goes or is renamed there shows at the next sync, and so does an
+edit of the gate or of a handler whose checks the table names, but for those
+of a press on a ticket and what is checked in other files. It is behind
+`unstable-routes` too, and nothing uses it yet.
+
+A third, tehas-interface-views, holds the view lists and the annex views,
+copied from industry: the poll that asks each registered annex for its list
+and keeps it, the reading of a list, the views of an annex's embedded plugins
+that a page may frame, and the view site that serves their files. The rules,
+limits and answers are industry's. Industry hands in, over two traits, the
+registered annexes and the copies it vouched for. It is unstable in the same
+way, and nothing uses it yet.
+
 A crate of its own, tehas-interface-auth, has people's sign-in, as industry
 has it: the sessions and their cookies, the one-use codes between the sites,
 the sign-in inside Obeya's frame, the answers under `/auth` and the gate's
