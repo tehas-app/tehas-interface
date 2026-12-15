@@ -133,7 +133,8 @@ async fn a_table_is_taken_whole_or_not_at_all() {
     assert_eq!(ask(&mut router, front()).await.status(), 200);
 
     let unbound = core("/new", &[Method::Get], Audience::Public);
-    let refused = site.serve(table(std::slice::from_ref(&unbound)));
+    let more: Vec<_> = routes().into_iter().chain([unbound.clone()]).collect();
+    let refused = site.serve(table(&more));
     assert_eq!(refused, Err(BadTable::Unbound(Box::new(unbound))));
 
     let readers = core("/new", &[Method::Get], Audience::RepositoryReaders);
@@ -141,8 +142,41 @@ async fn a_table_is_taken_whole_or_not_at_all() {
     let refused = bound.serve(table(std::slice::from_ref(&readers)));
     assert_eq!(refused, Err(BadTable::NoFactory(Box::new(readers))));
 
+    let fewer = site.serve(table(&routes()[1..]));
+    let front_route = Box::new(routes()[0].clone());
+    assert_eq!(fewer, Err(BadTable::Extra(front_route)));
+
     // Each refused table left the one before.
     assert_eq!(ask(&mut router, front()).await.status(), 200);
-    site.serve(table(&[])).expect("an empty table");
-    assert_eq!(ask(&mut router, front()).await.status(), 404);
+}
+
+#[test]
+fn a_binding_that_is_never_called_is_refused() {
+    let [front, ..] = routes();
+    let twice = handlers().bind(front.clone(), says("again"));
+    let refused = site(twice).serve(table(&routes()));
+    assert_eq!(refused, Err(BadTable::Repeated(Box::new(front.clone()))));
+
+    // The same paths for other people are another route.
+    let other = Registration {
+        audience: Audience::SignedIn,
+        ..front
+    };
+    let refused = site(handlers().bind(other.clone(), says("x"))).serve(table(&routes()));
+    assert_eq!(refused, Err(BadTable::Extra(Box::new(other))));
+
+    let door = crate::door_of("obeya").remove(0);
+    let site = self::site(Handlers::new().bind(door.clone(), says("x")));
+    let refused = site.serve(table(std::slice::from_ref(&door)));
+    assert_eq!(refused, Err(BadTable::Extra(Box::new(door))));
+
+    // An annex that was taken out, and its view with it.
+    let view = Registration {
+        kind: Kind::AnnexView,
+        part: part("obeya"),
+        ..core("/view/", &[Method::Get], Audience::SignedIn)
+    };
+    let site = self::site(Handlers::new().bind(view.clone(), says("view")));
+    site.serve(table(&[view])).expect("with the view");
+    site.serve(table(&[])).expect("and without it");
 }

@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::future::Future;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use axum::Router;
 use axum::extract::Request;
+use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::MethodRouter;
 use hyper_util::client::legacy::connect::Connect;
@@ -16,7 +16,7 @@ use tower_service::Service;
 use crate::door::{Door, Pass};
 use crate::headers::changes;
 use crate::stream::Watch;
-use crate::{BadUrl, Given, Plants, Refusal, Sessions, Unsure};
+use crate::{BadOrigin, Given, Plant, Plants, Refusal, Sessions, Unsure};
 
 /// What each `{name}` of the route's prefix stands for, in order, as the
 /// path spells it. It is in the extensions of a handler's request, where
@@ -39,6 +39,8 @@ impl Binds {
 #[derive(Clone, Default)]
 pub struct Handlers {
     bound: BTreeMap<Registration, MethodRouter>,
+    /// A route that was bound twice.
+    repeated: Option<Registration>,
     refused: Option<MethodRouter>,
     otherwise: Option<MethodRouter>,
 }
@@ -49,9 +51,12 @@ impl Handlers {
     }
 
     /// `handler` answers `route`. It is called only for the methods and the
-    /// audience the route names.
+    /// audience the route names. A route bound twice, and a core route bound
+    /// that is not in the table, are refused with the table.
     pub fn bind(mut self, route: Registration, handler: MethodRouter) -> Handlers {
-        self.bound.insert(route, handler);
+        if self.bound.insert(route.clone(), handler).is_some() {
+            self.repeated = Some(route);
+        }
         self
     }
 
@@ -76,6 +81,12 @@ impl Handlers {
 pub enum BadTable {
     /// No handler is bound to this route, and it is no door's.
     Unbound(Box<Registration>),
+    /// A handler is bound to this route and would never be called: the table
+    /// does not hold it, or it is a door's. An annex's view may be missing,
+    /// as annexes come and go.
+    Extra(Box<Registration>),
+    /// Two handlers are bound to this route.
+    Repeated(Box<Registration>),
     /// The route is for a repository's readers and its prefix has no
     /// `{factory}`, so nobody could be let in.
     NoFactory(Box<Registration>),
@@ -98,14 +109,14 @@ where
 {
     /// A site with no route yet. `connector` is what reaches the plants, so
     /// it holds the rules of where their requests may go. It refuses an
-    /// origin that is none.
+    /// origin that is not as a browser writes it.
     pub fn new(
         sessions: S,
         plants: P,
         connector: C,
         given: Given,
         handlers: Handlers,
-    ) -> Result<Site<S, P, C>, BadUrl> {
+    ) -> Result<Site<S, P, C>, BadOrigin> {
         let none = tehas_interface_routes::build([]).expect("no route clashes with none");
         Ok(Site {
             sessions,
@@ -120,6 +131,17 @@ where
     /// at start, and when a plant's door document changes. A refused table
     /// leaves the one before.
     pub fn serve(&self, table: Table) -> Result<(), BadTable> {
+        if let Some(route) = &self.handlers.repeated {
+            return Err(BadTable::Repeated(Box::new(route.clone())));
+        }
+        let extra = |route: &&Registration| match route.kind {
+            Kind::Core => !table.routes().contains(route),
+            Kind::Door => true,
+            Kind::AnnexView => false,
+        };
+        if let Some(route) = self.handlers.bound.keys().find(extra) {
+            return Err(BadTable::Extra(Box::new(route.clone())));
+        }
         for route in table.routes() {
             let bad = if route.kind != Kind::Door && !self.handlers.bound.contains_key(route) {
                 BadTable::Unbound
@@ -134,6 +156,11 @@ where
         }
         *self.table.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(table);
         Ok(())
+    }
+
+    /// The table served now.
+    fn table(&self) -> Arc<Table> {
+        Arc::clone(&self.table.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// The router of this site. It reads the whole path from the site's
@@ -153,7 +180,7 @@ where
         if !is_plain(path) {
             return self.door.own(Refusal::Unplain);
         }
-        let table = Arc::clone(&self.table.read().unwrap_or_else(PoisonError::into_inner));
+        let table = self.table();
         let answer = match table.find(request.method().as_str(), path) {
             Some(found) if found.route.kind == Kind::Door => self.through(found, request).await,
             Some(found) => self.call(found, request).await,
@@ -204,29 +231,29 @@ where
     ) -> Result<Response, Refusal> {
         let route = found.route;
         let person = Arc::new(self.person(request.headers()).await?);
-        let factory = factory(&found).map(str::to_owned);
-        self.allow(&person, route.audience, factory.as_deref())
-            .await?;
+        self.allow(&person, route.audience, factory(&found)).await?;
         if changes(request.method()) && !self.door.came_from_here(request.headers()) {
             return Err(Refusal::Elsewhere);
         }
+        let plant = self.plants.plant(&route.part).ok_or(Refusal::NoRoute)?;
         let pass = Pass {
-            part: &route.part,
-            plant: self.plants.plant(&route.part).ok_or(Refusal::NoRoute)?,
+            route,
+            plant: &plant,
             login: self.sessions.login(&person),
-            stream: route.stream,
         };
         let reading = Reading {
             site: Arc::clone(self),
             person: Arc::clone(&person),
-            audience: route.audience,
-            factory,
+            method: request.method().clone(),
+            uri: request.uri().clone(),
+            route: route.clone(),
+            plant: plant.clone(),
         };
         let (parts, body) = request.into_parts();
         self.door.forward(pass, &parts, body, reading).await
     }
 
-    async fn person(&self, headers: &axum::http::HeaderMap) -> Result<S::Session, Refusal> {
+    async fn person(&self, headers: &HeaderMap) -> Result<S::Session, Refusal> {
         match self.sessions.signed_in(headers).await {
             Ok(Some(person)) => Ok(person),
             Ok(None) => Err(Refusal::SignIn),
@@ -268,12 +295,14 @@ async fn run(handler: &MethodRouter, request: Request) -> Response {
     answer
 }
 
-/// A person who reads a stream.
+/// A person who reads a stream, and what it was opened by.
 struct Reading<S: Sessions, P, C> {
     site: Arc<Site<S, P, C>>,
     person: Arc<S::Session>,
-    audience: Audience,
-    factory: Option<String>,
+    method: Method,
+    uri: Uri,
+    route: Registration,
+    plant: Plant,
 }
 
 impl<S, P, C> Watch for Reading<S, P, C>
@@ -286,12 +315,22 @@ where
         self.site.sessions.live(&self.person)
     }
 
-    fn allowed(&self) -> impl Future<Output = bool> + Send {
-        let factory = self.factory.as_deref();
-        async move {
-            let may = self.site.allow(&self.person, self.audience, factory);
-            may.await.is_ok()
+    /// Whether the same request would now go to the same plant by the same
+    /// registration, and the person may still make it. After any change the
+    /// browser connects again, and is judged by what holds then.
+    async fn allowed(&self) -> bool {
+        let table = self.site.table();
+        let Some(found) = table.find(self.method.as_str(), self.uri.path()) else {
+            return false;
+        };
+        let plant = self.site.plants.plant(&self.route.part);
+        if *found.route != self.route || plant.as_ref() != Some(&self.plant) {
+            return false;
         }
+        let may = self
+            .site
+            .allow(&self.person, self.route.audience, factory(&found));
+        may.await.is_ok()
     }
 }
 
@@ -299,6 +338,8 @@ impl fmt::Display for BadTable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (route, why) = match self {
             BadTable::Unbound(route) => (route, "has no handler"),
+            BadTable::Extra(route) => (route, "has a handler that would never be called"),
+            BadTable::Repeated(route) => (route, "has two handlers"),
             BadTable::NoFactory(route) => (route, "is for a repository's readers and names none"),
         };
         write!(f, "{} of {} {why}", route.prefix, route.part)

@@ -1,13 +1,16 @@
 //! A plant's server-sent events on their way to a person.
 
-use std::future::Future;
+use std::future::{Future, poll_fn};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::Poll;
 use std::time::Duration;
 
-use axum::body::Body;
+use axum::body::{Body, HttpBody};
 use bytes::Bytes;
 use futures_util::stream;
-use http_body_util::BodyExt;
-use tokio::time::{Instant, sleep_until};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, sleep, sleep_until};
 
 /// What is sent when nothing else is, so that no proxy closes a quiet
 /// stream: the comment industry's own streams send.
@@ -17,7 +20,8 @@ const IDLE: Bytes = Bytes::from_static(b": keep\n\n");
 pub(crate) trait Watch: Send + Sync + 'static {
     /// Whether the session is live, asked before anything is sent.
     fn live(&self) -> bool;
-    /// Whether the person is still of the route's audience.
+    /// Whether the person may still read it, asked again and again while the
+    /// stream is open, whether or not the browser reads.
     fn allowed(&self) -> impl Future<Output = bool> + Send;
 }
 
@@ -42,32 +46,55 @@ impl std::fmt::Display for Broken {
 impl std::error::Error for Broken {}
 
 struct Relay<W> {
-    plant: Body,
+    /// None once the checks failed.
+    plant: Arc<Mutex<Option<Body>>>,
+    /// The one task of the checks, done when one failed. It is stopped with
+    /// the set, so it never outlives the answer.
+    checks: JoinSet<()>,
     events: Events,
-    watch: W,
-    pace: Pace,
+    watch: Arc<W>,
+    idle: Duration,
     idle_at: Instant,
-    check_at: Instant,
     done: bool,
 }
 
 /// `plant`'s events, each passed when it is whole. It ends when the plant
 /// ends it or `watch` says so, and breaks when the plant breaks it.
 pub(crate) fn relay<W: Watch>(plant: Body, watch: W, pace: Pace) -> Body {
-    let now = Instant::now();
+    let plant = Arc::new(Mutex::new(Some(plant)));
+    let watch = Arc::new(watch);
+    // The answer is polled only as fast as the browser reads, so the checks
+    // are a task of their own, and it is they that let go of the plant.
+    let mut checks = JoinSet::new();
+    checks.spawn({
+        let (plant, watch) = (Arc::clone(&plant), Arc::clone(&watch));
+        async move {
+            loop {
+                sleep(pace.check).await;
+                if !watch.live() || !watch.allowed().await {
+                    break;
+                }
+            }
+            hold(&plant).take();
+        }
+    });
     let relay = Relay {
         plant,
+        checks,
         events: Events::new(pace.event),
         watch,
-        pace,
-        idle_at: now + pace.idle,
-        check_at: now + pace.check,
+        idle: pace.idle,
+        idle_at: Instant::now() + pace.idle,
         done: false,
     };
     Body::from_stream(stream::unfold(relay, |mut relay| async move {
         let next = relay.next().await?;
         Some((next, relay))
     }))
+}
+
+fn hold(plant: &Mutex<Option<Body>>) -> MutexGuard<'_, Option<Body>> {
+    plant.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl<W: Watch> Relay<W> {
@@ -77,48 +104,45 @@ impl<W: Watch> Relay<W> {
         }
         let next = self.step().await;
         if !self.watch.live() {
-            self.done = true;
             return None;
         }
         self.done |= !matches!(next, Some(Ok(_)));
-        self.idle_at = Instant::now() + self.pace.idle;
+        self.idle_at = Instant::now() + self.idle;
         next
     }
 
     async fn step(&mut self) -> Option<Result<Bytes, Broken>> {
         loop {
-            // In this order: a browser that stopped reading for a while is
-            // checked before it gets more.
-            tokio::select! {
+            let frame = poll_fn(|cx| match &mut *hold(&self.plant) {
+                Some(plant) => Pin::new(plant).poll_frame(cx),
+                // The checks are about to be done.
+                None => Poll::Pending,
+            });
+            // In this order: nothing more is sent once a check failed.
+            let frame = tokio::select! {
                 biased;
-                () = sleep_until(self.check_at) => {
-                    if !self.watch.live() || !self.watch.allowed().await {
-                        return None;
-                    }
-                    self.check_at = Instant::now() + self.pace.check;
-                }
-                frame = self.plant.frame() => {
-                    let whole = match frame {
-                        Some(Ok(frame)) => match frame.into_data() {
-                            Ok(data) => self.events.push(data),
-                            // Trailers, which are of the connection.
-                            Err(_) => continue,
-                        },
-                        Some(Err(_)) => None,
-                        None => {
-                            // An event the plant did not finish, as it came.
-                            self.done = true;
-                            let rest = self.events.rest();
-                            return (!rest.is_empty()).then_some(Ok(rest));
-                        }
-                    };
-                    match whole {
-                        None => return Some(Err(Broken)),
-                        Some(whole) if whole.is_empty() => {}
-                        Some(whole) => return Some(Ok(whole)),
-                    }
-                }
+                _ = self.checks.join_next() => return None,
+                frame = frame => frame,
                 () = sleep_until(self.idle_at) => return Some(Ok(IDLE)),
+            };
+            let whole = match frame {
+                Some(Ok(frame)) => match frame.into_data() {
+                    Ok(data) => self.events.push(data),
+                    // Trailers, which are of the connection.
+                    Err(_) => continue,
+                },
+                Some(Err(_)) => None,
+                None => {
+                    // An event the plant did not finish, as it came.
+                    self.done = true;
+                    let rest = self.events.rest();
+                    return (!rest.is_empty()).then_some(Ok(rest));
+                }
+            };
+            match whole {
+                None => return Some(Err(Broken)),
+                Some(whole) if whole.is_empty() => {}
+                Some(whole) => return Some(Ok(whole)),
             }
         }
     }
@@ -155,6 +179,7 @@ impl Events {
             match byte {
                 b'\n' if self.after_cr => {
                     self.after_cr = false;
+                    // Not at the front: the CR was in the piece before.
                     if end == i && i > 0 {
                         end = i + 1;
                     }
@@ -199,6 +224,11 @@ impl Events {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use http_body_util::BodyExt;
+    use tokio::sync::mpsc;
+
     use super::*;
 
     fn pieces(max: usize, chunks: &[&str]) -> Vec<Option<String>> {
@@ -233,6 +263,128 @@ mod tests {
             let got: String = got.into_iter().flatten().collect();
             assert_eq!(got, whole, "cut at {cut}");
         }
+    }
+
+    /// What is passed ends at an empty line and nowhere else, so it is not
+    /// enough that the bytes add up.
+    #[test]
+    fn a_line_end_cut_in_two_ends_no_event() {
+        let cut = pieces(99, &["data: a\r", "\ndata: b\r", "\n\r", "\ndata: c"]);
+        let wanted = ["", "", "data: a\r\ndata: b\r\n\r", ""];
+        assert_eq!(cut, some(&wanted));
+        let mut events = Events::new(99);
+        for chunk in ["data: a\n\r", "\n", "data: b\n\n"] {
+            events.push(Bytes::from(chunk)).expect("within the bound");
+        }
+        assert!(events.rest().is_empty());
+    }
+
+    /// Lets the stream go on until `left` is out of checks that hold.
+    #[derive(Clone)]
+    struct Left {
+        live: Arc<AtomicBool>,
+        left: Arc<AtomicUsize>,
+    }
+
+    impl Watch for Left {
+        fn live(&self) -> bool {
+            self.live.load(Ordering::SeqCst)
+        }
+
+        async fn allowed(&self) -> bool {
+            let less = |n: usize| n.checked_sub(1);
+            let left = &self.left;
+            left.try_update(Ordering::SeqCst, Ordering::SeqCst, less)
+                .is_ok()
+        }
+    }
+
+    const SECOND: Duration = Duration::from_secs(1);
+
+    /// A relay that checks each second and is idle after ten, with the
+    /// plant's end: a send fails once the door let go of the plant.
+    fn relayed(left: usize) -> (Body, mpsc::UnboundedSender<&'static str>, Left) {
+        let watch = Left {
+            live: Arc::new(AtomicBool::new(true)),
+            left: Arc::new(AtomicUsize::new(left)),
+        };
+        let (tell, told) = mpsc::unbounded_channel();
+        let plant = stream::unfold(told, |mut told| async move {
+            let words: &str = told.recv().await?;
+            Some((Ok::<_, Broken>(words), told))
+        });
+        let pace = Pace {
+            idle: 10 * SECOND,
+            check: SECOND,
+            event: 99,
+        };
+        let body = relay(Body::from_stream(plant), watch.clone(), pace);
+        (body, tell, watch)
+    }
+
+    async fn next(body: &mut Body) -> Option<Bytes> {
+        let frame = body.frame().await?.expect("no break");
+        Some(frame.into_data().expect("data"))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_checks_go_on_until_one_fails() {
+        for left in [0, 1, 2, 3] {
+            let (mut body, tell, _) = relayed(left);
+            let from = Instant::now();
+            assert_eq!(next(&mut body).await, None);
+            assert_eq!(from.elapsed().as_secs(), left as u64 + 1);
+            assert!(tell.is_closed());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_check_lets_go_of_the_plant_when_nobody_reads() {
+        // It is never polled.
+        let (body, tell, _) = relayed(2);
+        tell.send("data: 1\n\n").expect("the plant");
+        sleep(SECOND * 5 / 2).await;
+        assert!(!tell.is_closed());
+        sleep(SECOND).await;
+        assert!(tell.is_closed());
+        // Nor is what waited sent to who reads again.
+        let mut body = body;
+        assert_eq!(next(&mut body).await, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_checks_end_with_the_answer() {
+        let (body, tell, watch) = relayed(usize::MAX);
+        sleep(SECOND * 3).await;
+        assert_eq!(Arc::strong_count(&watch.left), 2);
+        drop(body);
+        // The task is stopped the next time it would run, not at its check.
+        sleep(Duration::from_millis(1)).await;
+        assert_eq!(Arc::strong_count(&watch.left), 1);
+        assert!(tell.is_closed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_is_idle_only_after_its_last_event() {
+        let (mut body, tell, _) = relayed(usize::MAX);
+        let from = Instant::now();
+        for _ in 0..3 {
+            sleep(SECOND * 6).await;
+            tell.send("data: 1\n\n").expect("the plant");
+            assert_eq!(next(&mut body).await, Some(Bytes::from("data: 1\n\n")));
+        }
+        assert_eq!(next(&mut body).await, Some(IDLE));
+        assert_eq!(from.elapsed().as_secs(), 28);
+        assert_eq!(next(&mut body).await, Some(IDLE));
+        assert_eq!(from.elapsed().as_secs(), 38);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_is_sent_once_the_session_ended() {
+        let (mut body, tell, watch) = relayed(usize::MAX);
+        tell.send("data: 1\n\n").expect("the plant");
+        watch.live.store(false, Ordering::SeqCst);
+        assert_eq!(next(&mut body).await, None);
     }
 
     #[test]

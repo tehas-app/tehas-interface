@@ -24,8 +24,11 @@ Another, tehas-interface-server, answers for a site over that table: an axum
 router that checks who may ask each route and calls the handler bound to it,
 and the forwarding door, which passes a signed-in person's request under
 `/annex/<name>/` to that annex's plant, signed and with a short list of
-headers, and its JSON or its event stream back. Industry hands in who is
-signed in, where the plants are, the clock and the limits. It is unstable in
+headers, and its JSON or its event stream back, with another short list. The
+door writes the type and the cache rule of each answer itself, and an open
+stream ends with its person's session, its route or its plant, whether or not
+the browser reads. Industry hands in who is signed in, where the plants are,
+the clock and the limits. It is unstable in
 the same way, and nothing uses it yet.
 
 ## [2.3.0-alpha.3] (2026-12-15)

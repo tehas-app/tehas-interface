@@ -6,6 +6,7 @@ mod answers;
 mod headers;
 mod refusals;
 mod signature;
+mod socket;
 mod streams;
 mod table;
 
@@ -228,7 +229,7 @@ fn door_of(name: &str) -> Vec<Registration> {
               "for": "repository-readers", "stream": false}},
             {{"prefix": "/live/{{factory}}/", "methods": ["GET", "HEAD"],
               "for": "repository-readers", "stream": true}},
-            {{"prefix": "/me", "methods": ["GET", "HEAD", "DELETE"],
+            {{"prefix": "/me", "methods": ["GET", "HEAD", "DELETE", "PUT", "PATCH"],
               "for": "signed-in", "stream": false}},
             {{"prefix": "/admin/", "methods": ["GET"],
               "for": "admins", "stream": false}}]}}"#
@@ -248,6 +249,7 @@ fn limits() -> Limits {
         event: 100,
         idle: Duration::from_secs(60),
         check: Duration::from_secs(60),
+        spare: Duration::from_secs(60),
     }
 }
 
@@ -264,6 +266,10 @@ fn given(limits: Limits) -> Given {
     let mut headers = HeaderMap::new();
     let policy = HeaderValue::from_static("no-referrer");
     headers.insert("referrer-policy", policy);
+    // Two that the door writes itself, over these too.
+    let (html, public) = ("text/html", "public, max-age=900");
+    headers.insert("content-type", HeaderValue::from_static(html));
+    headers.insert("cache-control", HeaderValue::from_static(public));
     Given {
         origin: ORIGIN.to_owned(),
         apis: HeaderValue::from_static("annex=1.0,door=1.0"),

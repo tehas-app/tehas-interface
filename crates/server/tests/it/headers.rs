@@ -130,49 +130,138 @@ fn lines(headers: &HeaderMap) -> Vec<String> {
     lines
 }
 
+/// Each name here that is not on the crate page's list is one a browser or a
+/// cache would obey, or one nobody knows.
 #[tokio::test]
-async fn a_person_is_sent_the_plants_headers_but_for_the_sites_own() {
-    let more = "etag: \"b\"\r\n\
-         x-obeya: yes\r\n\
-         vary: accept\r\n\
-         vary: x-obeya\r\n\
-         set-cookie: __Host-industry_session=forged; Path=/; Secure\r\n\
-         set-cookie: b=2\r\n\
-         connection: close, X-Hop\r\n\
-         x-hop: 1\r\n\
-         keep-alive: timeout=5\r\n\
-         proxy-authenticate: Basic\r\n\
-         trailer: x-late\r\n\
-         upgrade: h2c\r\n\
-         access-control-allow-origin: https://evil.example\r\n\
-         access-control-allow-credentials: true\r\n\
-         clear-site-data: \"*\"\r\n\
-         content-security-policy: default-src *\r\n\
-         cross-origin-resource-policy: cross-origin\r\n\
-         referrer-policy: unsafe-url\r\n\
-         service-worker-allowed: /\r\n\
-         strict-transport-security: max-age=0\r\n\
-         www-authenticate: Basic realm=\"industry\"\r\n\
-         x-content-type-options: sniff\r\n\
-         x-frame-options: ALLOWALL\r\n\
-         x-industry-door: t=1,sig=00\r\n\
-         cache-control: public, max-age=900\r\n";
-    let plant = FakePlant::says(json("200 OK", more, "{}")).await;
+async fn a_person_is_sent_the_listed_headers_alone() {
+    let passes = [
+        "content-language: en",
+        "etag: \"b\"",
+        "last-modified: Tue, 15 Dec 2026 00:00:00 GMT",
+        "retry-after: 5",
+        "vary: accept",
+        "vary: x-obeya",
+    ];
+    let stays = [
+        "accept-ch: dpr",
+        "accept-ranges: bytes",
+        "access-control-allow-credentials: true",
+        "access-control-allow-origin: https://evil.example",
+        "alt-svc: h3=\":443\"",
+        "cache-control: public, max-age=900",
+        "cdn-cache-control: public, max-age=900",
+        "clear-site-data: \"*\"",
+        "content-disposition: attachment",
+        "content-location: /a",
+        "content-security-policy: default-src *",
+        "critical-ch: dpr",
+        "cross-origin-resource-policy: cross-origin",
+        "date: Tue, 15 Dec 2026 00:00:00 GMT",
+        "expires: Tue, 15 Dec 2099 00:00:00 GMT",
+        "keep-alive: timeout=5",
+        "link: </a.css>; rel=preload",
+        "location: /f/f1/9",
+        "proxy-authenticate: Basic",
+        "referrer-policy: unsafe-url",
+        "refresh: 0; url=https://evil.example",
+        "sec-session-registration: (ES256); path=\"/a\"",
+        "server: obeya",
+        "service-worker-allowed: /",
+        "set-cookie: __Host-industry_session=forged; Path=/; Secure",
+        "set-cookie: b=2",
+        "set-login: logged-out",
+        "sourcemap: /a.map",
+        "speculation-rules: \"/a.json\"",
+        "strict-transport-security: max-age=0",
+        "surrogate-control: max-age=900",
+        "trailer: x-late",
+        "upgrade: h2c",
+        "use-as-dictionary: match=\"/*\"",
+        "www-authenticate: Basic realm=\"industry\"",
+        "x-content-type-options: sniff",
+        "x-frame-options: ALLOWALL",
+        "x-industry-door: t=1,sig=00",
+        "x-obeya: yes",
+    ];
+    let all: Vec<&str> = passes.into_iter().chain(stays).collect();
+    let more = all.join("\r\n") + "\r\n";
+    let plant = FakePlant::says(json("200 OK", &more, "{}")).await;
     let answer = bench(&plant).get("/annex/obeya/me").await;
     assert_eq!(answer.status(), 200);
+    let of_the_door = [
+        "cache-control: private, no-cache",
+        "content-length: 2",
+        "content-security-policy: default-src 'none'; frame-ancestors 'none'",
+        "content-type: application/json",
+        "referrer-policy: no-referrer",
+        "x-content-type-options: nosniff",
+    ];
+    let mut wanted: Vec<&str> = passes.into_iter().chain(of_the_door).collect();
+    wanted.sort_unstable();
+    assert_eq!(lines(answer.headers()), wanted);
+}
+
+/// A name in `connection` takes away a plant's header and none of the door's.
+#[tokio::test]
+async fn a_plants_connection_takes_nothing_of_the_doors() {
+    let more = "etag: \"b\"\r\nvary: accept\r\n\
+         connection: close, content-type, Cache-Control, etag\r\n\
+         connection: content-security-policy, x-content-type-options, referrer-policy\r\n";
+    let plant = FakePlant::says(json("200 OK", more, "{}")).await;
+    let answer = bench(&plant).get("/annex/obeya/me").await;
     let wanted = [
         "cache-control: private, no-cache",
         "content-length: 2",
         "content-security-policy: default-src 'none'; frame-ancestors 'none'",
         "content-type: application/json",
-        "etag: \"b\"",
         "referrer-policy: no-referrer",
         "vary: accept",
-        "vary: x-obeya",
         "x-content-type-options: nosniff",
-        "x-obeya: yes",
     ];
     assert_eq!(lines(answer.headers()), wanted);
+}
+
+/// A browser's `connection` takes nothing of what the plant is told either.
+#[tokio::test]
+async fn a_browsers_connection_takes_nothing_of_the_doors() {
+    let plant = FakePlant::says(json("200 OK", "", "{}")).await;
+    let names = [
+        "x-industry-annex",
+        "x-industry-person",
+        "x-industry-door",
+        "x-industry-apis",
+        "x-request-id",
+        "x-forwarded-proto",
+        "x-forwarded-host",
+        "host",
+    ];
+    let request = forged("GET").header("connection", names.join(", "));
+    let request = request.body(Body::empty()).expect("a request");
+    assert_eq!(bench(&plant).ask(request).await.status(), 200);
+    let seen = plant.only();
+    assert!(names.iter().all(|n| seen.header(n).is_some()), "{seen:?}");
+    assert_eq!(seen.header("x-industry-person"), Some("alice"));
+}
+
+/// The door writes the type itself, whatever the plant's spelling.
+#[tokio::test]
+async fn the_type_is_the_doors_own_text() {
+    let said = [
+        ("application/json", "application/json"),
+        (
+            "APPLICATION/Json ;Charset=\"utf-8\"; a=b",
+            "application/json",
+        ),
+        ("application/problem+json;v=1", "application/problem+json"),
+    ];
+    for (said, written) in said {
+        let head = format!("HTTP/1.1 200 OK\r\ncontent-type: {said}\r\n");
+        let plant = FakePlant::says(head + "content-length: 2\r\n\r\n{}").await;
+        let answer = bench(&plant).get("/annex/obeya/me").await;
+        assert_eq!(answer.status(), 200, "{said}");
+        let types = answer.headers().get_all("content-type").iter();
+        assert_eq!(types.collect::<Vec<_>>(), [written]);
+    }
 }
 
 /// A line break in a value ends the header: what follows is a header of its
@@ -191,7 +280,8 @@ async fn a_line_break_in_a_plants_header_smuggles_nothing() {
         let answer = bench(&plant).get("/annex/obeya/me").await;
         assert_eq!(answer.status(), status, "{more:?}");
         let lines = lines(answer.headers());
-        assert!(!lines.iter().any(|l| l.contains("a=1")), "{lines:?}");
+        let smuggled = |l: &String| l.contains("a=1") || l.starts_with("x-a");
+        assert!(!lines.iter().any(smuggled), "{lines:?}");
     }
 }
 

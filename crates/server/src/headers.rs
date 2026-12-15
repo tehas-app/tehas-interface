@@ -4,6 +4,7 @@ use axum::http::header::{self, HeaderName, HeaderValue};
 use axum::http::{HeaderMap, Method};
 use ring::rand::{SecureRandom, SystemRandom};
 
+use crate::Refusal;
 use crate::key::hex;
 
 pub(crate) const ANNEX: HeaderName = HeaderName::from_static("x-industry-annex");
@@ -36,29 +37,21 @@ const HOP: [&str; 9] = [
     "upgrade",
 ];
 
-/// Headers a browser holds to the whole site, or obeys past the answer they
-/// are on. On this site they are the site's to send, never a plant's.
-const OF_THE_SITE: [&str; 16] = [
-    "alt-svc",
-    "clear-site-data",
-    "content-security-policy",
-    "content-security-policy-report-only",
-    "nel",
-    "origin-agent-cluster",
-    "permissions-policy",
-    "referrer-policy",
-    "refresh",
-    "report-to",
-    "reporting-endpoints",
-    "service-worker-allowed",
-    "set-cookie2",
-    "strict-transport-security",
-    "www-authenticate",
-    "x-frame-options",
+/// All a person is sent of what the plant says, beside the type, the length
+/// of a body that is not sent and `cache-control`, which the door writes.
+const OF_THE_PLANT: [HeaderName; 5] = [
+    header::CONTENT_LANGUAGE,
+    header::ETAG,
+    header::LAST_MODIFIED,
+    header::RETRY_AFTER,
+    header::VARY,
 ];
 
-/// Families of the same, and the names the door and the plant speak by.
-const OF_THE_SITE_HEADS: [&str; 3] = ["access-control-", "cross-origin-", "x-industry-"];
+/// The type of a stream.
+pub(crate) const EVENTS: &str = "text/event-stream";
+
+/// The types that pass, as the door writes them.
+const TYPES: [&str; 3] = ["application/json", "application/problem+json", EVENTS];
 
 /// What the browser's headers give a plant's request: the short list, and
 /// the request's id, made here when the browser sent no plain one.
@@ -93,44 +86,52 @@ fn made_id() -> Option<HeaderValue> {
     HeaderValue::from_str(&hex(&bytes)).ok()
 }
 
-/// What a person is sent of a plant's headers, with the site's own, `site`,
-/// on top. `bodiless` is an answer that says a length it does not send.
-pub(crate) fn to_person(plant: &HeaderMap, site: &HeaderMap, bodiless: bool) -> HeaderMap {
-    let mut out = HeaderMap::new();
-    for (name, value) in plant {
-        let word = name.as_str();
-        let site_wide = OF_THE_SITE.contains(&word)
-            || OF_THE_SITE_HEADS.iter().any(|head| word.starts_with(head));
-        let recounted = *name == header::CONTENT_LENGTH && !bodiless;
-        if *name == header::SET_COOKIE || site_wide || recounted || is_hop(plant, name) {
+/// What a person is sent with a plant's answer of the type `kind`: the short
+/// list, under the site's own headers, `site`, and what the door writes
+/// itself on top. `bodiless` is an answer that says a length it does not send.
+pub(crate) fn to_person(
+    plant: &HeaderMap,
+    site: &HeaderMap,
+    kind: Option<&'static str>,
+    bodiless: bool,
+) -> HeaderMap {
+    let mut out = of_the_site(site);
+    for name in OF_THE_PLANT {
+        if out.contains_key(&name) || is_hop(plant, &name) {
             continue;
         }
-        out.append(name.clone(), value.clone());
+        for value in plant.get_all(&name) {
+            out.append(name.clone(), value.clone());
+        }
     }
+    if let Some(length) = declared(plant).filter(|_| bodiless) {
+        out.insert(header::CONTENT_LENGTH, length.into());
+    }
+    match kind {
+        Some(kind) => out.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind)),
+        None => out.remove(header::CONTENT_TYPE),
+    };
+    // Made for one person, so no cache that others read may keep it.
     let private = if says(plant, header::CACHE_CONTROL, "no-store") {
         "no-store"
     } else {
         "private, no-cache"
     };
     out.insert(header::CACHE_CONTROL, HeaderValue::from_static(private));
-    crown(&mut out, site);
     out
 }
 
-/// The headers each of the door's answers has, then the site's own, which
-/// win.
-pub(crate) fn crown(headers: &mut HeaderMap, site: &HeaderMap) {
+/// The headers each of the door's answers has: the door's defaults, and the
+/// site's own, which win.
+pub(crate) fn of_the_site(site: &HeaderMap) -> HeaderMap {
     const LOCKED: &str = "default-src 'none'; frame-ancestors 'none'";
+    let mut out = HeaderMap::new();
     let nosniff = HeaderValue::from_static("nosniff");
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, nosniff);
+    out.insert(header::X_CONTENT_TYPE_OPTIONS, nosniff);
     let locked = HeaderValue::from_static(LOCKED);
-    headers.insert(header::CONTENT_SECURITY_POLICY, locked);
-    for name in site.keys() {
-        headers.remove(name);
-        for value in site.get_all(name) {
-            headers.append(name.clone(), value.clone());
-        }
-    }
+    out.insert(header::CONTENT_SECURITY_POLICY, locked);
+    out.extend(site.clone());
+    out
 }
 
 /// Whether `name` is of the connection alone, by the list or because the
@@ -153,34 +154,46 @@ pub(crate) fn one_length(headers: &HeaderMap) -> bool {
     said(header::CONTENT_LENGTH) + said(header::TRANSFER_ENCODING) <= 1
 }
 
-/// What an answer's type lets it be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Data,
-    Events,
-    /// No type at all, which only an answer with no body may have.
-    Unsaid,
-    Other,
+/// The length a message says it has.
+pub(crate) fn declared(headers: &HeaderMap) -> Option<u64> {
+    let length = headers.get(header::CONTENT_LENGTH)?;
+    length.to_str().ok()?.parse().ok()
 }
 
-pub(crate) fn kind(headers: &HeaderMap) -> Kind {
+/// Which of the three types an answer has, as the door writes it, and None
+/// when it names none. The plant's own text is never passed on, and is
+/// refused unless it is one type in its plain form: a browser also cuts the
+/// value at commas and takes the last type it finds. An encoded answer was
+/// not asked for, and is refused too.
+pub(crate) fn kind(headers: &HeaderMap) -> Result<Option<&'static str>, Refusal> {
     let mut all = headers.get_all(header::CONTENT_TYPE).iter();
     let (first, None) = (all.next(), all.next()) else {
-        return Kind::Other;
+        return Err(Refusal::NotData);
     };
-    let Some(first) = first else {
-        return Kind::Unsaid;
-    };
-    let essence = first.as_bytes().split(|b| *b == b';').next();
-    let essence = essence.unwrap_or_default().trim_ascii();
-    let is = |kind: &str| essence.eq_ignore_ascii_case(kind.as_bytes());
-    if is("application/json") || is("application/problem+json") {
-        Kind::Data
-    } else if is("text/event-stream") && !headers.contains_key(header::CONTENT_ENCODING) {
-        Kind::Events
-    } else {
-        Kind::Other
+    if headers.contains_key(header::CONTENT_ENCODING) {
+        return Err(Refusal::NotData);
     }
+    let Some(first) = first else {
+        return Ok(None);
+    };
+    let text = first.to_str().map_err(|_| Refusal::NotData)?;
+    let mut parts = text.split(';').map(str::trim);
+    let essence = parts.next().unwrap_or_default();
+    let known = TYPES.into_iter().find(|t| t.eq_ignore_ascii_case(essence));
+    let known = known.filter(|_| parts.all(is_parameter));
+    known.map(Some).ok_or(Refusal::NotData)
+}
+
+/// Whether `text` is `name=value`, the value bare or in quotes. Neither holds
+/// a comma, a quote or a space.
+fn is_parameter(text: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
+    let word = |t: &str| !t.is_empty() && t.bytes().all(plain);
+    let Some((name, value)) = text.split_once('=') else {
+        return false;
+    };
+    let quoted = value.strip_prefix('"').and_then(|v| v.strip_suffix('"'));
+    word(name) && word(quoted.unwrap_or(value))
 }
 
 /// Whether a request of `method` may change something.

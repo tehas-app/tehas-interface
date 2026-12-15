@@ -1,6 +1,7 @@
 //! Where the plants are.
 
 use std::fmt;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use axum::http::uri::{Authority, PathAndQuery, Scheme};
 use axum::http::{HeaderValue, Uri};
@@ -16,7 +17,7 @@ pub trait Plants: Send + Sync + 'static {
 }
 
 /// One annex's plant: where it is, and the key its requests are signed with.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plant {
     scheme: Scheme,
     authority: Authority,
@@ -27,6 +28,11 @@ pub struct Plant {
 /// Text that is no plant's address. The text is not repeated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BadUrl;
+
+/// A site's origin that is not as a browser writes it, so that no request of
+/// the site's own pages would be known by it. The text is not repeated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BadOrigin;
 
 impl Plant {
     /// The plant at `url`, an http or https origin with no path, query or
@@ -68,7 +74,7 @@ impl Plant {
 }
 
 /// The scheme and authority of an http or https origin, and nothing else.
-pub(crate) fn origin(url: &str) -> Result<(Scheme, Authority), BadUrl> {
+fn origin(url: &str) -> Result<(Scheme, Authority), BadUrl> {
     let parts = url.parse::<Uri>().map_err(|_| BadUrl)?.into_parts();
     let (Some(scheme), Some(authority)) = (parts.scheme, parts.authority) else {
         return Err(BadUrl);
@@ -82,6 +88,37 @@ pub(crate) fn origin(url: &str) -> Result<(Scheme, Authority), BadUrl> {
     Ok((scheme, authority))
 }
 
+/// The scheme and authority of a site's origin, which is to be, letter for
+/// letter, what a browser sends as `origin`.
+pub(crate) fn site_origin(url: &str) -> Result<(Scheme, Authority), BadOrigin> {
+    let (scheme, authority) = origin(url).map_err(|_| BadOrigin)?;
+    let host = authority.host();
+    let usual = if scheme == Scheme::HTTPS { 443 } else { 80 };
+    let written = match authority.port_u16() {
+        Some(port) if port != usual => format!("{scheme}://{host}:{port}"),
+        _ => format!("{scheme}://{host}"),
+    };
+    if url != written || !is_browsers_host(host) {
+        return Err(BadOrigin);
+    }
+    Ok((scheme, authority))
+}
+
+/// Whether a browser writes `host` so: in lower case, and an address in its
+/// one short form.
+fn is_browsers_host(host: &str) -> bool {
+    if let Some(v6) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+        return v6.parse::<Ipv6Addr>().is_ok_and(|a| a.to_string() == v6);
+    }
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b);
+    let word = |label: &str| !label.is_empty() && label.bytes().all(plain);
+    // A browser reads a host that ends in a number as an address, however it
+    // is spelled. No name's last label begins with a digit.
+    let last = host.rsplit('.').next().unwrap_or_default();
+    let number = last.starts_with(|c: char| c.is_ascii_digit());
+    host.split('.').all(word) && (!number || host.parse::<Ipv4Addr>().is_ok())
+}
+
 impl fmt::Display for BadUrl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("not an http or https origin alone")
@@ -89,3 +126,15 @@ impl fmt::Display for BadUrl {
 }
 
 impl std::error::Error for BadUrl {}
+
+impl fmt::Display for BadOrigin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(
+            "the site's origin is not as a browser writes it: http:// or https://, \
+             the host in lower case, a port only where it is not the scheme's own, \
+             and nothing after, not even a /",
+        )
+    }
+}
+
+impl std::error::Error for BadOrigin {}

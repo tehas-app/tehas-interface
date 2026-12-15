@@ -37,19 +37,53 @@
 //! with no salt and the info `door`, 32 bytes. The plant refuses a `t` more
 //! than 60 s old.
 //!
-//! The body is not signed. So who can read the traffic between the door and
-//! the plant, and reach the plant, can within those 60 s send the same
-//! method, path and query again as the same person, with another body. The
-//! way to the plant is kept private by the connector industry hands in: TLS,
-//! or plain http to a local address alone.
+//! Nothing else is signed: not the body, and of the headers not
+//! `content-type`, `x-request-id`, `x-industry-annex` or any other but the
+//! login. An annex has a key of its own, so one annex refuses what was signed
+//! for another, whatever `x-industry-annex` says. But who can read the
+//! traffic between the door and the plant, and reach the plant, can within
+//! those 60 s send the same method, path and query again as the same person,
+//! with another body and other headers. The way to the plant is kept private
+//! by the connector industry hands in: TLS, or plain http to a local address
+//! alone.
 //!
-//! What a person gets back: the plant's status, body and headers, without
-//! `set-cookie`, the hop-by-hop headers and those that speak for the whole
-//! site, and with the site's own on top. Only `application/json`,
-//! `application/problem+json` and, on a route registered as a stream,
-//! `text/event-stream` pass. A redirect is neither followed nor passed. The
-//! door's own answers are problems (RFC 9457), each a [`Refusal`], which is
-//! also among the answer's extensions so that the caller can count it.
+//! **Requests from another site.** A door's request of any method but `GET`
+//! and `HEAD` must name the site's own origin, or it is refused. `GET` and
+//! `HEAD` are not checked, so a plant's `GET` must change nothing. The core's
+//! routes are not checked either: their handlers hold their own rule.
+//!
+//! **What a person gets back** is the plant's status and body, the site's own
+//! headers, and of the plant's these alone: `content-language`, `etag`,
+//! `last-modified`, `retry-after` and `vary`, with `content-length` where a
+//! `HEAD` or a 304 says the length of a body it does not send. One the
+//! plant's `connection` names is left out. Two more the door always writes
+//! itself:
+//!
+//! - `content-type`, one of `application/json`, `application/problem+json`
+//!   and, on a route registered as a stream, `text/event-stream`, with no
+//!   parameter. The plant's own text is never passed. One that is none of the
+//!   three with plain parameters, is said twice or holds a comma answers 502,
+//!   as does any `content-encoding`;
+//! - `cache-control`, `no-store` where the plant says so and else
+//!   `private, no-cache`: an answer is one person's.
+//!
+//! (Obeya's answers, as industry makes them today, have a `content-type`, a
+//! `cache-control` and `nosniff` and no other.) A redirect is neither
+//! followed nor passed. The door's own answers are problems (RFC 9457), each
+//! a [`Refusal`], which is also among the answer's extensions so that the
+//! caller can count it.
+//!
+//! **Connections.** Each plant has a client of its own, so no connection is
+//! shared between two plants, also where one proxy answers for both. At most
+//! eight wait for a next request, each for [`Limits::spare`].
+//!
+//! # Streams
+//!
+//! Every [`Limits::check`] an open stream is judged anew, whether or not the
+//! browser reads: it ends, and the plant's connection with it, unless the
+//! session is live, the table served now gives the same registration for the
+//! same request, the annex has the same address and key, and the person is
+//! of the route's audience. The session is also asked before each event.
 //!
 //! A stream is passed as whole events, as soon as each is whole, so that the
 //! door's own comments never land inside one. An unfinished event is
@@ -71,7 +105,7 @@ mod stream;
 
 pub use door::{Clock, Given, Limits};
 pub use key::{DoorKey, ShortKey};
-pub use plants::{BadUrl, Plant, Plants};
+pub use plants::{BadOrigin, BadUrl, Plant, Plants};
 pub use problem::Refusal;
 pub use sessions::{Sessions, Unsure};
 pub use site::{BadTable, Binds, Handlers, Site};

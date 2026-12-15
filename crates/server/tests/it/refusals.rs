@@ -79,8 +79,19 @@ async fn a_change_is_made_from_the_sites_own_pages_alone() {
         let answer = bench.ask(post(origins)).await;
         refused(answer, Refusal::Elsewhere, 403, "forbidden").await;
     }
+    for method in ["DELETE", "PUT", "PATCH"] {
+        let mut request = asks(method, "/annex/obeya/me", "alice", "");
+        let evil = "https://evil.example".parse().expect("a value");
+        request.headers_mut().insert("origin", evil);
+        let answer = bench.ask(request).await;
+        refused(answer, Refusal::Elsewhere, 403, "forbidden").await;
+    }
     assert!(plant.seen().is_empty());
     assert_eq!(bench.ask(post(&[ORIGIN])).await.status(), 200);
+    for method in ["DELETE", "PUT", "PATCH"] {
+        let request = asks(method, "/annex/obeya/me", "alice", "");
+        assert_eq!(bench.ask(request).await.status(), 200, "{method}");
+    }
 }
 
 #[tokio::test]
@@ -284,6 +295,16 @@ async fn an_answer_that_is_too_big_is_502() {
         let answer = bench(&plant).get("/annex/obeya/me").await;
         refused(answer, Refusal::Oversized, 502, "bad-gateway").await;
     }
+    // One that says so is refused at once, not when its body has come.
+    let plant = FakePlant::does(|_, mut stream| async move {
+        let head = json("200 OK", "", &"1".repeat(2001));
+        let head = &head.as_bytes()[..head.len() - 2000];
+        let _ = stream.write_all(head).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    })
+    .await;
+    let answer = bench_with(&plant, hasty()).get("/annex/obeya/me").await;
+    refused(answer, Refusal::Oversized, 502, "bad-gateway").await;
     let plant = FakePlant::says(json("200 OK", "", &"1".repeat(2000))).await;
     let answer = bench(&plant).get("/annex/obeya/me").await;
     assert_eq!(answer.status(), 200);
@@ -301,6 +322,21 @@ async fn an_answer_that_is_not_data_is_502() {
         "content-type: application/json\r\ncontent-type: text/html\r\n",
         "content-type: \r\n",
         "",
+        // A browser would take the last type of these.
+        "content-type: application/json;x, text/html\r\n",
+        "content-type: application/json;x, text/javascript\r\n",
+        "content-type: application/json, application/json\r\n",
+        "content-type: application/json;a=\"b, text/html\"\r\n",
+        "content-type: application/json\r\ncontent-type: application/json\r\n",
+        // And these are no type at all.
+        "content-type: application/json;\r\n",
+        "content-type: application/json;x\r\n",
+        "content-type: application/json;=x\r\n",
+        "content-type: application/json;a=\"b\r\n",
+        "content-type: application/json;a=b c\r\n",
+        "content-type: application/json;a=\u{e9}\r\n",
+        "content-type: application/json a=b\r\n",
+        "content-type: application/json\r\ncontent-encoding: gzip\r\n",
     ];
     for kind in types {
         for status in ["200 OK", "404 Not Found", "500 Oops"] {
@@ -310,6 +346,15 @@ async fn an_answer_that_is_not_data_is_502() {
             refused(answer, Refusal::NotData, 502, "bad-gateway").await;
         }
     }
+}
+
+/// The plant would go on in another protocol.
+#[tokio::test]
+async fn a_status_that_is_no_answer_is_502() {
+    let more = "connection: upgrade\r\nupgrade: h2c\r\ncontent-type: application/json\r\n";
+    let plant = FakePlant::says(format!("HTTP/1.1 101 Switch\r\n{more}\r\n")).await;
+    let answer = bench(&plant).get("/annex/obeya/me").await;
+    refused(answer, Refusal::NotData, 502, "bad-gateway").await;
 }
 
 #[tokio::test]

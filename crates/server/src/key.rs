@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use axum::http::HeaderValue;
 use ring::{hkdf, hmac};
 
 /// What sets the door's key apart from any other made of an annex's key.
@@ -33,12 +34,24 @@ impl DoorKey {
 
     /// The value of `x-industry-door`. None of the parts holds a line break:
     /// each is part of a request line or a header.
-    pub(crate) fn sign(&self, method: &str, target: &str, t: i64, login: &str) -> String {
+    pub(crate) fn sign(&self, method: &str, target: &str, t: i64, login: &str) -> HeaderValue {
         let text = format!("{method}\n{target}\n{t}\n{login}");
         let tag = hmac::sign(&self.0, text.as_bytes());
-        format!("t={t},sig={}", hex(tag.as_ref()))
+        let value = format!("t={t},sig={}", hex(tag.as_ref()));
+        let mut value = HeaderValue::from_str(&value).expect("digits and letters");
+        value.set_sensitive(true);
+        value
     }
 }
+
+/// Two keys are the same when they sign the same.
+impl PartialEq for DoorKey {
+    fn eq(&self, other: &DoorKey) -> bool {
+        self.sign("", "", 0, "") == other.sign("", "", 0, "")
+    }
+}
+
+impl Eq for DoorKey {}
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -61,3 +74,16 @@ impl fmt::Display for ShortKey {
 }
 
 impl std::error::Error for ShortKey {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_signature_is_never_printed() {
+        let key = DoorKey::derive(&[b'a'; 32]).expect("a long key");
+        let value = key.sign("GET", "/me", 1, "alice");
+        assert!(value.is_sensitive());
+        assert_eq!(format!("{value:?}"), "Sensitive");
+    }
+}

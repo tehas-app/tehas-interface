@@ -8,7 +8,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use ring::{hkdf, hmac};
 use tehas_interface_routes::build;
 use tehas_interface_server::{
-    BadUrl, DoorKey, Given, Handlers, Plant, Sessions, ShortKey, Site, Unsure,
+    BadOrigin, BadUrl, DoorKey, Given, Handlers, Plant, Sessions, ShortKey, Site, Unsure,
 };
 use tokio::io::AsyncWriteExt;
 
@@ -133,22 +133,60 @@ fn an_origin_is_an_origin_alone() {
     for bad in bad {
         let refused = Plant::new(bad, key.clone()).err();
         assert_eq!(refused, Some(BadUrl), "{bad}");
-        let given = Given {
-            origin: bad.to_owned(),
-            ..given(limits())
-        };
-        let site = Site::new(
-            crate::People::default(),
-            crate::Registered::default(),
-            HttpConnector::new(),
-            given,
-            Handlers::new(),
-        );
-        assert!(site.is_err(), "{bad}");
+        assert_eq!(site_at(bad), Err(BadOrigin), "{bad}");
     }
     let plant = Plant::new("http://10.0.0.1", key).expect("an origin");
     for bad in ["", "a b", "me@obeya.example", "a/b"] {
         assert!(plant.clone().named(bad).is_err(), "{bad}");
+    }
+}
+
+fn site_at(origin: &str) -> Result<(), BadOrigin> {
+    let site = Site::new(
+        crate::People::default(),
+        crate::Registered::default(),
+        HttpConnector::new(),
+        Given {
+            origin: origin.to_owned(),
+            ..given(limits())
+        },
+        Handlers::new(),
+    );
+    site.map(|_| ())
+}
+
+/// Else the site would start, and then refuse every change made on it.
+#[test]
+fn a_sites_origin_is_spelled_as_a_browser_does() {
+    let good = [
+        "https://industry.example",
+        "https://xn--bcher-kva.example:8443",
+        "http://localhost:8080",
+        "https://industry.example:80",
+        "http://127.0.0.1:443",
+        "http://[::1]:8080",
+    ];
+    for good in good {
+        assert_eq!(site_at(good), Ok(()), "{good}");
+    }
+    let bad = [
+        "https://industry.example/",
+        "https://Industry.example",
+        "HTTPS://industry.example",
+        "https://industry.example:443",
+        "http://industry.example:80",
+        "https://industry.example:08443",
+        "https://industry.example:",
+        "https://industry..example",
+        "https://industry%2eexample",
+        "https://b\u{fc}cher.example",
+        "http://127.1",
+        "http://127.0.0.01",
+        "http://[0:0::1]",
+        "http://[::AB]",
+    ];
+    for bad in bad {
+        assert_eq!(site_at(bad), Err(BadOrigin), "{bad}");
     }
 }
 

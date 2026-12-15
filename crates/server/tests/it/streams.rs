@@ -7,11 +7,12 @@ use std::time::{Duration, Instant};
 use axum::body::{Body, HttpBody};
 use axum::http::Method;
 use http_body_util::BodyExt;
-use tehas_interface_server::{Limits, Refusal};
+use tehas_interface_routes::{Audience, Registration, build};
+use tehas_interface_server::{DoorKey, Limits, Plant, Refusal};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
 
-use crate::{FakePlant, asks, bench, bench_with, hasty, json, limits, refused, text};
+use crate::{FakePlant, asks, bench, bench_with, door_of, hasty, json, limits, refused, text};
 
 const HEAD: &str = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\n\r\n";
 const PATH: &str = "/annex/obeya/live/f1/events";
@@ -54,8 +55,7 @@ async fn each_event_comes_as_it_is_sent_however_long_the_stream() {
     let (plant, tell) = told().await;
     let answer = bench_with(&plant, hasty()).get(PATH).await;
     assert_eq!(answer.status(), 200);
-    let kind = &answer.headers()["content-type"];
-    assert_eq!(kind, "text/event-stream; charset=utf-8");
+    assert_eq!(answer.headers()["content-type"], "text/event-stream");
     assert_eq!(answer.headers()["x-content-type-options"], "nosniff");
     let mut body = answer.into_body();
     assert_eq!(body.size_hint().exact(), None);
@@ -153,6 +153,66 @@ async fn a_stream_ends_when_its_persons_session_does() {
         };
         flag.store(true, Ordering::SeqCst);
         assert!(next(&mut body).await.is_none(), "{ends}");
+    }
+}
+
+/// An open stream is judged by what is served now, not by what was when it
+/// was opened.
+#[tokio::test]
+async fn a_stream_ends_when_its_route_or_its_plant_does() {
+    let often = Limits {
+        check: Duration::from_millis(50),
+        ..limits()
+    };
+    let routes = || door_of("obeya").into_iter();
+    let live = |r: &Registration| r.prefix.as_str().contains("/live/");
+    let changed = |to: Registration| {
+        let others = routes().filter(|r| !live(r));
+        build(others.chain([to])).expect("a table")
+    };
+    let was = routes().find(live).expect("the stream's route");
+    let for_admins = Registration {
+        audience: Audience::Admins,
+        ..was.clone()
+    };
+    let one_method = Registration {
+        methods: [tehas_interface_routes::Method::Get].into_iter().collect(),
+        ..was.clone()
+    };
+    for ends in ["no", "gone", "admins", "other", "out", "url", "key", "host"] {
+        let (plant, tell) = told().await;
+        let site = bench_with(&plant, often);
+        let mut body = site.get(PATH).await.into_body();
+        tell.send("data: 1\n\n").expect("the plant");
+        assert_eq!(some(&mut body).await, "data: 1\n\n");
+        let serve = |table| site.site.serve(table).expect("a good table");
+        match ends {
+            // The same again, as after a plant's document was read anew.
+            "no" => {
+                serve(changed(was.clone()));
+                site.register("obeya", &plant.url);
+            }
+            "gone" => serve(build(routes().filter(|r| !live(r))).expect("a table")),
+            "admins" => serve(changed(for_admins.clone())),
+            "other" => serve(changed(one_method.clone())),
+            "out" => site.plants.0.lock().expect("the plants").clear(),
+            "url" => site.register("obeya", "http://127.0.0.1:1"),
+            "key" => {
+                let key = DoorKey::derive(&[b'k'; 32]).expect("a long key");
+                site.put("obeya", Plant::new(&plant.url, key).expect("an origin"));
+            }
+            _ => {
+                let named = crate::plant_at(&plant.url).named("other.example");
+                site.put("obeya", named.expect("a host"));
+            }
+        }
+        if ends == "no" {
+            tokio::time::sleep(often.check * 4).await;
+            tell.send("data: 2\n\n").expect("the plant");
+            assert_eq!(some(&mut body).await, "data: 2\n\n");
+        } else {
+            assert!(next(&mut body).await.is_none(), "{ends}");
+        }
     }
 }
 

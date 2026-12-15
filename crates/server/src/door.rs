@@ -1,8 +1,9 @@
 //! The forwarding door: one request, signed and sent to a plant, and the
 //! plant's answer checked on its way back.
 
+use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::body::{Body, HttpBody};
@@ -14,14 +15,17 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::Connect;
-use hyper_util::rt::TokioExecutor;
-use tehas_interface_routes::Part;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
+use tehas_interface_routes::{Part, Registration};
 use tokio::time::{Instant, timeout, timeout_at};
 
-use crate::headers::{self, Kind};
-use crate::plants::origin;
+use crate::headers::{self, declared};
+use crate::plants::site_origin;
 use crate::stream::{Pace, Watch, relay};
-use crate::{BadUrl, Plant, Refusal};
+use crate::{BadOrigin, Plant, Refusal};
+
+/// The most connections to one plant that wait for their next request.
+const SPARE: usize = 8;
 
 /// The time now, in seconds since 1970.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -46,6 +50,8 @@ pub struct Limits {
     pub idle: Duration,
     /// How often a stream asks whether its person may still read it.
     pub check: Duration,
+    /// How long a connection to a plant waits for its next request.
+    pub spare: Duration,
 }
 
 impl Default for Limits {
@@ -59,6 +65,7 @@ impl Default for Limits {
             event: 1 << 20,
             idle: Duration::from_secs(15),
             check: Duration::from_secs(5),
+            spare: Duration::from_secs(30),
         }
     }
 }
@@ -66,14 +73,15 @@ impl Default for Limits {
 /// What industry hands in for one site.
 #[derive(Clone)]
 pub struct Given {
-    /// The site's own origin, as a browser writes it:
-    /// `https://industry.example`. A request that changes something must
-    /// name it, and a plant is told it.
+    /// The site's own origin, letter for letter as a browser writes it:
+    /// `https://industry.example`. A door's request that changes something
+    /// must name it, and a plant is told it.
     pub origin: String,
     /// The value of `x-industry-apis`: the APIs industry serves.
     pub apis: HeaderValue,
     /// The site's own headers, put on each answer of the door over the
-    /// plant's and over the door's defaults.
+    /// plant's and over the door's defaults, but for `content-type` and
+    /// `cache-control`, which the door always writes itself.
     pub headers: HeaderMap,
     pub clock: Clock,
     pub limits: Limits,
@@ -88,9 +96,15 @@ impl fmt::Debug for Given {
     }
 }
 
+type PlantClient<C> = Client<C, Full<Bytes>>;
+
 /// The door of one site: its side that faces the plants.
 pub(crate) struct Door<C> {
-    client: Client<C, Full<Bytes>>,
+    connector: C,
+    /// A client for each plant, so that no connection made for one carries a
+    /// request for another, also where one proxy answers for both. The plant
+    /// beside it is the one it was made for.
+    clients: Mutex<BTreeMap<Part, (Plant, PlantClient<C>)>>,
     given: Given,
     proto: HeaderValue,
     host: HeaderValue,
@@ -98,26 +112,42 @@ pub(crate) struct Door<C> {
 
 /// One request that may pass.
 pub(crate) struct Pass<'a> {
-    pub part: &'a Part,
-    pub plant: Plant,
+    pub route: &'a Registration,
+    pub plant: &'a Plant,
     pub login: &'a str,
-    /// Whether the route is registered as a stream.
-    pub stream: bool,
 }
 
 impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
-    pub(crate) fn new(connector: C, given: Given) -> Result<Door<C>, BadUrl> {
-        let (scheme, authority) = origin(&given.origin)?;
-        let client = Client::builder(TokioExecutor::new())
-            .http1_max_buf_size(given.limits.head.max(8 << 10))
-            .build(connector);
-        let value = |text: &str| HeaderValue::from_str(text).map_err(|_| BadUrl);
+    pub(crate) fn new(connector: C, given: Given) -> Result<Door<C>, BadOrigin> {
+        let (scheme, authority) = site_origin(&given.origin)?;
+        let value = |text: &str| HeaderValue::from_str(text).map_err(|_| BadOrigin);
         Ok(Door {
-            client,
+            connector,
+            clients: Mutex::default(),
             proto: value(scheme.as_str())?,
             host: value(authority.as_str())?,
             given,
         })
+    }
+
+    /// The client of `plant`. One made for what `part` was before, at another
+    /// address or with another key, is let go with its connections.
+    fn client(&self, part: &Part, plant: &Plant) -> PlantClient<C> {
+        let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((of, client)) = clients.get(part)
+            && of == plant
+        {
+            return client.clone();
+        }
+        let limits = &self.given.limits;
+        let client = Client::builder(TokioExecutor::new())
+            .http1_max_buf_size(limits.head.max(8 << 10))
+            .pool_timer(TokioTimer::new())
+            .pool_idle_timeout(limits.spare)
+            .pool_max_idle_per_host(SPARE)
+            .build(self.connector.clone());
+        clients.insert(part.clone(), (plant.clone(), client.clone()));
+        client
     }
 
     /// Whether the request comes from this site's own pages. A browser names
@@ -132,7 +162,9 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
     /// `answer` with the site's own headers: for the door's own answers.
     pub(crate) fn own(&self, refusal: Refusal) -> Response<Body> {
         let mut answer = refusal.answer();
-        headers::crown(answer.headers_mut(), &self.given.headers);
+        let mut headers = headers::of_the_site(&self.given.headers);
+        headers.extend(std::mem::take(answer.headers_mut()));
+        *answer.headers_mut() = headers;
         answer
     }
 
@@ -145,7 +177,7 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
         body: Body,
         watch: W,
     ) -> Result<Response<Body>, Refusal> {
-        let target = target(pass.part, parts).ok_or(Refusal::Unplain)?;
+        let target = target(&pass.route.part, parts).ok_or(Refusal::Unplain)?;
         let body = self.read(&parts.headers, body).await?;
         let request = self.signed(&pass, parts, target, body);
         let request = request.ok_or(Refusal::Broke)?;
@@ -184,11 +216,9 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
         let t = (self.given.clock)();
         let method = parts.method.as_str();
         let signature = pass.plant.key.sign(method, target.as_str(), t, pass.login);
-        let mut signature = HeaderValue::from_str(&signature).ok()?;
-        signature.set_sensitive(true);
 
         let mut out = headers::to_plant(&parts.headers)?;
-        let annex = HeaderValue::from_str(pass.part.as_str()).ok()?;
+        let annex = HeaderValue::from_str(pass.route.part.as_str()).ok()?;
         out.insert(headers::ANNEX, annex);
         let person = HeaderValue::from_str(pass.login).ok()?;
         out.insert(headers::PERSON, person);
@@ -216,7 +246,8 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
     ) -> Result<Response<Body>, Refusal> {
         let limits = &self.given.limits;
         let by = Instant::now() + limits.answer_wait;
-        let answer = match timeout_at(by, self.client.request(request)).await {
+        let client = self.client(&pass.route.part, pass.plant);
+        let answer = match timeout_at(by, client.request(request)).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => return Err(Refusal::Broke),
             Err(_) => return Err(Refusal::Late),
@@ -230,39 +261,39 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
         if status.is_informational() || (status.is_redirection() && !unchanged) {
             return Err(Refusal::NotData);
         }
-        let kind = headers::kind(&plant.headers);
+        let kind = headers::kind(&plant.headers)?;
+        let events = kind == Some(headers::EVENTS);
+        if events && !pass.route.stream {
+            return Err(Refusal::NotData);
+        }
         let bodiless = head || unchanged;
-        let body = match kind {
-            Kind::Other => return Err(Refusal::NotData),
-            Kind::Events if !pass.stream => return Err(Refusal::NotData),
-            Kind::Events if !bodiless => {
-                let pace = Pace {
-                    idle: limits.idle,
-                    check: limits.check,
-                    event: limits.event,
-                };
-                relay(Body::new(body), watch, pace)
+        let body = if events && !bodiless {
+            let pace = Pace {
+                idle: limits.idle,
+                check: limits.check,
+                event: limits.event,
+            };
+            relay(Body::new(body), watch, pace)
+        } else {
+            let max = limits.answer;
+            if !bodiless && body.size_hint().lower() > max as u64 {
+                return Err(Refusal::Oversized);
             }
-            _ => {
-                let max = limits.answer;
-                if !bodiless && body.size_hint().lower() > max as u64 {
-                    return Err(Refusal::Oversized);
-                }
-                let whole = match timeout_at(by, Limited::new(body, max).collect()).await {
-                    Ok(Ok(whole)) => whole.to_bytes(),
-                    Ok(Err(e)) if e.is::<LengthLimitError>() => return Err(Refusal::Oversized),
-                    Ok(Err(_)) => return Err(Refusal::Broke),
-                    Err(_) => return Err(Refusal::Late),
-                };
-                if kind == Kind::Unsaid && !whole.is_empty() {
-                    return Err(Refusal::NotData);
-                }
-                Body::from(whole)
+            let whole = match timeout_at(by, Limited::new(body, max).collect()).await {
+                Ok(Ok(whole)) => whole.to_bytes(),
+                Ok(Err(e)) if e.is::<LengthLimitError>() => return Err(Refusal::Oversized),
+                Ok(Err(_)) => return Err(Refusal::Broke),
+                Err(_) => return Err(Refusal::Late),
+            };
+            if kind.is_none() && !whole.is_empty() {
+                return Err(Refusal::NotData);
             }
+            Body::from(whole)
         };
         let mut answer = Response::new(body);
         *answer.status_mut() = status;
-        *answer.headers_mut() = headers::to_person(&plant.headers, &self.given.headers, bodiless);
+        *answer.headers_mut() =
+            headers::to_person(&plant.headers, &self.given.headers, kind, bodiless);
         Ok(answer)
     }
 }
@@ -281,13 +312,4 @@ fn target(part: &Part, parts: &Parts) -> Option<PathAndQuery> {
         Some(query) => format!("{path}?{query}").parse().ok(),
         None => path.parse().ok(),
     }
-}
-
-fn declared(headers: &HeaderMap) -> Option<u64> {
-    headers
-        .get(header::CONTENT_LENGTH)?
-        .to_str()
-        .ok()?
-        .parse()
-        .ok()
 }
