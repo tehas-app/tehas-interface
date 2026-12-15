@@ -11,6 +11,7 @@ members = [
     "crates/routes",
     "crates/server",
     "crates/site",
+    "crates/views",
     "crates/xtask",
 ]
 
@@ -48,6 +49,11 @@ tar = { version = "0.4", default-features = false }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml_edit = "0.22"
 tower-service = "0.3"
+# The view lists' check for characters that hide (U2a) reads Unicode's
+# format characters from it, at industry's version; only crates/views takes
+# it. Its tests' fake plants are hyper servers.
+hyper = { version = "1", features = ["http1", "server"] }
+unicode-general-category = "1.1.0"
 
 [workspace.package]
 version = "2.3.0-alpha.3"

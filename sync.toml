@@ -1450,3 +1450,111 @@ industry = "vendor/tehas/api/fixtures/manifest/valid/versioned.json"
 here = "crates/views/tests/fixtures/manifest/valid/versioned.json"
 sha256 = "7b5c57cea910b7e8333d52c2e4019f4a81d19b211d98b7993bac43847547fbdb"
 mode = "verbatim"
+
+[[file]]
+industry = "crates/wire/src/view_list.rs"
+here = "crates/views/src/wire/view_list.rs"
+sha256 = "6473da8738162b60b8e017c1aee6d6350132ebb4fc45494568469746f3b9671a"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/wire/src/lib.rs"
+here = "crates/views/src/lib.rs"
+sha256 = "154ac64bf4e81a6912f390b08a1f6472c379cc3e9a55f448e9b91904510a2c28"
+mode = "edited"
+reason = "present alone; the rest is written here"
+
+[[file]]
+industry = "crates/workshop/src/view_list.rs"
+here = "crates/views/src/view_list.rs"
+sha256 = "53f4689fe17ed3f6986cfa894d055efcf89d236cbab4ccc1ba38335b8c56dc7b"
+mode = "edited"
+reason = "whole; pub for pub(crate), use paths, and one doc link to the fragments, which stay in industry"
+
+[[file]]
+industry = "crates/workshop/src/web/view_lists.rs"
+here = "crates/views/src/web/view_lists.rs"
+sha256 = "327112c39e0ba5d50b46db69d23b716e02692ead164eba7fab02938fd27158c9"
+mode = "edited"
+reason = "annexes, plugin_views and the poll loop over the Registry and Vouched traits in place of App, the settings and the disk; the folder listing and the file write handed in; the client over any connector; the struct Vouched named Views; pub and doc links; the two tests of the shell bar stay in industry, one test of the poll loop is new"
+
+[[file]]
+industry = "crates/workshop/src/web/annex_view.rs"
+here = "crates/views/src/web/annex_view.rs"
+sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+mode = "edited"
+reason = "over the Registry and Vouched traits: FOLDER, SET_BESIDE, served, Pins and read_plain stay in industry, with the tests of the pins, of a linked copy and of the session cookie; site added from web.rs; the two door tests ask site"
+
+[[file]]
+industry = "crates/workshop/src/web/ask.rs"
+here = "crates/views/src/web/ask.rs"
+sha256 = "aa8256bf82e745049ef8fde6c33038b79937fe2c067964f8bd15ca0eb1f19730"
+mode = "edited"
+reason = "Raw, ask_door and fault_said with their tests, over any connector and with no key; ask_obeya and the key header stay in industry for the fragments"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/views/src/web.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "Out, lock, kit, full and not_found, the last with the body of site"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/views/src/web/annex_view.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "App::annex_view as site, over the two traits, the framing origins handed in"
+
+[[file]]
+industry = "crates/site/src/lib.rs"
+here = "crates/views/src/web.rs"
+sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+mode = "edited"
+reason = "reply, and the status, type and body of not_found"
+
+[[file]]
+industry = "crates/settings/src/lib.rs"
+here = "crates/views/src/settings.rs"
+sha256 = "8c3e1273be1a506ea8b3b0617bd90ddd6b23b96ff09653fcc2c50d9427fb8b45"
+mode = "edited"
+reason = "is_name, origin_host and is_origin, crate-private"
+
+[[file]]
+industry = "crates/settings/tests/it/settings.rs"
+here = "crates/views/src/settings.rs"
+sha256 = "836190be2c3701feba9bebffd7cc57a54014f7ca3c015acd3e6b67426470a566"
+mode = "edited"
+reason = "the test origins alone"
+
+[[file]]
+industry = "crates/settings/src/view/annex.rs"
+here = "crates/views/src/settings/view/annex.rs"
+sha256 = "1190da17a77c0d374772bdba651ff22243d7d4e4262fb686f76874f04727fb20"
+mode = "edited"
+reason = "VIEW_LABEL alone, held by the [[const]] below"
+
+[[file]]
+industry = "crates/testing/src/lib.rs"
+here = "crates/views/src/testing.rs"
+sha256 = "52638d69447c75c9c528d33d3e7746c7da2cc2a1a1f2c68f4a359496121a8add"
+mode = "edited"
+reason = "TestDir with its path, deref and drop; the fakes of the two traits are written here"
+
+[[file]]
+industry = "crates/workshop/src/web/annex_view.rs"
+here = "crates/views/src/testing.rs"
+sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+mode = "edited"
+reason = "read_plain for the tests' copies on disk"
+
+[[file]]
+industry = "crates/testing/src/schema.rs"
+here = "crates/views/src/testing/schema.rs"
+sha256 = "0e1a31450f7d9264359817767297525e2a3a8679ac96241a93bc13756b4a3d64"
+mode = "verbatim"
+
+[[const]]
+industry = "crates/settings/src/view/annex.rs"
+here = "crates/views/src/settings/view/annex.rs"
+name = "VIEW_LABEL"

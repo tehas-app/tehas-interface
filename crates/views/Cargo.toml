@@ -1,0 +1,45 @@
+[package]
+name = "tehas-interface-views"
+description = "The view lists the annexes publish and the views of their embedded plugins: the list poll and its keeper, and each annex's view site, over the registry and the vouched copies industry hands in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Every public item is unstable until the industry feature that uses it
+# ships, so it is behind this feature, off by default, and stays out of the
+# frozen surface (the plan's section 10.2, M5).
+unstable-routes = [
+    "dep:axum",
+    "dep:bytes",
+    "dep:http-body-util",
+    "dep:hyper-util",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:tokio",
+    "dep:unicode-general-category",
+]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+http-body-util = { workspace = true, optional = true }
+hyper-util = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+unicode-general-category = { workspace = true, optional = true }
+
+[dev-dependencies]
+# This crate itself with its items turned on, so the workspace's lints and
+# tests cover them with no flag on the command line.
+tehas-interface-views = { path = ".", features = ["unstable-routes"] }
+# The copied tests' fake plants are hyper servers on a socket.
+hyper = { workspace = true }
+
+[lints]
+workspace = true
