@@ -33,7 +33,9 @@ hands in who is signed in, where the plants are, the clock and the limits. It
 is unstable in the same way, and nothing uses it yet.
 
 The server crate also serves the files the pages load, with the answers
-industry gives: the same paths, types, cache rules, entity tags and gzip.
+industry gives: the same paths, types, cache rules, entity tags and gzip. On
+the chat and landing sites two files more are served, which industry does not
+have: features.pure.js and flags.pure.js, the scripts of the feature flags.
 Only the names on the fixed list are served, and nothing is read from disk.
 This is for ui-files, which is still being built and off.
 

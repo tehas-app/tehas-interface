@@ -118,7 +118,10 @@
 //! - each is `nosniff`, and has no header of [`Given`];
 //! - a path that is no file, an old hash too, and any method but `GET`,
 //!   `HEAD` too, get a plain 404 from the handlers. In a [`Site`] they have no
-//!   route, so they go to [`Handlers::otherwise`].
+//!   route, so they go to [`Handlers::otherwise`];
+//! - a [`Site`] answers 400 to every path that is not plain, as `//kit.js`,
+//!   `/kit.js%00`, `/%zz` and `/.;/kit.js`, where industry refuses only dot
+//!   segments, `%2f`, `%2e` and `%25` and leaves the rest to its gate or 404.
 
 #![cfg(feature = "unstable-routes")]
 

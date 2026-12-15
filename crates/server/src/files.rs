@@ -1,5 +1,7 @@
 //! The files the pages load, from the fixed list built into the program
-//! (`interface_pages::pages::asset`): tehas-industry's asset arms, copied.
+//! (`interface_pages::pages::asset`): tehas-industry's asset arms, copied. The
+//! files are industry's too, but for `features.pure.js` and `flags.pure.js` on
+//! the chat and landing sites, which the feature flags brought (F2).
 //! What each is answered with is on the crate's page.
 
 use axum::extract::Request as AxumRequest;

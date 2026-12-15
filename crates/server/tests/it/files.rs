@@ -357,6 +357,12 @@ async fn scripts_and_styles_go_out_gzip_to_a_browser_that_takes_it() {
     let again = get_with(&s, CHAT_JS, &takes).await;
     assert_eq!(again.body, js.body);
 
+    // Said in a second header, it is taken too.
+    let twice = [("accept-encoding", "br"), ("accept-encoding", "gzip")];
+    let js = get_with(&s, CHAT_JS, &twice).await;
+    assert_eq!(js.encoding, "gzip");
+    assert_eq!(js.body, again.body);
+
     // A browser that does not take gzip gets the file as it is.
     let js = get_with(&s, CHAT_JS, &[("accept-encoding", "br")]).await;
     assert_eq!(js.encoding, "");
@@ -472,8 +478,10 @@ async fn the_two_answers_under_a_plain_name_agree() {
 }
 
 /// Names that are near a file's and are none, as a path the site takes.
-const NO_FILES: [&str; 22] = [
+const NO_FILES: [&str; 24] = [
     "/",
+    "/nothing.js",
+    "/markdown.js",
     "/chat.css",
     "/chat.00000000.css",
     "/chat.C4943EF1.css",
@@ -499,7 +507,9 @@ const NO_FILES: [&str; 22] = [
 
 /// Paths that climb or hide something, which the site refuses before any
 /// route.
-const ODD: [&str; 10] = [
+const ODD: [&str; 12] = [
+    "/%zz",
+    "/.;/kit.js",
     "/../kit.js",
     "/fonts/../kit.js",
     "/fonts/../../../../etc/passwd",
