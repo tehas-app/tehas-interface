@@ -1393,3 +1393,73 @@ here = "crates/pages/tests/it/usage.rs"
 sha256 = "cf53c73343ed9ca0841c3d55eca558b0f0911f3f5a55e90b471d89a36159ef2f"
 mode = "edited"
 reason = "use paths and the names called through them; every test and assertion kept"
+
+# The files served (U1a): the asset arms, gzip, the plain names and their
+# tests. The route snapshots are one copy, which the page table (R3) can read.
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/server/src/files.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "the asset arms and what they call (kit, full, not_found, asset_reply, tag_of, names_tag, unless_held, asset_arm, h_asset, h_ticket_asset), with the tests of the tag, the 304 and the plugin-view element, whose page helper has no policy; names to interface_pages and crate::gzip, the two handlers pub; the route lists are written here"
+
+[[file]]
+industry = "crates/site/src/lib.rs"
+here = "crates/server/src/files.rs"
+sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+mode = "edited"
+reason = "reply, pub(crate), and the words of not_found"
+
+[[file]]
+industry = "crates/site/src/gzip.rs"
+here = "crates/server/src/gzip.rs"
+sha256 = "d4b052475b731088f4f2bf1eb01ba15b86ce5b73281ee56221fe1218f2346bc0"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/site/src/modules.rs"
+here = "crates/server/src/modules.rs"
+sha256 = "fd2a2fa72eb5621c4befb2bf5f14b4b4f5b3f060c7563e54a8b3f0c3dbdbc022"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/site/tests/it/gzip.rs"
+here = "crates/server/tests/it/gzip.rs"
+sha256 = "ba81d738e7afafd6025dea00e064c16c6c6b679e13eb851fa982071a841fdef4"
+mode = "edited"
+reason = "use path site:: to tehas_interface_server::, nothing else"
+
+[[file]]
+industry = "crates/site/tests/it/modules.rs"
+here = "crates/server/tests/it/modules.rs"
+sha256 = "8858a0c7c379fc4f015ebac96b9234633fb5b949eb4a837554e4997f42344e6a"
+mode = "edited"
+reason = "use path site:: to tehas_interface_server::, nothing else"
+
+[[file]]
+industry = "crates/workshop/tests/fixtures/route-snapshots.json"
+here = "crates/pages/tests/fixtures/route-snapshots.json"
+sha256 = "f903a3cb682de9d726d37adc15f4370359c3450a571b5312eabce82b06843922"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/it/route_snapshots.rs"
+here = "crates/server/tests/it/files.rs"
+sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+mode = "edited"
+reason = "the five asset cases with case, read_answer and the comparison, over this crate's router; the JSON, HTML and stream arms and the other routes' cases stay in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/pages.rs"
+here = "crates/server/tests/it/files.rs"
+sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
+mode = "edited"
+reason = "what the two tests of the chat page and of gzip ask of the files, every assertion on a file kept; what they ask of the pages stays in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/ticket_page.rs"
+here = "crates/server/tests/it/files.rs"
+sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
+mode = "edited"
+reason = "the files a host site serves and does not, from the test of the ticket page on its host site; the rest stays in industry"

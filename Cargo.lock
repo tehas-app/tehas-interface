@@ -118,6 +118,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
 name = "basic-toml"
 version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -756,14 +762,20 @@ name = "tehas-interface-server"
 version = "2.3.0-alpha.3"
 dependencies = [
  "axum",
+ "base64",
  "bytes",
+ "flate2",
  "futures-util",
  "http-body-util",
+ "hyper",
  "hyper-util",
  "ring",
  "serde_json",
+ "sha2",
+ "tehas-interface-pages",
  "tehas-interface-routes",
  "tehas-interface-server",
+ "tehas-interface-site",
  "tokio",
  "tower-service",
 ]
