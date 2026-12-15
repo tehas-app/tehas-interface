@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-auth"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "axum",
  "base64",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-model"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "chrono",
  "serde",
@@ -756,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-pages"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "askama",
  "chrono",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-routes"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -781,7 +781,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-server"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "axum",
  "base64",
@@ -804,7 +804,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-site"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "askama",
  "chrono",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-views"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "axum",
  "bytes",
@@ -1172,7 +1172,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "2.3.0-alpha.4"
+version = "2.3.0-alpha.5"
 dependencies = [
  "flate2",
  "minisign-verify",
