@@ -4,13 +4,16 @@
 //! boundary later, and none names an industry type.
 //!
 //! [`status`] and its parts ([`alerts`], [`disk`], [`line`], [`liveness`])
-//! are read from industry's public status document; the structs here are what
-//! the landing page needs beside it.
+//! are read from industry's public status document. [`activity`] and
+//! [`achievements`] are its own state, which it converts. The structs here are
+//! what the pages need beside them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+pub mod achievements;
+pub mod activity;
 pub mod alerts;
 pub mod disk;
 pub mod line;
@@ -47,6 +50,57 @@ pub struct Endpoint {
 pub struct ObeyaLinks {
     pub origin: String,
     pub factories: BTreeSet<String>,
+}
+
+/// Where the pages link a factory's ticket. With the landing site's origin,
+/// the ticket's page in the shell, `<landing origin>/f/<factory>/t/<n>`
+/// (#2098, spec `docs/specs/2026-12-01-ui-layer.md`), which links on to
+/// GitHub; not the factory site's `/host/ticket/<n>`, which only redirects
+/// there. Without one, as when no sign-in is set up, no link: a ticket's
+/// address on its own site is the ports' link (#1950). Only a factory with
+/// a repository in `repos` is in `[workshop]` and so has ticket pages; any
+/// other has no link.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketLinks {
+    /// The landing site's origin, as `auth::Sites::site(false)` gives it.
+    pub landing: Option<String>,
+    /// Each factory's `owner/name`.
+    pub repos: BTreeMap<String, String>,
+}
+
+impl TicketLinks {
+    /// The address of `factory`'s ticket `issue`, if it has one.
+    pub fn href(&self, factory: &str, issue: u64) -> Option<String> {
+        self.repos.get(factory)?;
+        let landing = self.landing.as_deref()?;
+        is_name(factory).then(|| {
+            let path = shell_ticket_path(factory, &issue.to_string());
+            format!("{}{path}", landing.trim_end_matches('/'))
+        })
+    }
+}
+
+/// A factory's ticket page inside the shell (#2098, spec 5's table): the
+/// factory's name, then the issue's number.
+const P_SHELL_TICKET: &str = "/f/{name}/t/{n}";
+
+/// The shell's address of ticket `n` of factory `f` on the landing site
+/// (#2098, spec 5's table), written from its shape, `P_SHELL_TICKET`,
+/// the one owner of the spelling. An empty `n` is the address without
+/// its number, which the queue's links end with.
+fn shell_ticket_path(f: &str, n: &str) -> String {
+    P_SHELL_TICKET.replace("{name}", f).replace("{n}", n)
+}
+
+/// A name that can be a DNS label: the project's name is its dashboard's
+/// (`<project>.<domain>`).
+fn is_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 63
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !s.starts_with('-')
+        && !s.ends_with('-')
 }
 
 /// The line's table as the landing page draws it, computed by industry from
