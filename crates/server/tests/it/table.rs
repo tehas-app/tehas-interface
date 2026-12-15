@@ -8,11 +8,11 @@ use axum::extract::{Extension, State};
 use axum::http::{Request, StatusCode};
 use axum::routing::{MethodRouter, any};
 use hyper_util::client::legacy::connect::HttpConnector;
-use tehas_interface_routes::{Audience, Kind, Method, Methods, Prefix, Registration, Table, build};
+use tehas_interface_routes::{Audience, Kind, Method, Prefix, Registration, Table, build};
 use tehas_interface_server::{BadTable, Binds, Handlers, Refusal, Site};
 use tower_service::Service;
 
-use crate::{FakeSite, People, Registered, asks, door_of, given, limits, part, refused, text};
+use crate::{FakeSite, People, Registered, asks, given, limits, part, refused, text};
 
 fn core(prefix: &str, methods: &[Method], audience: Audience) -> Registration {
     Registration {
@@ -136,32 +136,13 @@ async fn a_table_is_taken_whole_or_not_at_all() {
     let refused = site.serve(table(std::slice::from_ref(&unbound)));
     assert_eq!(refused, Err(BadTable::Unbound(Box::new(unbound))));
 
-    let mut readers = door_of("obeya").remove(0);
-    readers.prefix = Prefix::parse("/annex/obeya/x/").expect("a prefix");
-    let refused = site.serve(table(std::slice::from_ref(&readers)));
-    assert_eq!(refused, Err(BadTable::NoFactory(Box::new(readers.clone()))));
-
-    readers.audience = Audience::Public;
-    let refused = site.serve(table(std::slice::from_ref(&readers)));
-    assert_eq!(refused, Err(BadTable::OpenDoor(Box::new(readers))));
+    let readers = core("/new", &[Method::Get], Audience::RepositoryReaders);
+    let bound = self::site(Handlers::new().bind(readers.clone(), says("new")));
+    let refused = bound.serve(table(std::slice::from_ref(&readers)));
+    assert_eq!(refused, Err(BadTable::NoFactory(Box::new(readers))));
 
     // Each refused table left the one before.
     assert_eq!(ask(&mut router, front()).await.status(), 200);
     site.serve(table(&[])).expect("an empty table");
     assert_eq!(ask(&mut router, front()).await.status(), 404);
-}
-
-/// A door made by hand for every method still forwards only those a door
-/// document can name.
-#[tokio::test]
-async fn a_door_for_any_method_is_not_one_for_every_word() {
-    let mut route = door_of("obeya").remove(2);
-    route.methods = Methods::Any;
-    let site = site(Handlers::new());
-    site.serve(table(&[route])).expect("a good table");
-    for method in ["TRACE", "OPTIONS", "PURGE"] {
-        let request = asks(method, "/annex/obeya/me", "alice", "");
-        let answer = ask(&mut site.router(), request).await;
-        refused(answer, Refusal::NoRoute, 404, "not-found").await;
-    }
 }

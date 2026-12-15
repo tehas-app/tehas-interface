@@ -131,6 +131,10 @@ async fn a_path_that_tries_to_leave_its_prefix_goes_nowhere() {
         "/annex/obeya/f/f1/%00",
         "/annex/obeya/f/f1/%0d%0ax-industry-person:root",
         "/annex/obeya/f/f1/%zz",
+        "/annex/obeya/f/f1/%ff",
+        "/annex/obeya/f/f1/..;/..;a=1/admin/a",
+        "/annex/obeya/f/f1/..%3b/admin/a",
+        "/annex/obeya/f/f1/;a=1/admin",
         "//evil.example/annex/obeya/me",
         "/annex/obeya/../../me",
     ];

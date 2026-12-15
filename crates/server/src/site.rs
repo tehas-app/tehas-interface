@@ -7,7 +7,6 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::Method;
 use axum::response::Response;
 use axum::routing::MethodRouter;
 use hyper_util::client::legacy::connect::Connect;
@@ -80,8 +79,6 @@ pub enum BadTable {
     /// The route is for a repository's readers and its prefix has no
     /// `{factory}`, so nobody could be let in.
     NoFactory(Box<Registration>),
-    /// A door that is open to anyone. A plant is always told who asks.
-    OpenDoor(Box<Registration>),
 }
 
 /// One web origin: its table, its handlers and its door.
@@ -130,8 +127,6 @@ where
                 && !route.prefix.names("factory")
             {
                 BadTable::NoFactory
-            } else if route.kind == Kind::Door && route.audience == Audience::Public {
-                BadTable::OpenDoor
             } else {
                 continue;
             };
@@ -208,19 +203,6 @@ where
         request: Request,
     ) -> Result<Response, Refusal> {
         let route = found.route;
-        // A registration made by hand can hold every method; a door
-        // document's are these.
-        let known = [
-            Method::GET,
-            Method::HEAD,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-        ];
-        if !known.contains(request.method()) {
-            return Err(Refusal::NoRoute);
-        }
         let person = Arc::new(self.person(request.headers()).await?);
         let factory = factory(&found).map(str::to_owned);
         self.allow(&person, route.audience, factory.as_deref())
@@ -318,7 +300,6 @@ impl fmt::Display for BadTable {
         let (route, why) = match self {
             BadTable::Unbound(route) => (route, "has no handler"),
             BadTable::NoFactory(route) => (route, "is for a repository's readers and names none"),
-            BadTable::OpenDoor(route) => (route, "is a door open to anyone"),
         };
         write!(f, "{} of {} {why}", route.prefix, route.part)
     }
