@@ -1,7 +1,7 @@
 [source]
 repository = "tehas-app/tehas-industry"
-tag = "v2.1.0-beta.6"
-commit = "25557e60230af308e5d393f23f47bc03d221a781"
+tag = "df6bec32cd15790c42dd85c7fb589c12ca5bbbf9"
+commit = "df6bec32cd15790c42dd85c7fb589c12ca5bbbf9"
 
 [[file]]
 industry = ".cargo/config.toml"
