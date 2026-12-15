@@ -94,10 +94,20 @@ Two Unix sockets in the workshop container, both served by
 `industry-workshop`. Each checks the peer's uid on accept (`SO_PEERCRED`).
 No port, no setting, no secret: the paths are compiled in.
 
+**systemd makes the sockets and passes them in** (socket activation): a
+`.socket` unit for each, written by `workshop create`, which sets owner,
+group and mode, and `Sockets=` on `industry-workshop.service`. The workshop
+runs as `millwright` and could not bind in a folder of root's. With
+activation the folder stays root's, so no process of `millwright` or
+`interface` can remove or replace a socket. The uid check on accept stays,
+and is what refuses `millwright` on `ui.sock`. Rejected: a folder of
+`millwright`'s (pi runs as that user until I-PIUSER and could put its own
+socket in the program's way).
+
 | Socket | Callers | How each is known | What it serves |
 | --- | --- | --- | --- |
-| `ui.sock`, in a directory of root's, group `interface`, mode 0750 | the program alone | the uid of the user `interface` | endpoints 1 to 32 below |
-| `mill.sock`, industry's own | the `industry-workshop queue` command, which the millwright's skill scripts call | the uid industry runs its agents as: `millwright` today; after RipHub's I-PIUSER, the agents' own user, at the path that unit gives (its `agent.sock`) | the queue, read and moved as the millwright; nothing else |
+| `ui.sock`, made by systemd in a folder of root's: owner `millwright`, group `interface`, mode 0660 | the program alone | the uid of the user `interface` | endpoints 1 to 32 below |
+| `mill.sock`, industry's own, made by systemd the same way | the `industry-workshop queue` command, which the millwright's skill scripts call | the uid industry runs its agents as: `millwright` today; after RipHub's I-PIUSER, the agents' own user, at the path that unit gives (its `agent.sock`) | the queue, read and moved as the millwright; nothing else |
 
 The rules:
 
@@ -286,6 +296,12 @@ is an admin yet (`seams.rs` line 59).
 - So the frame trade sits where R5 puts it: in the annex API's `people`, on
   industry (the implementation plan, section 10.4). #47, #48 and #49 do not
   change. The program does not mount the frame half of `crates/auth`.
+- Today the frame codes and sessions live in the `workshop-auth` crate
+  (`Auth::frame_code`, `frame_person`, `frame_end`, industry
+  `crates/workshop-auth/src/auth.rs` lines 613 to 695), which N10 deletes.
+  So N9 first moves them into industry's own code, beside `obeya_route`,
+  where R5's `people` takes them later. Rejected: sparing the crate until R7
+  (a second sign-in left in industry for a release or more).
 
 ## 4. The host
 
@@ -305,7 +321,7 @@ far from the state).
 - **Unit:** `industry-interface.service` in `deploy/workshop/`, `After=` and
   `Requires=` the workshop, `Restart=always`, written by `workshop create`.
 - **Listener:** the program binds `[workshop] listen`, which `hello` hands
-  it. `industry-workshop` binds its two sockets instead. The port is the
+  it. `industry-workshop` takes its two sockets from systemd instead (2.1). The port is the
   same, so Caddy and `names.rs` do not change.
 - **Files it reads:** none of the settings and no secret. The annex view
   copies are root's, in a folder of mode 0755, with the copies and their sets
@@ -403,16 +419,17 @@ So the Interface-only work goes in this order, least to redo first:
 
 1. **Now:** N0, N1, N2a (the reads RipHub does not touch: 1 to 8, 30, 32),
    N4, N6a, N8.
-2. **Next:** N3a, N5 and N7, over N6a's sessions and the fake.
+2. **Next:** N3a and N5, over N6a's sessions and the fake.
 3. **After RipHub's beta.1**, when its tree is whole and its interface frozen
-   (RipHub plan section 8, stage discipline): N2b, N3b, N6b.
+   (RipHub plan section 8, stage discipline): N2b, N3b, N6b, and N7, which
+   needs endpoint 31 from N2b.
 4. **Industry's N9 to N11** start from `v22_riphub` after that beta.1 and
    land on industry's `v2.3`. The purge lands after 2.2.0, when the 2.3 line
    rebases onto it (RipHub plan section 5, item 5). Before beta.1, RipHub's
    tracks 9 and 10 rewrite `web.rs`, `main.rs` and `workshop.rs` daily.
 
 Cost of doing it now: about 4,000 lines against a fake, of which about 1,000
-(N2b, N3b, N6b) wait for RipHub anyway. Builders and reviews are shared with
+(N2b, N3b, N6b, N7) wait for RipHub anyway. Builders and reviews are shared with
 RipHub's crunch, which has no slack before its beta.1. Cost of waiting until
 2.2.0 (planned for 2027-01-03 at the earliest, plus the freeze; RipHub plan
 section 11): nothing is built twice, but the rest of 2.3 waits on the
@@ -429,18 +446,18 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N1 | Interface, M. `crates/program`, the binary: connects to `ui.sock`, reads `hello`, binds the listener, picks the site by `Host`, answers `/health`, stops cleanly. No settings, no secrets | it starts against a fake industry; it exits 78 on a version mismatch |
 | N2a | Interface, M. `crates/inside`: the API's client and types for endpoints 1 to 8, 30 and 32. `crates/fake-industry`: a socket server with recorded answers and the peer check. After N1 | each endpoint round-trips its model over the fake |
 | N2b | Interface, M. Endpoints 9 to 29 and 31, with the person, the window, streamed bodies and `last-event-id`. After N2a and RipHub's beta.1 | the same; a 27 MB say passes the fake within the cap |
-| N3a | Interface, M. The read-only pages in the program: landing, factory, milestones, releases, room, their JSON and streams, with each `Handler`'s checks. After N2a, N6a | their cases of the route snapshots and `pages-frozen.json` pass over the fake |
-| N3b | Interface, L. The ticket and chat pages and every write, ported from `web.rs`. A queue move needs a person and a window: no rule takes a request with no person (2.1). After N2b, N3a, N6b | the remaining page cases pass; a queue move with no person is refused |
+| N3a | Interface, M. The pages that read endpoints 2 to 8 alone: landing, factory page, room, `usage.json`, the live streams, with each `Handler`'s checks. After N2a, N6a | their cases of the route snapshots and `pages-frozen.json` pass over the fake |
+| N3b | Interface, L. The milestones and releases pages, the ticket and chat pages and every write, ported from `web.rs`. A queue move needs a person and a window: no rule takes a request with no person (2.1). After N2b, N3a, N6b | the remaining page cases pass; a queue move with no person is refused |
 | N4 | Interface, S. The files: U1a's handlers in the program. After N1 | the asset cases of the route snapshots pass |
 | N5 | Interface, M. The views: `Registry` over endpoint 30, `Vouched` over the folder (the comment on #57). After N2a, N6a | U2a's tests pass through the program |
 | N6a | Interface, M. Sessions and the gate in the program, with a fake `Exchange`: cookies, hand-offs, `end_login` on `signed-out`. After N1 | U3a's session tests pass through the program |
 | N6b | Interface, M. `Exchange` and `Readers` over endpoints 25 to 28; `/auth/frame` over 29. After N2b, N6a | a fake provider signs a person in and out through the fake industry |
-| N7 | Interface, M. The door: `Plants` over endpoint 30, signed by endpoint 31, the door documents polled; R8's notes kept (the comments on #45). After N2a, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
+| N7 | Interface, M. The door: `Plants` over endpoint 30, signed by endpoint 31, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
 | N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the senders', `/host/*` and `/annex/obeya/*` cases pass through to the fake |
-| N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; frame codes; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
-| N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, unit and socket directory in `workshop create`, the unit removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
+| N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
+| N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, unit and the two `.socket` units in `workshop create`, the unit removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
 | N11 | industry, M. The hops from 2.1 and 2.2 start the program on the old state. After N10 | both hops pass; the units and cookie names are as the implementation plan's section 6 asks |
-| N12 | tehas-e2e, S. Install 2.1 or 2.2, upgrade to the 2.3 rc, sign in, open each page, the door, a press. After N11 | green at the rc attempt |
+| N12 | tehas-e2e, M. Install 2.1 or 2.2, upgrade to the 2.3 rc, sign in, open each page, the door, a press. After N11 | green at the rc attempt |
 
 About 7,500 lines written, about 2,500 of them in N3a and N3b, mostly
 ported; about 12,000 deleted from industry at N10. These are estimates from
@@ -449,19 +466,28 @@ the implementation plan's sections 1.3 and 12.6, not measured.
 N3a and N3b take 31 of the 41 handlers of `routes.rs`. The other 10 are N6's
 (the 7 `Auth*`), N8's (`PostMessage`, `MessageAnswer`) and N1's (`Health`).
 
-### The tickets that change
+### Every open issue
 
-| Ticket | Becomes |
-| --- | --- |
-| #42 R4, #54 U1b, #57 U2b, #60 U3b | closed, replaced by N3a and N3b, N4, N5, N6a and N6b, and N10; their comments move with them |
-| #45 R8 | becomes N7; `api/door.schema.json` and `door = "1.0"` stay industry's |
-| #62 U4 | becomes N9 and N10 |
-| #61 | holds N0 to N12; its body's "2.5 or 3.0" becomes 2.3 |
-| #39, #52, #55, #58 | closed when their last open child closes as replaced; their done children stay done |
-| #43 | its open child is N7; it closes with N7 |
-| #31 F2 | stays closed; N0 removes what it recorded |
-| #30 F1, #33 F4, #34 F5 | F1 records `ui-program` and hands the program no flags; F5 checks the one pair |
-| #46, #47 to #49 | unchanged (3.4) |
+| Issue | What happens | Why |
+| --- | --- | --- |
+| #1 | stays; its end is now the program | the programme's epic |
+| #2, #14 A11, #15 A12 | #14 and #15 closed, then #2 | done in substance: alpha.1 and alpha.2 are tagged |
+| #16, #17 B1, #18 B2 | #17 and #18 closed; #16 stays | done in substance; B6 to B12 remain |
+| #22 B6, #23 B7, #24 B8, #25 B9 | stay | the program starts from B6; B8's hop gains N11 |
+| #26 B10 | changes: the freeze of the code interface dropped, if decision 8 | its only user is industry at an exact tag |
+| #27 B11, #28 B12 | stay | std5 conformance and the 2.3 set's rc and final |
+| #29 | stays, with one pair (5.1) | the flags epic |
+| #30 F1 | changes: records `ui-program` in industry; hands the program no flags | the pair is industry's |
+| #32 F3 | stays | Obeya's own flags, for R6 and R9 |
+| #33 F4, #34 F5 | stay; check the one pair, and `door-screens` against it | the purge and the release-set checks |
+| #35, #39, #52, #55, #58 | closed when their last open child closes; their done children stay done | their open tasks are replaced |
+| #42 R4, #54 U1b, #57 U2b, #60 U3b | closed, replaced by N3a and N3b, N4, N5, N6a and N6b, and N10; their comments move with them | skipped (5.1) |
+| #43, #45 R8 | #45 becomes N7; #43 closes with it; `api/door.schema.json` and `door = "1.0"` stay industry's | the door is mounted in the program |
+| #46, #47 R5, #48 R6, #49 R7 | unchanged | frame sessions stay industry's (3.4) |
+| #50, #51 R9 | changes: `door-screens` ships with `ui-program`, not with `ui-door`, which N0 removes | Obeya's screens need the door, which arrives with the program |
+| #61 | holds N0 to N12; its body's "2.5 or 3.0" becomes 2.3 | the program's epic |
+| #62 U4 | becomes N9 and N10 | |
+| #63 to #67, K1 to K4 | unchanged | the kit is apart from the program |
 
 ## 6. Risks
 
@@ -490,6 +516,9 @@ N3a and N3b take 31 of the 41 handlers of `routes.rs`. The other 10 are N6's
 8. Drop the promise that the Interface's code interface freezes at beta.1 (B10, AGENTS.md line 74): recommended.
 9. tehas-flags: make `tehas-app/tehas-flags`, public, tagged `v0.1.0`, for F1: the owner's; asked twice, not answered.
 10. Reword AGENTS.md, the README, the interface plan and std5 A7 to "a program", after decision 2: the lead.
+11. R9's `door-screens` loses its pair `ui-door` and ships with `ui-program`, in Obeya's release of the same set: tehas-pm7, with Obeya's project manager; recommended.
+12. The program ships inside industry's signed tarball, with no key of its own (4.3): tehas-pm7, as it adds no owner step; recommended.
+13. Two sockets made by systemd, `ui.sock` for the program and `mill.sock` for the millwright (2.1): tehas-pm7; recommended.
 
 ## 8. Not verified
 
