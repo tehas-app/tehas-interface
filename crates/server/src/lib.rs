@@ -29,6 +29,7 @@
 //! `x-industry-door`, `x-industry-apis`, `x-request-id`,
 //! `x-forwarded-proto`, `x-forwarded-host`, and of the browser's `accept`,
 //! `content-type`, `if-none-match`, `last-event-id` and the body's length.
+//! `host` is the plant's own, by its address or [`Plant::named`].
 //!
 //! **The signature** is `x-industry-door: t=<unix>,sig=<hex>`, the
 //! HMAC-SHA256, in lower case hex, of four lines joined by `\n` with none at
@@ -54,10 +55,10 @@
 //!
 //! **What a person gets back** is the plant's status and body, the site's own
 //! headers, and of the plant's these alone: `content-language`, `etag`,
-//! `last-modified`, `retry-after` and `vary`, with `content-length` where a
-//! `HEAD` or a 304 says the length of a body it does not send. One the
-//! plant's `connection` names is left out. Two more the door always writes
-//! itself:
+//! `last-modified`, `retry-after` and `vary`. One the plant's `connection`
+//! names is left out. An answer to `HEAD` says the plant's `content-length`
+//! where it gave one, but for a 204 and a 304, which never say one. Two more
+//! the door always writes itself:
 //!
 //! - `content-type`, one of `application/json`, `application/problem+json`
 //!   and, on a route registered as a stream, `text/event-stream`, with no
@@ -68,8 +69,14 @@
 //!   `private, no-cache`: an answer is one person's.
 //!
 //! (Obeya's answers, as industry makes them today, have a `content-type`, a
-//! `cache-control` and `nosniff` and no other.) A redirect is neither
-//! followed nor passed. The door's own answers are problems (RFC 9457), each
+//! `cache-control` and `nosniff` and no other.)
+//!
+//! **Statuses.** These pass: 200, 201, 202, 204, 304, 400, 401, 403, 404,
+//! 405, 409, 410, 412, 413, 415, 422, 428, 429 and 500 to 504. Any other
+//! answers 502, so a redirect is neither followed nor passed, and an event
+//! stream passes with 200 alone. A 204, a 304 and an answer to `HEAD` have no
+//! body, whatever the plant sends: a browser would take it for the next
+//! answer on the connection. The door's own answers are problems (RFC 9457), each
 //! a [`Refusal`], which is also among the answer's extensions so that the
 //! caller can count it.
 //!

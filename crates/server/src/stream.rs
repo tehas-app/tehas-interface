@@ -45,9 +45,21 @@ impl std::fmt::Display for Broken {
 
 impl std::error::Error for Broken {}
 
+/// The plant's body, None once the checks let go of it.
+type Held = Arc<Mutex<Option<Body>>>;
+
+/// Lets go of the plant when it is dropped: however the checks end, also by
+/// a panic in what they ask.
+struct LetGo(Held);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        hold(&self.0).take();
+    }
+}
+
 struct Relay<W> {
-    /// None once the checks failed.
-    plant: Arc<Mutex<Option<Body>>>,
+    plant: Held,
     /// The one task of the checks, done when one failed. It is stopped with
     /// the set, so it never outlives the answer.
     checks: JoinSet<()>,
@@ -67,15 +79,15 @@ pub(crate) fn relay<W: Watch>(plant: Body, watch: W, pace: Pace) -> Body {
     // are a task of their own, and it is they that let go of the plant.
     let mut checks = JoinSet::new();
     checks.spawn({
-        let (plant, watch) = (Arc::clone(&plant), Arc::clone(&watch));
+        let (let_go, watch) = (LetGo(Arc::clone(&plant)), Arc::clone(&watch));
         async move {
+            let _let_go = let_go;
             loop {
                 sleep(pace.check).await;
                 if !watch.live() || !watch.allowed().await {
                     break;
                 }
             }
-            hold(&plant).take();
         }
     });
     let relay = Relay {
@@ -115,14 +127,15 @@ impl<W: Watch> Relay<W> {
         loop {
             let frame = poll_fn(|cx| match &mut *hold(&self.plant) {
                 Some(plant) => Pin::new(plant).poll_frame(cx),
-                // The checks are about to be done.
+                // A check failed. The plant did not end the stream, so what is
+                // held is not sent; the checks are about to be done.
                 None => Poll::Pending,
             });
-            // In this order: nothing more is sent once a check failed.
+            // The checks before the idle time: no comment is sent either.
             let frame = tokio::select! {
                 biased;
-                _ = self.checks.join_next() => return None,
                 frame = frame => frame,
+                _ = self.checks.join_next() => return None,
                 () = sleep_until(self.idle_at) => return Some(Ok(IDLE)),
             };
             let whole = match frame {
@@ -301,13 +314,20 @@ mod tests {
 
     const SECOND: Duration = Duration::from_secs(1);
 
-    /// A relay that checks each second and is idle after ten, with the
-    /// plant's end: a send fails once the door let go of the plant.
-    fn relayed(left: usize) -> (Body, mpsc::UnboundedSender<&'static str>, Left) {
+    type Tell = mpsc::UnboundedSender<&'static str>;
+
+    fn relayed(left: usize) -> (Body, Tell, Left) {
         let watch = Left {
             live: Arc::new(AtomicBool::new(true)),
             left: Arc::new(AtomicUsize::new(left)),
         };
+        let (body, tell) = relay_of(watch.clone());
+        (body, tell, watch)
+    }
+
+    /// A relay that checks each second and is idle after ten, with the
+    /// plant's end: a send fails once the door let go of the plant.
+    fn relay_of(watch: impl Watch) -> (Body, Tell) {
         let (tell, told) = mpsc::unbounded_channel();
         let plant = stream::unfold(told, |mut told| async move {
             let words: &str = told.recv().await?;
@@ -318,8 +338,7 @@ mod tests {
             check: SECOND,
             event: 99,
         };
-        let body = relay(Body::from_stream(plant), watch.clone(), pace);
-        (body, tell, watch)
+        (relay(Body::from_stream(plant), watch, pace), tell)
     }
 
     async fn next(body: &mut Body) -> Option<Bytes> {
@@ -339,6 +358,14 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn an_unfinished_event_is_not_sent_once_a_check_failed() {
+        let (mut body, tell, _) = relayed(1);
+        tell.send("data: 1\n\ndata: un").expect("the plant");
+        assert_eq!(next(&mut body).await, Some(Bytes::from("data: 1\n\n")));
+        assert_eq!(next(&mut body).await, None);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_check_lets_go_of_the_plant_when_nobody_reads() {
         // It is never polled.
         let (body, tell, _) = relayed(2);
@@ -347,8 +374,32 @@ mod tests {
         assert!(!tell.is_closed());
         sleep(SECOND).await;
         assert!(tell.is_closed());
-        // Nor is what waited sent to who reads again.
+        // Nor is what waited sent to who reads again, nor a comment.
         let mut body = body;
+        sleep(SECOND * 20).await;
+        assert_eq!(next(&mut body).await, None);
+    }
+
+    /// Industry's side fails in the middle of a check.
+    struct Fails;
+
+    impl Watch for Fails {
+        fn live(&self) -> bool {
+            true
+        }
+
+        async fn allowed(&self) -> bool {
+            panic!("a test's own panic")
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_check_that_panics_lets_go_of_the_plant() {
+        let (mut body, tell) = relay_of(Fails);
+        sleep(SECOND / 2).await;
+        assert!(!tell.is_closed());
+        sleep(SECOND).await;
+        assert!(tell.is_closed());
         assert_eq!(next(&mut body).await, None);
     }
 

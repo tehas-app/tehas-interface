@@ -108,6 +108,116 @@ async fn a_name_in_connection_takes_away_the_browsers_header_alone() {
     assert!(seen.header("x-industry-door").is_some());
 }
 
+/// What a plant sends where no body may be. A browser reads the next answer
+/// on the connection from there.
+const EVIL: &str = "HTTP/1.1 200 OK\ncontent-type: text/html\ncontent-length: 4\n\nevil\n\n";
+
+/// The bytes of two answers on one connection: the first up to the end of its
+/// head and all that came after it, before the second was asked for, and the
+/// second.
+async fn two(at: SocketAddr, first: &str) -> (String, String, String) {
+    let mut stream = TcpStream::connect(at).await.expect("the server");
+    let first = head(first) + "\r\n";
+    stream.write_all(first.as_bytes()).await.expect("sent");
+    let mut answer = Vec::new();
+    while !answer.ends_with(b"\r\n\r\n") {
+        answer.push(stream.read_u8().await.expect("a head"));
+    }
+    let mut late = Vec::new();
+    let quiet = Duration::from_millis(150);
+    while let Ok(read) = tokio::time::timeout(quiet, stream.read_u8()).await {
+        late.push(read.expect("an open connection"));
+    }
+    let last = head("GET /annex/obeya/me?last") + CLOSE + "\r\n";
+    stream.write_all(last.as_bytes()).await.expect("sent");
+    let mut second = String::new();
+    let whole = stream.read_to_string(&mut second).await;
+    whole.expect("the second answer");
+    let text = |bytes| String::from_utf8(bytes).expect("text");
+    (text(answer), text(late), second)
+}
+
+#[tokio::test]
+async fn a_body_where_none_may_be_is_never_sent() {
+    let plant = FakePlant::does(|seen, mut stream| async move {
+        let (_, said) = seen.target.split_once('?').expect("what to say");
+        if said == "last" {
+            let last = json("200 OK", "", "\"last\"");
+            let _ = stream.write_all(last.as_bytes()).await;
+            return;
+        }
+        let (status, more) = said.split_once('&').expect("a status and more");
+        let kind = match more.contains("events") {
+            true => "text/event-stream",
+            false => "application/json",
+        };
+        let length = match more.contains("length") {
+            true => format!("content-length: {}\r\n", EVIL.len()),
+            false => String::new(),
+        };
+        let head = format!("HTTP/1.1 {status} So\r\ncontent-type: {kind}\r\n{length}\r\n");
+        let _ = stream.write_all((head + EVIL).as_bytes()).await;
+        // And again when the answer was passed on.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let _ = stream.write_all(EVIL.as_bytes()).await;
+    })
+    .await;
+    let at = served(&bench(&plant)).await;
+    let own = format!("content-length: {}\r\n", EVIL.len());
+    for method in ["GET", "HEAD"] {
+        for status in [101, 200, 204, 205, 304] {
+            for more in ["none", "length", "events", "events-length"] {
+                if (method, status) == ("GET", 200) {
+                    continue;
+                }
+                let path = if more.contains("events") {
+                    "live/f1/a"
+                } else {
+                    "me"
+                };
+                let case = format!("{method} /annex/obeya/{path}?{status}&{more}");
+                let (first, late, second) = two(at, &case).await;
+                let passes = status == 200 || ([204, 304].contains(&status) && path == "me");
+                let wanted = if passes { status } else { 502 };
+                let line = format!("HTTP/1.1 {wanted} ");
+                assert!(first.starts_with(&line), "{case}: {first}");
+                if passes || method == "HEAD" {
+                    assert_eq!(late, "", "{case}");
+                } else {
+                    let problem = late.starts_with('{') && late.ends_with('}');
+                    assert!(problem, "{case}: {late}");
+                }
+                if passes {
+                    let length = first.contains("content-length");
+                    let said = status == 200 && more.contains("length");
+                    assert_eq!(length, said, "{case}: {first}");
+                    assert!(!said || first.contains(&own), "{case}: {first}");
+                    assert!(!first.contains("transfer-encoding"), "{case}: {first}");
+                }
+                assert!(
+                    second.starts_with("HTTP/1.1 200 OK\r\n"),
+                    "{case}: {second}"
+                );
+                assert!(second.ends_with("\r\n\r\n\"last\""), "{case}: {second}");
+            }
+        }
+    }
+}
+
+/// HTTP/1.0 knows no chunks, so the end of a stream is the connection's: no
+/// second answer may follow on it, though the browser asks to keep it.
+#[tokio::test]
+async fn a_stream_to_an_old_browser_ends_its_connection() {
+    let events = format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n{EVIL}");
+    let at = served(&bench(&FakePlant::says(events).await)).await;
+    let get = head("GET /annex/obeya/live/f1/a").replace("HTTP/1.1", "HTTP/1.0");
+    let get = get + "connection: keep-alive\r\n\r\n";
+    let answer = says(at, &(get.clone() + &get)).await;
+    let (head, body) = answer.split_once("\r\n\r\n").expect("a head");
+    assert!(!head.contains("transfer-encoding"), "{head}");
+    assert_eq!(body, EVIL);
+}
+
 /// Headers behind a body would come after every check.
 #[tokio::test]
 async fn trailers_are_not_passed() {

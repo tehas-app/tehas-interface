@@ -2,6 +2,7 @@
 //! plant's answer checked on its way back.
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -10,8 +11,9 @@ use axum::body::{Body, HttpBody};
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::request::Parts;
 use axum::http::uri::PathAndQuery;
-use axum::http::{Method, Request, Response};
+use axum::http::{Method, Request, Response, StatusCode};
 use bytes::Bytes;
+use futures_util::stream;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::Connect;
@@ -27,11 +29,23 @@ use crate::{BadOrigin, Plant, Refusal};
 /// The most connections to one plant that wait for their next request.
 const SPARE: usize = 8;
 
+/// The longest time of [`Limits`] that is told from a longer one.
+const YEAR: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+
+/// The statuses of a plant that pass: what an answer of data needs. Each
+/// other answers 502. A browser gives some a meaning of their own, and takes
+/// the body of a 205 for the next answer on the connection.
+const STATUSES: [u16; 23] = [
+    200, 201, 202, 204, 304, 400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 428, 429, 500,
+    501, 502, 503, 504,
+];
+
 /// The time now, in seconds since 1970.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// What the door holds a request and a plant to. The default is the plan's
-/// numbers, and industry's own where the plan has none.
+/// numbers, and industry's own where the plan has none. A time of more than a
+/// year is taken as a year.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// The most of a request's body, in bytes.
@@ -52,6 +66,20 @@ pub struct Limits {
     pub check: Duration,
     /// How long a connection to a plant waits for its next request.
     pub spare: Duration,
+}
+
+impl Limits {
+    /// The same with no time too long to be added to the clock's.
+    fn within_a_year(self) -> Limits {
+        Limits {
+            request_wait: self.request_wait.min(YEAR),
+            answer_wait: self.answer_wait.min(YEAR),
+            idle: self.idle.min(YEAR),
+            check: self.check.min(YEAR),
+            spare: self.spare.min(YEAR),
+            ..self
+        }
+    }
 }
 
 impl Default for Limits {
@@ -118,7 +146,8 @@ pub(crate) struct Pass<'a> {
 }
 
 impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
-    pub(crate) fn new(connector: C, given: Given) -> Result<Door<C>, BadOrigin> {
+    pub(crate) fn new(connector: C, mut given: Given) -> Result<Door<C>, BadOrigin> {
+        given.limits = given.limits.within_a_year();
         let (scheme, authority) = site_origin(&given.origin)?;
         let value = |text: &str| HeaderValue::from_str(text).map_err(|_| BadOrigin);
         Ok(Door {
@@ -257,17 +286,20 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
             return Err(Refusal::Broke);
         }
         let status = plant.status;
-        let unchanged = status == axum::http::StatusCode::NOT_MODIFIED;
-        if status.is_informational() || (status.is_redirection() && !unchanged) {
+        if !STATUSES.contains(&status.as_u16()) {
             return Err(Refusal::NotData);
         }
         let kind = headers::kind(&plant.headers)?;
         let events = kind == Some(headers::EVENTS);
-        if events && !pass.route.stream {
+        if events && !(pass.route.stream && status == StatusCode::OK) {
             return Err(Refusal::NotData);
         }
-        let bodiless = head || unchanged;
-        let body = if events && !bodiless {
+        let empty = [StatusCode::NO_CONTENT, StatusCode::NOT_MODIFIED].contains(&status);
+        let body = if head || empty {
+            // Whatever the plant sent is let go. This body does not say that
+            // it is empty, or the server would write that as the length.
+            Body::from_stream(stream::empty::<Result<Bytes, Infallible>>())
+        } else if events {
             let pace = Pace {
                 idle: limits.idle,
                 check: limits.check,
@@ -276,7 +308,7 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
             relay(Body::new(body), watch, pace)
         } else {
             let max = limits.answer;
-            if !bodiless && body.size_hint().lower() > max as u64 {
+            if body.size_hint().lower() > max as u64 {
                 return Err(Refusal::Oversized);
             }
             let whole = match timeout_at(by, Limited::new(body, max).collect()).await {
@@ -293,7 +325,7 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
         let mut answer = Response::new(body);
         *answer.status_mut() = status;
         *answer.headers_mut() =
-            headers::to_person(&plant.headers, &self.given.headers, kind, bodiless);
+            headers::to_person(&plant.headers, &self.given.headers, kind, head && !empty);
         Ok(answer)
     }
 }
