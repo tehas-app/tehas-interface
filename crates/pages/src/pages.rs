@@ -19,6 +19,8 @@ use interface_model::disk::human;
 use interface_model::status::{Factory, Pool, View};
 use interface_model::{Endpoint, Known, LineRows};
 
+use crate::flags::HandIn;
+
 /// Where Obeya is, as [`Landing`] takes it.
 pub use interface_model::ObeyaLinks;
 /// Where the panels' tickets link.
@@ -88,6 +90,9 @@ pub struct Shell {
     /// Whether an entry frames a plugin's view: the page then loads the
     /// element that frames it (#2528).
     pub framed: bool,
+    /// The flags and the served APIs for the pages' scripts, or None where
+    /// none were handed in: the bar then says nothing of them.
+    pub handed: Option<HandIn>,
 }
 
 impl Shell {
@@ -101,6 +106,16 @@ impl Shell {
                 .and_then(|l| l.chars().next())
                 .map(|c| c.to_uppercase().to_string())
                 .unwrap_or_default(),
+            handed: None,
+        }
+    }
+
+    /// The bar with what industry hands the pages' scripts, written on its
+    /// root element as `data-flags` and `data-apis`.
+    pub fn handing(self, handed: HandIn) -> Shell {
+        Shell {
+            handed: Some(handed),
+            ..self
         }
     }
 }

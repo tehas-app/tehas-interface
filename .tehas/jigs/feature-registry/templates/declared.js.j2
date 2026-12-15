@@ -1,0 +1,1 @@
+  Object.freeze({ name: {{ name | ts_str }}, state: {{ state | ts_str }}, default: {{ default | json }}{% if removal is defined %}, removal: {{ removal | ts_str }}{% endif %} }),

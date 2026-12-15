@@ -17,8 +17,12 @@ const CSS: &str = "text/css; charset=utf-8";
 pub const CHAT_CSS: &str = "/chat.c4943ef1.css";
 /// `chat.js` as the pages name it.
 pub const CHAT_JS: &str = "/chat.3b3c3b72.js";
+/// `features.pure.js` as the pages name it.
+pub const FEATURES_PURE_JS: &str = "/features.pure.8413276d.js";
 /// `feed.js` as the pages name it.
 pub const FEED_JS: &str = "/feed.7f9c4e66.js";
+/// `flags.pure.js` as the pages name it.
+pub const FLAGS_PURE_JS: &str = "/flags.pure.957d6791.js";
 /// `industry-chat-bar.js` as the pages name it.
 pub const INDUSTRY_CHAT_BAR_JS: &str = "/industry-chat-bar.d1f02bff.js";
 /// `industry-chat-bar.model.js` as the pages name it.
@@ -87,7 +91,7 @@ pub const TICKET_CSS: &str = "/ticket.5ee00acc.css";
 pub const TICKET_JS: &str = "/ticket.747fc55d.js";
 
 /// Every file above, for the server.
-pub const FILES: [Asset; 36] = [
+pub const FILES: [Asset; 38] = [
     Asset {
         path: CHAT_CSS,
         kind: CSS,
@@ -99,9 +103,19 @@ pub const FILES: [Asset; 36] = [
         bytes: include_bytes!("../assets/chat.js"),
     },
     Asset {
+        path: FEATURES_PURE_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/features.pure.js"),
+    },
+    Asset {
         path: FEED_JS,
         kind: JS,
         bytes: include_bytes!("../../../vendor/tehas/host/fun/kit/feed.js"),
+    },
+    Asset {
+        path: FLAGS_PURE_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/flags.pure.js"),
     },
     Asset {
         path: INDUSTRY_CHAT_BAR_JS,

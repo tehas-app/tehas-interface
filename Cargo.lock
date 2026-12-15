@@ -505,10 +505,12 @@ version = "2.3.0-alpha.3"
 dependencies = [
  "askama",
  "chrono",
+ "serde",
  "serde_json",
  "sha2",
  "tehas-interface-model",
  "tehas-interface-site",
+ "toml_edit",
 ]
 
 [[package]]

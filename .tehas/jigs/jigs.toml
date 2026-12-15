@@ -16,6 +16,12 @@ source = "std5"
 [jigs.jig]
 source = "std5"
 
+# The registries, from the feature jig's own specs. Outside the region
+# below, since an entry there cannot name a specs folder.
+[jigs.feature-registry]
+source = "own"
+specs = ".tehas/jigs/specs/feature"
+
 # The repository's own jigs, written by `tehas-jig new jig`.
 # @jig:begin jigs
 # @jig:end jigs

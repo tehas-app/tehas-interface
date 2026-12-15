@@ -18,11 +18,15 @@ interface-model = { package = "tehas-interface-model", path = "../model" }
 # is named as industry will pin it (the plan's section 4.4), so the
 # templates and the moved code name it as they always did.
 interface-site = { package = "tehas-interface-site", path = "../site" }
+# The flag values cross from industry (F2).
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 # The prototype's oracle kit is checked against its hash list.
 sha2.workspace = true
+# The registries are held to .tehas/features.toml.
+toml_edit.workspace = true
 
 [lints]
 workspace = true

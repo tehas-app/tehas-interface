@@ -17,3 +17,48 @@ version = "1"
 spec = ".tehas/jigs/specs/jig"
 region = "jigs"
 sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "crates/pages/assets/features.pure.js"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "names"
+sha256 = "8f4c951df64d38875c83546ed6bb13f2d7d48c78dcecaa286df85d4a16e18e95"
+
+[[output]]
+path = "crates/pages/assets/features.pure.js"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "registry"
+sha256 = "a956a0ebeb73f05e069a26ccd4adb6ca66ef80b418db1dc4bd41a8c0d5e5f1d5"
+
+[[output]]
+path = "crates/pages/src/features.rs"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "names"
+sha256 = "1cb261ddc85ac1229308a3a3030853385b4813c978db7f8ee8a9c58e8c00ffeb"
+
+[[output]]
+path = "crates/pages/src/features.rs"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "registry"
+sha256 = "77714cee2cc472b31acab91f5ecb2b37aca9a2701ce2d974ccbac14c8a5f583f"
+
+[[output]]
+path = "crates/pages/src/features.rs"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "variants"
+sha256 = "ddf869987aed6710ef5df86eb4240f49dc12cc5a0b05a80612b74e55bffe3984"
