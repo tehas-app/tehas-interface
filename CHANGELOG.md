@@ -5,6 +5,13 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.4] (2026-12-15)
+
+The parts of industry's web server that the Interface takes over are all
+here now: the route table, the forwarding door, the files, the view lists and
+the sign-in. Each is off and nothing uses it yet. Industry's own pages are
+unchanged.
+
 The Interface keeps a feature record, `.tehas/features.toml`: ui-router,
 ui-files, ui-views, ui-signin and ui-door, all still being built and so all
 off. tehas-interface-pages names them in `features`, and takes the flag
