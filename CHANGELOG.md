@@ -20,6 +20,14 @@ with what it dropped and why. No part can take or shadow a path of the core
 or of another part. It is unstable: every item is behind the cargo feature
 `unstable-routes`, off by default, and nothing uses it yet.
 
+Another, tehas-interface-server, answers for a site over that table: an axum
+router that checks who may ask each route and calls the handler bound to it,
+and the forwarding door, which passes a signed-in person's request under
+`/annex/<name>/` to that annex's plant, signed and with a short list of
+headers, and its JSON or its event stream back. Industry hands in who is
+signed in, where the plants are, the clock and the limits. It is unstable in
+the same way, and nothing uses it yet.
+
 ## [2.3.0-alpha.3] (2026-12-15)
 
 The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch
