@@ -39,7 +39,8 @@ fn item(start: &str) -> &'static str {
 }
 
 /// What an axum router of `web.rs` registers: the method, the path and the
-/// handler's name.
+/// handler's name. It reads the first method of each `.route(` alone, so
+/// [`the_source_is_the_one_that_was_read`] holds the routers whole.
 fn routed(start: &str) -> Vec<(Asked, &'static str)> {
     let routes = item(start).split(".route(").skip(1);
     routes
@@ -76,38 +77,44 @@ fn shape(path: &str) -> String {
     path.split('/').map(segment).collect::<Vec<_>>().join("/")
 }
 
-/// The arms of the `match`es on a path's segments in a function of `web.rs`.
-/// An arm for a `rest` stands for the words that `rest` is matched with: those
-/// of `ticket_route` for a ticket's, else the function's own.
-fn arms(start: &str) -> BTreeSet<Asked> {
+/// The arms of the `match`es on a path's segments in a function of `web.rs`,
+/// each with the text up to the next. An arm for a `rest` stands for the words
+/// that `rest` is matched with: those of `ticket_route` for a ticket's, else
+/// the function's own.
+fn arms(start: &str) -> BTreeMap<Asked, String> {
     let (mut whole, mut words) = (Vec::new(), Vec::new());
-    for line in item(start).lines().map(str::trim) {
-        if !["(&Method::", "(_, ", "["]
-            .iter()
-            .any(|s| line.starts_with(s))
-        {
-            continue;
-        }
-        let (head, _) = line.split_once(" =>").expect(line);
+    let text = item(start);
+    let is_arm = |line: &&str| {
+        let starts = ["(&Method::", "(_, ", "["];
+        starts.iter().any(|s| line.trim().starts_with(s))
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    for (at, line) in lines.iter().enumerate().filter(|(_, line)| is_arm(line)) {
+        let (head, first) = line.trim().split_once(" =>").expect(line);
+        let more = lines[at + 1..].iter().take_while(|line| !is_arm(line));
+        let answer = [&first].into_iter().chain(more).copied();
+        let answer = answer.collect::<Vec<_>>().join("\n");
         let method = match head.strip_prefix("(&Method::") {
             Some(rest) => rest.split(',').next().expect(line),
             None if head.ends_with(" if get") => "GET",
             None if head.ends_with(" if post") => "POST",
             None => "*",
         };
+        let method = method.to_owned();
         let Some((_, segments)) = head.split_once('[') else {
             let word = head.split('"').nth(1).expect(line);
-            words.push((method.to_owned(), word.to_owned()));
+            words.push((method, word.to_owned(), answer));
             continue;
         };
         let segments = segments.split(']').next().expect(line).split(", ");
-        whole.push((method.to_owned(), segments.collect::<Vec<_>>()));
+        whole.push((method, segments.collect::<Vec<_>>(), answer));
     }
     if whole.is_empty() {
-        return words.into_iter().collect();
+        let words = words.into_iter();
+        return words.map(|(m, w, answer)| ((m, w), answer)).collect();
     }
-    let mut asked = BTreeSet::new();
-    for (method, segments) in whole {
+    let mut asked = BTreeMap::new();
+    for (method, segments, answer) in whole {
         let (rest, named) = match segments.as_slice() {
             [named @ .., "rest"] => (true, named),
             named => (false, named),
@@ -118,13 +125,13 @@ fn arms(start: &str) -> BTreeSet<Asked> {
         };
         let path: String = named.iter().map(segment).collect();
         if !rest {
-            asked.insert((method, path));
+            asked.insert((method, path), answer);
         } else if named.contains(&"\"ticket\"") {
-            let tails = arms("    async fn ticket_route<B>(");
-            asked.extend(tails.into_iter().map(|(m, w)| (m, format!("{path}/{w}"))));
+            let tails = arms("    async fn ticket_route<B>(").into_iter();
+            asked.extend(tails.map(|((m, w), answer)| ((m, format!("{path}/{w}")), answer)));
         } else {
-            let tails = words.iter();
-            asked.extend(tails.map(|(m, w)| (m.clone(), format!("{path}/{w}"))));
+            let tails = words.iter().cloned();
+            asked.extend(tails.map(|(m, w, answer)| ((m, format!("{path}/{w}")), answer)));
         }
     }
     asked
@@ -149,42 +156,149 @@ fn sign_in_sites(handler: &str) -> &'static [Site] {
 }
 
 /// Every route industry's source has on `site`, but for those the module's
-/// page leaves out.
-fn industrys(site: Site) -> BTreeSet<Asked> {
+/// page leaves out, with the text that answers it: an arm's, or a handler's
+/// with its name.
+fn industrys(site: Site) -> BTreeMap<Asked, String> {
     let mut asked = match site {
-        Site::Landing => {
-            let mut asked = arms("    async fn dispatch(");
-            let routed = routed("fn landing_router(");
-            asked.extend(routed.into_iter().map(|(a, _)| a));
-            asked
-        }
+        Site::Landing => arms("    async fn dispatch("),
         Site::Chat => arms("    async fn chat_data<B>("),
         Site::Host => arms("    async fn host_site("),
     };
+    let mut add = |a: Asked, handler: &str| {
+        let text = item(&format!("async fn {handler}("));
+        let before = asked.insert(a, text.to_owned());
+        assert_eq!(before, None, "{handler}'s route has another answer");
+    };
+    if site == Site::Landing {
+        for (a, handler) in routed("fn landing_router(") {
+            add(a, handler);
+        }
+    }
     if site != Site::Host {
-        let routed = routed("fn site_router(");
-        asked.extend(routed.into_iter().map(|(a, _)| a));
+        for (a, handler) in routed("fn site_router(") {
+            add(a, handler);
+        }
     }
     for (a, handler) in routed("fn auth_router(") {
         if sign_in_sites(handler).contains(&site) {
-            asked.insert(a);
+            add(a, handler);
         }
     }
     asked
 }
 
+/// How industry's source calls the function a [`Handler`] stands for.
+fn called(handler: Handler) -> &'static str {
+    match handler {
+        Handler::Landing => ".landing(",
+        Handler::ShellSignin => "fn h_shell_signin(",
+        Handler::Room => "fn h_room(",
+        Handler::ChatRedirect => "fn h_chat_redirect(",
+        Handler::UsageJson => ".usage_json(",
+        Handler::LandingLive => ".live_stream(None)",
+        Handler::FactoryPage => ".factory_page(",
+        Handler::FactoryUsage => ".factory_usage(",
+        Handler::FactoryLive => ".live_stream(Some(",
+        Handler::MilestonesPage => "fn h_milestones_page(",
+        Handler::MilestonesJson => ".milestones_json(",
+        Handler::PressMilestone => ".press_milestone(",
+        Handler::ReleasesPage => ".releases_page(",
+        Handler::ReleasesJson => ".releases_json(",
+        Handler::ShellTicketPage => ".shell_ticket_page(",
+        Handler::ChatTicketPage => ".ticket_page(",
+        Handler::HostTicketPage => ".host_ticket_page(",
+        Handler::TicketJson => ".ticket_json(",
+        Handler::TicketEvents => ".ticket_events(",
+        Handler::TicketSay => ".ticket_say(",
+        Handler::TicketAct => ".ticket_act(",
+        Handler::ChatPage => ".chat_page(",
+        Handler::Factories => ".factories(",
+        Handler::Lines => ".lines(",
+        Handler::Events => ".events(",
+        Handler::Queue => ".queue_json(",
+        Handler::MoveQueue => ".move_queue(",
+        Handler::Waits => ".waits_json(",
+        Handler::PressWait => ".press_wait(",
+        Handler::Say => ".say(",
+        Handler::Control => ".control(",
+        Handler::PostMessage => ".post_message(",
+        Handler::MessageAnswer => ".message_answer(",
+        Handler::Health => "fn h_health(",
+        Handler::AuthSignin => "fn h_signin(",
+        Handler::AuthCallback => "fn h_callback(",
+        Handler::AuthSignout => "fn h_signout(",
+        Handler::AuthPass => "fn h_pass(",
+        Handler::AuthTake => "fn h_take(",
+        Handler::AuthFrame => "fn h_frame(",
+        Handler::AuthOther => "fn h_auth_other(",
+    }
+}
+
 #[test]
-fn the_table_names_the_routes_of_industrys_source() {
+fn the_table_names_the_routes_and_handlers_of_industrys_source() {
     for site in Site::ALL {
+        let industrys = industrys(site);
         let mut ours = BTreeSet::new();
         for route in core_routes(site) {
             let asked = asked(&route.registration);
             let (method, path) = asked.split_once(' ').expect("a method and a path");
             let one = (method.to_owned(), shape(path));
+            if let Some(answer) = industrys.get(&one) {
+                let name = called(route.handler);
+                assert!(answer.contains(name), "{site:?} {asked}: not {name}");
+            }
             assert!(ours.insert(one), "{site:?} has {asked} twice");
         }
-        assert_eq!(ours, industrys(site), "{site:?}: ours, then industry's");
+        let industrys: BTreeSet<Asked> = industrys.into_keys().collect();
+        assert_eq!(ours, industrys, "{site:?}: ours, then industry's");
     }
+}
+
+#[test]
+fn the_sign_in_is_public_and_no_route_asks_more_than_a_session() {
+    use Audience::{Public, SignedIn};
+    for site in Site::ALL {
+        for route in core_routes(site).into_iter().map(|r| r.registration) {
+            let path = route.prefix.as_str();
+            let may: &[Audience] = match path == "/auth" || path.starts_with("/auth/") {
+                true => &[Public],
+                false => &[Public, SignedIn],
+            };
+            assert!(may.contains(&route.audience), "{site:?} {path}");
+        }
+    }
+}
+
+#[test]
+fn the_streams_are_industrys() {
+    assert_eq!(
+        but_for(|_, route| !route.stream),
+        [
+            (Site::Landing, Handler::LandingLive, "GET /live"),
+            (
+                Site::Landing,
+                Handler::FactoryLive,
+                "GET /factory/{factory}/live"
+            ),
+            (
+                Site::Landing,
+                Handler::TicketEvents,
+                "GET /api/{factory}/ticket/{n}/events"
+            ),
+            (
+                Site::Chat,
+                Handler::TicketEvents,
+                "GET /api/{factory}/ticket/{n}/events"
+            ),
+            (Site::Chat, Handler::Events, "GET /api/{factory}/events"),
+            (
+                Site::Host,
+                Handler::TicketEvents,
+                "GET /api/ticket/{n}/events"
+            ),
+        ]
+        .map(|(site, handler, asked)| (site, handler, asked.to_owned()))
+    );
 }
 
 /// The routers whose routes are read above, and the factory site's, which is
@@ -197,6 +311,9 @@ fn every_router_of_industrys_source_is_known() {
         "fn auth_router(",
         "fn factory_router(",
     ];
+    // Those four, the two of a fallback alone, and the door that merges the
+    // sign-in's.
+    assert_eq!(WEB.matches("Router::new()").count(), 7);
     let routes: usize = known.iter().map(|r| routed(r).len()).sum();
     assert_eq!(WEB.matches(".route(").count(), routes);
     let left_out: Vec<String> = routed("fn factory_router(")
@@ -213,30 +330,76 @@ fn every_router_of_industrys_source_is_known() {
     );
 }
 
-/// What no path says: which road a request takes, who passes the gate, and
-/// the checks the handlers keep. A person read these for the audiences and
-/// the words of [`Handler`]. When one changes, read it again, correct the
-/// table, and only then write the new hash.
+/// What the routes' names do not say: the routers whole, which road a request
+/// takes, who passes the gate, and the handlers whose checks [`Handler`]
+/// names, with what holds those checks. A person read these for the table and
+/// its words. When one changes, read it again, correct the table, and only
+/// then write the new hash.
 #[test]
-fn the_gate_is_the_one_that_was_read() {
-    const READ: [(&str, &str); 17] = [
+fn the_source_is_the_one_that_was_read() {
+    const READ: [(&str, &str); 62] = [
         ("enum Site {", "ac88a4f738ab0806"),
         ("fn site(", "64f7dcd29fc3209c"),
         ("fn mover_of(", "793e2417e6e95785"),
+        ("fn asked_of_table(", "648efda03cbaf907"),
+        ("fn landing_asked_of_table(", "ea1f4522f2f747ae"),
+        ("fn obeya_door(", "f9e69dc818d6ea4f"),
+        ("pub fn plain_path(", "2fdd505dbf16f337"),
+        ("fn site_router(", "31b4d3eb1391aff3"),
+        ("fn host_router(", "1f9e026596c29603"),
+        ("fn landing_router(", "568a4dc97a634f4a"),
+        ("fn chat_router(", "009879b3822826ae"),
+        ("fn auth_router(", "09a9e1e5cfa1a70c"),
         ("async fn gate_layer(", "149a57540d258983"),
+        ("async fn h_dispatch(", "29a59a847b979bc8"),
+        ("async fn h_chat_data(", "9928803fff715797"),
+        ("async fn h_take(", "7e51494e970f7915"),
+        ("async fn h_signout(", "c53556cc642bec12"),
+        ("async fn h_frame(", "4027238c9c7527d5"),
+        ("async fn h_pass(", "f5a17aaf62f87161"),
+        ("async fn h_signin(", "bb1ada5c48e82c05"),
+        ("async fn h_callback(", "569234459346b646"),
+        ("async fn h_auth_other(", "07aab04e6e664e91"),
+        ("    fn releases_json(", "1e4e505aa5c6a6ad"),
+        ("    async fn start_sign_in(", "be3fdff210264431"),
+        ("    async fn finish_sign_in(", "b12cd988d0390ce4"),
+        ("    fn seat_of(", "4b47c62bd6f1f9ce"),
+        ("    fn frame(", "7975f24faf7e6c82"),
+        ("    fn allowed(", "fd864939ea32033e"),
         ("    fn gate_check(", "17a4fce31ef3e187"),
         ("    fn gate_tail(", "1c28b0901f74dd10"),
+        ("    fn tail_here(", "413bdb860641bddb"),
+        ("    fn gate_ctx(", "c0e8aa52ee44c3e8"),
         ("    async fn gate_after_arms(", "30398af82fdea355"),
+        ("    async fn ask_host(", "2ddc103cdf109228"),
+        ("    async fn ask_landing(", "4107ac05b73c3bda"),
+        ("    async fn ask_site(", "319616c01dcf8951"),
+        ("    async fn ask(", "9f7837645c68ea3c"),
         ("    async fn ask_door(", "eb41c34990204b1f"),
         ("    async fn fallback(", "a5b4843a8979befc"),
         ("    async fn dispatch(", "adfab6d88f48b441"),
         ("    async fn chat_data<B>(", "3b531032f1052be6"),
         ("    async fn host_site(", "e58d1afde072a0d1"),
+        ("    fn site_of(", "26589d5c9e5adf98"),
         ("    async fn ticket_route<B>(", "f9c377010003607a"),
+        ("    fn person<B>(", "d28c6ba2f30ef94b"),
         ("    fn check_origin<B>(", "36ab446526286609"),
+        ("    async fn ticket_json<B>(", "81da70d3b5517923"),
         ("    fn asker<B>(", "97765dcfd62a34d7"),
+        ("    async fn ticket_say<B>(", "fb1bc778e1712afa"),
+        ("    async fn ticket_act<B>(", "ea983d7e4832b965"),
+        ("    fn ticket_events<B>(", "9c944a7b808b2736"),
+        ("    async fn press_milestone<B>(", "effdb7c411eed742"),
+        ("    fn act(", "07712912747085ca"),
         ("    fn operator<B>(", "1c051fb7bd1895a8"),
+        ("    async fn say<B>(", "ccd80055118c4bba"),
+        ("    async fn post_message<B>(", "b661b2a038c781e6"),
+        ("    fn message_answer<B>(", "d09aa447bfaff1f7"),
         ("    fn sender_of<B>(", "8a0b1a360d5ebfd9"),
+        ("    fn take_message(", "765b8f4bc3c128b0"),
+        ("    async fn press_wait<B>(", "ad3da24c3d86847a"),
+        ("    async fn move_queue<B>(", "10ab64b334abbdf5"),
+        ("    fn control<B>(", "7505d8e8a76a6d43"),
     ];
     let hash = |start: &str| {
         let digest = Sha256::digest(item(start).as_bytes());

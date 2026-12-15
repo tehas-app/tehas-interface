@@ -13,7 +13,12 @@
 //! bound. A handler may answer more than one route.
 //!
 //! The table was read from `crates/workshop/src/web.rs` at the commit
-//! `sync.toml` records, and its tests compare the two.
+//! `sync.toml` records, and its tests compare the two: the routes, the
+//! handlers' names, and hashes of the gate and of the functions that hold the
+//! checks named here. They see nothing of what those call in other files:
+//! `back_of`, `is_challenge`, `same_origin`, the codes and the sessions of
+//! `workshop-auth`, and `milestones`. Where more is not held, the [`Handler`]
+//! says so.
 //!
 //! # Audiences
 //!
@@ -25,9 +30,31 @@
 //! read the repository: today every signed-in person reads every factory's
 //! tickets.
 //!
+//! # Two factory names
+//!
+//! Industry asks the shapes of the chat site in an order of its own, and the
+//! table asks a word before a name. They differ for two names of a factory:
+//!
+//! - `auth`: `/auth/ticket/5` is its ticket page in industry, which comes to
+//!   it after the sign-in's routes. Here it is [`Handler::AuthOther`]'s, a
+//!   404.
+//! - `ticket`: `GET /api/ticket/lines` is 404 in industry, which takes it for
+//!   a ticket of a factory `api`. Here it is that factory's
+//!   [`Handler::Lines`], and so are `events`, `queue` and `waits`.
+//!
 //! # What has no route here
 //!
-//! A request no route takes goes to the `otherwise` of
+//! Two kinds of request the server answers itself, and no handler of
+//! industry's sees them:
+//!
+//! - A path that is not plain answers 400. Industry lets `//` through, to a
+//!   404 or the sign-in.
+//! - A path under `/annex/` that no route takes answers 401 to who is not
+//!   signed in and 404 to the rest. So until R7 deletes `/annex/obeya/*`,
+//!   industry routes those paths ahead of this table (R4), or Obeya's program
+//!   loses them.
+//!
+//! Any other request no route takes goes to the `otherwise` of
 //! `tehas_interface_server::Handlers`, **before any check**. In industry the
 //! gate runs first there too, so `otherwise` asks for the session as
 //! `gate_tail` does, and then answers 404. This holds for:
@@ -35,7 +62,9 @@
 //! - `HEAD`. Industry answers it on no page: 404 to who is signed in, the
 //!   sign-in to the rest. So only [`Handler::AuthOther`] takes it.
 //! - Any other method a path does not name, also 404 and never 405.
-//! - A name with an escape, as `/factory/a%20b`. No factory has one.
+//! - A name with an escape, as `/factory/a%20b`. No factory has one. One
+//!   answer differs: industry sends `/chat/a%20b` of the landing site on to
+//!   the chat site, which then answers 404.
 //!
 //! These routes of industry are not in the table:
 //!
@@ -92,9 +121,10 @@ pub struct Route {
 /// industry's `web.rs` it stands for, and the checks of it that the audience
 /// cannot say, which it must keep.
 ///
-/// Two checks come back. **Same origin**: the request's `origin` is the
+/// Three checks come back. **Same origin**: the request's `origin` is the
 /// site's own (`check_origin`). **Operator**: the person is one of the
-/// factory's allowed labellers (`operator`).
+/// factory's allowed labellers (`operator`). **The control lock**: 423 while
+/// another window has control of the chat (`act`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Handler {
     /// `landing`: the landing page.
@@ -143,7 +173,9 @@ pub enum Handler {
     /// `ticket_say`. Keeps: same origin, and the session's person.
     TicketSay,
     /// `ticket_act`. Keeps: same origin, the session's person, and the
-    /// checks of each press (`act_as`).
+    /// checks of each press (`act_as`). The table's tests hold the first
+    /// two, not those of the press: `act_as` and what it calls are too much
+    /// to read again at each change.
     TicketAct,
     /// `chat_page`. Keeps: 404 for `/chat/{factory}` of an unknown factory.
     ChatPage,
@@ -158,14 +190,15 @@ pub enum Handler {
     /// the connection is from the loopback and there is no `x-viewer`.
     Queue,
     /// `move_queue`. **Public only for the millwright**. Keeps the gate as
-    /// [`Handler::Queue`] does, and the operator for who is not the
-    /// millwright.
+    /// [`Handler::Queue`] does, and for who is not the
+    /// millwright the operator and the control lock.
     MoveQueue,
     /// `waits_json`.
     Waits,
-    /// `press_wait`. Keeps: operator.
+    /// `press_wait`. Keeps: operator, and the control lock.
     PressWait,
-    /// `say`: the administrator's word to the agent. Keeps: operator.
+    /// `say`: the administrator's word to the agent. Keeps: operator, and the
+    /// control lock.
     Say,
     /// `control`: takes the chat's control. Keeps: operator.
     Control,
@@ -177,7 +210,8 @@ pub enum Handler {
     MessageAnswer,
     /// `h_health`. Says nothing but `ok`.
     Health,
-    /// `h_signin`: off to GitHub's sign-in.
+    /// `h_signin`: off to GitHub's sign-in. Keeps: the way back is a path of
+    /// the site (`back_of`), so no link sends a person to another one.
     AuthSignin,
     /// `h_callback`: back from GitHub. Keeps: the state, by its cookie.
     AuthCallback,

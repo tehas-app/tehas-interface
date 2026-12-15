@@ -42,8 +42,10 @@ This is for ui-files, which is still being built and off.
 The core's page routes are a table, `routes` of tehas-interface-pages: for
 the landing site, the chat site and a factory's host site, each route
 industry answers there, with who may ask it and the name of its handler. A
-test holds it to industry's own source and recorded answers, so a route that
-comes, goes or changes there shows at the next sync. It is behind
+test holds it to industry's server source and its recorded answers: a route
+that comes, goes or is renamed there shows at the next sync, and so does an
+edit of the gate or of a handler whose checks the table names, but for those
+of a press on a ticket and what is checked in other files. It is behind
 `unstable-routes` too, and nothing uses it yet.
 
 ## [2.3.0-alpha.3] (2026-12-15)
