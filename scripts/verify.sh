@@ -29,8 +29,8 @@
 # cannot run its node fails rather than skips. Cargo fetches the crates
 # the first time it builds. Prints one line per step.
 #
-# The property tests run at their small numbers here; the release gate
-# runs them at their larger numbers (the release workflow, A0).
+# The property tests run at their small numbers with the node tests, and at
+# the larger number each names in a step of their own, as in industry's gate.
 #
 # Exit: 0 everything passed or was a declared skip, 1 a step failed.
 set -uo pipefail
@@ -83,6 +83,12 @@ step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
   cargo clippy --workspace --all-targets --locked -- -D warnings
 step "tests (cargo test)" cargo test --workspace --all-targets --locked
+# Each property of the page models' tests at the larger number it names. The
+# runner takes only this word for the setting and refuses any other.
+step "the property tests at their larger numbers (node)" \
+  env INDUSTRY_PROPERTY_RUNS=release \
+  cargo test -q -p tehas-interface-pages --test it --locked \
+  islands::the_property_files_run_at_their_larger_numbers
 
 # The node tests of the assets and their tests (A6 moves them in; A10's
 # wizard tests join with its ticket).

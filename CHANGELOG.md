@@ -10,7 +10,8 @@ Interface begins with this release; there is nothing before it.
   now: every test page is run by a test, the chat's reader of what a report
   says waits is run in Node, no page script renders Markdown or parses JSON
   outside its wire module, and no name industry retired comes back in the
-  pages. The name lint, `scripts/check-generic.sh`, is copied too. No page,
+  pages. The name lint, `scripts/check-generic.sh`, is copied too, and
+  the property tests run at their larger numbers in every gate. No page,
   script or style changed. (#22)
 - `alerts::kind_word` of tehas-interface-pages is public, so that industry can
   name an alert in its chat lines with the words of the banner. (#22)

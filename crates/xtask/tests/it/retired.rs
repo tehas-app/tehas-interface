@@ -90,14 +90,20 @@ fn refused(text: &str) -> Vec<Retired> {
 /// the crates that draw the pages.
 fn scanned(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    match parts.as_slice() {
-        ["crates", "pages" | "site" | "model", rest @ ..] => match rest {
-            ["src" | "assets", _, ..] => true,
-            ["Cargo.toml" | "build.rs" | "askama.toml"] => true,
-            _ => false,
-        },
-        _ => false,
-    }
+    matches!(
+        parts.as_slice(),
+        [
+            "crates",
+            "pages" | "site" | "model",
+            "src" | "assets",
+            _,
+            ..
+        ] | [
+            "crates",
+            "pages" | "site" | "model",
+            "Cargo.toml" | "build.rs" | "askama.toml"
+        ]
+    )
 }
 
 /// Whether line `i` opens an inline test module: `#[cfg(test)]` at the start
