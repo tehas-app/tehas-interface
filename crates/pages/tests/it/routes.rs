@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tehas_interface_pages::pages;
-use tehas_interface_pages::routes::{Handler, Site, core};
+use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::{
     Audience, Kind, Method, Methods, Part, Prefix, Registration, Table, build, is_plain,
 };
@@ -22,7 +22,8 @@ const ANSWERS: &str = include_str!("../fixtures/route-snapshots.json");
 type Asked = (String, String);
 
 fn table(site: Site) -> Table {
-    build(core(site).into_iter().map(|r| r.registration)).expect("the core's routes do not clash")
+    build(core_routes(site).into_iter().map(|r| r.registration))
+        .expect("the core's routes do not clash")
 }
 
 /// The item of `web.rs` whose first line begins with `start`, to its closing
@@ -176,7 +177,7 @@ fn industrys(site: Site) -> BTreeSet<Asked> {
 fn the_table_names_the_routes_of_industrys_source() {
     for site in Site::ALL {
         let mut ours = BTreeSet::new();
-        for route in core(site) {
+        for route in core_routes(site) {
             let asked = asked(&route.registration);
             let (method, path) = asked.split_once(' ').expect("a method and a path");
             let one = (method.to_owned(), shape(path));
@@ -324,7 +325,7 @@ fn answers() -> Vec<Answer> {
 fn but_for(known: impl Fn(Site, &Registration) -> bool) -> Vec<(Site, Handler, String)> {
     let mut left = Vec::new();
     for site in Site::ALL {
-        for route in core(site) {
+        for route in core_routes(site) {
             if !known(site, &route.registration) {
                 let asked = asked(&route.registration);
                 left.push((site, route.handler, asked));
@@ -447,7 +448,9 @@ fn an_annexs_door_stands_beside_the_landing_table() {
         audience: Audience::RepositoryReaders,
         stream: false,
     };
-    let routes = core(Site::Landing).into_iter().map(|r| r.registration);
+    let routes = core_routes(Site::Landing)
+        .into_iter()
+        .map(|r| r.registration);
     let table = build(routes.chain([door])).expect("no clash");
     assert_eq!(table.dropped(), []);
 }

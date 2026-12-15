@@ -6,7 +6,7 @@
 //! default, and may change in any release until `ui-router` ships (the plan's
 //! M5).
 //!
-//! [`core`] gives the routes of one [`Site`]. A registration holds no
+//! [`core_routes`] gives the routes of one [`Site`]. A registration holds no
 //! handler, so a [`Route`] carries a [`Handler`] beside it: industry matches
 //! on that and binds its function to the registration (R4). The match is
 //! exhaustive, so a handler added here does not compile there until it is
@@ -201,7 +201,7 @@ pub enum Handler {
 /// The core's routes of `site`, in no order: their table is
 /// [`build`](tehas_interface_routes::build)'s of the registrations, with the
 /// parts' own beside them.
-pub fn core(site: Site) -> Vec<Route> {
+pub fn core_routes(site: Site) -> Vec<Route> {
     match site {
         Site::Landing => landing(),
         Site::Chat => chat(),
