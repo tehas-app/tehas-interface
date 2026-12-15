@@ -26,9 +26,8 @@
 //! `gate_tail`), before any route. What passes the gate with a session is
 //! [`Audience::SignedIn`] here; what the gate lets by without one is
 //! [`Audience::Public`], and then the handler holds a check of its own. The
-//! checks a handler must keep are on each [`Handler`]. No route asks who may
-//! read the repository: today every signed-in person reads every factory's
-//! tickets.
+//! checks a handler must keep are on each [`Handler`]. No route is for
+//! [`Audience::RepositoryReaders`] yet.
 //!
 //! # Two factory names
 //!
