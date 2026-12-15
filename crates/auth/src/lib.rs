@@ -48,7 +48,15 @@
 //!   brings.
 //! - It checks an annex's key before [`SignIn::take_frame`].
 //! - It holds the landing site's address to the settings' rule: over http only
-//!   under a suffix of one label, as a cookie has no `__Host-` prefix there.
+//!   under a suffix of one label.
+//! - It hands the server crate the origin of the [`Site`] its sessions are of,
+//!   which [`SiteSessions::new`] checks.
+//!
+//! # The cookies' names
+//!
+//! On https a host site's two cookies, [`HOST_COOKIE`] and [`HOST_NONCE`],
+//! carry the `__Host-` prefix. The landing site's and the chat's, and every
+//! cookie over http, are [`COOKIE`] and [`NONCE`], without it.
 
 #![cfg(feature = "unstable-routes")]
 
@@ -65,5 +73,5 @@ mod sign_in;
 pub use auth::*;
 pub use seams::{Bar, Exchange, Given, Readers, Reads};
 pub use secret::Secret;
-pub use sessions::{Session, SiteSessions};
+pub use sessions::{OtherOrigin, Session, SiteSessions};
 pub use sign_in::{Failed, SignIn, Site, auth_routes};

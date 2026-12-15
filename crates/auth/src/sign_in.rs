@@ -343,7 +343,7 @@ impl<E: Exchange> SignIn<E> {
 
     /// The site's own origin, that holds its cookie. `None` where the site
     /// holds no session.
-    fn here(&self, site: &Site) -> Option<String> {
+    pub(crate) fn here(&self, site: &Site) -> Option<String> {
         // Each site holds a cookie of its own; the chat's and each host
         // site's come from the landing site's session (auth.rs).
         match site {
@@ -405,6 +405,11 @@ impl<E: Exchange> SignIn<E> {
         let finished = auth.finish(here, code, state, cookie, self.now())?;
         let code = Secret::new(finished.code);
         let person = self.given.exchange.person(here, &code).await?;
+        // The provider's rule for a name is industry's to hold (`Exchange`).
+        let odd = |c: char| c.is_whitespace() || c.is_control();
+        if person.login.is_empty() || person.login.contains(odd) {
+            return Err("the answer of who signed in has no login".to_owned());
+        }
         let id = auth.open_session(person, self.now())?;
         Ok((id, finished.path))
     }

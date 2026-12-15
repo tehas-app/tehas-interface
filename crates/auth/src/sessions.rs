@@ -1,9 +1,10 @@
 //! The sessions as the server crate's router and door ask for them.
 
+use std::fmt;
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
-use tehas_interface_server::{Sessions, Unsure};
+use tehas_interface_server::{self as server, Sessions, Unsure};
 
 use crate::{Exchange, Person, Readers, Reads, Secret, SignIn, Site};
 
@@ -14,6 +15,19 @@ pub struct SiteSessions<E, R> {
     readers: R,
 }
 
+/// The server crate's site has another origin than the site of its sessions,
+/// or that site holds no session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OtherOrigin;
+
+impl fmt::Display for OtherOrigin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the site's origin is not the one its sessions are of")
+    }
+}
+
+impl std::error::Error for OtherOrigin {}
+
 /// A live session of a person. Its id is never printed.
 #[derive(Debug)]
 pub struct Session {
@@ -22,13 +36,23 @@ pub struct Session {
 }
 
 impl<E: Exchange, R: Readers> SiteSessions<E, R> {
-    /// The sessions of `site`, for a router of that site alone.
-    pub fn new(sign_in: Arc<SignIn<E>>, site: Site, readers: R) -> SiteSessions<E, R> {
-        SiteSessions {
+    /// The sessions of `site`, for the server crate's site made of `given`
+    /// and no other. `given.origin` is to be the origin of `site`: the one
+    /// says whose cookie is read, and the other which pages may press.
+    pub fn new(
+        sign_in: Arc<SignIn<E>>,
+        site: Site,
+        readers: R,
+        given: &server::Given,
+    ) -> Result<SiteSessions<E, R>, OtherOrigin> {
+        if sign_in.here(&site).as_deref() != Some(given.origin.as_str()) {
+            return Err(OtherOrigin);
+        }
+        Ok(SiteSessions {
             sign_in,
             site,
             readers,
-        }
+        })
     }
 
     fn judged(&self, session: &Session, reads: Reads) -> Result<bool, Unsure> {

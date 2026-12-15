@@ -1695,7 +1695,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, and a failed sign-in is among the answer's extensions and not logged"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, with the check of the login and people.hold, which industry does there, and a failed sign-in is among the answer's extensions and not logged"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"

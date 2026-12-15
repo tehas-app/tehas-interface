@@ -7,6 +7,7 @@ mod auth;
 mod door;
 mod frame;
 mod host_site;
+mod limits;
 mod presence;
 mod secrets;
 mod sign_in;
@@ -37,12 +38,13 @@ const VERSION: &str = "2.1.0-rc.1";
 /// The token the fake provider gives everyone.
 const USER_TOKEN: &str = "made-up-user-token";
 
-/// A provider that signs in as `jules` whoever brings the code `good`. It
-/// notes each code it was asked, with its site.
+/// A provider that signs in whoever brings the code `good`, as `jules` unless
+/// told otherwise. It notes each code it was asked, with its site.
 #[derive(Clone, Default)]
 struct Provider {
     /// What `link` refuses with.
     closed: Option<&'static str>,
+    login: Option<&'static str>,
     asked: Arc<Mutex<Vec<(String, String)>>>,
 }
 
@@ -64,7 +66,8 @@ impl Exchange for Provider {
         let asked = (site.to_owned(), code.expose().to_owned());
         self.asked.lock().unwrap().push(asked);
         if code.expose() == "good" {
-            Ok(Person::new("jules".into(), USER_TOKEN.into()))
+            let login = self.login.unwrap_or("jules");
+            Ok(Person::new(login.into(), USER_TOKEN.into()))
         } else {
             Err(REFUSED.to_owned())
         }
