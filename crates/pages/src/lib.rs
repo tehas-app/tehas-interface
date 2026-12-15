@@ -3,14 +3,19 @@
 //! 1.3 and 1.4): in [`pages`] the page structs and their askama templates
 //! under `assets/`, in [`ticket_parts`] the ticket page's parts drawn from
 //! its JSON, and in [`assets`] the pages' scripts and styles by names that
-//! hold a hash of their bytes. The axum server and its routes stay in
+//! hold a hash of their bytes. The landing page's panels are in [`pages`],
+//! [`alerts`], [`liveness_panel`] and [`record`], drawn from the models of
+//! `interface_model` (P1, from tehas-industry at df6bec32). The axum server and its routes stay in
 //! industry; this crate only draws pages, from plain data in and markup
 //! out (the plan's section 4.1).
 
+pub mod alerts;
 // Generated whole by `cargo xtask web`, with a preload list for every
 // script; the pages use only some of them.
 pub mod assets;
+pub mod liveness_panel;
 pub mod pages;
+pub mod record;
 pub mod ticket_parts;
 
 /// Where the pages' files lie on disk, for the tools that read them there

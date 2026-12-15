@@ -11,6 +11,8 @@ publish.workspace = true
 askama.workspace = true
 # The pages' one `<time>`, `when`, reads the clock to format a moment.
 chrono.workspace = true
+# The page models the landing page and its panels are drawn from (P1).
+interface-model = { package = "tehas-interface-model", path = "../model" }
 # The one escape, the escaper, the Markdown renderer, the theme and the
 # plain number words, from the Interface's site crate (A4). The dependency
 # is named as industry will pin it (the plan's section 4.4), so the

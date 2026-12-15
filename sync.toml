@@ -1,7 +1,7 @@
 [source]
 repository = "tehas-app/tehas-industry"
-tag = "v2.1.0-beta.6"
-commit = "25557e60230af308e5d393f23f47bc03d221a781"
+tag = "df6bec32cd15790c42dd85c7fb589c12ca5bbbf9"
+commit = "df6bec32cd15790c42dd85c7fb589c12ca5bbbf9"
 
 [[file]]
 industry = ".cargo/config.toml"
@@ -638,7 +638,7 @@ industry = "crates/workshop/Cargo.toml"
 here = "crates/pages/Cargo.toml"
 sha256 = "54c7dd41850e6a0c1bed00285687ca74e43c885db87be5381a0906578ae63d6d"
 mode = "edited"
-reason = "written here: the package tehas-interface-pages, dependencies the plan's 4.2 set and the interface-site path (plan 4.4); the A6 tests add [dev-dependencies] sha2 for the prototype kit's hash-list check"
+reason = "written here: the package tehas-interface-pages, dependencies the plan's 4.2 set and the interface-site and interface-model paths (plan 4.4); the A6 tests add [dev-dependencies] sha2 for the prototype kit's hash-list check"
 [[file]]
 industry = "crates/workshop/askama.toml"
 here = "crates/pages/askama.toml"
@@ -837,13 +837,13 @@ industry = "crates/workshop/src/lib.rs"
 here = "crates/pages/src/lib.rs"
 sha256 = "2f43a034cd871433d151f690aa41ff48880c145ad1405bfc3353d7af7b9a1c06"
 mode = "edited"
-reason = "written here: the wiring of the crate and ASSETS_DIR (plan 4.3)"
+reason = "written here: the wiring of the crate and ASSETS_DIR (plan 4.3), the panels of P1 among its modules"
 [[file]]
 industry = "crates/workshop/src/pages.rs"
 here = "crates/pages/src/pages.rs"
 sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
 mode = "edited"
-reason = "the moving half of workshop pages.rs: interface_site paths, ago from numbers, three pub widenings, set_version/version over a OnceLock and landing_page; the staying half stays in industry"
+reason = "workshop pages.rs without TicketLinks (P2): interface_site and interface_model paths, ObeyaLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock and landing_page"
 [[file]]
 industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
@@ -931,14 +931,14 @@ industry = "crates/workshop/tests/it/main.rs"
 here = "crates/pages/tests/it/main.rs"
 sha256 = "89e9b350a63952c7afbaacc9400534bca7e144a6e403a2bef79ae1011a58364f"
 mode = "edited"
-reason = "seven modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14)"
+reason = "ten modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
 here = "crates/pages/tests/it/pages.rs"
 sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
 mode = "edited"
-reason = "the eight page and escape tests kept; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9"
+reason = "the tests that call pages:: directly kept, with interface_model paths and the line table computed by support/line.rs; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9"
 
 [[file]]
 industry = "crates/workshop/tests/it/prototype_kit.rs"
@@ -951,7 +951,7 @@ industry = "crates/workshop/tests/it/support.rs"
 here = "crates/pages/tests/it/support.rs"
 sha256 = "8d75d73b443686da5dc03bcf081ce1449c9597f639d7d9ae01ba489a4c060e51"
 mode = "edited"
-reason = "the fixtures and stubs the kept tests use; the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745)"
+reason = "the module list of the runners and of line.rs (P1); the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745)"
 
 [[file]]
 industry = "crates/testing/src/browser.rs"
@@ -1105,3 +1105,144 @@ industry = "api/status.sample.json"
 here = "api/status.sample.json"
 sha256 = "84f0d9bc0a6bf46a2ec9d525c6d5e480fe41bc22ae2094d5cbf8b3eac5403fee"
 mode = "verbatim"
+
+# The page models (P1, plan 2): industry's public records, the fields the
+# pages draw, and the panels over them with their tests.
+
+[[file]]
+industry = "crates/wire/src/alerts.rs"
+here = "crates/model/src/alerts.rs"
+sha256 = "c8fb633f78a9ecb0b68c03bddd22b9461e73f04e4437f82394bae156636497df"
+mode = "edited"
+reason = "Alert::key left out: no page calls it"
+
+[[file]]
+industry = "crates/wire/src/disk.rs"
+here = "crates/model/src/disk.rs"
+sha256 = "11536521859386e7f571232cffcd3ff2a3527f078fe2cdf6a1fc432e51807ea2"
+mode = "edited"
+reason = "the fields and types no page draws left out: Fs::source, used and percent, State, Hold::at; human kept whole"
+
+[[file]]
+industry = "crates/wire/src/liveness.rs"
+here = "crates/model/src/liveness.rs"
+sha256 = "78d5bc9957bd5db3370b4b9e04a671bcfc646cc8173648afd113c54da7e20a40"
+mode = "edited"
+reason = "Part alone, without its factory field, which no page draws; Alert and Beat stay in industry"
+
+[[file]]
+industry = "crates/queue/src/line.rs"
+here = "crates/model/src/line.rs"
+sha256 = "602b7245f8887410c65008b20a211fa4f32530c8a9b5568da921c609e0ab41cd"
+mode = "edited"
+reason = "the record types alone (Counts, Slots, Queue, Shift, Holds, Record), field for field; the logic stays in industry"
+
+[[file]]
+industry = "crates/wire/src/line.rs"
+here = "crates/model/src/line.rs"
+sha256 = "2bed8388bddb1a3745a044ffe16ad4b6f1696792498afb5f4a368352ad7bbedc"
+mode = "edited"
+reason = "Line, field for field, beside the record types"
+
+[[file]]
+industry = "crates/wire/src/status.rs"
+here = "crates/model/src/status.rs"
+sha256 = "f3cbb910c15aec46a0885b30f79142c8fc2829007e857e9b8f3638cae24f7c3b"
+mode = "edited"
+reason = "View, Annex, Disk, Pool, Factory and the api version guard, with the fields the pages draw and no deny_unknown_fields (plan 2); the snapshot and the other rows stay in industry"
+
+[[file]]
+industry = "crates/wire/src/lib.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "154ac64bf4e81a6912f390b08a1f6472c379cc3e9a55f448e9b91904510a2c28"
+mode = "edited"
+reason = "Seconds and present; the module doc and LineRows written here"
+
+[[file]]
+industry = "crates/workshop-sync/src/board.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "2e03ac99c02d068307f06fa2a9c4d20fe5d8bc195d46879e7604fffa0ab79a22"
+mode = "edited"
+reason = "Known, with serde derives"
+
+[[file]]
+industry = "crates/settings/src/view/workshop.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "bfe7b129a5c0e3ebb724ff3a70eebdee5f744915b2a61dbdf2f2dfefb1bc4a04"
+mode = "edited"
+reason = "Endpoint, with serde derives"
+
+[[file]]
+industry = "crates/workshop/src/pages.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
+mode = "edited"
+reason = "ObeyaLinks, with derives"
+
+[[file]]
+industry = "crates/workshop/src/alerts.rs"
+here = "crates/pages/src/alerts.rs"
+sha256 = "f92f72d56de8fad838fb86bf69a366e42908b3c1d466866e5e961041f217c76c"
+mode = "edited"
+reason = "banners and what it calls, use paths to interface_model; said and keys stay in industry"
+
+[[file]]
+industry = "crates/workshop/src/liveness_panel.rs"
+here = "crates/pages/src/liveness_panel.rs"
+sha256 = "564e33a2b0ddc322024fe5d2c1fee2fd426253aad9ef800163d25b5f24fa0361"
+mode = "edited"
+reason = "use paths wire to interface_model, nothing else"
+
+[[file]]
+industry = "crates/workshop/src/record.rs"
+here = "crates/pages/src/record.rs"
+sha256 = "c4b192b40e0ad44b8ac45c15e4de09eb33f5228ad17a3a29e03cd754745aec09"
+mode = "edited"
+reason = "panel alone, over LineRows: the head, the cells and which is a problem come computed from industry (plan 2); the rest stays in industry"
+
+[[file]]
+industry = "crates/workshop/tests/fixtures/status.json"
+here = "crates/pages/tests/fixtures/status.json"
+sha256 = "de3744ec3ef10cde7a95372d37dd974ad488760cccad86a2235e7c5f942ed7d2"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/fixtures/line/record.json"
+here = "crates/pages/tests/fixtures/line/record.json"
+sha256 = "92adc88ee3ffac0136da184ec60339d3a5523bd4314385b1dbdb5567cc92100e"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/tests/it/liveness.rs"
+here = "crates/pages/tests/it/liveness.rs"
+sha256 = "0fc57fdfd052489c1c33d9a8cc92f7aa8a4f04e3db77e0b1d504b99e75f0a2c3"
+mode = "edited"
+reason = "the panel tests, use paths and Landing::line; the beat and chat tests stay in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/alerts.rs"
+here = "crates/pages/tests/it/alerts.rs"
+sha256 = "8f99bd14b611f5f47f05148e689533fd7c76708138381756b4923882423851bc"
+mode = "edited"
+reason = "the banner tests, use paths and Landing::line; the chat tests stay in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/record.rs"
+here = "crates/pages/tests/it/record.rs"
+sha256 = "47b04d62cb7c5d9fb84dc86442883153e4fa591bc042af35a399ae9b4f6b9636"
+mode = "edited"
+reason = "the panel tests, over the rows of support/line.rs; one test of the head's bytes added; the record-writing tests stay in industry"
+
+[[file]]
+industry = "crates/queue/src/line.rs"
+here = "crates/pages/tests/it/support/line.rs"
+sha256 = "602b7245f8887410c65008b20a211fa4f32530c8a9b5568da921c609e0ab41cd"
+mode = "edited"
+reason = "stale, span, tokens, CELLS and rows, which the line panel tests compute their LineRows with"
+
+[[file]]
+industry = "crates/workshop/src/record.rs"
+here = "crates/pages/tests/it/support/line.rs"
+sha256 = "c4b192b40e0ad44b8ac45c15e4de09eb33f5228ad17a3a29e03cd754745aec09"
+mode = "edited"
+reason = "columns, and the head and problem cells panel worked out, as line_rows"
