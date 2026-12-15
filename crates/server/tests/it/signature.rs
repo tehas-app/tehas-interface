@@ -152,54 +152,62 @@ fn an_origin_is_an_origin_alone() {
     }
 }
 
-/// A login no header can say is never sent as another.
+/// A login that could end a header, or move the lines of the signed text, is
+/// never sent, nor as another.
 #[tokio::test]
 async fn a_login_that_is_not_plain_is_not_sent() {
     let plant = FakePlant::says(json("200 OK", "", "{}")).await;
-    let site = Site::new(
-        Odd,
-        bench(&plant).plants,
-        HttpConnector::new(),
-        given(limits()),
-        Handlers::new(),
-    );
-    let site = Arc::new(site.expect("the site's origin"));
-    site.serve(build(door_of("obeya")).expect("a table"))
-        .expect("a good table");
-    for login in ["a b", "", "a\tb", "\u{e4}"] {
-        let mut request = crate::asks("GET", "/annex/obeya/me", "x", "");
-        let value = axum::http::HeaderValue::from_bytes(login.as_bytes()).expect("bytes");
-        request.headers_mut().insert("x-login", value);
+    let logins = [
+        "",
+        "a b",
+        "a\tb",
+        "\u{e4}",
+        "alice\n",
+        "alice\r\nx-industry-person: root",
+        "1800000000\nroot",
+        "alice\0",
+    ];
+    for login in logins {
+        let site = Site::new(
+            Named(login),
+            bench(&plant).plants,
+            HttpConnector::new(),
+            given(limits()),
+            Handlers::new(),
+        );
+        let site = Arc::new(site.expect("the site's origin"));
+        let table = build(door_of("obeya")).expect("a table");
+        site.serve(table).expect("a good table");
+        let request = crate::asks("GET", "/annex/obeya/me", "x", "");
         let answer = tower_service::Service::call(&mut site.router(), request).await;
         assert_eq!(answer.expect("an answer").status(), 502, "{login:?}");
     }
     assert!(plant.seen().is_empty());
 }
 
-/// Sessions whose login is whatever the test says.
-struct Odd;
+/// Sessions where everyone has this login.
+struct Named(&'static str);
 
-impl Sessions for Odd {
-    type Session = String;
+impl Sessions for Named {
+    type Session = ();
 
-    async fn signed_in(&self, headers: &HeaderMap) -> Result<Option<String>, Unsure> {
-        let login = headers["x-login"].as_bytes().to_vec();
-        Ok(Some(String::from_utf8(login).expect("text")))
+    async fn signed_in(&self, _: &HeaderMap) -> Result<Option<()>, Unsure> {
+        Ok(Some(()))
     }
 
-    fn login<'a>(&self, session: &'a String) -> &'a str {
-        session
+    fn login<'a>(&self, (): &'a ()) -> &'a str {
+        self.0
     }
 
-    fn live(&self, _: &String) -> bool {
+    fn live(&self, (): &()) -> bool {
         true
     }
 
-    async fn reads(&self, _: &String, _: &str) -> Result<bool, Unsure> {
+    async fn reads(&self, (): &(), _: &str) -> Result<bool, Unsure> {
         Ok(true)
     }
 
-    async fn admin(&self, _: &String) -> Result<bool, Unsure> {
+    async fn admin(&self, (): &()) -> Result<bool, Unsure> {
         Ok(true)
     }
 }

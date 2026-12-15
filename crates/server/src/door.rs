@@ -222,6 +222,9 @@ impl<C: Connect + Clone + Send + Sync + 'static> Door<C> {
             Err(_) => return Err(Refusal::Late),
         };
         let (plant, body) = answer.into_parts();
+        if !headers::one_length(&plant.headers) {
+            return Err(Refusal::Broke);
+        }
         let status = plant.status;
         let unchanged = status == axum::http::StatusCode::NOT_MODIFIED;
         if status.is_informational() || (status.is_redirection() && !unchanged) {

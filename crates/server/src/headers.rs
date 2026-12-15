@@ -146,6 +146,13 @@ fn says(headers: &HeaderMap, name: HeaderName, word: &str) -> bool {
     words.any(|w| w.trim_ascii().eq_ignore_ascii_case(word.as_bytes()))
 }
 
+/// Whether an answer says once how long it is. One that says it twice, or in
+/// two ways, may be two answers to whoever reads it another way.
+pub(crate) fn one_length(headers: &HeaderMap) -> bool {
+    let said = |name| headers.get_all(name).iter().count();
+    said(header::CONTENT_LENGTH) + said(header::TRANSFER_ENCODING) <= 1
+}
+
 /// What an answer's type lets it be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {

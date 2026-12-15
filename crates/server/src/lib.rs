@@ -35,7 +35,13 @@
 //! the end: the method, the path as the plant gets it with its `?query` when
 //! there is one, `t`, and the login. The key is HKDF-SHA256 of the annex key
 //! with no salt and the info `door`, 32 bytes. The plant refuses a `t` more
-//! than 60 s old. The body is not signed.
+//! than 60 s old.
+//!
+//! The body is not signed. So who can read the traffic between the door and
+//! the plant, and reach the plant, can within those 60 s send the same
+//! method, path and query again as the same person, with another body. The
+//! way to the plant is kept private by the connector industry hands in: TLS,
+//! or plain http to a local address alone.
 //!
 //! What a person gets back: the plant's status, body and headers, without
 //! `set-cookie`, the hop-by-hop headers and those that speak for the whole
@@ -45,7 +51,12 @@
 //! door's own answers are problems (RFC 9457), each a [`Refusal`], which is
 //! also among the answer's extensions so that the caller can count it.
 //!
-//! A stream is passed as whole events, as soon as each is whole.
+//! A stream is passed as whole events, as soon as each is whole, so that the
+//! door's own comments never land inside one. An unfinished event is
+//! therefore held, up to [`Limits::event`]. One over that breaks the stream:
+//! the door cannot hold more, and to pass the event in parts would leave it
+//! with no place for a comment and no bound at all. The browser drops what
+//! it had of the event and connects again with its `last-event-id`.
 
 #![cfg(feature = "unstable-routes")]
 

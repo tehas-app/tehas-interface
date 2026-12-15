@@ -6,7 +6,9 @@ use axum::http::header::{self, HeaderValue};
 use axum::http::{Response, StatusCode};
 use serde_json::json;
 
-/// The head of a problem's `type`, as industry writes it.
+/// The head of a problem's `type`. It names industry on purpose, where the
+/// crates otherwise name none: the problem types are industry's public
+/// names, which the 2.x contract keeps as they are.
 const TYPE_PREFIX: &str = "urn:tehas:industry:";
 
 /// Why the door, or the router in front of it, answered for itself. It is in

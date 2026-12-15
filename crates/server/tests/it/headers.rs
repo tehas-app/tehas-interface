@@ -175,6 +175,26 @@ async fn a_person_is_sent_the_plants_headers_but_for_the_sites_own() {
     assert_eq!(lines(answer.headers()), wanted);
 }
 
+/// A line break in a value ends the header: what follows is a header of its
+/// own, held to the same rules, or the whole answer is refused.
+#[tokio::test]
+async fn a_line_break_in_a_plants_header_smuggles_nothing() {
+    let breaks = [
+        ("x-a: 1\nset-cookie: a=1\r\n", 200),
+        ("x-a: 1\r\nset-cookie: a=1\r\n", 200),
+        ("x-a: 1\rset-cookie: a=1\r\n", 502),
+        ("x-a: 1\r\n set-cookie: a=1\r\n", 502),
+        ("x-a: 1\0set-cookie: a=1\r\n", 502),
+    ];
+    for (more, status) in breaks {
+        let plant = FakePlant::says(json("200 OK", more, "{}")).await;
+        let answer = bench(&plant).get("/annex/obeya/me").await;
+        assert_eq!(answer.status(), status, "{more:?}");
+        let lines = lines(answer.headers());
+        assert!(!lines.iter().any(|l| l.contains("a=1")), "{lines:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_plant_may_keep_an_answer_out_of_every_cache() {
     let more = "cache-control: private, No-Store\r\n";

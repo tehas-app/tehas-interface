@@ -252,6 +252,25 @@ async fn a_plant_that_breaks_answers_502() {
     refused(answer, Refusal::Broke, 502, "bad-gateway").await;
 }
 
+/// Another reader of the same bytes could see a second answer in them.
+#[tokio::test]
+async fn an_answer_of_two_lengths_is_502() {
+    let chunks = "2\r\n{}\r\n0\r\n\r\n";
+    let answers = [
+        "content-length: 2\r\ncontent-length: 5\r\n\r\n{}   ".to_owned(),
+        "content-length: 2\r\ncontent-length: 2\r\n\r\n{}".to_owned(),
+        "content-length: 2, 5\r\n\r\n{}   ".to_owned(),
+        format!("content-length: 2\r\ntransfer-encoding: chunked\r\n\r\n{chunks}"),
+        format!("transfer-encoding: chunked\r\ncontent-length: 12\r\n\r\n{chunks}"),
+    ];
+    for said in answers {
+        let said = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n{said}");
+        let plant = FakePlant::says(said).await;
+        let answer = bench(&plant).get("/annex/obeya/me").await;
+        refused(answer, Refusal::Broke, 502, "bad-gateway").await;
+    }
+}
+
 #[tokio::test]
 async fn an_answer_that_is_too_big_is_502() {
     let declared = json("200 OK", "", &"1".repeat(2001));
