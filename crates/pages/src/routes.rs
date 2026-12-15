@@ -1,0 +1,369 @@
+//! The core page table (R3, the plan's section 10): the routes tehas-industry
+//! answers people's pages on, as registrations of
+//! [`tehas_interface_routes`], each beside the name of its handler.
+//!
+//! **Unstable.** It is behind the cargo feature `unstable-routes`, off by
+//! default, and may change in any release until `ui-router` ships (the plan's
+//! M5).
+//!
+//! [`core`] gives the routes of one [`Site`]. A registration holds no
+//! handler, so a [`Route`] carries a [`Handler`] beside it: industry matches
+//! on that and binds its function to the registration (R4). The match is
+//! exhaustive, so a handler added here does not compile there until it is
+//! bound. A handler may answer more than one route.
+//!
+//! The table was read from `crates/workshop/src/web.rs` at the commit
+//! `sync.toml` records, and its tests compare the two.
+//!
+//! # Audiences
+//!
+//! Industry checks the session in one place, its gate (`gate_check` and
+//! `gate_tail`), before any route. What passes the gate with a session is
+//! [`Audience::SignedIn`] here; what the gate lets by without one is
+//! [`Audience::Public`], and then the handler holds a check of its own. The
+//! checks a handler must keep are on each [`Handler`]. No route asks who may
+//! read the repository: today every signed-in person reads every factory's
+//! tickets.
+//!
+//! # What has no route here
+//!
+//! A request no route takes goes to the `otherwise` of
+//! `tehas_interface_server::Handlers`, **before any check**. In industry the
+//! gate runs first there too, so `otherwise` asks for the session as
+//! `gate_tail` does, and then answers 404. This holds for:
+//!
+//! - `HEAD`. Industry answers it on no page: 404 to who is signed in, the
+//!   sign-in to the rest. So only [`Handler::AuthOther`] takes it.
+//! - Any other method a path does not name, also 404 and never 405.
+//! - A name with an escape, as `/factory/a%20b`. No factory has one.
+//!
+//! These routes of industry are not in the table:
+//!
+//! - **The pages' files**. They are core routes too, each open to all, and
+//!   `asset_routes` and `ticket_asset_routes` of `tehas_interface_server`
+//!   register them (U1a): the first for the landing and chat sites, the
+//!   second for a host site.
+//! - **`/annex/obeya/*`** on the landing site. A program asks them with the
+//!   annex's key, no page does, and the annex API takes their place and
+//!   deletes them (R5, R7).
+//! - **The factory site**, `<factory>.<domain>`: `/host/bridge.json`,
+//!   `/host/ticket/{n}` and `/host/obeya/ticket/{n}`. They are the contract
+//!   with the factory's dashboard, which reads the one and links to the
+//!   others, not pages. They hold no session and go with the dashboard.
+//! - **An annex's view site**, `<annex>-view.<domain>`: the files of its
+//!   views, [`Kind::AnnexView`] (U2).
+//!
+//! The programs' routes that share a page's site are in the table, since
+//! nothing else answers there: [`Handler::Health`], and the senders'
+//! [`Handler::PostMessage`] and [`Handler::MessageAnswer`].
+
+use tehas_interface_routes::{Audience, Kind, Method, Methods, Part, Prefix, Registration};
+
+use Audience::{Public, SignedIn};
+
+/// The part the core's routes are registered under.
+pub const PART: &str = "core";
+
+/// A site of industry's that has pages. Each is an origin with a session of
+/// its own, and so has a table of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Site {
+    /// `industry.<domain>`.
+    Landing,
+    /// `chat.<domain>`.
+    Chat,
+    /// `<factory>-host.<domain>`, one for each factory: the host names the
+    /// factory, no path does.
+    Host,
+}
+
+impl Site {
+    pub const ALL: [Site; 3] = [Site::Landing, Site::Chat, Site::Host];
+}
+
+/// A route of the core, and who answers it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Route {
+    pub handler: Handler,
+    pub registration: Registration,
+}
+
+/// Who answers a route, named for what it answers. Each says the function of
+/// industry's `web.rs` it stands for, and the checks of it that the audience
+/// cannot say, which it must keep.
+///
+/// Two checks come back. **Same origin**: the request's `origin` is the
+/// site's own (`check_origin`). **Operator**: the person is one of the
+/// factory's allowed labellers (`operator`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Handler {
+    /// `landing`: the landing page.
+    Landing,
+    /// `h_shell_signin`: the shell's sign-in page. Industry's gate stands
+    /// before it, so who is signed out gets the gate's own sign-in card.
+    ShellSignin,
+    /// `h_room`: the room's page.
+    Room,
+    /// `h_chat_redirect`: on to the same path of the chat site.
+    ChatRedirect,
+    /// `usage_json`: every factory's usage.
+    UsageJson,
+    /// `live_stream` of every factory.
+    LandingLive,
+    /// `factory_page`: a factory's page.
+    FactoryPage,
+    /// `factory_usage`: what a factory's page polls.
+    FactoryUsage,
+    /// `live_stream` of one factory. Keeps: 404 for an unknown factory.
+    FactoryLive,
+    /// `h_milestones_page`.
+    MilestonesPage,
+    /// `milestones_json`.
+    MilestonesJson,
+    /// `press_milestone`, written to GitHub as the person. Keeps: same
+    /// origin, and the session's person.
+    PressMilestone,
+    /// `releases_page`. Public on purpose: the factory's dashboard, which has
+    /// no sign-in, frames it.
+    ReleasesPage,
+    /// `releases_json`, public as its page. Keeps: only what
+    /// `milestones::public` lets out.
+    ReleasesJson,
+    /// `shell_ticket_page`: a ticket in the shell, on the landing site.
+    ShellTicketPage,
+    /// `ticket_page`: a ticket on the chat site.
+    ChatTicketPage,
+    /// `host_ticket_page`: a ticket on its factory's host site. The factory
+    /// is the host's, as in every ticket route of that site.
+    HostTicketPage,
+    /// `ticket_json`. Keeps: the session's person, whose chat it shows.
+    TicketJson,
+    /// `ticket_events`. Keeps: the session's person.
+    TicketEvents,
+    /// `ticket_say`. Keeps: same origin, and the session's person.
+    TicketSay,
+    /// `ticket_act`. Keeps: same origin, the session's person, and the
+    /// checks of each press (`act_as`).
+    TicketAct,
+    /// `chat_page`. Keeps: 404 for `/chat/{factory}` of an unknown factory.
+    ChatPage,
+    /// `factories`: the chat's factories.
+    Factories,
+    /// `lines`: a factory's chat.
+    Lines,
+    /// `events`: a factory's chat as it goes on.
+    Events,
+    /// `queue_json`. **Public only for the millwright**, a program on the
+    /// same machine with no sign-in. Keeps the gate: a live session, unless
+    /// the connection is from the loopback and there is no `x-viewer`.
+    Queue,
+    /// `move_queue`. **Public only for the millwright**. Keeps the gate as
+    /// [`Handler::Queue`] does, and the operator for who is not the
+    /// millwright.
+    MoveQueue,
+    /// `waits_json`.
+    Waits,
+    /// `press_wait`. Keeps: operator.
+    PressWait,
+    /// `say`: the administrator's word to the agent. Keeps: operator.
+    Say,
+    /// `control`: takes the chat's control. Keeps: operator.
+    Control,
+    /// `post_message`, a program's. Keeps: the sender's key, that the sender
+    /// may message this factory, and the hourly limit.
+    PostMessage,
+    /// `message_answer`, a program's. Keeps: the sender's key, its
+    /// factories, and that the message is the sender's own.
+    MessageAnswer,
+    /// `h_health`. Says nothing but `ok`.
+    Health,
+    /// `h_signin`: off to GitHub's sign-in.
+    AuthSignin,
+    /// `h_callback`: back from GitHub. Keeps: the state, by its cookie.
+    AuthCallback,
+    /// `h_signout`. Keeps: same origin.
+    AuthSignout,
+    /// `h_pass`: the landing site's session, handed to another site. Keeps:
+    /// the state, and the session, without which it answers a sign-in page.
+    AuthPass,
+    /// `h_take`: the handed session taken. Keeps: the one-use code, by its
+    /// cookie.
+    AuthTake,
+    /// `h_frame`: a one-use code for Obeya's page. Keeps: Obeya's origin
+    /// alone, the challenge, and the session, without which it answers a
+    /// sign-in page.
+    AuthFrame,
+    /// `h_auth_other`: every other path and method under `/auth`. Keeps the
+    /// gate: the sign-in for who is signed out, and then 404.
+    AuthOther,
+}
+
+/// The core's routes of `site`, in no order: their table is
+/// [`build`](tehas_interface_routes::build)'s of the registrations, with the
+/// parts' own beside them.
+pub fn core(site: Site) -> Vec<Route> {
+    match site {
+        Site::Landing => landing(),
+        Site::Chat => chat(),
+        Site::Host => host(),
+    }
+}
+
+fn landing() -> Vec<Route> {
+    vec![
+        get(SignedIn, "/", Handler::Landing),
+        get(SignedIn, "/signin", Handler::ShellSignin),
+        get(SignedIn, "/room", Handler::Room),
+        get(SignedIn, "/chat", Handler::ChatRedirect),
+        get(SignedIn, "/chat/{factory}", Handler::ChatRedirect),
+        get(SignedIn, "/usage.json", Handler::UsageJson),
+        stream(SignedIn, "/live", Handler::LandingLive),
+        get(SignedIn, "/factory/{factory}", Handler::FactoryPage),
+        get(
+            SignedIn,
+            "/factory/{factory}/usage.json",
+            Handler::FactoryUsage,
+        ),
+        stream(SignedIn, "/factory/{factory}/live", Handler::FactoryLive),
+        get(
+            SignedIn,
+            "/factory/{factory}/milestones",
+            Handler::MilestonesPage,
+        ),
+        post(
+            SignedIn,
+            "/factory/{factory}/milestones",
+            Handler::PressMilestone,
+        ),
+        get(
+            SignedIn,
+            "/factory/{factory}/milestones.json",
+            Handler::MilestonesJson,
+        ),
+        get(Public, "/factory/{factory}/releases", Handler::ReleasesPage),
+        get(
+            Public,
+            "/factory/{factory}/releases.json",
+            Handler::ReleasesJson,
+        ),
+        get(SignedIn, "/f/{factory}/t/{n}", Handler::ShellTicketPage),
+        get(SignedIn, "/api/{factory}/ticket/{n}", Handler::TicketJson),
+        stream(
+            SignedIn,
+            "/api/{factory}/ticket/{n}/events",
+            Handler::TicketEvents,
+        ),
+        post(
+            SignedIn,
+            "/api/{factory}/ticket/{n}/say",
+            Handler::TicketSay,
+        ),
+        post(
+            SignedIn,
+            "/api/{factory}/ticket/{n}/act",
+            Handler::TicketAct,
+        ),
+        get(Public, "/health", Handler::Health),
+        get(Public, "/auth/signin", Handler::AuthSignin),
+        get(Public, "/auth/callback", Handler::AuthCallback),
+        post(Public, "/auth/signout", Handler::AuthSignout),
+        get(Public, "/auth/pass", Handler::AuthPass),
+        get(Public, "/auth/frame", Handler::AuthFrame),
+        any(Public, "/auth", Handler::AuthOther),
+        any(Public, "/auth/", Handler::AuthOther),
+    ]
+}
+
+fn chat() -> Vec<Route> {
+    vec![
+        get(SignedIn, "/", Handler::ChatPage),
+        get(SignedIn, "/chat", Handler::ChatPage),
+        get(SignedIn, "/chat/{factory}", Handler::ChatPage),
+        get(SignedIn, "/{factory}/ticket/{n}", Handler::ChatTicketPage),
+        get(SignedIn, "/api/factories", Handler::Factories),
+        get(SignedIn, "/api/{factory}/ticket/{n}", Handler::TicketJson),
+        stream(
+            SignedIn,
+            "/api/{factory}/ticket/{n}/events",
+            Handler::TicketEvents,
+        ),
+        post(
+            SignedIn,
+            "/api/{factory}/ticket/{n}/say",
+            Handler::TicketSay,
+        ),
+        post(
+            SignedIn,
+            "/api/{factory}/ticket/{n}/act",
+            Handler::TicketAct,
+        ),
+        post(Public, "/api/{factory}/messages", Handler::PostMessage),
+        get(
+            Public,
+            "/api/{factory}/messages/{id}",
+            Handler::MessageAnswer,
+        ),
+        get(SignedIn, "/api/{factory}/lines", Handler::Lines),
+        stream(SignedIn, "/api/{factory}/events", Handler::Events),
+        get(Public, "/api/{factory}/queue", Handler::Queue),
+        post(Public, "/api/{factory}/queue", Handler::MoveQueue),
+        get(SignedIn, "/api/{factory}/waits", Handler::Waits),
+        post(SignedIn, "/api/{factory}/waits", Handler::PressWait),
+        post(SignedIn, "/api/{factory}/say", Handler::Say),
+        post(SignedIn, "/api/{factory}/control", Handler::Control),
+        get(Public, "/health", Handler::Health),
+        get(Public, "/auth/signin", Handler::AuthSignin),
+        get(Public, "/auth/callback", Handler::AuthCallback),
+        post(Public, "/auth/signout", Handler::AuthSignout),
+        get(Public, "/auth/take", Handler::AuthTake),
+        any(Public, "/auth", Handler::AuthOther),
+        any(Public, "/auth/", Handler::AuthOther),
+    ]
+}
+
+fn host() -> Vec<Route> {
+    vec![
+        get(SignedIn, "/ticket/{n}", Handler::HostTicketPage),
+        get(SignedIn, "/api/ticket/{n}", Handler::TicketJson),
+        stream(SignedIn, "/api/ticket/{n}/events", Handler::TicketEvents),
+        post(SignedIn, "/api/ticket/{n}/say", Handler::TicketSay),
+        post(SignedIn, "/api/ticket/{n}/act", Handler::TicketAct),
+        post(Public, "/auth/signout", Handler::AuthSignout),
+        get(Public, "/auth/take", Handler::AuthTake),
+        any(Public, "/auth", Handler::AuthOther),
+        any(Public, "/auth/", Handler::AuthOther),
+    ]
+}
+
+fn get(audience: Audience, path: &str, handler: Handler) -> Route {
+    route(Methods::from_iter([Method::Get]), audience, path, handler)
+}
+
+fn post(audience: Audience, path: &str, handler: Handler) -> Route {
+    route(Methods::from_iter([Method::Post]), audience, path, handler)
+}
+
+fn any(audience: Audience, path: &str, handler: Handler) -> Route {
+    route(Methods::Any, audience, path, handler)
+}
+
+/// A `GET` that answers with events.
+fn stream(audience: Audience, path: &str, handler: Handler) -> Route {
+    let mut route = get(audience, path, handler);
+    route.registration.stream = true;
+    route
+}
+
+fn route(methods: Methods, audience: Audience, path: &str, handler: Handler) -> Route {
+    Route {
+        handler,
+        registration: Registration {
+            prefix: Prefix::parse(path).expect("a path of the core is a prefix"),
+            part: Part::parse(PART).expect("the core's name is a part's"),
+            kind: Kind::Core,
+            methods,
+            audience,
+            stream: false,
+        },
+    }
+}

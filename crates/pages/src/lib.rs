@@ -10,7 +10,9 @@
 //! its routes stay in industry; this crate only draws pages, from plain data
 //! in and markup out (the plan's section 4.1). The features this repository
 //! builds are in [`features`], and the flag values industry hands in for
-//! them in [`flags`] (F2, the plan's section 12).
+//! them in [`flags`] (F2, the plan's section 12). The core page table, the
+//! routes these pages are asked on, is in `routes`, behind the cargo feature
+//! `unstable-routes` (R3, the plan's section 10).
 
 pub mod achievements_panel;
 pub mod activity_panel;
@@ -23,6 +25,8 @@ pub mod flags;
 pub mod liveness_panel;
 pub mod pages;
 pub mod record;
+#[cfg(feature = "unstable-routes")]
+pub mod routes;
 pub mod ticket_parts;
 pub mod usage;
 

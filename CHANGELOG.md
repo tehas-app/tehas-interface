@@ -32,6 +32,13 @@ one that has no body is sent with none, whatever the plant sends. Industry
 hands in who is signed in, where the plants are, the clock and the limits. It
 is unstable in the same way, and nothing uses it yet.
 
+The core's page routes are a table, `routes` of tehas-interface-pages: for
+the landing site, the chat site and a factory's host site, each route
+industry answers there, with who may ask it and the name of its handler. A
+test holds it to industry's own source and recorded answers, so a route that
+comes, goes or changes there shows at the next sync. It is behind
+`unstable-routes` too, and nothing uses it yet.
+
 ## [2.3.0-alpha.3] (2026-12-15)
 
 The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch

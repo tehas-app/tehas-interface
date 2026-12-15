@@ -14,6 +14,7 @@ mod liveness;
 mod pages;
 mod prototype_kit;
 mod record;
+mod routes;
 mod support;
 mod ticket_parts;
 mod usage;
