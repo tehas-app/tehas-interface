@@ -68,5 +68,5 @@ any skipped step is a failure), runs the property tests at their larger
 numbers at an rc or final, and publishes a GitHub release, marked
 prerelease for alphas, betas and rcs, with the tag's `CHANGELOG.md`
 section as its body. There are no binaries: the Interface is a library.
-The API freezes at beta.1 (`api/surface-2.2.txt`, from B10), add-only
+The API freezes at beta.1 (`api/surface-2.3.txt`, from B10), add-only
 after.
