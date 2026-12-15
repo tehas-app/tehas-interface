@@ -1463,3 +1463,85 @@ here = "crates/server/tests/it/files.rs"
 sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
 mode = "edited"
 reason = "the files a host site serves and does not, from the test of the ticket page on its host site; the rest stays in industry"
+
+[[file]]
+industry = "crates/workshop-auth/src/auth.rs"
+here = "crates/auth/src/auth.rs"
+sha256 = "0b283ccfc396ae17e2189efe844c63141bd924f2b6b724d9272a9300e7666b34"
+mode = "edited"
+reason = "names to crate::names, crate::secret and crate::secrets; session_named pub(crate), and Auth::alive added, which asks whether a session is live and does not refresh it"
+
+[[file]]
+industry = "crates/workshop-auth/src/presence.rs"
+here = "crates/auth/src/presence.rs"
+sha256 = "feea65681b6656ef2d9f41b0f4e541790b57ccd5c717f8c7e8cc372dc9029d9f"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/redact/src/secret.rs"
+here = "crates/auth/src/secret.rs"
+sha256 = "ab0bef9415fab74679fe3906ed462898b577ae01a60e94b2b812b3b8765f2476"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/settings/src/secrets.rs"
+here = "crates/auth/src/secrets.rs"
+sha256 = "306759940b0ae3eadd97c8deb52bb95a604fa8cfa3c5da0e937ae71f53c485e5"
+mode = "edited"
+reason = "hex, same, random and random_id; the readers of secret files and the variables' names stay in industry"
+
+[[file]]
+industry = "crates/settings/tests/it/secrets.rs"
+here = "crates/auth/src/secrets.rs"
+sha256 = "46309c039474adbcc7ce3347add06eab541e21cd8d10839eb06ccca331ea220e"
+mode = "edited"
+reason = "the three tests of hex, same and random_id; those of the secret files stay in industry"
+
+[[file]]
+industry = "crates/settings/src/lib.rs"
+here = "crates/auth/src/names.rs"
+sha256 = "8c3e1273be1a506ea8b3b0617bd90ddd6b23b96ff09653fcc2c50d9427fb8b45"
+mode = "edited"
+reason = "HOST_LABEL, CHAT_NAME, INDUSTRY_NAME, host_origin and dashboard_origin alone"
+
+[[file]]
+industry = "crates/settings/tests/it/settings.rs"
+here = "crates/auth/src/names.rs"
+sha256 = "836190be2c3701feba9bebffd7cc57a54014f7ca3c015acd3e6b67426470a566"
+mode = "edited"
+reason = "the tests of host_origin and dashboard_origin alone"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/auth/src/answers.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "POLICY, kit and full as one, page_under as page, tag_of, js_string, frame_page, json_answer, error, redirect and read_body_up_to with its one maximum; names to axum, and no sentence of Obeya's names a refusal's kind, since the sign-in says none of them"
+
+[[file]]
+industry = "crates/site/src/lib.rs"
+here = "crates/auth/src/answers.rs"
+sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+mode = "edited"
+reason = "TYPE_PREFIX, kind_of, param, the words of not_found, and a problem's three members without the rest"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/auth/src/sign_in.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, and a failed sign-in is among the answer's extensions and not logged"
+
+# The names a site's origin is made of: the [[const]] law holds each copy.
+[[const]]
+industry = "crates/settings/src/lib.rs"
+here = "crates/auth/src/names.rs"
+name = "HOST_LABEL"
+[[const]]
+industry = "crates/settings/src/lib.rs"
+here = "crates/auth/src/names.rs"
+name = "CHAT_NAME"
+[[const]]
+industry = "crates/settings/src/lib.rs"
+here = "crates/auth/src/names.rs"
+name = "INDUSTRY_NAME"

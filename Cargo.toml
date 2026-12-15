@@ -6,6 +6,7 @@ resolver = "2"
 # server (R1, R2), views (U2a), auth (U3a).
 members = [
     "crates/a2ui",
+    "crates/auth",
     "crates/model",
     "crates/pages",
     "crates/routes",
@@ -23,7 +24,8 @@ members = [
 # (R2: axum, bytes, futures-util, http-body-util, hyper-util, ring, tokio,
 # tower-service) is at the versions of industry's Cargo.lock, and only
 # crates/server takes it. So are base64 and hyper, which the files it serves
-# brought (U1a): hyper for its names of http's types alone.
+# brought (U1a): hyper for its names of http's types alone. crates/auth (U3a)
+# takes axum, base64, bytes, http-body-util, ring and tower-service too.
 askama = { version = "0.14", default-features = false, features = ["config", "derive", "std"] }
 axum = { version = "0.8", default-features = false }
 base64 = "0.22"

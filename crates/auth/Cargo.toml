@@ -1,0 +1,51 @@
+[package]
+name = "tehas-interface-auth"
+description = "The Interface's sign-in for people: the sessions, their cookies and one-use codes, the hand-offs between the sites, the frame sessions, and the answers under /auth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Every public item is unstable until the industry feature that uses it
+# ships, so it is behind this feature, off by default, and stays out of the
+# frozen surface (the plan's section 10.2, M5).
+unstable-routes = [
+    "dep:axum",
+    "dep:base64",
+    "dep:bytes",
+    "dep:http-body-util",
+    "dep:interface-pages",
+    "dep:ring",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:tehas-interface-routes",
+    "dep:tehas-interface-server",
+    "dep:tower-service",
+]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+http-body-util = { workspace = true, optional = true }
+# The sign-in page, named as the code copied from industry names it.
+interface-pages = { package = "tehas-interface-pages", path = "../pages", optional = true }
+ring = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+tehas-interface-routes = { path = "../routes", features = ["unstable-routes"], optional = true }
+tehas-interface-server = { path = "../server", features = ["unstable-routes"], optional = true }
+tower-service = { workspace = true, optional = true }
+
+[dev-dependencies]
+# This crate itself with its items turned on, so the workspace's lints and
+# tests cover them with no flag on the command line.
+tehas-interface-auth = { path = ".", features = ["unstable-routes"] }
+# The connector of the door the sessions are tried on.
+hyper-util = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
