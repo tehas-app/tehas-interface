@@ -1,4 +1,20 @@
-# The Interface: implementation plan to v2.2.0
+# The Interface: implementation plan to v2.3.0
+
+**Moved from 2.2 to 2.3 (the owner, 2026-12-14).** v2.2.0 is now the
+release that takes GitHub out of tehas-factory and tehas-industry. The
+work planned for 2.2, this plan with it, is 2.3. The text below is as it
+was written, so read it this way:
+
+- The Interface's 2.2 versions, the 2.2 set and the 2.2 window are 2.3.
+  `v2.2.0-alpha.1` is tagged `v2.3.0-alpha.1`, on the same commit, and
+  B2 tags `v2.3.0-alpha.2`.
+- `api/surface-2.2.txt` (B10) is `api/surface-2.3.txt`.
+- B3 to B9, the industry side of window B, wait for the v2.2.0 final:
+  that release rewrites the same workshop and page code in
+  tehas-industry. B10 to B12 follow them, so beta.1 waits too. The
+  surface command of B10 can be built before.
+- Before B4, B1 is done again from the industry release that 2.3 starts
+  from, and an alpha is tagged on it for industry to pin.
 
 Status: draft, 2026-12-13, for review. Goes deeper than
 `docs/plans/2026-12-13-interface.md` and follows it. Where this page

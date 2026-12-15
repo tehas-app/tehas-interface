@@ -1,4 +1,9 @@
-# The Interface: plan to v2.2.0
+# The Interface: plan to v2.3.0
+
+**Moved from 2.2 to 2.3 (the owner, 2026-12-14).** v2.2.0 is now the
+release that takes GitHub out of tehas-factory and tehas-industry. Read
+2.2 below as 2.3; the note at the top of
+`docs/plans/2026-12-13-implementation.md` has the details.
 
 Status: draft, 2026-12-13. Decided by the owner on 2026-12-13: the UI
 layer leaves tehas-industry for this repository, a core package of its
