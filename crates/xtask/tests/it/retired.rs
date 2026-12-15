@@ -6,8 +6,9 @@
 //! page are left out: a name industry retired in its own tools may be a new
 //! one there.
 //!
-//! A name industry retired because its code moved here, listed with an issue
-//! of this repository, is in use here, so it is not looked for.
+//! A name industry retired because its code moved here is in use here. Those
+//! are named one by one in [`MOVED_HERE`] and are not looked for, and one that
+//! is used here no more fails until it leaves that list.
 
 use xtask::root;
 
@@ -76,14 +77,49 @@ impl Pattern {
     }
 }
 
-/// The issues of this repository: a name retired by one moved here.
-const MOVED_HERE: &str = "tehas-app/tehas-interface#";
+/// The names industry retired, or is about to, because their code moved here
+/// (#22), each in use here.
+const MOVED_HERE: [&str; 16] = [
+    "pool_panel",
+    "factory_row",
+    "disk_panel",
+    "cut_to_words",
+    "annex_state",
+    "mark_class",
+    "safe_link",
+    "log_button",
+    "status_box",
+    "flight_block",
+    "graph_block",
+    "hour_block",
+    "biggest_rows",
+    "font_file",
+    "theme_at",
+    "RATE_WHOLE",
+];
 
 /// The names of `text` to look for here: all but those that moved here.
 fn refused(text: &str) -> Vec<Retired> {
     let mut list = parse(text).unwrap();
-    list.retain(|r| !r.by.starts_with(MOVED_HERE));
+    list.retain(|r| !MOVED_HERE.contains(&r.pattern.text()));
     list
+}
+
+/// Those of `names` that no line of `files` uses, as [`hits`] reads a file.
+fn unused<'a>(names: &[&'a str], files: &[(String, String)]) -> Vec<&'a str> {
+    names
+        .iter()
+        .copied()
+        .filter(|name| {
+            let word = [Retired {
+                pattern: Pattern::Word((*name).to_owned()),
+                by: String::new(),
+            }];
+            !files
+                .iter()
+                .any(|(path, text)| !hits(&word, path, text).is_empty())
+        })
+        .collect()
 }
 
 /// The tracked files the check reads: the `src`, `assets` and build files of
@@ -202,10 +238,24 @@ fn the_list_skips_comments_and_names_its_issue() {
 }
 
 #[test]
-fn a_name_that_moved_here_is_not_refused() {
-    let list = refused("\\bold_name\\b\t#1\n\\bpool_panel\\b\ttehas-app/tehas-interface#22\n");
+fn a_name_that_moved_here_is_used_here() {
+    let gone = unused(&MOVED_HERE, &texts(&["ls-files", "-z"], scanned));
+    assert!(
+        gone.is_empty(),
+        "used here no more, so take it out of MOVED_HERE: {gone:?}"
+    );
+}
+
+#[test]
+fn only_the_names_that_moved_here_are_passed_over() {
+    // The issue that retired a name says nothing of whether it is used here.
+    let list = refused(
+        "\\bold_name\\b\ttehas-app/tehas-interface#22\n\\bpool_panel\\b\ttehas-app/tehas-interface#22\n",
+    );
     let names: Vec<&str> = list.iter().map(|r| r.pattern.text()).collect();
     assert_eq!(names, ["old_name"]);
+    let files = [("crates/a/src/lib.rs".to_owned(), "fn a() {}\n".to_owned())];
+    assert_eq!(unused(&["a", "b"], &files), ["b"]);
 }
 
 #[test]

@@ -6,11 +6,12 @@ Interface begins with this release; there is nothing before it.
 ## Unreleased
 
 - **The checks of the pages.** Industry takes its pages from here and no
-  longer checks them in its own gate, so the checks it had are in this gate
-  now: every test page is run by a test, the chat's reader of what a report
+  longer checks them in its own gate, so the checks it had over their files
+  are in this gate now, but for the few that need a crate or a document of
+  industry's: every test page is run by a test, the chat's reader of what a report
   says waits is run in Node, no page script renders Markdown or parses JSON
-  outside its wire module, and no name industry retired comes back in the
-  pages. The name lint, `scripts/check-generic.sh`, is copied too, and
+  outside its wire module, and no name industry retired, tehas's old
+  repository name among them, comes back in the pages. The name lint, `scripts/check-generic.sh`, is copied too, and
   the property tests run at their larger numbers in every gate. No page,
   script or style changed. (#22)
 - `alerts::kind_word` of tehas-interface-pages is public, so that industry can

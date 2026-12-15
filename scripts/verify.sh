@@ -52,6 +52,22 @@ step() { # name command...
   fi
 }
 
+# The name lint says when it has no private list and read the addresses alone.
+# That is a note beside its ok and no skip: the list is never in the
+# repository, so a checkout without it is a whole one.
+names_step() { # name command...
+  local name=$1 out note
+  shift
+  if out=$("$@" 2>&1); then
+    note=$(printf '%s\n' "$out" | grep "names not checked" | head -n 1)
+    echo "ok    $name${note:+ (note: $note)}"
+  else
+    echo "FAIL  $name"
+    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    failed=1
+  fi
+}
+
 skip() { # name reason
   if [ "$strict" = 1 ]; then
     echo "FAIL  $1 — a step is missing where no skip is allowed: $2"
@@ -78,7 +94,7 @@ xtask_step() { # name command...
   fi
 }
 
-step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
+names_step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
 step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
   cargo clippy --workspace --all-targets --locked -- -D warnings

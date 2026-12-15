@@ -1872,7 +1872,19 @@ industry = "crates/xtask/tests/it/retired.rs"
 here = "crates/xtask/tests/it/retired.rs"
 sha256 = "9d6176e4416f52f4924e31bff7248d8445d70e746f0e667cab443cdd96f6b80f"
 mode = "edited"
-reason = "the scan reads the pages' crates alone and passes over a name that an issue of this repository retired, which moved here; the tests of industry's own entries and of the standard's script stay in industry"
+reason = "the scan reads the pages' crates alone and passes over the names of MOVED_HERE, whose code moved here; the tests of industry's own entries and of the standard's script stay in industry"
+
+[[file]]
+industry = "crates/xtask/tests/it/renamed.rs"
+here = "crates/xtask/tests/it/renamed.rs"
+sha256 = "4837706f6bcd54ccead97825c869c8c122f4aa8a97090fd004880ceeaec29c55"
+mode = "edited"
+reason = "the repository's name as a constant here in place of the settings crate's; the refusal's line and its test stay in industry with the settings"
+
+[[const]]
+industry = "crates/settings/src/lib.rs"
+here = "crates/xtask/tests/it/renamed.rs"
+name = "RELEASE_REPO_DEFAULT"
 
 [[file]]
 industry = "crates/xtask/tests/it/texts.rs"

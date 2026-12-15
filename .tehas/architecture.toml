@@ -167,8 +167,14 @@ max = 0
 why = "0 at B1's sync from v2.1.0-beta.6 (decision 205): the four page models' property suites (chat bar, chat queue, chat talk, ticket) arrived from industry with their runner and the vendored fast-check. At the std5 move they were the four places: the models had been copied without their property tests, which stayed in industry until window B moved them here."
 
 # Industry's checks of the pages' files that were not here when its pages came
-# from this repository (tehas-app/tehas-interface#22). Its other checks read
-# what no page holds: an adapter of its own, its crates or its settings.
+# from this repository (tehas-app/tehas-interface#22): every check that read
+# the workshop's page code, its site crate or their tests, at the count they
+# had. Two that read them are left out. tests-reach counts each crate's public
+# modules, which here are what industry takes; the freeze at beta.1 holds them
+# (api/surface-2.3.txt, B10). label-words-prompts reads the Markdown files
+# beside the code, of which the pages have none, and a check that matches no
+# file fails. Every other check of industry's that is not here names files or
+# crates that stay in industry. Its reports fail nothing and are not here.
 
 [[check]]
 id = "pages-json-parse"
@@ -273,3 +279,416 @@ files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/sr
 comment = "//"
 max = 8
 why = "8 at the copy, measured here, all in ticket_parts.rs, equal to industry's 8 for the same file: a part of the ticket's JSON that is missing is drawn as empty. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, with the ticket's typed model."
+
+[[check]]
+id = "github-rest-paths"
+rule = "R1"
+what = "GitHub's REST paths, its /graphql and its API hosts are written only in the GitHub adapter (github-client), but for the gateway adapter's two forwarded routes in their one named place (crates/gateway/src/adapter/paths.rs)"
+pattern = '"(\{\})?/?repos/|format!\("(\{\})?/?repos/|"(\{\})?/(app|user|users|search|graphql|app-manifests|login/oauth)\b|\bapi\.github\.com|uploads\.github\.com|codeload\.github\.com'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "github-graphql"
+rule = "R1"
+what = "GitHub GraphQL documents are written only in the GitHub adapter; the check counts each document once, on the line where its operation opens"
+pattern = '(^\s*|")(query|mutation)\s*(\(\s*\$|\{)'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "github-calls"
+rule = "R2"
+what = "no code outside the GitHub adapter reaches GitHub through a call(method, path, Value) shape: as_person, graphql, mutation, connection, ask_named, a Method-taking call, the industry::github path helpers or a Repo post by path"
+pattern = '\.(as_person|graphql|graphql_kept|mutation|connection|ask_named)\(|\.(call|ask)\(\s*(&[a-z_]+,\s*)?(Method::|method\b)|\.list\(\s*(self\.)?repo\b|github::(get_as_app|get_anonymous|post_anonymous|repo_get)\(|\.post\("/'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "github-calls-split"
+rule = "R2"
+what = "the same as github-calls, for a Method-taking `.call(` that rustfmt split over lines, which a lines check cannot see; the check counts each call once, from `.call(` to the line that closes it"
+pattern = 'Method::|\bmethod\b|"/repos/'
+mode = "spans"
+start = '\.(call|ask|list)\(\s*$'
+end = '^\s*\)'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "github-error-text"
+rule = "R6"
+what = "no caller classifies a GitHub failure by matching the adapter's error text; the adapter answers named outcomes"
+pattern = 'contains\("GitHub answered|starts_with\("GitHub answered|contains\("answered 401|\bis_spent\(|ends_with\("\([0-9]{3}\)"\)'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "gh-token"
+rule = "R1"
+what = "the gh CLI's token is read in one place"
+pattern = '"auth"(\.to_owned\(\))?,\s*"token"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tests-github-paths"
+rule = "R7"
+what = "integration tests drive the ports' fakes, not GitHub's REST and GraphQL paths; the adapter's contract tests are the exception"
+pattern = '/repos/(?!web\b|[0-9]+[/.])|"(GET|POST|PATCH|PUT|DELETE) /(app|user|graphql|repos)|/graphql\b|access_tokens'
+files = ["crates/model/tests/**/*.rs", "crates/pages/tests/**/*.rs", "crates/site/tests/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "mcp-tool-names"
+rule = "R1"
+what = "the factory MCP server's tool names are written only in the mcp crate's named reads (mcp/src/reads.rs, `FactoryTool`)"
+pattern = '"factory_(status|sessions|session|log|events|decisions|park|issues|endings|stats)"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tehas-argv"
+rule = "R1"
+what = "the arguments after `tehas` are built only by factory-api, in argv and in shell lines (`bin/tehas <verb>`)"
+pattern = '(?<!gate, &\[)(?<!mcp\(&\[)"(api|status|limit|drain|history|export|update|start|disk|order|thaw|freeze|state|setup)"(\.to_owned\(\)|\.into\(\)|\.to_string\(\))?\s*,\s*"(--json|--wait|clear|--to|--after|check|pack|unpack|copy|--repo)"(?!\]\s*=>)|"(analytics|plugin)",\s*"(copy|skills)"|bin/tehas (api|status|limit|drain|history|export|update|start|disk|order|thaw|freeze|state|setup|plugin|analytics|host-message|refresh)\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "factory-one-way"
+rule = "R2"
+what = "a factory is reached one way: no caller runs a `Backend` method itself, or the factory's command as a shell line outside a `Backend`; each goes through a named method of `factory_api::factory::Factory`"
+pattern = '\b(backend|self\.0)\s*\.\s*(run|start|refresh|disk)\(|^\s*\.(run|start|refresh|disk)\(\s*&?(name|project|factory)\b\s*,|tehas/bin/(tehas |\{)'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tehas-install-layout"
+rule = "R1"
+what = "the factory's install layout (~/tehas/bin/tehas, tehasbot, env.sh, libexec) and runuser are known only in the Backend adapter"
+pattern = 'tehas/bin/tehas|tehas/env\.sh|"runuser"|libexec/(store|console)|\}/bin/tehas\b|tehas/bin/\{|\{home\}/tehas\b|\}/tehas"|\}/tehas/'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tehasbot-commands"
+rule = "R2"
+what = "industry runs no tehasbot command; `tehasbot clean` is not on tehas's commands.txt, and `tehasbot refresh` was an alias of `tehas refresh` (renames-1.0.tsv:5)"
+pattern = 'tehas/bin/tehasbot'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "incus-argv"
+rule = "R2"
+what = "Incus's command line is written only in one Incus adapter"
+pattern = '\("incus"|(?<!fn )\bincus\(|"incus",|"incus exec|\bINCUS\b|\x27incus\x27|\bincus \x27'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "incus-unbounded"
+rule = "R6"
+what = "an Incus operation with no bound of its own: a run with `Bound::Unbounded`, and an adapter call made the runner's ways with none (`How::RunEnv`, `How::RunLastError`), which ended only at the host runner's flat bound on a run (`bounds::STEP_BOUND`). The three names went at IND-G1 B1, and the check keeps them from coming back"
+pattern = '\bBound::Unbounded\b|\bHow::(RunEnv|RunLastError)\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "incus-stderr-text"
+rule = "R6"
+what = "Incus's answers, and what `cat` says through `incus exec`, are read by their words only in the adapter's classify.rs"
+pattern = '\.stderr\.(contains|starts_with|ends_with)\("(not found|cat:|already|Instance is not running|is currently running|Error:)'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "systemctl-argv"
+rule = "R1"
+what = "the systemctl word, as its own quoted token, appears only in the systemctl argv owner, crates/argv-owners/src/systemd.rs; the pattern counts that token, so a `systemd-run` argv and a systemctl read inside another program's string are outside what this check can see"
+pattern = '"systemctl"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "git-argv"
+rule = "R1"
+what = "the git word, as its own quoted token, appears only in the git argv owner, crates/argv-owners/src/git.rs; the pattern counts that token, so a git word inside an sh -c body, a message string or a command -v git question is outside what this check can see"
+pattern = '"git"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "hand-copied-tehas-fixtures"
+rule = "R7"
+what = "tests read tehas's answers from vendor/tehas, never a hand copy"
+pattern = '(factory-api|\.\./\.\.)/tests/fixtures/'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs", "crates/model/tests/**/*.rs", "crates/pages/tests/**/*.rs", "crates/site/tests/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "repo-names"
+rule = "R1"
+what = "each tehas-app repository name is written once"
+pattern = '"tehas-app/[a-z-]+"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "instance-env-keys"
+rule = "R1"
+what = "instance.env's keys (TEHAS_REPO, TEHAS_DOMAIN, TEHAS_ALLOWED_LABELERS, TEHAS_CONTROL_ISSUE) are constants in settings, which hands the parsed values on"
+pattern = '"TEHAS_REPO"|"TEHAS_DOMAIN"|"TEHAS_ALLOWED_LABELERS"|"TEHAS_CONTROL_ISSUE"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "token-shapes"
+rule = "R1"
+what = "the shapes of secret tokens and keys (GitHub's, GitLab's, Slack's and AWS's prefixes, a model key's `sk-`, a private key's BEGIN line) are written only in crates/redact, the one owner of finding and masking a secret"
+pattern = '"(gh[pousr]_|github_pat_|glpat-|xox[bp]-|sk-|AKIA)("|\{)|gh\[pousr\]_|BEGIN \[|BEGIN [A-Z ]*PRIVATE KEY'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "settings-files"
+rule = "R1"
+what = "industry.toml and factory.toml are opened, joined, named as a path or written only in settings; a string that holds more than the file's name or path (a message to a person, `industry.toml has no [gateway]`) is not counted"
+pattern = '"[^"\s]*\b(industry|factory)\.toml"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "issue-max"
+rule = "R1"
+what = "the issue number's bound is defined once, in factory-api"
+pattern = 'const\s+ISSUE_MAX\b|from 1 to 999999999'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tag-order"
+rule = "R1"
+what = "a release tag is parsed and ordered only by queue::milestone::Tag"
+pattern = '\bfn\s+(newer|tag_key|newest_tag|newest_release|is_tag|check_tag|version_at|version_in|is_version)\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "pull-structs"
+rule = "R1"
+what = "one pull request type"
+pattern = '\bstruct\s+(Pull|Pr|PullRef|PullRequest)\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "beat-type"
+rule = "R1"
+what = "the workshop's liveness beat file has one type, in wire (wire/src/liveness.rs)"
+pattern = '\bstruct\s+Beat\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "live-json"
+rule = "R1"
+what = "the gateway's live.json is named and shaped only in gateway::live, whose types its readers use"
+pattern = '"live\.json"|struct\s+(LiveFile|LiveRow|FileSeconds|FileSecondsRow|FileRecords)\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "pi-wire"
+rule = "R1"
+what = "pi's RPC records are read only in workshop_sessions::rpc"
+pattern = '"(tool_execution_(start|end|update)|message_(update|start|end)|agent_settled|queue_update|extension_ui_request)"|v\["(command|success)"\]'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "chat-wire"
+rule = "R2"
+what = "the chat-completions wire (role, choices, tool_calls, tool_call_id, tool definitions) is written only in its two adapters: model-client, the client, and the gateway, which relays it to the upstreams and reads their usage"
+pattern = '"(role|choices|tool_calls|tool_call_id)"|"type":\s*"function"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tests-incus-argv"
+rule = "R7"
+what = "tests drive the machine port, not Incus's command line; the Incus adapter's own tests are the exception"
+pattern = '(?<!kind = )"incus"|"incus |\bincus (exec|launch|file|config|query|storage|info|list|start|stop|delete|snapshot|copy|init|restart)\b'
+files = ["crates/model/tests/**/*.rs", "crates/pages/tests/**/*.rs", "crates/site/tests/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tests-tehas-argv"
+rule = "R7"
+what = "tests outside factory-api drive the factory client, not the arguments after `tehas`"
+pattern = '(?<!\.run\(&\[)(?<!-json", &\[)(?<!-refused", &\[)"(api|status|limit|drain|history|export|update|start|disk|order|thaw|freeze|state|setup)"(\.to_owned\(\)|\.into\(\)|\.to_string\(\))?\s*,\s*"(--json|--wait|clear|--to|--after|check|pack|unpack|copy|--repo)"|"(analytics|plugin)",\s*"(copy|skills)"|"tehas (api|status|limit|drain|history|export|update|start|disk|order|thaw|freeze|state|setup|refresh|host-message|plugin|analytics)(\s+[-\w./={}]+)*"'
+files = ["crates/model/tests/**/*.rs", "crates/pages/tests/**/*.rs", "crates/site/tests/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tests-chat-wire"
+rule = "R7"
+what = "tests outside model-client and the gateway drive the model port, not the chat-completions wire (role, choices, tool_calls, tool_call_id, type function)"
+pattern = '"(role|choices|tool_calls|tool_call_id)"|"type":\s*"function"'
+files = ["crates/model/tests/**/*.rs", "crates/pages/tests/**/*.rs", "crates/site/tests/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "tests-graphql-text"
+rule = "R7"
+what = "tests outside the GitHub adapter hold no GraphQL text: no document, no query text a fake routes by"
+pattern = '(^\s*|"|\\")(query|mutation)\s*(\(\s*\$|\{)|"query":\s*"|\["query"\]|\.contains\("[a-z][A-Za-z]*\((first|last|owner|number|states|after|before|query|name|labels)\b'
+files = ["crates/model/tests/**/*.rs", "crates/pages/tests/**/*.rs", "crates/site/tests/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "feature-words"
+rule = "R1"
+what = "tehas's feature words (NEEDED, OPTIONAL) are written only in factory-api"
+pattern = '"(NEEDED|OPTIONAL)"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "labels-tsv"
+rule = "R1"
+what = "tehas's labels.tsv is read only by industry's adapter's words table (github-client ports/words.rs), and fetched only by xtask's vendoring"
+pattern = 'labels\.tsv'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "factory-api-types"
+rule = "R1"
+what = "tehas's answer types (Versions, LimitShow, LimitState, KnownLimitState, LimitSet, StartAsk, RefreshAsk, AnswerAsk, AnswerOutcome, QuestionOutcome) are declared only in factory-api"
+pattern = '\b(struct|enum)\s+(Versions|LimitShow|LimitState|KnownLimitState|LimitSet|StartAsk|RefreshAsk|AnswerAsk|AnswerOutcome|QuestionOutcome)\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "event-names"
+rule = "R1"
+what = "an event's name (`cycle.started`, `factory.limit-changed` and the rest of tehas's list) is written as a string nowhere in industry's code; code names `Name::CycleEnded`, and tehas-ports writes the names"
+pattern = '"(cycle\.(started|parked|ended)|question\.asked|change\.(offered|merged)|ticket\.(acted|closed)|factory\.limit-changed)"'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "obeya-sentences"
+rule = "R1"
+what = "the sentences tehas-obeya matches in an answer's error are written only in workshop_sync::obeya::says (crates/workshop-sync/src/obeya/says.rs)"
+pattern = '"Obeya.s key is missing or wrong"|"Your account cannot read this factory|"This factory plans no releases|"Obeya is not on for that factory'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "annex-names"
+rule = "R1"
+what = "annex names, their key and header, and their settings sections are written only in the annex module settings::view::annex (crates/settings/src/view/annex.rs); every other crate asks it (#2259, epic #2155 item 1)"
+pattern = '"obeya"|"obeya\.|\[obeya|"INDUSTRY_OBEYA_KEY"|"x-industry-obeya"|workshop obeya'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "shared-inward"
+rule = "R8"
+what = "a shared crate (argv-owners, bounded, factory-api, wire, net, site, files, testing) depends on no settings, adapter or shell crate, and settings depends on no adapter or shell crate"
+pattern = '^\s*(settings|industry-loop|industry-host|github-client|gate-client|model-client|mcp|gateway|millwright|workshop|workshop-sessions|workshop-auth|workshop-sync|wizard|concierge|fleet|remanufacture|provision|service-containers|industry|xtask)\s*=|package\s*=\s*"(settings|industry-loop|industry-host|github-client|gate-client|model-client|mcp|gateway|millwright|workshop|workshop-sessions|workshop-auth|workshop-sync|wizard|concierge|fleet|remanufacture|provision|service-containers|industry|xtask)"'
+files = ["crates/model/Cargo.toml", "crates/pages/Cargo.toml", "crates/site/Cargo.toml"]
+comment = "#"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+
+[[check]]
+id = "exit-outside-industry"
+rule = "R9"
+what = "no library code names ExitCode outside crates/industry; a crate's own main.rs may, and the surface generator reads the word"
+pattern = '\bExitCode\b'
+files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
+comment = "//"
+max = 0
+why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."

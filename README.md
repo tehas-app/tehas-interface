@@ -21,9 +21,10 @@ was the 2.2 line; a note at the top of each says what changed. See
 ## Building
 
 The workspace is a plain Cargo workspace: `cargo test --workspace
---locked`. The gate of the repository is `scripts/verify.sh` — rustfmt,
-clippy with every warning an error, the workspace's tests, the assets'
-node tests, the xtask checks (the generated assets, the vendored tehas
+--locked`. The gate of the repository is `scripts/verify.sh` — the
+lint for names and addresses, rustfmt, clippy with every warning an
+error, the workspace's tests, the property tests at their larger
+numbers, the assets' node tests, the xtask checks (the generated assets, the vendored tehas
 front, the sync against the recorded industry tag), the architecture
 test and the prototype oracle. CI runs it on every pull request; the
 release workflow runs it strict before a tag, where no step may be
