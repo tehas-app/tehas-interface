@@ -1,0 +1,6 @@
+    Declared {
+        feature: Feature::{{ name | pascal }},
+        state: State::{{ state | pascal }},
+        default: {{ default | json }},
+        removal: {% if removal is defined %}Some({{ removal | rust_str }}){% else %}None{% endif %},
+    },

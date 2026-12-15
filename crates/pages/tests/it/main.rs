@@ -6,6 +6,8 @@ mod achievements_panel;
 mod activity;
 mod alerts;
 mod browser;
+mod feature_record;
+mod flags;
 mod islands;
 mod kit;
 mod liveness;

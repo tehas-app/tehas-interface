@@ -6,7 +6,7 @@
    frames it on its view site, with its script and no driver, read only
    (#2528). #}
 {% if let Some(sh) = shell -%}
-<header class="shell-bar">
+<header class="shell-bar"{% if let Some(h) = &sh.handed %} data-flags="{{ h.flags }}" data-apis="{{ h.apis }}"{% endif %}>
   <a class="shell-mark" href="/" aria-label="tehas industry">
     <img class="shell-logo" src="/favicon.svg" alt="" width="44" height="44">
     <img class="shell-wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26">

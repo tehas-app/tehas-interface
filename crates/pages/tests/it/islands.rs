@@ -657,10 +657,11 @@ const PROPS_SUFFIX: &str = "_props.test.mjs";
 /// The one list of the property files, held here: the pull request's run
 /// and the release gate's run of them (the test below, and the step of
 /// the release workflow that names this one) both read it.
-const PROPERTY_FILES: [&str; 4] = [
+const PROPERTY_FILES: [&str; 5] = [
     "crates/pages/tests/chat_bar_props.test.mjs",
     "crates/pages/tests/chat_queue_props.test.mjs",
     "crates/pages/tests/chat_talk_props.test.mjs",
+    "crates/pages/tests/flags_props.test.mjs",
     "crates/pages/tests/ticket_props.test.mjs",
 ];
 

@@ -8,7 +8,9 @@
 //! [`achievements_panel`] (P2) and [`usage`] (P3), drawn from the models of
 //! `interface_model` (from tehas-industry at df6bec32). The axum server and
 //! its routes stay in industry; this crate only draws pages, from plain data
-//! in and markup out (the plan's section 4.1).
+//! in and markup out (the plan's section 4.1). The features this repository
+//! builds are in [`features`], and the flag values industry hands in for
+//! them in [`flags`] (F2, the plan's section 12).
 
 pub mod achievements_panel;
 pub mod activity_panel;
@@ -16,6 +18,8 @@ pub mod alerts;
 // Generated whole by `cargo xtask web`, with a preload list for every
 // script; the pages use only some of them.
 pub mod assets;
+pub mod features;
+pub mod flags;
 pub mod liveness_panel;
 pub mod pages;
 pub mod record;

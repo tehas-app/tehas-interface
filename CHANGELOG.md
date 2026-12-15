@@ -5,6 +5,14 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+The Interface keeps a feature record, `.tehas/features.toml`: ui-router,
+ui-files, ui-views, ui-signin and ui-door, all still being built and so all
+off. tehas-interface-pages names them in `features`, and takes the flag
+values industry settles in `flags::HandIn`, through `Shell::handing`. The
+shell then carries them, and the APIs industry serves, as `data-flags` and
+`data-apis`, which the pages' scripts read with `flags.pure.js`. With nothing
+handed in every page is as it was.
+
 ## [2.3.0-alpha.3] (2026-12-15)
 
 The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch

@@ -1,0 +1,8 @@
+added = "2026-12-15"
+default = false
+description = "The pages' scripts, styles, fonts and images are served by the Interface's server crate"
+name = "ui-files"
+replaces = "tehas-industry:web-files"
+retire_by = "2027-03-15"
+seam = true
+state = "building"
