@@ -39,6 +39,16 @@ have: features.pure.js and flags.pure.js, the scripts of the feature flags.
 Only the names on the fixed list are served, and nothing is read from disk.
 This is for ui-files, which is still being built and off.
 
+A crate of its own, tehas-interface-auth, has people's sign-in, as industry
+has it: the sessions and their cookies, the one-use codes between the sites,
+the sign-in inside Obeya's frame, the answers under `/auth` and the gate's
+for who is not signed in. Who gets in is as before. It knows no provider:
+industry hands in the address that signs a person in and the trade of the
+code for the person, and whether a person may read a factory's repository.
+The server crate's router and door take the same sessions from it. It is for
+ui-signin, which is still being built and off, and unstable as the two crates
+above.
+
 ## [2.3.0-alpha.3] (2026-12-15)
 
 The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch
