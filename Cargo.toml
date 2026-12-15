@@ -37,7 +37,7 @@ tar = { version = "0.4", default-features = false }
 toml_edit = "0.22"
 
 [workspace.package]
-version = "2.2.0-alpha.2"
+version = "2.3.0-alpha.2"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"

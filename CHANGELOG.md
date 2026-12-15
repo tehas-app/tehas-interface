@@ -5,7 +5,11 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
-## [2.2.0-alpha.2] (2026-12-14)
+## [2.3.0-alpha.2] (2026-12-15)
+
+The Interface is on the 2.3 line from this release. v2.2.0 became the
+release that takes GitHub out of tehas-factory and tehas-industry, and
+the work planned for 2.2, the Interface with it, moved to 2.3.
 
 The first sync of the record: every copied file now follows
 tehas-industry v2.1.0-beta.6 (was v2.1.0-beta.2). The pages' tests gain
@@ -19,7 +23,12 @@ stray brace the wizard drop left there is filed as
 tehas-app/tehas-industry#2780 and returns to verbatim at the first tag
 carrying the fix.
 
-## [2.2.0-alpha.1] (2026-12-14)
+## [2.3.0-alpha.1] (2026-12-14)
+
+Tagged first as v2.2.0-alpha.1 and tagged again as v2.3.0-alpha.1 on the
+same commit, where the workspace version still reads 2.2.0-alpha.1. It
+has a tag and no GitHub release. The text below is as it was written,
+when the line was 2.2.
 
 The first release of the Interface, the UI layer leaving
 tehas-industry on the 2.2 line. An alpha: no compatibility promise, no
