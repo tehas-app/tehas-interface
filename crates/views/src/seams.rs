@@ -14,7 +14,9 @@ pub trait Registry: Send + Sync {
 
     /// The bridge's door, through which every annex's site is asked under
     /// its own `Host`. None when the workshop was told none: then nothing is
-    /// asked.
+    /// asked, and each annex's entry says `no door`. A workshop with no access
+    /// to ask with at all does not start the poll
+    /// ([`Kept::keep`](crate::view_lists::Kept::keep)).
     fn door(&self) -> Option<SocketAddr>;
 
     /// The annexes whose view site is served: registered with a release and
@@ -34,6 +36,10 @@ pub trait Registry: Send + Sync {
 /// here, the file against its index and the index against the set. These
 /// cannot be checked here and are the supplier's to hold:
 ///
+/// - **the folder of the copies is root's itself**, and all in it: who runs
+///   the sessions can neither write there nor rename anything aside. The
+///   supplier looks at each part of the way and then reads, and that is safe
+///   only where nobody can change the way in between;
 /// - the set is the one the apply wrote **beside** the copy, root's and out
 ///   of reach of who runs the sessions, never the one inside the copy;
 /// - **no link is followed**: not the folder of the copies, not the copy,
@@ -42,6 +48,11 @@ pub trait Registry: Send + Sync {
 ///   and anything else is None;
 /// - the pin is read when it is asked, not kept from the start, and is None
 ///   whenever it cannot be read.
+///
+/// The calls block, and are made in the async handler of the view site and
+/// while a page is drawn, several for one answer, as in industry. So each is
+/// a small read of the local disk: none waits for a network, another process
+/// or a lock held over one.
 pub trait Vouched: Send + Sync {
     /// The release tag the settings pin `annex` at now.
     fn pinned(&self, annex: &str) -> Option<String>;

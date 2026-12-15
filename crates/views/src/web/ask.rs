@@ -232,7 +232,14 @@ mod tests {
         assert!(matches!(raw, Raw::Ok(_)));
         let head = head.to_lowercase();
         assert!(head.contains("host: obeya.example.org"), "{head}");
-        assert!(!head.contains("x-industry-annex-key"), "{head}");
+        // Every header it sends: no key, whatever its name.
+        let names: Vec<&str> = head
+            .lines()
+            .skip(1)
+            .filter_map(|l| l.split_once(':'))
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, ["host"], "{head}");
     }
 
     #[tokio::test]

@@ -27,7 +27,7 @@
 //!
 //! The site reads no session and sets no cookie: it never reaches the
 //! gate, the sign-in or a table. It answers `GET` alone, with
-//! `default-src 'self'`, `nosniff`, a type from [`KINDS`] and a
+//! `default-src 'self'`, `nosniff`, a type from `KINDS` and a
 //! `frame-ancestors` of the landing and factory sites. Anything else, an
 //! annex this industry does not serve, one off or removed when the
 //! workshop started, a copy of a release the clone's pin moved away from,
@@ -104,7 +104,7 @@ const KEPT: &str = "public, max-age=31536000, immutable";
 const NOT_KEPT: &str = "no-store";
 
 /// The annex of the registry whose view site `first`, a host's first
-/// label, names: `<annex>-view` ([`settings::view::annex::VIEW_LABEL`]).
+/// label, names: `<annex>-view` (`VIEW_LABEL`).
 pub fn annex_of(registry: &dyn Registry, first: &str) -> Option<String> {
     registry
         .known()
@@ -196,7 +196,8 @@ const SEC_FETCH_MODE: &str = "sec-fetch-mode";
 /// The answer of annex `annex`'s view site (#2528): read from its copy
 /// in `views` when this workshop serves it, at the tag
 /// the settings clone pins now, framed only by `ancestors`, the landing site
-/// and the factories' sites. No session is read and no cookie set.
+/// and the factories' sites. No session is read and no cookie set. It reads
+/// the copy as it answers, and blocks for as long as `views` does.
 pub fn site(
     registry: &dyn Registry,
     views: &dyn Vouched,
@@ -849,6 +850,11 @@ mod tests {
         );
         assert_eq!(r.status(), StatusCode::OK);
         assert!(r.headers().get(header::SET_COOKIE).is_none());
+        // Framed by the origins handed in, and no other.
+        assert_eq!(
+            header(&r, header::CONTENT_SECURITY_POLICY),
+            Some(policy(&ancestors(), false).as_str())
+        );
         assert_eq!(body(r).await, SCRIPT);
         for path in [
             "/auth/signin",
@@ -864,6 +870,14 @@ mod tests {
         let off = Workshop::serving(&views, &[]);
         let r = door(&off, &ask("/plugin/room/dist/main.js", None));
         refused(r, "annex off").await;
+        // Off while the settings still pin it at the copy's tag.
+        let off = Workshop {
+            serving: Default::default(),
+            ..Workshop::serving(&views, &[(ANNEX, PINNED)])
+        };
+        assert_eq!(off.pinned(ANNEX).as_deref(), Some(PINNED));
+        let r = door(&off, &ask("/plugin/room/dist/main.js", None));
+        refused(r, "annex off, still pinned").await;
         // Pinned at another tag than the copy's: the same site answers
         // nothing (#2528).
         let moved = Workshop::serving(&views, &[(ANNEX, "v1.2.0")]);

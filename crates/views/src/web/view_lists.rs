@@ -535,7 +535,7 @@ impl Kept {
     /// Every part's kept list that is young at `now`, by the part's name:
     /// what the shell's bar draws its menu from, every registered annex's
     /// list and not one named part's (#2098, spec 7.2). An aged list is
-    /// dropped and said first, as [`Kept::get`] drops one.
+    /// dropped and said first, as `Kept::get` drops one.
     pub fn fresh(&self, now: i64) -> Vec<(String, view_list::Read)> {
         self.prune(now);
         lock(&self.lists)
@@ -856,6 +856,12 @@ impl Kept {
     /// [`view_list::POLL`] after, for as long as it is polled. The door is
     /// read from `registry` at each round, the annexes are those of
     /// [`Kept::set_annexes`], and `clock` gives the second.
+    ///
+    /// **Not to be started** by a workshop without Obeya's access, which
+    /// holds the bridge's door: industry's own poll returns at once there,
+    /// asks nothing and writes no file. That is not seen here. A `door` of
+    /// None is another case, access with no door told: the poll goes on and
+    /// says `no door` of each annex.
     pub async fn keep<C: Connect + Clone + Send + Sync + 'static>(
         &self,
         client: &Asker<C>,
@@ -2069,6 +2075,8 @@ mod vouched_tests {
             "a bad name"
         );
 
+        // The refusal of a link is industry's, behind `Vouched`: this holds
+        // the reader of these tests, and that its None gives no view.
         let d = testing::TestDir::new("workshop-vouched-link");
         let views = views_with(d.path(), ONE_VIEW, PINNED);
         let manifest = views.join(ANNEX).join("plugin/room/tehas-plugin.json");
@@ -2682,7 +2690,7 @@ mod vouched_tests {
         let d = testing::TestDir::new("workshop-vouched-app");
         let views = views_with(d.path(), ONE_VIEW, PINNED);
         let app = |annexes: &[(&str, &str)], signed: bool| Workshop {
-            signed,
+            domain: signed.then(|| "tehas".to_owned()),
             ..Workshop::serving(&views, annexes)
         };
         let plugin_views = |app: &Workshop| Kept::default().plugin_views(app, app);
@@ -2697,6 +2705,27 @@ mod vouched_tests {
         assert!(plugin_views(&oracle).is_empty());
         let unsigned = app(&[(ANNEX, PINNED)], false);
         assert!(plugin_views(&unsigned).is_empty());
+        // Off while the settings still pin it.
+        let pinned = Workshop {
+            pins: app(&[(ANNEX, PINNED)], true).pins,
+            ..app(&[], true)
+        };
+        assert_eq!(pinned.pinned(ANNEX).as_deref(), Some(PINNED));
+        assert!(plugin_views(&pinned).is_empty());
+        // A view site that is not an origin is framed nowhere.
+        for domain in [
+            "tehas/",
+            "tehas/x",
+            "tehas; script-src *",
+            "Tehas",
+            "tehas *",
+        ] {
+            let odd = Workshop {
+                domain: Some(domain.to_owned()),
+                ..app(&[(ANNEX, PINNED)], true)
+            };
+            assert!(plugin_views(&odd).is_empty(), "{domain:?}");
+        }
     }
 
     /// A plugin view the plant's list names that no vouched manifest of

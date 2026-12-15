@@ -117,12 +117,13 @@ fn read_plain(copy: &Path, parts: &[&str]) -> Option<Vec<u8>> {
 }
 
 /// A workshop as the two traits see it: the copies in `views`, the annexes
-/// whose view site it serves, each pinned at its tag, and whether a sign-in
-/// is set up, which gives it a landing site.
+/// whose view site it serves, the tag each annex is pinned at, served or not,
+/// and the domain of its sites, which it has with a sign-in set up.
 pub(crate) struct Workshop {
     pub(crate) views: PathBuf,
-    pub(crate) serving: BTreeMap<String, String>,
-    pub(crate) signed: bool,
+    pub(crate) serving: BTreeSet<String>,
+    pub(crate) pins: BTreeMap<String, String>,
+    pub(crate) domain: Option<String>,
     pub(crate) url: Option<String>,
     pub(crate) door: Option<SocketAddr>,
 }
@@ -133,11 +134,12 @@ impl Workshop {
     pub(crate) fn serving(views: &Path, annexes: &[(&str, &str)]) -> Workshop {
         Workshop {
             views: views.to_path_buf(),
-            serving: annexes
+            serving: annexes.iter().map(|(a, _)| (*a).to_owned()).collect(),
+            pins: annexes
                 .iter()
                 .map(|(a, tag)| ((*a).to_owned(), (*tag).to_owned()))
                 .collect(),
-            signed: true,
+            domain: Some("tehas".to_owned()),
             url: None,
             door: None,
         }
@@ -158,17 +160,18 @@ impl Registry for Workshop {
     }
 
     fn served(&self) -> BTreeSet<String> {
-        self.serving.keys().cloned().collect()
+        self.serving.clone()
     }
 
     fn view_site(&self, annex: &str) -> Option<String> {
-        self.signed.then(|| format!("http://{annex}-view.tehas"))
+        let domain = self.domain.as_ref()?;
+        Some(format!("http://{annex}-view.{domain}"))
     }
 }
 
 impl Vouched for Workshop {
     fn pinned(&self, annex: &str) -> Option<String> {
-        self.serving.get(annex).cloned()
+        self.pins.get(annex).cloned()
     }
 
     fn plugins(&self, annex: &str) -> Vec<String> {

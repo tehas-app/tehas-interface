@@ -23,12 +23,18 @@
 //! fault once, on stderr in the words of industry's journal, as the copied
 //! code does.
 //!
-//! Three things the caller holds, as in industry:
+//! What the caller holds, as in industry:
 //!
 //! - a list's `title` and `source.path` are a plant's own words. They are
 //!   free of characters that hide, and nothing more is checked of them: who
 //!   draws them escapes them, and links a path only when it stays on the
 //!   site;
+//! - what [`view_lists::Kept::fresh`] and [`view_lists::Kept::plugin_views`]
+//!   give is drawn for a person signed in only, and never on the sign-in's
+//!   own page. Nothing here asks who is reading;
+//! - a plugin's view is framed with a `sandbox` of `allow-scripts` alone, so
+//!   that its origin is opaque: no `allow-same-origin`, no forms, no pop-ups
+//!   and no navigation of the page around it;
 //! - a page that frames a [`view_lists::PluginView`] names
 //!   [`annex_view::scope`] of it in its `frame-src`, and no more than that;
 //! - the origins given to [`annex_view::site`] are origins and nothing more.
