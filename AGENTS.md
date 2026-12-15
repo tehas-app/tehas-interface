@@ -31,11 +31,13 @@ repository.
    copied file is recorded in `sync.toml` with its industry path, its
    sha256 at the sync tag and its mode (`verbatim`, or `edited` with a
    one-line reason) — the sync helper of A9 checks them.
-2. **Copy from a tag, read only.** The copy source is a tehas-industry
-   release tag, named in `sync.toml`. Read tehas-industry
+2. **Copy from a recorded commit, read only.** The copy source is a
+   tehas-industry release tag, or during the 2.3 alphas a commit of its
+   `v22_riphub` branch (the full sha, never the branch name), named in
+   `sync.toml`. Read tehas-industry
    (`/mnt/bulk/work/tehas-industry`) and tehas
    (`/mnt/bulk/work/tehas`) only with `git show <tag>:<path>` and
-   `git grep` at that tag. Never check out, switch or commit in those
+   `git grep` at that tag or commit. Never check out, switch or commit in those
    clones: other sessions work there.
 3. **No Interface crate depends on an industry crate.** Industry depends
    on the Interface. Render functions are pure: inputs to `String` or
@@ -61,7 +63,8 @@ repository.
 ## Releasing the Interface
 
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
-`-beta.N` or `-rc.N` on a commit of main. Pushing the tag runs
+`-beta.N` or `-rc.N` on a commit of main; a 2.3 alpha may be on a commit
+of branch `v2.3`, which may be broken, and then has a tag and no release. Pushing the tag runs
 `.github/workflows/release.yml`: it checks the tag against the workspace
 version, runs the gate strict (`GATE_STRICT=1 scripts/verify.sh`, where
 any skipped step is a failure), runs the property tests at their larger
