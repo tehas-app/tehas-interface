@@ -5,6 +5,11 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.3] (2026-12-15)
+
+The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch
+v2.3 and may be broken while GitHub leaves the cores.
+
 The page models arrive in a crate of their own, tehas-interface-model: the
 parts of `industry status --json` the pages draw, and what the landing page
 needs beside it. The landing page and its panels (the pools, the disk, the

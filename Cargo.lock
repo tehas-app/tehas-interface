@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-model"
-version = "2.3.0-alpha.2"
+version = "2.3.0-alpha.3"
 dependencies = [
  "chrono",
  "serde",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-pages"
-version = "2.3.0-alpha.2"
+version = "2.3.0-alpha.3"
 dependencies = [
  "askama",
  "chrono",
@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "tehas-interface-site"
-version = "2.3.0-alpha.2"
+version = "2.3.0-alpha.3"
 dependencies = [
  "askama",
  "chrono",
@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "2.3.0-alpha.2"
+version = "2.3.0-alpha.3"
 dependencies = [
  "flate2",
  "minisign-verify",
