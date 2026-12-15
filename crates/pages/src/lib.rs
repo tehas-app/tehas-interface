@@ -5,7 +5,7 @@
 //! its JSON, and in [`assets`] the pages' scripts and styles by names that
 //! hold a hash of their bytes. The landing page's panels are in [`pages`],
 //! [`alerts`], [`liveness_panel`] and [`record`] (P1), [`activity_panel`] and
-//! [`achievements_panel`] (P2), drawn from the models of
+//! [`achievements_panel`] (P2) and [`usage`] (P3), drawn from the models of
 //! `interface_model` (from tehas-industry at df6bec32). The axum server and
 //! its routes stay in industry; this crate only draws pages, from plain data
 //! in and markup out (the plan's section 4.1).
@@ -20,6 +20,7 @@ pub mod liveness_panel;
 pub mod pages;
 pub mod record;
 pub mod ticket_parts;
+pub mod usage;
 
 /// Where the pages' files lie on disk, for the tools that read them there
 /// — industry's oracle first (the plan's section 4.3).

@@ -15,6 +15,9 @@ The millwright's activity and the achievements are drawn here too, from
 models industry fills from its own state, with the markup industry draws. So
 is the address of a ticket the two panels link to, TicketLinks.
 
+The token panel follows: its models, read from the gate's `usage --json` and
+`live --json`, and its drawing, with the markup industry draws.
+
 The record now names a commit of tehas-industry's v22_riphub, df6bec32, in
 place of the tag v2.1.0-beta.6. No file copied before differs between them.
 

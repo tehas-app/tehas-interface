@@ -5,7 +5,8 @@
 //!
 //! [`status`] and its parts ([`alerts`], [`disk`], [`line`], [`liveness`])
 //! are read from industry's public status document. [`activity`] and
-//! [`achievements`] are its own state, which it converts. The structs here are
+//! [`achievements`] are its own state, which it converts. [`usage`] is read
+//! from the gate's `usage --json` and `live --json` (P3). The structs here are
 //! what the pages need beside them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,7 @@ pub mod disk;
 pub mod line;
 pub mod liveness;
 pub mod status;
+pub mod usage;
 
 /// Seconds since the epoch, or a span of them, as `decision::Seconds` is.
 pub type Seconds = i64;

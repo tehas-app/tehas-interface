@@ -3,3 +3,4 @@
 mod panels;
 mod status;
 mod ticket_links;
+mod usage;
