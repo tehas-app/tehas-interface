@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The core page table, `routes`, is unstable until the industry feature that
+# uses it ships, as the crate it is written in is (the plan's section 10.2,
+# M5).
+unstable-routes = ["dep:tehas-interface-routes"]
+
 [dependencies]
 askama.workspace = true
 # The pages' one `<time>`, `when`, reads the clock to format a moment.
@@ -21,8 +27,12 @@ interface-site = { package = "tehas-interface-site", path = "../site" }
 # The flag values cross from industry (F2).
 serde.workspace = true
 serde_json.workspace = true
+tehas-interface-routes = { path = "../routes", features = ["unstable-routes"], optional = true }
 
 [dev-dependencies]
+# This crate itself with the page table turned on, so the workspace's lints
+# and tests cover it with no flag on the command line.
+tehas-interface-pages = { path = ".", features = ["unstable-routes"] }
 # The prototype's oracle kit is checked against its hash list.
 sha2.workspace = true
 # The registries are held to .tehas/features.toml.

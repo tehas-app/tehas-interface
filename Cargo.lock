@@ -744,6 +744,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "tehas-interface-model",
+ "tehas-interface-pages",
+ "tehas-interface-routes",
  "tehas-interface-site",
  "toml_edit",
 ]

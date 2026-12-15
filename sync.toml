@@ -1463,3 +1463,19 @@ here = "crates/server/tests/it/files.rs"
 sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
 mode = "edited"
 reason = "the files a host site serves and does not, from the test of the ticket page on its host site; the rest stays in industry"
+
+# The page table (R3): industry's cases, which say what was asked for each
+# recorded answer above, and its server, which names every route. The table's
+# test reads both as text. They are never built, so they end in .txt.
+
+[[file]]
+industry = "crates/workshop/tests/it/route_snapshots.rs"
+here = "crates/pages/tests/fixtures/industry/route_snapshots.rs.txt"
+sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/pages/tests/fixtures/industry/web.rs.txt"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "verbatim"
