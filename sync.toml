@@ -1532,6 +1532,69 @@ sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
 reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, and a failed sign-in is among the answer's extensions and not logged"
 
+[[file]]
+industry = "crates/workshop-auth/tests/it/auth.rs"
+here = "crates/auth/tests/it/auth.rs"
+sha256 = "a33b8a3d7e9dd5fa3eb0e60452cc24b8435c98ca51cb1beb4948c7b450fd16c8"
+mode = "edited"
+reason = "use path workshop_auth:: to tehas_interface_auth::, nothing else"
+
+[[file]]
+industry = "crates/workshop-auth/tests/it/presence.rs"
+here = "crates/auth/tests/it/presence.rs"
+sha256 = "7b72f0d3ba6de01e78e397e6dcdb2117c929452b37a6c539547c1b4528aeb1b4"
+mode = "edited"
+reason = "use path workshop_auth:: to tehas_interface_auth::, nothing else"
+
+[[file]]
+industry = "crates/workshop-auth/tests/it/secrets.rs"
+here = "crates/auth/tests/it/secrets.rs"
+sha256 = "d8515543722e67abff488e379918628f88b22a2a1244ea3f203f845dd2afc4c6"
+mode = "edited"
+reason = "its samples are written here: redact's corpus stays in industry"
+
+[[file]]
+industry = "crates/redact/tests/it/secret.rs"
+here = "crates/auth/tests/it/secrets.rs"
+sha256 = "82b7d8be4788127741e396c4ad05fae1fd80d28d497337b37553b3b94bab69d1"
+mode = "edited"
+reason = "the two tests of Secret over the samples here; the third, of a holder that derives Debug, is the one of Person"
+
+[[file]]
+industry = "crates/workshop/tests/it/route_snapshots.rs"
+here = "crates/auth/tests/it/snapshots.rs"
+sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+mode = "edited"
+reason = "the /auth cases, four of the gate, the host site's first ask and the two of a frame's code, over the fake provider whose link is read as the recorded one; every other route's case stays in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/serve.rs"
+here = "crates/auth/tests/it/sign_in.rs"
+sha256 = "19e1adaac658255b7ff2cf3714b868784961c3388c40f980744aa4a72907200c"
+mode = "edited"
+reason = "the six tests of the sign-in that need no process, over the fake server; those of the secrets' files, the start-up refusals and the state on disk stay in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/web.rs"
+here = "crates/auth/tests/it/sign_in.rs"
+sha256 = "05ae4705e21d823bbdee8c6ed2e34126b32b0e6048b813952d4f1e3f9660e3c3"
+mode = "edited"
+reason = "the 503 of a sign-in that cannot start; the port's sentences stay in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/ticket_page.rs"
+here = "crates/auth/tests/it/host_site.rs"
+sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
+mode = "edited"
+reason = "what four tests of the host site ask of its cookies, its hand-off, its sign-out and the origin of a press; what they ask of the ticket page stays in industry"
+
+[[file]]
+industry = "crates/workshop/tests/it/obeya_api.rs"
+here = "crates/auth/tests/it/frame.rs"
+sha256 = "f34b9b59711276e64f0c040c85fe8dface94b533931fd73ba03d308eedd092a0"
+mode = "edited"
+reason = "the tests of the frame's page, the trade of its code and the end of a frame session; the annex's key and its other routes stay in industry"
+
 # The names a site's origin is made of: the [[const]] law holds each copy.
 [[const]]
 industry = "crates/settings/src/lib.rs"
