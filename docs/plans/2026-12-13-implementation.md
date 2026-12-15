@@ -9,12 +9,20 @@ was written, so read it this way:
   `v2.2.0-alpha.1` is tagged `v2.3.0-alpha.1`, on the same commit, and
   B2 tags `v2.3.0-alpha.2`.
 - `api/surface-2.2.txt` (B10) is `api/surface-2.3.txt`.
-- B3 to B9, the industry side of window B, wait for the v2.2.0 final:
-  that release rewrites the same workshop and page code in
-  tehas-industry. B10 to B12 follow them, so beta.1 waits too. The
-  surface command of B10 can be built before.
-- Before B4, B1 is done again from the industry release that 2.3 starts
-  from, and an alpha is tagged on it for industry to pin.
+- The cloning goes on while 2.2 is built (the owner, 2026-12-15). The
+  2.3 alphas are built on the 2.2 work: branch `v22_riphub` of
+  tehas-factory and tehas-industry. B3 to B9, the industry side of
+  window B, start from that branch.
+- The work lands on branch `v2.3` of this repository. That branch may be
+  completely broken while the GitHub parts move in the 2.2 build.
+- The Interface stays in alpha at least until 2.2 is in its betas, and
+  maybe until its late betas or release candidates. B10's freeze and
+  beta.1 wait for that.
+- The next syncs of the copied files (B1's step, done again) read
+  tehas-industry's `v22_riphub`. The record then names a commit of it,
+  not the branch, which moves. At `v2.3.0-alpha.2` the record names
+  `v2.1.0-beta.6`; no copied file or constant differed between that tag
+  and `v22_riphub` at df6bec32 on 2026-12-15.
 
 Status: draft, 2026-12-13, for review. Goes deeper than
 `docs/plans/2026-12-13-interface.md` and follows it. Where this page
