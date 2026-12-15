@@ -1105,3 +1105,76 @@ industry = "api/status.sample.json"
 here = "api/status.sample.json"
 sha256 = "84f0d9bc0a6bf46a2ec9d525c6d5e480fe41bc22ae2094d5cbf8b3eac5403fee"
 mode = "verbatim"
+
+# The page models (P1, plan 2): industry's public records, the fields the
+# pages draw, and the panels over them with their tests.
+
+[[file]]
+industry = "crates/wire/src/alerts.rs"
+here = "crates/model/src/alerts.rs"
+sha256 = "c8fb633f78a9ecb0b68c03bddd22b9461e73f04e4437f82394bae156636497df"
+mode = "edited"
+reason = "Alert::key left out: no page calls it"
+
+[[file]]
+industry = "crates/wire/src/disk.rs"
+here = "crates/model/src/disk.rs"
+sha256 = "11536521859386e7f571232cffcd3ff2a3527f078fe2cdf6a1fc432e51807ea2"
+mode = "edited"
+reason = "the fields and types no page draws left out: Fs::source, used and percent, State, Hold::at; human kept whole"
+
+[[file]]
+industry = "crates/wire/src/liveness.rs"
+here = "crates/model/src/liveness.rs"
+sha256 = "78d5bc9957bd5db3370b4b9e04a671bcfc646cc8173648afd113c54da7e20a40"
+mode = "edited"
+reason = "Part alone, without its factory field, which no page draws; Alert and Beat stay in industry"
+
+[[file]]
+industry = "crates/queue/src/line.rs"
+here = "crates/model/src/line.rs"
+sha256 = "602b7245f8887410c65008b20a211fa4f32530c8a9b5568da921c609e0ab41cd"
+mode = "edited"
+reason = "the record types alone (Counts, Slots, Queue, Shift, Holds, Record), field for field; the logic stays in industry"
+
+[[file]]
+industry = "crates/wire/src/line.rs"
+here = "crates/model/src/line.rs"
+sha256 = "2bed8388bddb1a3745a044ffe16ad4b6f1696792498afb5f4a368352ad7bbedc"
+mode = "edited"
+reason = "Line, field for field, beside the record types"
+
+[[file]]
+industry = "crates/wire/src/status.rs"
+here = "crates/model/src/status.rs"
+sha256 = "f3cbb910c15aec46a0885b30f79142c8fc2829007e857e9b8f3638cae24f7c3b"
+mode = "edited"
+reason = "View, Annex, Disk, Pool, Factory and the api version guard, with the fields the pages draw and no deny_unknown_fields (plan 2); the snapshot and the other rows stay in industry"
+
+[[file]]
+industry = "crates/wire/src/lib.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "154ac64bf4e81a6912f390b08a1f6472c379cc3e9a55f448e9b91904510a2c28"
+mode = "edited"
+reason = "Seconds and present; the module doc and LineRows written here"
+
+[[file]]
+industry = "crates/workshop-sync/src/board.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "2e03ac99c02d068307f06fa2a9c4d20fe5d8bc195d46879e7604fffa0ab79a22"
+mode = "edited"
+reason = "Known, with serde derives"
+
+[[file]]
+industry = "crates/settings/src/view/workshop.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "bfe7b129a5c0e3ebb724ff3a70eebdee5f744915b2a61dbdf2f2dfefb1bc4a04"
+mode = "edited"
+reason = "Endpoint, with serde derives"
+
+[[file]]
+industry = "crates/workshop/src/pages.rs"
+here = "crates/model/src/lib.rs"
+sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
+mode = "edited"
+reason = "ObeyaLinks, with derives"

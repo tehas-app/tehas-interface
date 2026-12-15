@@ -491,6 +491,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tehas-interface-model"
+version = "2.3.0-alpha.2"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tehas-interface-pages"
 version = "2.3.0-alpha.2"
 dependencies = [
