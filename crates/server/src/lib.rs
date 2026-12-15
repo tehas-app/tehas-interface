@@ -98,12 +98,36 @@
 //! the door cannot hold more, and to pass the event in parts would leave it
 //! with no place for a comment and no bound at all. The browser drops what
 //! it had of the event and connects again with its `last-event-id`.
+//!
+//! # The files
+//!
+//! [`h_asset`] answers for the scripts, styles, fonts and images the pages
+//! load, and [`h_ticket_asset`] for those of the ticket page alone, which is
+//! all a host site serves. They are core routes open to all:
+//! [`asset_routes`] and [`ticket_asset_routes`] name them, one for each path,
+//! each to be bound to its handler. No other path is a file: nothing is read
+//! from disk, and a path is only compared with the fixed list. The door's
+//! rules above do not hold here. These are industry's answers:
+//!
+//! - a file named by the hash of its bytes is kept for a year
+//!   (`public, max-age=31536000, immutable`), and goes out gzip to a browser
+//!   that takes it, with `vary: accept-encoding`;
+//! - any other, as a script under the plain name an import asks for, a font
+//!   or the favicon, is `no-cache` with an `etag` of its bytes, and a 304
+//!   while the browser holds them;
+//! - each is `nosniff`, and has no header of [`Given`];
+//! - a path that is no file, an old hash too, and any method but `GET`,
+//!   `HEAD` too, get a plain 404 from the handlers. In a [`Site`] they have no
+//!   route, so they go to [`Handlers::otherwise`].
 
 #![cfg(feature = "unstable-routes")]
 
 mod door;
+mod files;
+pub mod gzip;
 mod headers;
 mod key;
+pub mod modules;
 mod plants;
 mod problem;
 mod sessions;
@@ -111,6 +135,8 @@ mod site;
 mod stream;
 
 pub use door::{Clock, Given, Limits};
+use files::reply;
+pub use files::{asset_routes, h_asset, h_ticket_asset, ticket_asset_routes};
 pub use key::{DoorKey, ShortKey};
 pub use plants::{BadOrigin, BadUrl, Plant, Plants};
 pub use problem::Refusal;

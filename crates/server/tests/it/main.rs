@@ -3,7 +3,10 @@
 //! test says, so it can also break HTTP's rules.
 
 mod answers;
+mod files;
+mod gzip;
 mod headers;
+mod modules;
 mod refusals;
 mod signature;
 mod socket;
