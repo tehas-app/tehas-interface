@@ -726,6 +726,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tehas-interface-auth"
+version = "2.3.0-alpha.3"
+dependencies = [
+ "axum",
+ "base64",
+ "bytes",
+ "http-body-util",
+ "hyper-util",
+ "ring",
+ "serde_json",
+ "sha2",
+ "tehas-interface-auth",
+ "tehas-interface-pages",
+ "tehas-interface-routes",
+ "tehas-interface-server",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
 name = "tehas-interface-model"
 version = "2.3.0-alpha.3"
 dependencies = [
