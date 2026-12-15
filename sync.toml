@@ -932,7 +932,7 @@ industry = "crates/workshop/tests/it/main.rs"
 here = "crates/pages/tests/it/main.rs"
 sha256 = "89e9b350a63952c7afbaacc9400534bca7e144a6e403a2bef79ae1011a58364f"
 mode = "edited"
-reason = "thirteen modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14); flags is written here (F2)"
+reason = "thirteen modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14); feature_record and flags are written here (F2)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
