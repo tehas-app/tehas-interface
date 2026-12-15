@@ -44,6 +44,22 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - name: the tehas-industry checkout for the sync check
+        run: |
+          # cargo xtask sync check (A9) reads tehas-industry at the tag
+          # recorded in sync.toml, always with git show at that tag and
+          # never from a working tree: a blobless, no-checkout clone of the
+          # public repository answers it. Kept between runs like the node;
+          # a later run only fetches the tags.
+          dir=$HOME/.cache/tehas-interface-industry
+          if [ ! -d "$dir/.git" ]; then
+            rm -rf "$dir"
+            git clone --quiet --filter=blob:none --no-checkout \
+              https://github.com/tehas-app/tehas-industry "$dir"
+          else
+            git -C "$dir" fetch --quiet --tags origin || true
+          fi
+          echo "INDUSTRY_CHECKOUT=$dir" >> "$GITHUB_ENV"
       - name: the tag is the workspace version
         run: |
           [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
@@ -149,7 +165,7 @@ jobs:
           # islands' contract): the same run industry's release gate
           # starts at the tag attempt.
           cargo test -p tehas-interface-pages --test it --locked \
-            islands::the_property_files_run_at_the_larger_numbers
+            islands::the_property_files_run_at_their_larger_numbers
       - name: publish the release
         env:
           GH_TOKEN: ${{ github.token }}
