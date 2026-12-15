@@ -72,7 +72,7 @@ fn known() -> Known {
 /// The version both tests below hand in. `set_version` sets a `OnceLock`,
 /// so one name for the whole file: whichever test gets there first, the
 /// pages then read the same version and the foot writes it.
-const VERSION_UNDER_TEST: &str = "2.2.0-alpha.1-a6";
+pub const VERSION_UNDER_TEST: &str = "2.2.0-alpha.1-a6";
 
 #[test]
 fn escape_escapes() {

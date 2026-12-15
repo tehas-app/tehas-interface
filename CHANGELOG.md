@@ -32,6 +32,22 @@ one that has no body is sent with none, whatever the plant sends. Industry
 hands in who is signed in, where the plants are, the clock and the limits. It
 is unstable in the same way, and nothing uses it yet.
 
+The server crate also serves the files the pages load, with the answers
+industry gives: the same paths, types, cache rules, entity tags and gzip. On
+the chat and landing sites two files more are served, which industry does not
+have: features.pure.js and flags.pure.js, the scripts of the feature flags.
+Only the names on the fixed list are served, and nothing is read from disk.
+This is for ui-files, which is still being built and off.
+
+The core's page routes are a table, `routes` of tehas-interface-pages: for
+the landing site, the chat site and a factory's host site, each route
+industry answers there, with who may ask it and the name of its handler. A
+test holds it to industry's server source and its recorded answers: a route
+that comes, goes or is renamed there shows at the next sync, and so does an
+edit of the gate or of a handler whose checks the table names, but for those
+of a press on a ticket and what is checked in other files. It is behind
+`unstable-routes` too, and nothing uses it yet.
+
 A third, tehas-interface-views, holds the view lists and the annex views,
 copied from industry: the poll that asks each registered annex for its list
 and keeps it, the reading of a list, the views of an annex's embedded plugins

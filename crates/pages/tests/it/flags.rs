@@ -194,6 +194,9 @@ fn bar() -> pages::Shell {
 
 #[test]
 fn the_shell_carries_the_values_only_when_they_are_handed_in() {
+    // The pages are drawn twice and compared, and another test sets the version
+    // their foot shows: set it before the first.
+    pages::set_version(crate::pages::VERSION_UNDER_TEST);
     let handed = HandIn {
         flags: [Feature::UiDoor].into_iter().collect(),
         apis: "obeya=2.0,view-list=2.0".to_owned(),

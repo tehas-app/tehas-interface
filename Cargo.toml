@@ -23,9 +23,12 @@ members = [
 # builds one copy, chrono for the token panel (P3). The server's own stack
 # (R2: axum, bytes, futures-util, http-body-util, hyper-util, ring, tokio,
 # tower-service) is at the versions of industry's Cargo.lock, and only
-# crates/server takes it.
+# crates/server and, in part, crates/views (U2a) take it. So are base64 and
+# hyper, which the files the server serves brought (U1a): hyper for its names
+# of http's types alone. The tests of crates/views add hyper's http1 server.
 askama = { version = "0.14", default-features = false, features = ["config", "derive", "std"] }
 axum = { version = "0.8", default-features = false }
+base64 = "0.22"
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 # The xtask's vendoring (A3), each at industry's version and feature set at
@@ -34,6 +37,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
+hyper = { version = "1", default-features = false }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 minisign-verify = "0.2"
 ring = "0.17"
@@ -51,8 +55,7 @@ toml_edit = "0.22"
 tower-service = "0.3"
 # The view lists' check for characters that hide (U2a) reads Unicode's
 # format characters from it, at industry's version; only crates/views takes
-# it. Its tests' fake plants are hyper servers.
-hyper = { version = "1", features = ["http1", "server"] }
+# it.
 unicode-general-category = "1.1.0"
 
 [workspace.package]

@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-server"
-description = "The Interface's server side: an axum Router over the route table, and the forwarding door that passes a signed-in person's request to an annex's plant"
+description = "The Interface's server side: an axum Router over the route table, the pages' files, and the forwarding door that passes a signed-in person's request to an annex's plant"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,12 +13,18 @@ publish.workspace = true
 # frozen surface (the plan's section 10.2, M5).
 unstable-routes = [
     "dep:axum",
+    "dep:base64",
     "dep:bytes",
+    "dep:flate2",
     "dep:futures-util",
     "dep:http-body-util",
+    "dep:hyper",
     "dep:hyper-util",
+    "dep:interface-pages",
+    "dep:interface-site",
     "dep:ring",
     "dep:serde_json",
+    "dep:sha2",
     "dep:tehas-interface-routes",
     "dep:tokio",
     "dep:tower-service",
@@ -26,12 +32,20 @@ unstable-routes = [
 
 [dependencies]
 axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
 bytes = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 http-body-util = { workspace = true, optional = true }
+hyper = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
+# The files and their names (U1a), named as the code copied from industry
+# names them.
+interface-pages = { package = "tehas-interface-pages", path = "../pages", optional = true }
+interface-site = { package = "tehas-interface-site", path = "../site", optional = true }
 ring = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 tehas-interface-routes = { path = "../routes", features = ["unstable-routes"], optional = true }
 tokio = { workspace = true, optional = true }
 tower-service = { workspace = true, optional = true }

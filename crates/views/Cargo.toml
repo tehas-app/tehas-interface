@@ -39,7 +39,7 @@ unicode-general-category = { workspace = true, optional = true }
 # tests cover them with no flag on the command line.
 tehas-interface-views = { path = ".", features = ["unstable-routes"] }
 # The copied tests' fake plants are hyper servers on a socket.
-hyper = { workspace = true }
+hyper = { workspace = true, features = ["http1", "server"] }
 
 [lints]
 workspace = true
