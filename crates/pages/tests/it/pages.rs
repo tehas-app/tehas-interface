@@ -1,13 +1,73 @@
 //! The pages as plain data in and markup out, from the workshop's
-//! `tests/it/pages.rs` at v2.1.0-beta.2: the tests that call the moved
-//! `pages::` functions directly. The tests that answer through the router
-//! (`workshop::web::App`) and the tests that draw the staying half
-//! (`landing`, its `Landing` and `ObeyaLinks`, `pool_panel`, `factory_row`,
-//! `endpoints`, `features`, `disk_panel`, and the panels of usage, record
-//! and alerts) stay in industry with those functions. Every dropped test is
-//! named in the pull request that moved this file (tehas-interface#9).
+//! `tests/it/pages.rs`: the tests that call the `pages::` functions directly,
+//! the landing page and its panels among them. The tests that answer through
+//! the router (`workshop::web::App`), and those of the usage, activity and
+//! achievements panels, stay in industry with that code.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use interface_model::status::View;
+use interface_model::{Endpoint, Known};
+use serde_json::{Value, json};
 use tehas_interface_pages::pages;
+
+use crate::support::line::line_rows;
+
+/// The factory most tests run.
+const FACTORY: &str = "acme-web";
+
+fn seconds_now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn status() -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/status.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn snapshot(v: &Value) -> View {
+    serde_json::from_value(v.clone()).expect("a status")
+}
+
+/// `pages::landing` of the status as the gate printed it, with the line's
+/// table industry computes from it.
+fn landing_value(
+    status: Option<&Value>,
+    known: &Known,
+    chat: &[String],
+    opts: &pages::Landing,
+) -> String {
+    let status = status.map(snapshot);
+    let opts = pages::Landing {
+        line: status.as_ref().map(|s| line_rows(s, opts.now)),
+        obeya: opts.obeya.clone(),
+        login: opts.login.clone(),
+        now: opts.now,
+        domain: opts.domain.clone(),
+        usage: opts.usage.clone(),
+        activity: opts.activity.clone(),
+        achievements: opts.achievements.clone(),
+        shell: opts.shell.clone(),
+    };
+    pages::landing(status.as_ref(), known, chat, &opts)
+}
+
+/// `pages::features` of the status as the gate printed it.
+fn features_of(status: Option<&Value>) -> String {
+    pages::features(status.map(snapshot).as_ref())
+}
+
+fn known() -> Known {
+    Known {
+        factories: BTreeSet::from([
+            "acme-web".to_owned(),
+            "acme-api".to_owned(),
+            "acme-docs".to_owned(),
+        ]),
+        repos: BTreeMap::from([("acme-web".to_owned(), "acme/acme-web".to_owned())]),
+        endpoints: Vec::new(),
+    }
+}
 
 /// The version both tests below hand in. `set_version` sets a `OnceLock`,
 /// so one name for the whole file: whichever test gets there first, the
@@ -34,6 +94,739 @@ fn a_section_without_an_id_is_no_menu_item() {
         pages::tabs("<section id=\"a\"><h2>A</h2></section><section><h2>B</h2></section>"),
         "<a class=\"tab\" href=\"#a\">A</a>"
     );
+}
+
+/// The Tag column is what the loop enforces, read from `status.json` every
+/// 30 seconds. The settings held v0.10.2 for acme-web when the chat process
+/// started; a merged change to factory.toml reaches the page without a
+/// restart of the chat.
+#[test]
+fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
+    let mut s = status();
+    s["pools"][0]["factories"][0]["tag"] = serde_json::json!("v0.21.0");
+    s["pools"][0]["factories"][0]["installed"] = serde_json::json!("v0.21.0");
+    let html = landing_value(
+        Some(&s),
+        &known(),
+        &[FACTORY.to_owned()],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: 1793280030,
+            domain: Some("example.org".to_owned()),
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    assert!(html.contains("v0.21.0"), "{html}");
+    assert!(
+        !html.contains("v0.10.2"),
+        "not the startup settings: {html}"
+    );
+}
+
+/// Each factory Obeya is on for links to it, in a tab of its own, and no
+/// other factory does.
+#[test]
+fn the_landing_page_links_obeya_where_it_is_on() {
+    let opts = |obeya: Option<pages::ObeyaLinks>| pages::Landing {
+        line: None,
+        obeya,
+        login: None,
+        now: 1793280030,
+        domain: Some("example.org".to_owned()),
+        usage: String::new(),
+        activity: String::new(),
+        achievements: String::new(),
+        shell: None,
+    };
+    let html = landing_value(
+        Some(&status()),
+        &known(),
+        &[FACTORY.to_owned()],
+        &opts(Some(pages::ObeyaLinks {
+            origin: "http://obeya.example.org".to_owned(),
+            factories: BTreeSet::from([FACTORY.to_owned()]),
+        })),
+    );
+    let link = "<a href=\"http://obeya.example.org/f/acme-web/\" target=\"_blank\" \
+                rel=\"noopener\">Obeya ↗</a>";
+    assert!(html.contains(link), "{html}");
+    assert_eq!(
+        html.matches("http://obeya.example.org/").count(),
+        1,
+        "{html}"
+    );
+    let html = landing_value(
+        Some(&status()),
+        &known(),
+        &[FACTORY.to_owned()],
+        &opts(None),
+    );
+    assert!(!html.contains("Obeya"), "{html}");
+}
+
+/// A reported tag is text from a factory, and it goes through `escape` like
+/// everything else on the page.
+#[test]
+fn a_reported_tag_is_escaped() {
+    let mut s = status();
+    s["pools"][0]["factories"][0]["tag"] = serde_json::json!("v0.20.0");
+    s["pools"][0]["factories"][0]["installed"] =
+        serde_json::json!("v0.20.1<script>alert(1)</script>");
+    let html = landing_value(
+        Some(&s),
+        &known(),
+        &[FACTORY.to_owned()],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: 1793280030,
+            domain: Some("example.org".to_owned()),
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    assert!(
+        html.contains(
+            "<span class=\"problem\">at v0.20.1&lt;script&gt;alert(1)&lt;/script&gt;</span>"
+        ),
+        "{html}"
+    );
+    assert!(!html.contains("<script>alert"), "{html}");
+}
+
+#[test]
+fn landing_without_a_domain_has_no_links() {
+    let html = landing_value(
+        Some(&status()),
+        &known(),
+        &[FACTORY.to_owned()],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: 1793280030,
+            domain: None,
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    assert!(html.contains("acme-web"));
+    assert!(!html.contains("href=\"//"), "{html}");
+}
+
+#[test]
+fn the_endpoints_show_each_pools_url_and_models_and_no_key() {
+    let html = pages::endpoints(&[Endpoint {
+        pool: "main".to_owned(),
+        url: "http://gateway.tehas/main/v1".to_owned(),
+        models: vec!["qwen3.8-flash-next".to_owned(), "<x>".to_owned()],
+    }]);
+    assert!(html.contains("<h2>Endpoints</h2>"), "{html}");
+    assert!(
+        html.contains("<code>http://gateway.tehas/main/v1</code>"),
+        "{html}"
+    );
+    assert!(html.contains("qwen3.8-flash-next, &lt;x&gt;"), "{html}");
+    assert!(html.contains("sudo industry developer key"), "{html}");
+    assert!(!html.to_lowercase().contains("bearer"), "{html}");
+}
+
+/// The status with a part checked and a line, so the liveness and the line
+/// panels are drawn between the others, and the features and a disk with
+/// every step off, so the page's foot is drawn too.
+fn with_liveness_and_line() -> Value {
+    let mut s = status();
+    s["features"] = serde_json::json!(["millwright"]);
+    s["disk"] = hold(false);
+    s["liveness"] = serde_json::json!([
+        {"name": "workshop", "factory": null, "failing_since": null, "why": null}
+    ]);
+    s["lines"] = serde_json::json!([
+        {"factory": "acme-web", "record": null, "problem": "no line record read"}
+    ]);
+    s
+}
+
+#[test]
+fn the_landing_page_shows_pools_tokens_line_and_liveness_activity_endpoints_features_disk() {
+    let mut k = known();
+    k.endpoints = vec![Endpoint {
+        pool: "main".to_owned(),
+        url: "http://gateway.tehas/main/v1".to_owned(),
+        models: vec!["m".to_owned()],
+    }];
+    let html = landing_value(
+        Some(&with_liveness_and_line()),
+        &k,
+        &[],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: seconds_now(),
+            domain: None,
+            usage: "<section id=\"usage-mark\"></section>".to_owned(),
+            activity: "<section id=\"activity-mark\"></section>".to_owned(),
+            achievements: "<section id=\"achievements-mark\"></section>".to_owned(),
+            shell: None,
+        },
+    );
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {html}"))
+    };
+    assert!(at("Industry's last turn was") < at("<h2>Pool "), "{html}");
+    assert!(at("<h2>Pool ") < at("usage-mark"), "{html}");
+    assert!(at("usage-mark") < at("id=\"line\""), "{html}");
+    assert!(at("id=\"line\"") < at("id=\"liveness\""), "{html}");
+    assert!(at("id=\"liveness\"") < at("activity-mark"), "{html}");
+    assert!(at("activity-mark") < at("achievements-mark"), "{html}");
+    assert!(at("achievements-mark") < at("id=\"endpoints\""), "{html}");
+    assert!(at("id=\"endpoints\"") < at("id=\"features\""), "{html}");
+    assert!(at("id=\"features\"") < at("id=\"disk\""), "{html}");
+}
+
+/// The line and the liveness are one row of two: both inside the pair, the
+/// line first, and nothing else in it. The style sheet makes it two columns
+/// on a wide screen and one at the page's narrow breakpoint.
+#[test]
+fn the_line_and_the_liveness_share_a_row() {
+    let html = landing_value(
+        Some(&with_liveness_and_line()),
+        &known(),
+        &[],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: seconds_now(),
+            domain: None,
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    let pair = html
+        .split_once("<div class=\"pair\">")
+        .and_then(|(_, p)| p.split_once("</section>\n</div>\n"))
+        .map(|(p, _)| p)
+        .unwrap_or_else(|| panic!("{html}"));
+    assert_eq!(pair.matches("<section").count(), 2, "{pair}");
+    let line = pair.find("id=\"line\"").unwrap_or_else(|| panic!("{pair}"));
+    let live = pair
+        .find("id=\"liveness\"")
+        .unwrap_or_else(|| panic!("{pair}"));
+    assert!(line < live, "{pair}");
+
+    let css = include_str!("../../assets/chat.css");
+    assert!(
+        css.contains(
+            ".landing .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);"
+        ),
+        "two columns"
+    );
+    let narrow = css
+        .split_once("@media (max-width: 900px) {")
+        .and_then(|(_, m)| m.split_once("\n}"))
+        .map(|(m, _)| m)
+        .unwrap();
+    assert!(
+        narrow.contains(".landing .pair { grid-template-columns: minmax(0, 1fr); }"),
+        "{narrow}"
+    );
+}
+
+/// With only one of the two drawn, there is no row: the panel is a full
+/// width one as the others are.
+#[test]
+fn one_of_line_and_liveness_is_no_row() {
+    let mut s = with_liveness_and_line();
+    s["lines"] = json!([]);
+    let html = landing_value(
+        Some(&s),
+        &known(),
+        &[],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: seconds_now(),
+            domain: None,
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    assert!(html.contains("id=\"liveness\""), "{html}");
+    assert!(!html.contains("id=\"line\""), "{html}");
+    assert!(!html.contains("class=\"pair\""), "{html}");
+}
+
+#[test]
+fn each_section_with_an_id_is_a_menu_item_in_page_order() {
+    let mut k = known();
+    k.endpoints = vec![Endpoint {
+        pool: "main".to_owned(),
+        url: "http://gateway.tehas/main/v1".to_owned(),
+        models: vec!["m".to_owned()],
+    }];
+    let html = landing_value(
+        Some(&with_liveness_and_line()),
+        &k,
+        &[],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: seconds_now(),
+            domain: None,
+            usage: "<section class=\"panel\" id=\"usage\"><h2>Token use</h2></section>".to_owned(),
+            activity:
+                "<section class=\"panel\" id=\"activity\"><h2>Millwright activity</h2></section>"
+                    .to_owned(),
+            achievements:
+                "<section class=\"panel\" id=\"achievements\"><h2>Achievements</h2></section>"
+                    .to_owned(),
+            shell: None,
+        },
+    );
+    let nav = html
+        .split_once("<nav class=\"tabs\" aria-label=\"Sections\">")
+        .and_then(|(_, n)| n.split_once("</nav>"))
+        .map(|(n, _)| n)
+        .unwrap_or_else(|| panic!("{html}"));
+    let ids: Vec<&str> = nav
+        .split("href=\"#")
+        .skip(1)
+        .map(|h| h.split('"').next().unwrap())
+        .collect();
+    assert!(ids[0].starts_with("pool-"), "{nav}");
+    let pools = ids.iter().take_while(|i| i.starts_with("pool-")).count();
+    assert_eq!(
+        ids[pools..],
+        [
+            "usage",
+            "line",
+            "liveness",
+            "activity",
+            "achievements",
+            "endpoints",
+            "features",
+            "disk"
+        ],
+        "{nav}"
+    );
+    for id in &ids {
+        assert!(html.contains(&format!("id=\"{id}\"")), "{id}: {html}");
+    }
+    assert!(nav.contains(">Token use</a>"), "{nav}");
+    assert!(nav.contains(">Endpoints</a>"), "{nav}");
+}
+
+#[test]
+fn no_endpoints_draw_nothing() {
+    assert_eq!(pages::endpoints(&[]), "");
+    let html = landing_value(
+        Some(&status()),
+        &known(),
+        &[],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: seconds_now(),
+            domain: None,
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    assert!(!html.contains("Endpoints"), "{html}");
+}
+
+fn landing_drawn(status: &Value) -> String {
+    landing_value(
+        Some(status),
+        &known(),
+        &[],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: seconds_now(),
+            domain: None,
+            usage: String::new(),
+            activity: "<section id=\"activity-mark\"></section>".to_owned(),
+            achievements: String::new(),
+            shell: None,
+        },
+    )
+}
+
+#[test]
+fn the_landing_page_lists_industrys_features_at_the_bottom() {
+    let mut s = status();
+    s["features"] = serde_json::json!(["gateway", "millwright", "<x>"]);
+    let html = landing_drawn(&s);
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {html}"))
+    };
+    assert!(at("activity-mark") < at("id=\"features\""), "{html}");
+    assert!(html.contains("<li><code>gateway</code></li>"), "{html}");
+    assert!(html.contains("<li><code>millwright</code></li>"), "{html}");
+    assert!(html.contains("<code>&lt;x&gt;</code>"), "escaped: {html}");
+    assert!(html.contains("href=\"#features\">Features</a>"), "{html}");
+}
+
+#[test]
+fn a_status_without_features_draws_nothing_about_them() {
+    // The fixture is a status from before the list: it says nothing, and an
+    // empty list says nothing either, not that everything is off.
+    let old = status();
+    assert!(old.get("features").is_none());
+    for s in [old.clone(), {
+        let mut s = old;
+        s["features"] = serde_json::json!([]);
+        s
+    }] {
+        let html = landing_drawn(&s);
+        assert!(!html.contains("Features"), "{html}");
+        assert!(!html.contains("id=\"features\""), "{html}");
+    }
+    assert_eq!(features_of(None), "");
+}
+
+#[test]
+fn landing_has_a_sign_out_button_that_posts() {
+    let html = landing_value(
+        Some(&status()),
+        &known(),
+        &[FACTORY.to_owned()],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: 1793280030,
+            domain: None,
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    );
+    assert!(
+        html.contains("<form class=\"signout\" method=\"post\" action=\"/auth/signout\">"),
+        "{html}"
+    );
+}
+
+/// The landing page is drawn in the shell's view, as the prototype's
+/// shell holds every view (#2098): its own top bar and its panels are
+/// inside `#view`, and the page's script is not.
+#[test]
+fn the_landing_page_is_drawn_in_the_shells_view() {
+    let html = landing_drawn(&status());
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {html}"))
+    };
+    let view = at("<div class=\"shell-view\" id=\"view\">");
+    let end = view
+        + html[view..]
+            .find("</main>\n</div>")
+            .expect("the view ends after the page's main");
+    assert!(view < at("<header class=\"topbar\">"), "{html}");
+    assert!(at("<main class=\"landing\">") < end, "{html}");
+    assert!(!html[view..end].contains("<script"), "{html}");
+}
+
+#[test]
+fn landing_says_who_is_signed_in_before_sign_out() {
+    let opts = |login: Option<&str>| pages::Landing {
+        line: None,
+        obeya: None,
+        login: login.map(str::to_owned),
+        now: 1793280030,
+        domain: None,
+        usage: String::new(),
+        activity: String::new(),
+        achievements: String::new(),
+        shell: None,
+    };
+    let html = landing_value(
+        Some(&status()),
+        &known(),
+        &[FACTORY.to_owned()],
+        &opts(Some("octo-cat")),
+    );
+    assert!(
+        html.contains("<span class=\"who\">octo-cat</span><form class=\"signout\""),
+        "{html}"
+    );
+    // A login is GitHub's, and goes on the page as text.
+    let html = landing_value(Some(&status()), &known(), &[], &opts(Some("<b>")));
+    assert!(
+        html.contains("<span class=\"who\">&lt;b&gt;</span>"),
+        "{html}"
+    );
+    let html = landing_value(Some(&status()), &known(), &[], &opts(None));
+    assert!(!html.contains("class=\"who\""), "{html}");
+    assert!(!html.contains("{{who}}"), "{html}");
+}
+
+fn landing_of(s: &Value) -> String {
+    landing_value(
+        Some(s),
+        &known(),
+        &[FACTORY.to_owned()],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: 1793280030,
+            domain: Some("example.org".to_owned()),
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    )
+}
+
+/// A stuck factory shows as stuck with what each issue waits on, and not as
+/// held, whatever its held clock kept. A blocker is the factory's text and
+/// is escaped.
+#[test]
+fn the_landing_page_shows_a_stuck_factory_with_its_blockers() {
+    let mut s = status();
+    let api = &mut s["pools"][0]["factories"][1];
+    api["stuck"] = json!(true);
+    api["stuck_for"] = json!(1830);
+    api["blockers"] = json!([
+        "wait #1318: tehas:blocked holds it: #1211 is open",
+        "skip #664: <b>a planning session</b> is open on it",
+    ]);
+    let html = landing_of(&s);
+    for want in [
+        "stuck 1830 s: room and issues in line, nothing started",
+        "<li>wait #1318: tehas:blocked holds it: #1211 is open</li>",
+        "<li>skip #664: &lt;b&gt;a planning session&lt;/b&gt; is open on it</li>",
+    ] {
+        assert!(html.contains(want), "{want:?} not in {html}");
+    }
+    assert!(!html.contains("held 600 s"), "stuck, not held: {html}");
+    assert!(!html.contains("<b>a planning"), "{html}");
+}
+
+/// A stuck factory whose tehas does not say its blockers is still shown
+/// stuck, and the page says where to look.
+#[test]
+fn a_stuck_factory_with_no_blockers_says_where_to_look() {
+    let mut s = status();
+    s["pools"][0]["factories"][1]["stuck"] = json!(true);
+    s["pools"][0]["factories"][1]["stuck_for"] = json!(1830);
+    let html = landing_of(&s);
+    assert!(html.contains("stuck 1830 s"), "{html}");
+    assert!(html.contains("tehas dispatch --dry-run"), "{html}");
+}
+
+/// A factory not reported stuck shows nothing stuck, as one written before
+/// the field existed does.
+#[test]
+fn a_factory_not_stuck_shows_nothing_stuck() {
+    let mut s = status();
+    let html = landing_of(&s);
+    assert!(!html.contains("stuck"), "{html}");
+    s["pools"][0]["factories"][1]["stuck"] = json!(false);
+    s["pools"][0]["factories"][1]["stuck_for"] = json!(90);
+    let html = landing_of(&s);
+    assert!(!html.contains("stuck"), "{html}");
+    assert!(html.contains("held 600 s"), "{html}");
+}
+
+/// The landing page with `disk` as the loop wrote it under the status.
+fn landing_with_disk(disk: serde_json::Value) -> String {
+    let mut s = status();
+    s["disk"] = disk;
+    landing_value(
+        Some(&s),
+        &known(),
+        &[FACTORY.to_owned()],
+        &pages::Landing {
+            line: None,
+            obeya: None,
+            login: None,
+            now: 1793280030,
+            domain: None,
+            usage: String::new(),
+            activity: String::new(),
+            achievements: String::new(),
+            shell: None,
+        },
+    )
+}
+
+/// A hold as `industry status --json` writes it: every field, null where
+/// the loop did not know it.
+fn hold(holding: bool) -> serde_json::Value {
+    serde_json::json!({
+        "host": "tehas",
+        "holding": holding,
+        "why": "the pool's disk is 86% in use with 14.0 GiB free, over the hold line",
+        "at": 1793280000,
+        "stale": false,
+        "fs": {"source": "/srv/pool", "mount": "/mnt/pool", "total": 107374182400u64, "free": 15032385536u64},
+    })
+}
+
+#[test]
+fn the_page_says_whether_a_disk_hold_is_in_force() {
+    let html = landing_with_disk(hold(true));
+    assert!(html.contains("id=\"disk\""), "{html}");
+    assert!(
+        html.contains("Hold in force: every factory has a limit of 0"),
+        "{html}"
+    );
+    assert!(html.contains("Running cycles go on"), "{html}");
+    assert!(html.contains("<b>tehas</b>"), "{html}");
+    assert!(html.contains("14.0 GiB free of 100.0 GiB"), "{html}");
+    // At the foot of the page; the banner at the top points to it.
+    assert!(html.find("id=\"pool-") < html.find("id=\"disk\""), "{html}");
+
+    let html = landing_with_disk(hold(false));
+    assert!(html.contains("No hold"), "{html}");
+    assert!(!html.contains("Hold in force"), "{html}");
+}
+
+/// A block that lacks a field, or has one of the wrong kind, is no status:
+/// the page never defaults `holding`, `fs` or `host` to say all is well, and
+/// keeps the last status that read.
+#[test]
+fn a_partial_disk_hold_is_no_status() {
+    let reads = |d: Value| {
+        let mut s = status();
+        s["disk"] = d;
+        serde_json::from_value::<View>(s).is_ok()
+    };
+    assert!(reads(hold(true)));
+    for key in ["holding", "why", "host", "stale", "fs"] {
+        let mut d = hold(true);
+        d.as_object_mut().unwrap().remove(key);
+        assert!(!reads(d), "{key}");
+    }
+    for key in ["mount", "free", "total"] {
+        let mut d = hold(false);
+        d["fs"].as_object_mut().unwrap().remove(key);
+        assert!(!reads(d), "fs.{key}");
+    }
+    let mut d = hold(false);
+    d["holding"] = serde_json::json!("no");
+    assert!(!reads(d), "a holding that is no bool");
+    // A status from a loop that still carried the pause step reads.
+    let mut d = hold(false);
+    d["pause"] = serde_json::json!("on");
+    assert!(reads(d), "the gone pause step is read past");
+}
+
+/// Null is a field the loop did not know, not a field missing: a disk the
+/// guard could not read, and a host whose name was not read, are said.
+#[test]
+fn the_page_says_what_the_loop_did_not_know() {
+    let mut d = hold(true);
+    d["fs"] = serde_json::Value::Null;
+    d["host"] = serde_json::Value::Null;
+    d["stale"] = serde_json::json!(true);
+    let html = landing_with_disk(d);
+    assert!(html.contains("Hold in force"), "{html}");
+    assert!(html.contains("a host whose name was not read"), "{html}");
+    assert!(html.contains("The guard's finding is stale"), "{html}");
+    assert!(!html.contains("free of"), "{html}");
+}
+
+/// The host's name, the mount and the reason are text from the host, and go
+/// through `escape` wherever they are shown.
+#[test]
+fn the_disk_panel_escapes_the_host() {
+    let mut d = hold(true);
+    d["host"] = serde_json::json!("<img src=x onerror=alert(1)>");
+    d["fs"]["mount"] = serde_json::json!("/mnt/<b>pool");
+    d["why"] = serde_json::json!("full & <i>held</i>");
+    let html = landing_with_disk(d);
+    assert!(!html.contains("<img src=x"), "{html}");
+    assert!(
+        html.contains("&lt;img src=x onerror=alert(1)&gt;"),
+        "{html}"
+    );
+    assert!(html.contains("/mnt/&lt;b&gt;pool"), "{html}");
+    assert!(
+        html.contains("full &amp; &lt;i&gt;held&lt;/i&gt;"),
+        "{html}"
+    );
+}
+
+/// A status from a loop older than the hold says nothing of the disk, and
+/// the page shows no panel rather than a guess.
+#[test]
+fn no_disk_in_the_status_is_no_panel() {
+    let html = landing_with_disk(serde_json::Value::Null);
+    assert!(!html.contains("id=\"disk\""), "{html}");
+}
+
+/// The Disk panel's head says whether the guard holds.
+#[test]
+fn the_disk_panel_head_says_the_hold() {
+    let html = landing_with_disk(hold(true));
+    assert!(html.contains("<span>holding</span>"), "{html}");
+    let html = landing_with_disk(hold(false));
+    assert!(html.contains("<span>no hold</span>"), "{html}");
+}
+
+/// The disk guard's banner at the top of the landing page, or None when
+/// there is none: the section with the guard's heading, before the pools.
+fn disk_banner(disk: serde_json::Value) -> Option<String> {
+    let html = landing_with_disk(disk);
+    let at = html.find("<h2>The disk guard is on</h2>")?;
+    let start = html[..at].rfind("<section").unwrap();
+    let end = at + html[at..].find("</section>").unwrap();
+    assert!(start < html.find("id=\"pool-").unwrap(), "{html}");
+    assert!(html[start..at].contains("role=\"alert\""), "{html}");
+    Some(html[start..end].to_owned())
+}
+
+#[test]
+fn a_hold_is_a_banner_that_links_to_the_disk_panel() {
+    let b = disk_banner(hold(true)).expect("a banner");
+    assert!(b.contains("href=\"#disk\""), "{b}");
+    assert!(
+        b.contains("Hold</b>: every factory has a limit of 0"),
+        "{b}"
+    );
+}
+
+/// The gone pause step makes no banner, whatever an older loop wrote.
+#[test]
+fn every_disk_step_off_is_no_banner() {
+    assert_eq!(disk_banner(hold(false)), None);
+    for step in ["on", "unknown", "off"] {
+        let mut d = hold(false);
+        d["pause"] = serde_json::json!(step);
+        assert_eq!(disk_banner(d), None, "{step}");
+    }
+    assert_eq!(disk_banner(serde_json::Value::Null), None);
 }
 
 #[test]
@@ -114,15 +907,24 @@ fn the_version_is_handed_in_and_the_foot_writes_it() {
 
 /// Every page is a template, and what it is given goes on the page as text,
 /// escaped as a panel built in code escapes it. Nothing of the template's
-/// own syntax is left for a browser to see. (Written for here: industry's
-/// test drew the landing page too and read `pages::VERSION` — `landing`
-/// and its `Landing` stay in industry, and the version is handed in with
-/// `set_version`, so the drawn set is the seven pages the Interface owns.)
+/// own syntax is left for a browser to see. (Industry's test read
+/// `pages::VERSION`; here the version is handed in with `set_version`.)
 #[test]
 fn every_page_writes_what_it_is_given_as_text() {
     pages::set_version(VERSION_UNDER_TEST);
     let bad = "\"><b>'&";
     let text = "&quot;&gt;&lt;b&gt;&#39;&amp;";
+    let opts = pages::Landing {
+        line: None,
+        obeya: None,
+        login: Some(bad.to_owned()),
+        now: 1793280030,
+        domain: Some(bad.to_owned()),
+        usage: String::new(),
+        activity: String::new(),
+        achievements: String::new(),
+        shell: None,
+    };
     let pages = [
         pages::chat(Some(bad), None),
         pages::signin(bad, None),
@@ -130,6 +932,7 @@ fn every_page_writes_what_it_is_given_as_text() {
         pages::ticket_at(pages::TicketHome::Host, bad, 7, Some(bad), None),
         pages::factory(bad, "", "", true, None),
         pages::milestones(bad, Some(bad), None),
+        landing_value(Some(&status()), &known(), &[FACTORY.to_owned()], &opts),
     ];
     for html in pages {
         assert!(html.contains(text), "{html}");

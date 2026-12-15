@@ -2,10 +2,13 @@
 //! A test file of its own would link a program of its own, with every
 //! dependency in it again.
 
+mod alerts;
 mod browser;
 mod islands;
 mod kit;
+mod liveness;
 mod pages;
 mod prototype_kit;
+mod record;
 mod support;
 mod ticket_parts;

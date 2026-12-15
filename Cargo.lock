@@ -506,6 +506,7 @@ dependencies = [
  "chrono",
  "serde_json",
  "sha2",
+ "tehas-interface-model",
  "tehas-interface-site",
 ]
 

@@ -1,12 +1,9 @@
 //! The pages and the files they load, built into the binary so the chat
-//! needs nothing beside it at run time. This is the moving half of
-//! industry's `crates/workshop/src/pages.rs` at v2.1.0-beta.2 (the plan's
-//! section 1.3): the page structs and their render functions, the shell's
-//! bar, the files the pages load, and the landing page's template over a
-//! body drawn elsewhere. The functions that read the factory's own state
-//! — the landing body, the pool and disk panels, the endpoints, the
-//! features — stay in industry until the page models come (the plan's
-//! sections 1.3 and 2).
+//! needs nothing beside it at run time, and the landing page, drawn here
+//! from the page models of `interface_model`, which industry fills from what
+//! `industry status --json` printed last. This is industry's
+//! `crates/workshop/src/pages.rs` (the plan's sections 1.3 and 2) without
+//! `TicketLinks`, which comes with the activity and achievements panels (P2).
 //!
 //! Each page is an askama template under `assets/`, checked when the crate
 //! compiles. The template escapes every value it writes with
@@ -18,6 +15,13 @@
 use std::fmt::Write as _;
 
 use askama::Template;
+
+use interface_model::disk::human;
+use interface_model::status::{Factory, Pool, View};
+use interface_model::{Endpoint, Known, LineRows};
+
+/// Where Obeya is, as [`Landing`] takes it.
+pub use interface_model::ObeyaLinks;
 
 /// The release these pages belong to, handed in with [`set_version`]:
 /// industry's version, which is what its release is tagged with. A
@@ -344,6 +348,136 @@ pub fn cut_to_words(words: &[&str], limit: usize, ellipsis: bool) -> (String, bo
     (out, true)
 }
 
+/// One factory's allowance and why, as `industry status` words it.
+fn allowance(f: &Factory) -> String {
+    let decided = match (f.cycles, f.plan, f.why.as_deref()) {
+        (Some(c), Some(plan), Some(why)) => format!(
+            "{c} {}, plan {}: {}",
+            if c == 1 { "cycle" } else { "cycles" },
+            if plan { "on" } else { "off" },
+            escape(why)
+        ),
+        _ => "<span class=\"quiet\">not decided yet</span>".to_owned(),
+    };
+    if f.stuck {
+        return format!("{decided} {}", stuck(f));
+    }
+    match f.held {
+        held if held > 0 => format!("{decided} (held {held} s)"),
+        _ => decided,
+    }
+}
+
+/// A stuck factory: room, issues in line, and nothing started. Not held,
+/// whatever its held clock kept. Its blockers when its tehas says them, and
+/// where to find them when it does not.
+fn stuck(f: &Factory) -> String {
+    let secs = f.stuck_for;
+    let blockers = &f.blockers;
+    let list = if blockers.is_empty() {
+        "<span class=\"quiet\">its tehas does not say what each issue waits on: \
+         <code>tehas dispatch --dry-run</code> does</span>"
+            .to_owned()
+    } else {
+        let items: String = blockers
+            .iter()
+            .map(|b| format!("<li>{}</li>", escape(b)))
+            .collect();
+        format!("<ul class=\"blockers\">{items}</ul>")
+    };
+    format!(
+        "<span class=\"problem\">stuck {secs} s: room and issues in line, nothing started</span>{list}"
+    )
+}
+
+fn factory_row(
+    f: &Factory,
+    known: &Known,
+    chat: &[String],
+    domain: Option<&str>,
+    obeya: Option<&ObeyaLinks>,
+) -> String {
+    let name = f.name.as_str();
+    let e = escape(name);
+    // The tag is what the loop enforces. A machine that reports another one
+    // is drift, and says so beside it.
+    let tag = match f.tag.as_str() {
+        "" => "<span class=\"quiet\">unknown</span>".to_owned(),
+        t => {
+            let at = format!("<span class=\"tag\">{}</span>", escape(t));
+            match f.installed.as_deref() {
+                Some(runs) if runs != t => {
+                    format!("{at}<span class=\"problem\">at {}</span>", escape(runs))
+                }
+                _ => at,
+            }
+        }
+    };
+    let problem = f.problem.as_deref().map_or_else(String::new, |p| {
+        format!("<span class=\"problem\">{}</span>", escape(p))
+    });
+    let mut links = String::new();
+    if let Some(d) = domain {
+        let d = escape(d);
+        let _ = write!(
+            links,
+            "<a href=\"//{e}.{d}/\" target=\"_blank\" rel=\"noopener\">dashboard ↗</a>"
+        );
+        if chat.iter().any(|c| c == name) {
+            let _ = write!(links, "<a href=\"//chat.{d}/#{e}\">chat</a>");
+        }
+    }
+    if let Some(o) = obeya.filter(|o| o.factories.contains(name)) {
+        let _ = write!(
+            links,
+            "<a href=\"{}/f/{e}/\" target=\"_blank\" rel=\"noopener\">Obeya ↗</a>",
+            escape(&o.origin)
+        );
+    }
+    if known.factories.contains(name) {
+        // Token spend is shown here only, not on the dashboard (#829).
+        let _ = write!(links, "<a href=\"/factory/{e}\">tokens</a>");
+    }
+    format!(
+        "<tr><td data-label=\"Factory\"><b>{e}</b>{problem}</td><td data-label=\"Tag\">{tag}</td>\
+         <td data-label=\"Priority\">{}</td><td data-label=\"Running\">{}</td>\
+         <td data-label=\"Allowance\">{}</td><td data-label=\"Links\">{links}</td></tr>\n",
+        escape(&f.priority),
+        f.running,
+        allowance(f),
+    )
+}
+
+fn pool_panel(
+    p: &Pool,
+    known: &Known,
+    chat: &[String],
+    domain: Option<&str>,
+    obeya: Option<&ObeyaLinks>,
+) -> String {
+    let factories = &p.factories;
+    let running: u64 = factories.iter().map(|f| u64::from(f.running)).sum();
+    let ceiling = p.ceiling;
+    let rows: String = factories
+        .iter()
+        .map(|f| factory_row(f, known, chat, domain, obeya))
+        .collect();
+    let rows = if rows.is_empty() {
+        "<tr><td colspan=\"6\" class=\"quiet\">No factory in this pool.</td></tr>\n".to_owned()
+    } else {
+        rows
+    };
+    format!(
+        "<section class=\"panel\" id=\"pool-{name}\">\n<div class=\"panel-head\"><h2>Pool {name}</h2>\
+         <span>{running} of {ceiling} cycles running · max wait {} s</span></div>\n\
+         <div class=\"table-wrap\"><table>\n\
+         <thead><tr><th>Factory</th><th>Tag</th><th>Priority</th><th>Running</th>\
+         <th>Allowance</th><th>Links</th></tr></thead>\n<tbody>\n{rows}</tbody></table></div>\n</section>\n",
+        p.max_wait,
+        name = escape(&p.name),
+    )
+}
+
 /// One factory's page: its name and `usage`, the token panel, drawn already
 /// from what that factory may see. No link: it opens in a frame on the
 /// factory's own dashboard, where no other page of this site can show.
@@ -414,6 +548,62 @@ pub fn releases(name: &str, tickets: Option<&str>, shell: Option<&Shell>) -> Str
     })
 }
 
+/// The endpoints a person points a tool at: each pool's base URL and its
+/// models. No key and no person: the page has no login. Nothing at all when
+/// there are none, so the page never shows a URL that does not answer.
+pub fn endpoints(list: &[Endpoint]) -> String {
+    if list.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "<section class=\"panel endpoints\" id=\"endpoints\"><div class=\"panel-head\">\
+         <h2>Endpoints</h2><span>For tools on your own machine</span></div>\n<dl class=\"pad\">",
+    );
+    for e in list {
+        let models = if e.models.is_empty() {
+            "no models".to_owned()
+        } else {
+            e.models
+                .iter()
+                .map(|m| escape(m))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let _ = write!(
+            out,
+            "<dt>{}</dt><dd><code>{}</code><br>{models}</dd>",
+            escape(&e.pool),
+            escape(&e.url)
+        );
+    }
+    out.push_str(
+        "</dl>\n<p class=\"lede pad\">Give a tool the base URL and your own key. What you \
+         use counts toward your project. Ask the owner for a key: \
+         <code>sudo industry developer key &lt;name&gt;</code> on the host.</p></section>\n",
+    );
+    out
+}
+
+/// The optional parts industry runs, as the last `industry status --json`
+/// names them under `features`. Nothing at all when it names none: a status
+/// from a loop older than the list carries none, and that does not mean
+/// everything is off. A factory's own features are its tehas's, not these.
+pub fn features(status: Option<&View>) -> String {
+    let names = status.map_or(&[][..], |s| s.features.as_slice());
+    if names.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "<section class=\"panel features\" id=\"features\"><div class=\"panel-head\">\
+         <h2>Features</h2><span>Switched on in industry.toml</span></div>\n<ul class=\"pad\">",
+    );
+    for n in names {
+        let _ = write!(out, "<li><code>{}</code></li>", escape(n));
+    }
+    out.push_str("</ul></section>\n");
+    out
+}
+
 /// A menu item for each section of `body` that has an id, named by its
 /// first heading, in the order they are drawn.
 pub fn tabs(body: &str) -> String {
@@ -445,12 +635,146 @@ pub fn tabs(body: &str) -> String {
     out
 }
 
+/// The disk guard's panel: whether a hold is in force on the host, and why.
+/// Nothing when the status says nothing of the disk, as from a loop older
+/// than the hold. Every value from the status is escaped, the host's name
+/// among them.
+fn disk_panel(status: &View) -> String {
+    let Some(d) = &status.disk else {
+        return String::new();
+    };
+    let h = &d.hold;
+    let host = d.host.as_deref().map_or_else(
+        || "<span class=\"quiet\">a host whose name was not read</span>".to_owned(),
+        |n| format!("<b>{}</b>", escape(n)),
+    );
+    let state = if h.holding {
+        "<span class=\"problem\">Hold in force: every factory has a limit of 0. \
+         Running cycles go on; no new one starts.</span>"
+    } else {
+        "No hold: the factories start cycles as the pools allow."
+    };
+    let fs = h.fs.as_ref().map_or_else(String::new, |f| {
+        format!(
+            " <code>{}</code>: {} free of {}.",
+            escape(&f.mount),
+            human(f.free),
+            human(f.total)
+        )
+    });
+    let stale = if h.stale {
+        " <span class=\"problem\">The guard's finding is stale.</span>"
+    } else {
+        ""
+    };
+    let body = format!(
+        "<p class=\"lede pad\">{host}:{fs} {state}</p>\n\
+         <p class=\"lede pad\">{}.{stale}</p>\n",
+        escape(&h.why)
+    );
+    let head = if h.holding { "holding" } else { "no hold" };
+    format!(
+        "<section class=\"panel\" id=\"disk\">\n<div class=\"panel-head\"><h2>Disk</h2>\
+         <span>{head}</span></div>\n{body}</section>\n"
+    )
+}
+
+/// The landing page: the pools and their ceilings, and each factory with
+/// its tag, priority, allowance and why it is held, from `status`, the last
+/// `industry status --json`, read at `now`. With `domain`, each factory
+/// links to its dashboard and, when it is one of `chat`, to its tab there.
+/// The page opens with how long ago industry last turned, then the banners
+/// (`alerts::banners`): the disk guard's when a hold is on or not known,
+/// and one per factory with alerts. Then the pools with their
+/// factories and the token panel, then the line's record and the workshop's
+/// liveness side by side, then millwright's activity and the achievements.
+/// The panels of `opts` come drawn already. The endpoints, the features
+/// industry runs and the disk guard's panel come last.
+pub struct Landing {
+    /// When the page is drawn, in seconds since the epoch.
+    pub now: i64,
+    /// The host the page was asked for, which the links are built from.
+    pub domain: Option<String>,
+    pub usage: String,
+    pub activity: String,
+    pub achievements: String,
+    /// The GitHub login of who is signed in, shown beside Sign out.
+    pub login: Option<String>,
+    /// The line's table, which industry computes from the status's `lines`
+    /// at `now`: the rows are its queue's logic. None draws no panel.
+    pub line: Option<LineRows>,
+    /// Obeya, when it runs: each factory it is on for links to it.
+    pub obeya: Option<ObeyaLinks>,
+    /// The shell's bar over the page (#2098).
+    pub shell: Option<Shell>,
+}
+
+pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Landing) -> String {
+    let mut body = String::new();
+    if let Some(at) = status.map(|s| s.at) {
+        let _ = writeln!(
+            body,
+            "<p class=\"lede\">Industry's last turn was {} s ago.</p>",
+            opts.now.saturating_sub(at).max(0)
+        );
+    }
+    body.push_str(&crate::alerts::banners(status, opts.now));
+    match status {
+        None => body.push_str(
+            "<section class=\"panel\"><div class=\"panel-head\"><h2>Factories</h2></div>\
+             <p class=\"lede pad\">Industry's status has not been read yet. \
+             It is read every 30 seconds.</p></section>\n",
+        ),
+        Some(s) => {
+            let pools = &s.pools;
+            if pools.is_empty() {
+                body.push_str("<p class=\"lede\">No pools.</p>\n");
+            }
+            for p in pools {
+                body.push_str(&pool_panel(
+                    p,
+                    known,
+                    chat,
+                    opts.domain.as_deref(),
+                    opts.obeya.as_ref(),
+                ));
+            }
+        }
+    }
+    body.push_str(&opts.usage);
+    let line = crate::record::panel(opts.line.as_ref());
+    let liveness = crate::liveness_panel::panel(status, opts.now);
+    if line.is_empty() || liveness.is_empty() {
+        body.push_str(&line);
+        body.push_str(&liveness);
+    } else {
+        let _ = write!(body, "<div class=\"pair\">\n{line}{liveness}</div>\n");
+    }
+    body.push_str(&opts.activity);
+    body.push_str(&opts.achievements);
+    body.push_str(&endpoints(&known.endpoints));
+    body.push_str(&features(status));
+    // Last: the banner at the top says when a hold is on.
+    if let Some(s) = status {
+        body.push_str(&disk_panel(s));
+    }
+    let domain = opts.domain.as_deref();
+    render(&LandingPage {
+        // The name, without the port the links keep.
+        title: domain.map_or("Industry", |d| d.split(':').next().unwrap_or(d)),
+        tabs: &tabs(&body),
+        chat: domain.filter(|_| !chat.is_empty()),
+        login: opts.login.as_deref(),
+        body: &body,
+        shell: opts.shell.as_ref(),
+    })
+}
+
 /// The landing page: the name `title`, the section menu `tabs` drawn from
 /// the body by [`tabs`], the host the chat site's link is built from, who
 /// is signed in, the drawn `body`, and the shell's bar over the page.
-/// Industry's `landing` draws `body` from its own status and hands it
-/// here, since the template struct below is private (the plan's section
-/// 1.3).
+/// For a caller that draws `body` itself; [`landing`] draws it from the page
+/// models.
 pub fn landing_page(
     title: &str,
     tabs: &str,

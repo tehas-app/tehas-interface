@@ -5,6 +5,15 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+The page models arrive in a crate of their own, tehas-interface-model: the
+parts of `industry status --json` the pages draw, and what the landing page
+needs beside it. The landing page and its panels (the pools, the disk, the
+endpoints, the features, the liveness, the alert banners and the line) are
+drawn in tehas-interface-pages from them, with the markup industry draws.
+
+The record now names a commit of tehas-industry's v22_riphub, df6bec32, in
+place of the tag v2.1.0-beta.6. No file copied before differs between them.
+
 ## [2.3.0-alpha.2] (2026-12-15)
 
 The Interface is on the 2.3 line from this release. v2.2.0 became the
