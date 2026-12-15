@@ -88,12 +88,13 @@ fn made_id() -> Option<HeaderValue> {
 
 /// What a person is sent with a plant's answer of the type `kind`: the short
 /// list, under the site's own headers, `site`, and what the door writes
-/// itself on top. `bodiless` is an answer that says a length it does not send.
+/// itself on top. `length` is whether it says the plant's length: only of a
+/// body that a `GET` would bring and this answer does not.
 pub(crate) fn to_person(
     plant: &HeaderMap,
     site: &HeaderMap,
     kind: Option<&'static str>,
-    bodiless: bool,
+    length: bool,
 ) -> HeaderMap {
     let mut out = of_the_site(site);
     for name in OF_THE_PLANT {
@@ -104,7 +105,7 @@ pub(crate) fn to_person(
             out.append(name.clone(), value.clone());
         }
     }
-    if let Some(length) = declared(plant).filter(|_| bodiless) {
+    if let Some(length) = declared(plant).filter(|_| length) {
         out.insert(header::CONTENT_LENGTH, length.into());
     }
     match kind {

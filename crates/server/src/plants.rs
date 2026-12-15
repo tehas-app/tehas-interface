@@ -108,7 +108,10 @@ pub(crate) fn site_origin(url: &str) -> Result<(Scheme, Authority), BadOrigin> {
 /// one short form.
 fn is_browsers_host(host: &str) -> bool {
     if let Some(v6) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
-        return v6.parse::<Ipv6Addr>().is_ok_and(|a| a.to_string() == v6);
+        // One that holds an IPv4 address is printed here with dots, and by a
+        // browser without. No site is at such an address, so both are refused.
+        let same = |a: Ipv6Addr| a.to_string() == v6;
+        return !v6.contains('.') && v6.parse().is_ok_and(same);
     }
     let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b);
     let word = |label: &str| !label.is_empty() && label.bytes().all(plain);

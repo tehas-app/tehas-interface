@@ -195,6 +195,46 @@ async fn no_connection_is_shared_by_two_plants() {
     assert!(hosts.len() < 8, "none was used again: {hosts:?}");
 }
 
+/// An annex that moves behind its proxy is another plant to it.
+#[tokio::test]
+async fn a_plant_that_changed_is_asked_on_a_new_connection() {
+    let kept = Kept::default();
+    let proxy = kept.plant().await;
+    let bench = bench(&proxy);
+    for name in ["old.example", "new.example"] {
+        let named = plant_at(&proxy.url).named(name);
+        bench.put("obeya", named.expect("a host"));
+        for _ in 0..2 {
+            assert_eq!(text(bench.get("/annex/obeya/me").await).await, "{}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    let hosts = kept.hosts.lock().expect("the hosts").clone();
+    assert!(hosts.iter().all(|h| h.len() == 1), "{hosts:?}");
+}
+
+#[tokio::test]
+async fn a_time_without_end_is_no_error() {
+    let endless = crate::Limits {
+        request_wait: Duration::MAX,
+        answer_wait: Duration::MAX,
+        idle: Duration::MAX,
+        check: Duration::MAX,
+        spare: Duration::MAX,
+        ..limits()
+    };
+    let kept = Kept::default();
+    let site = bench_with(&kept.plant().await, endless);
+    for _ in 0..2 {
+        assert_eq!(text(site.get("/annex/obeya/me").await).await, "{}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let events = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n: a\n\n";
+    let site = bench_with(&FakePlant::says(events).await, endless);
+    let answer = site.get("/annex/obeya/live/f1/a").await;
+    assert_eq!(text(answer).await, ": a\n\n");
+}
+
 #[tokio::test]
 async fn a_plants_spare_connections_are_few_and_do_not_stay() {
     let kept = Kept::default();

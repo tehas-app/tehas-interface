@@ -184,6 +184,8 @@ fn a_sites_origin_is_spelled_as_a_browser_does() {
         "http://127.0.0.01",
         "http://[0:0::1]",
         "http://[::AB]",
+        "http://[::ffff:1.2.3.4]",
+        "http://[::1.2.3.4]",
     ];
     for bad in bad {
         assert_eq!(site_at(bad), Err(BadOrigin), "{bad}");

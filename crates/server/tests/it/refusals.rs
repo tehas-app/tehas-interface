@@ -348,13 +348,44 @@ async fn an_answer_that_is_not_data_is_502() {
     }
 }
 
-/// The plant would go on in another protocol.
+/// Only what an answer of data needs. 101 is the one below 200 that is the
+/// plant's last word.
 #[tokio::test]
-async fn a_status_that_is_no_answer_is_502() {
-    let more = "connection: upgrade\r\nupgrade: h2c\r\ncontent-type: application/json\r\n";
-    let plant = FakePlant::says(format!("HTTP/1.1 101 Switch\r\n{more}\r\n")).await;
-    let answer = bench(&plant).get("/annex/obeya/me").await;
-    refused(answer, Refusal::NotData, 502, "bad-gateway").await;
+async fn a_status_that_is_not_listed_is_502() {
+    let listed = [
+        200, 201, 202, 204, 304, 400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 428, 429,
+        500, 501, 502, 503, 504,
+    ];
+    let plant = FakePlant::does(|seen, mut stream| async move {
+        let (_, status) = seen.target.split_once('?').expect("a status");
+        let kind = match seen.target.starts_with("/live/") {
+            true => "text/event-stream",
+            false => "application/json",
+        };
+        let more = "connection: close, upgrade\r\nupgrade: h2c";
+        let answer = format!("HTTP/1.1 {status} So\r\ncontent-type: {kind}\r\n{more}\r\n\r\n");
+        let _ = stream.write_all(answer.as_bytes()).await;
+    })
+    .await;
+    let bench = bench(&plant);
+    for status in [101].into_iter().chain(200..1000) {
+        let answer = bench.get(&format!("/annex/obeya/me?{status}")).await;
+        if listed.contains(&status) {
+            assert_eq!(answer.status().as_u16(), status);
+            assert!(answer.extensions().get::<Refusal>().is_none(), "{status}");
+        } else {
+            refused(answer, Refusal::NotData, 502, "bad-gateway").await;
+        }
+    }
+    // A stream is a 200 and nothing else.
+    for status in listed {
+        let path = format!("/annex/obeya/live/f1/a?{status}");
+        for method in ["GET", "HEAD"] {
+            let answer = bench.ask(asks(method, &path, "alice", "")).await;
+            let passed = answer.extensions().get::<Refusal>().is_none();
+            assert_eq!(passed, status == 200, "{method} {status}");
+        }
+    }
 }
 
 #[tokio::test]
