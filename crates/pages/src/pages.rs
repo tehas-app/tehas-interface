@@ -2,8 +2,7 @@
 //! needs nothing beside it at run time, and the landing page, drawn here
 //! from the page models of `interface_model`, which industry fills from what
 //! `industry status --json` printed last. This is industry's
-//! `crates/workshop/src/pages.rs` (the plan's sections 1.3 and 2) without
-//! `TicketLinks`, which comes with the activity and achievements panels (P2).
+//! `crates/workshop/src/pages.rs` (the plan's sections 1.3 and 2).
 //!
 //! Each page is an askama template under `assets/`, checked when the crate
 //! compiles. The template escapes every value it writes with
@@ -22,6 +21,8 @@ use interface_model::{Endpoint, Known, LineRows};
 
 /// Where Obeya is, as [`Landing`] takes it.
 pub use interface_model::ObeyaLinks;
+/// Where the panels' tickets link.
+pub use interface_model::TicketLinks;
 
 /// The release these pages belong to, handed in with [`set_version`]:
 /// industry's version, which is what its release is tagged with. A
