@@ -32,6 +32,14 @@ one that has no body is sent with none, whatever the plant sends. Industry
 hands in who is signed in, where the plants are, the clock and the limits. It
 is unstable in the same way, and nothing uses it yet.
 
+A third, tehas-interface-views, holds the view lists and the annex views,
+copied from industry: the poll that asks each registered annex for its list
+and keeps it, the reading of a list, the views of an annex's embedded plugins
+that a page may frame, and the view site that serves their files. The rules,
+limits and answers are industry's. Industry hands in, over two traits, the
+registered annexes and the copies it vouched for. It is unstable in the same
+way, and nothing uses it yet.
+
 ## [2.3.0-alpha.3] (2026-12-15)
 
 The first alpha built on the 2.2 work. 2.3 alphas are tagged on branch
