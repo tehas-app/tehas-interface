@@ -8,7 +8,7 @@
 # A tag is vX.Y.Z, or a pre-release vX.Y.Z-alpha.N, vX.Y.Z-beta.N or
 # vX.Y.Z-rc.N. A pre-release is published as a GitHub pre-release and
 # never as the latest release. The version line follows the set: the
-# first release is v2.2.0, with tehas-factory 2.2 and tehas-industry 2.2.
+# first release is v2.3.0, with tehas-factory 2.3 and tehas-industry 2.3.
 #
 # The gate runs strict (GATE_STRICT=1): a step that scripts/verify.sh
 # would skip, because its file is not here yet, fails the release. At an
@@ -156,6 +156,9 @@ jobs:
           GATE_STRICT: "1"
         run: scripts/verify.sh
       - name: the property tests at their larger numbers, at an rc or the final
+        env:
+          # Without it the test returns at once and passes having run nothing.
+          INDUSTRY_PROPERTY_RUNS: release
         run: |
           if [ "$LARGE" != true ]; then
             echo "small numbers at $TAG: the gate above ran them"
