@@ -1,4 +1,28 @@
-# The Interface: implementation plan to v2.2.0
+# The Interface: implementation plan to v2.3.0
+
+**Moved from 2.2 to 2.3 (the owner, 2026-12-14).** v2.2.0 is now the
+release that takes GitHub out of tehas-factory and tehas-industry. The
+work planned for 2.2, this plan with it, is 2.3. The text below is as it
+was written, so read it this way:
+
+- The Interface's 2.2 versions, the 2.2 set and the 2.2 window are 2.3.
+  `v2.2.0-alpha.1` is tagged `v2.3.0-alpha.1`, on the same commit, and
+  B2 tags `v2.3.0-alpha.2`.
+- `api/surface-2.2.txt` (B10) is `api/surface-2.3.txt`.
+- The cloning goes on while 2.2 is built (the owner, 2026-12-15). The
+  2.3 alphas are built on the 2.2 work: branch `v22_riphub` of
+  tehas-factory and tehas-industry. B3 to B9, the industry side of
+  window B, start from that branch.
+- The work lands on branch `v2.3` of this repository. That branch may be
+  completely broken while the GitHub parts move in the 2.2 build.
+- The Interface stays in alpha at least until 2.2 is in its betas, and
+  maybe until its late betas or release candidates. B10's freeze and
+  beta.1 wait for that.
+- The next syncs of the copied files (B1's step, done again) read
+  tehas-industry's `v22_riphub`. The record then names a commit of it,
+  not the branch, which moves. At `v2.3.0-alpha.2` the record names
+  `v2.1.0-beta.6`; no copied file or constant differed between that tag
+  and `v22_riphub` at df6bec32 on 2026-12-15.
 
 Status: draft, 2026-12-13, for review. Goes deeper than
 `docs/plans/2026-12-13-interface.md` and follows it. Where this page
