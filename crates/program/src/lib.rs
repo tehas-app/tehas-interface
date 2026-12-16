@@ -1,9 +1,11 @@
 //! industry-interface, as a library: the start of the program people meet
-//! (N1, the design's 1, 2 and 4.1). [`run`] is one life of the program:
-//! read `hello` on `ui.sock`, hold the versions to its own, bind the
-//! people's listener `hello` names, answer `/health` and let every other
-//! request's `Host` pick its site, and stop cleanly when asked. The binary
-//! of `main.rs` only names the compiled socket and the signals.
+//! (N1, the design's 1, 2 and 4.1). [`run_from`] is one life of the
+//! program: read `hello` on `ui.sock`, hold the versions to its own, bind
+//! the people's listener `hello` names, answer `/health` and let every
+//! other request's `Host` pick its site, and stop cleanly when asked.
+//! [`run_with`] is the same life with the people's sessions mounted
+//! (N6a), which is what the binary of `main.rs` takes — it only names the
+//! compiled socket and the signals.
 //!
 //! The program reads no setting and no secret (decision 1, the E6
 //! condition, the design's 4.1): the socket path is compiled in, and
@@ -117,7 +119,7 @@ pub fn exit_code(error: &Error) -> u8 {
 }
 
 /// The stop of a life, made from the word of a [`watch`] channel: the
-/// same future shape [`run`] asks for, from the signal task of
+/// same future shape [`run_from`] asks for, from the signal task of
 /// `main.rs` and from the tests. The word is held, so a stop that lands
 /// between attempts stops the next one at once.
 pub async fn stop_word(mut stopping: watch::Receiver<bool>) {
@@ -128,15 +130,11 @@ pub async fn stop_word(mut stopping: watch::Receiver<bool>) {
     }
 }
 
-/// One life of the program, on the compiled `ui.sock`, until `stop` ends.
-pub async fn run(stop: impl Future<Output = ()> + Send + 'static) -> Result<(), Error> {
-    run_from(Path::new(UI_SOCK), stop).await
-}
-
-/// [`run`] with the socket named, which is how the tests hold a fake
-/// industry: the real path stays compiled in, and no setting names it.
-/// This start mounts no sessions: the listener of N1, where every path
-/// of a known site that is no file waits for its pages. The program of
+/// One life of the program on the socket named, until `stop` ends: the
+/// listener of N1, where every path of a known site that is no file
+/// waits for its pages. The caller names the socket — the binary names
+/// the compiled [`UI_SOCK`], and the tests name a fake industry's path,
+/// which is how they hold one: no setting names the path. The program of
 /// the people mounts its sessions, and so do the tests of the sessions:
 /// both go through [`run_with`].
 pub async fn run_from(

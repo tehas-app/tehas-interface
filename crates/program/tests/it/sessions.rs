@@ -683,3 +683,296 @@ async fn health_stands_outside_the_gate() {
     assert_eq!(got.body, "ok");
     seated.stop().await;
 }
+
+/// A path that is not plain is refused before anything else of the
+/// site: a path that climbs, or hides a slash, a dot or a percent,
+/// meets 400 on its way to no route, files, public family and gate
+/// alike (the rule of industry's own site, and the caller duty the
+/// mounted sign-in takes on). Industry never sees a disguised path, and
+/// a stranger's `Host` stays nobody's first of all: the `Host` is
+/// judged before the path, and plain calls of the same shapes ride on.
+#[tokio::test]
+async fn a_path_that_is_not_plain_is_refused_before_anything() {
+    let seated = Seated::start().await;
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/plain.json",
+        Answer::json(&serde_json::json!({"ok": true})),
+    );
+    let asked = seated.fake.requests().len();
+    for path in [
+        "/%2e%2e/admin",
+        "/%2E%2E/admin",
+        "/host/%2fsecret",
+        "/a/../b",
+        "/./secret",
+        "/auth/%252e/callback",
+    ] {
+        let got = seated.get("industry.example", path, &[]).await;
+        super::hold_problem(
+            &got.line(),
+            400,
+            "bad-request",
+            "the path is not a plain one",
+        );
+    }
+    assert_eq!(
+        seated.fake.requests().len(),
+        asked,
+        "industry never saw a disguised path, public family among them"
+    );
+    // A stranger's Host is nobody's site before the path is read at all.
+    let got = seated.get("stranger.example", "/%2e%2e/admin", &[]).await;
+    super::hold_problem(
+        &got.line(),
+        404,
+        "no-site",
+        "no site of this listener answers that Host",
+    );
+    // The plain shape the disguises mimic still rides on: the refusal
+    // holds disguises, not routes.
+    let got = seated
+        .get("acme-host.example", "/host/plain.json", &[])
+        .await;
+    assert_eq!(got.status, 200, "the plain call still passes: {}", got.body);
+    seated.stop().await;
+}
+
+/// The peek of a riding 401 reads for the one type that speaks of the
+/// credential and for nothing else: a riding 401 whose body is no
+/// problem, a riding 401 whose problem type says another thing though
+/// its word names the credential, and a riding 200 whose body names
+/// that word at all, each ride back as industry wrote them and end
+/// nothing. The sessions of the riding person stand as they stood.
+#[tokio::test]
+async fn a_riding_401_that_says_nothing_of_the_credential_ends_nothing() {
+    let seated = Seated::start().await;
+    let one = seated.sign_in("industry.example", "good").await;
+    let one_chat = hand_off(&seated, &one).await;
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/plain-401",
+        Answer::bytes(401, "text/plain; charset=utf-8", "signed-out, says nobody"),
+    );
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/urn-401",
+        Answer::bytes(
+            401,
+            "application/problem+json",
+            r#"{"type":"urn:example:signed-out","title":"another thing","status":401}"#,
+        ),
+    );
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/word-200",
+        Answer::json(&serde_json::json!({"note": "signed-out"})),
+    );
+    let got = seated
+        .get("acme-host.example", "/host/plain-401", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 401, "the 401 rides: {}", got.body);
+    assert_eq!(
+        got.body, "signed-out, says nobody",
+        "the bytes are industry's, whole"
+    );
+    let got = seated
+        .get("acme-host.example", "/host/urn-401", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 401, "the 401 rides: {}", got.body);
+    assert!(
+        got.body.contains("urn:example:signed-out"),
+        "the problem is the crate's to read, not the program's to end on: {}",
+        got.body
+    );
+    let got = seated
+        .get("acme-host.example", "/host/word-200", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 200, "the 200 rides: {}", got.body);
+    // Nothing ended: both sites still read the same person by the same
+    // cookies, past the gate and past the data gate alike.
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &one)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    let got = seated
+        .get("chat.example", "/api/acme/lines", &[("cookie", &one_chat)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    seated.stop().await;
+}
+
+/// The peek holds its head to the cap, and what it read rides back
+/// whole before the rest of the body: a 401 longer than the cap is no
+/// `signed-out`, and the person still reads every byte of what
+/// industry wrote, the head neither swallowed nor doubled. The fake
+/// records a body as one chunk, so the answer comes whole; the seam
+/// between the read head and the streamed rest, where a live stream
+/// would be read frame by frame, is the fake's limit, the same one the
+/// family's SSE test names (the pile).
+#[tokio::test]
+async fn a_401_longer_than_the_head_cap_rides_back_whole() {
+    let seated = Seated::start().await;
+    let one = seated.sign_in("industry.example", "good").await;
+    let long: Vec<u8> = vec![b'x'; (64 << 10) + 4096];
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/long-401",
+        Answer::bytes(401, "text/plain; charset=utf-8", long),
+    );
+    let got = seated
+        .get("acme-host.example", "/host/long-401", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 401, "the long 401 rides: {}", &got.body[..80]);
+    assert_eq!(
+        got.body.len(),
+        (64 << 10) + 4096,
+        "every byte of what the peek read rides back"
+    );
+    assert!(
+        got.body.bytes().all(|b| b == b'x'),
+        "and as the bytes that came, none doubled"
+    );
+    // And it ended nothing: the head that was read says nothing of the
+    // credential.
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &one)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    seated.stop().await;
+}
+
+/// The provider's token is the session's private word: the crate keeps
+/// it in its table alone (the design's 3.2), so no answer the person
+/// reads ever speaks it, in a body or in a header, and no call to
+/// industry ever carries it either. A whole sign-in, a signed-in page,
+/// a riding public call and a sign-out, held to that word by word.
+#[tokio::test]
+async fn the_provider_token_never_rides_on_an_answer() {
+    let seated = Seated::start().await;
+    let got = seated
+        .get("industry.example", "/auth/signin?back=%2F", &[])
+        .await;
+    assert_eq!(got.status, 303, "the button redirects: {}", got.body);
+    says_no_token(&got);
+    let state = state_in(got.header("location").unwrap_or_default());
+    let nonce = got.cookie(NONCE);
+    let got = seated
+        .get(
+            "industry.example",
+            &format!("/auth/callback?code=good&state={state}"),
+            &[("cookie", &nonce)],
+        )
+        .await;
+    assert_eq!(got.status, 303, "the sign-in opens: {}", got.body);
+    says_no_token(&got);
+    let cookie = got.cookie(COOKIE);
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &cookie)])
+        .await;
+    says_no_token(&got);
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/token.json",
+        Answer::json(&serde_json::json!({"ok": true})),
+    );
+    let got = seated
+        .get(
+            "acme-host.example",
+            "/host/token.json",
+            &[("cookie", &cookie)],
+        )
+        .await;
+    assert_eq!(got.status, 200, "the call rides: {}", got.body);
+    says_no_token(&got);
+    let got = seated
+        .ask(
+            "industry.example",
+            "POST",
+            "/auth/signout",
+            &[("origin", "http://industry.example"), ("cookie", &cookie)],
+        )
+        .await;
+    assert_eq!(got.status, 303, "sign-out redirects home: {}", got.body);
+    says_no_token(&got);
+    // Industry never got the word either: no header and no body of any
+    // call it recorded carries it.
+    let needle = USER_TOKEN.as_bytes();
+    for seen in seated.fake.requests() {
+        assert!(
+            !seen
+                .body
+                .as_ref()
+                .windows(needle.len())
+                .any(|w| w == needle),
+            "the token reached industry on a call body of {}",
+            seen.path
+        );
+        for (name, value) in &seen.headers {
+            assert!(
+                !value.windows(needle.len()).any(|w| w == needle),
+                "the token reached industry on a {} of {}",
+                name,
+                seen.path
+            );
+        }
+    }
+    seated.stop().await;
+}
+
+/// An annex view holds no session, and the gate of the crate says so
+/// with its plain 404, the word for a site it holds nothing of: under
+/// the mounted run a view path answers that 404, where the same path
+/// with no sessions mounted answers the 501 of a site without pages.
+/// The views' own files land with N5; until then this is their shape
+/// too, and it is the crate's word, not the program's (the comment at
+/// the gate arm of `serve.rs`).
+#[tokio::test]
+async fn a_view_site_that_holds_no_session_answers_the_crate_404() {
+    let seated = Seated::start().await;
+    let got = seated.get("green-view.example", "/board", &[]).await;
+    assert_eq!(
+        got.status, 404,
+        "the crate's 404, not the 501: {}",
+        got.body
+    );
+    assert_eq!(
+        got.header("content-type"),
+        Some("text/plain; charset=utf-8")
+    );
+    assert_eq!(got.body, "Not found.\n");
+    seated.stop().await;
+}
+
+/// No part of an answer speaks the provider's token, in a body or in a
+/// header: the crate keeps it in the session table alone, and the
+/// person's calls carry the session's own cookie, never the credential
+/// (the design's 3.2).
+fn says_no_token(got: &Got) {
+    assert!(
+        !got.body.contains(USER_TOKEN),
+        "the token rides on a body: {}",
+        got.body
+    );
+    for (name, value) in &got.headers {
+        assert!(
+            !value.contains(USER_TOKEN),
+            "the token rides on a {name}: {value}"
+        );
+    }
+}

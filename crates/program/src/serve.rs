@@ -163,6 +163,19 @@ async fn answer(state: &State, request: Request) -> Response {
         .to_owned();
     match sites::pick(&state.origins, &host) {
         Some(site) => {
+            // The site's own first word, before any route of it: a path
+            // that climbs, or hides a slash, a dot or a percent, is
+            // nobody's route (the rule of industry's own site, and the
+            // caller duty the mounted sign-in states: it is refused
+            // before this router and behind it, so the program holds it
+            // ahead of the files, the family and the gate alike).
+            if !plain_path(request.uri().path()) {
+                return problem(
+                    StatusCode::BAD_REQUEST,
+                    "bad-request",
+                    "the path is not a plain one",
+                );
+            }
             // Industry keeps its public routes on the people's sites, and
             // the program owns the listener: the senders' messages, what
             // is under `/host/` and what is under `/annex/obeya/` go to
@@ -324,6 +337,22 @@ fn public_route(request: &Request) -> bool {
     }
 }
 
+/// Whether this path is a plain one: no hidden slash, dot or percent,
+/// and no segment that climbs. The rule of industry's own site
+/// (`crates/workshop/src/web.rs`, held by its files test at
+/// `crates/server/tests/it/files.rs:548`), word for word: a path that
+/// is not plain could pass one door as one route and reach another, so
+/// it is refused before any routing, here as there.
+fn plain_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    !["%2f", "%2e", "%25"]
+        .iter()
+        .any(|escape| lower.contains(escape))
+        && !path
+            .split('/')
+            .any(|segment| segment == "." || segment == "..")
+}
+
 /// One public request, to endpoint 32 and back: the `Host`, the method,
 /// the path with its query, the headers and the body go as they came, and
 /// of the headers only the two the program owns are stripped — that is
@@ -371,19 +400,12 @@ async fn through(state: &State, host: &str, riding: Option<String>, request: Req
             }
             _ => carried(answer),
         },
-        // The quiet, whatever its shape. A 401 of the type `signed-out`
-        // reaches the program as an answer and not as this error, the
-        // family's 4xx being the route's own words (the client's rule);
-        // the arm rides along because the client names the error
-        // wherever else it maps an answer, and a person's call that
-        // ever answers it as an error ends the login the same way
-        // (the design's 2.6).
-        Err(tehas_interface_inside::Error::SignedOut) => {
-            if let (Some(seats), Some(login)) = (&state.seats, riding) {
-                seats.end_login(&login);
-            }
-            quiet_line()
-        }
+        // The quiet, whatever its shape: the client answers the 5xx and
+        // the dead socket itself, and it holds no clock. No `signed-out`
+        // error reaches here to end a session: the family's 4xx, that
+        // 401 among them, arrive as answers (the client's rule), and
+        // the ending reads them there, where the answer can ride on as
+        // it came (the design's 2.6).
         // The words this program passes
         // here are the ones hyper already accepted, so a refusal to
         // assemble is made impossible by the accepted forms; what is
