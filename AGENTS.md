@@ -18,8 +18,8 @@ client would.
 The work is the move of the UI layer out of tehas-industry: the plan is
 `docs/plans/2026-12-13-implementation.md` (the tasks, the cut file by
 file, the risks) and `docs/plans/2026-12-13-interface.md` (the programme).
-The rules for moving a feature are
-`/mnt/bulk/work/tehas-docs/wiki/decisions/moving-features.md`. Tickets
+The rules for moving a feature are in the private documentation
+repository tehas-docs, `wiki/decisions/moving-features.md`. Tickets
 are the GitHub issues of this repository, labelled by window and by
 repository.
 
@@ -34,9 +34,8 @@ repository.
 2. **Copy from a recorded commit, read only.** The copy source is a
    tehas-industry release tag, or during the 2.3 alphas a commit of its
    `v22_riphub` branch (the full sha, never the branch name), named in
-   `sync.toml`. Read tehas-industry
-   (`/mnt/bulk/work/tehas-industry`) and tehas
-   (`/mnt/bulk/work/tehas`) only with `git show <tag>:<path>` and
+   `sync.toml`. Read the tehas-industry and tehas
+   clones (tehas-app/tehas-industry, tehas-app/tehas) only with `git show <tag>:<path>` and
    `git grep` at that tag or commit. Never check out, switch or commit in those
    clones: other sessions work there.
 3. **No Interface crate depends on an industry crate.** Industry depends
