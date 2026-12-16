@@ -12,16 +12,12 @@ use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 
-/// The stop of one attempt: the word from the signal task, or its end.
-/// A signal that lands between attempts is held by the channel, so an
-/// attempt that starts after it stops at once.
-async fn wait_for_stop(mut stop: watch::Receiver<bool>) {
-    while !(*stop.borrow()) {
-        if stop.changed().await.is_err() {
-            return;
-        }
-    }
-}
+use tehas_interface_program::{exit_code, run, stop_word};
+
+/// The pause between starts that could not be made: the design's 4.2
+/// gives the program that finds no socket no hello, no bind, and a
+/// restart every 30 seconds.
+const RETRY: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -29,7 +25,7 @@ async fn main() -> ExitCode {
     // drain and leave, SIGINT as the terminal's stop (the design's 4.1).
     // One task minds both, and says the word once; `run` takes its stop
     // by value, so the word travels on a channel, not a borrow.
-    let (stop_word, stopping) = watch::channel(false);
+    let (word, mut stopping) = watch::channel(false);
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("cannot mind SIGTERM");
         let mut interrupt = signal(SignalKind::interrupt()).expect("cannot mind SIGINT");
@@ -37,25 +33,29 @@ async fn main() -> ExitCode {
             _ = term.recv() => (),
             _ = interrupt.recv() => (),
         }
-        let _ = stop_word.send(true);
+        let _ = word.send(true);
     });
 
-    // systemd restarts the program, so a socket that is not up yet, or an
-    // early boot where industry is still coming, is retried with a pause
-    // rather than a spin (the design's 4.1: the program that finds no
-    // socket gets no hello, binds nothing and restarts).
+    // systemd restarts the program, and so does this loop within one
+    // process: an early boot where industry is still coming is retried
+    // with the design's pause rather than a spin (the design's 4.2).
     loop {
-        match tehas_interface_program::run(wait_for_stop(stopping.clone())).await {
+        match run(stop_word(stopping.clone())).await {
             Ok(()) => return ExitCode::SUCCESS,
             Err(error) => {
-                let code = tehas_interface_program::exit_code(&error);
+                let code = exit_code(&error);
                 eprintln!("industry-interface: {error}");
-                if code != 0 && code != 1 {
+                if code != 1 {
                     // 78: a broken install. A restart would only say it
                     // again, so the program stops and says so once.
                     return ExitCode::from(code);
                 }
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                // A stop that lands during the pause ends the life
+                // normally, on the next round's first look.
+                if *stopping.borrow_and_update() {
+                    return ExitCode::SUCCESS;
+                }
+                tokio::time::sleep(RETRY).await;
             }
         }
     }

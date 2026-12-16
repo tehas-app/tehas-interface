@@ -14,18 +14,18 @@ name = "industry-interface"
 path = "src/main.rs"
 
 [dependencies]
-# The program is a binary, not a library industry links, so its items are
-# not the surface the beta.1 freeze holds (the plan's section 10.2): no
-# unstable feature gates them. Its stack is the house's: the same axum and
-# hyper-util the server crate builds on, at the same versions.
+# The program is a binary, and the freeze surface of the plan's section
+# 10.2 (M5) lists the library items industry links: this crate exports
+# none of those. Its stack is the house's: the same axum and hyper-util
+# the server crate builds on, at the same versions.
 axum = { workspace = true, features = ["http1", "tokio"] }
 bytes = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
 serde_json = { workspace = true }
-# The hello document, and the sites it names: both sides compile the same
-# crate at the same tag (the design's 2.2).
+# The hello document, and the sites it names: one crate that both sides
+# compile (the design's 2.4).
 tehas-interface-model = { path = "../model" }
 tokio = { workspace = true, features = ["signal"] }
 tower-service = { workspace = true }

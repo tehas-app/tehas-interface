@@ -43,6 +43,18 @@ impl State {
         })
     }
 
+    /// The state before `hello` answers, or after the internal API fell
+    /// quiet: `/health` then gives the 503 line. `run` only ever builds
+    /// [`State::started`] — the listener exists after a `hello` — but
+    /// the calls N2a brings are what set and clear this flag, and the
+    /// tests of the 503 line build this shape directly.
+    pub fn waiting(hello: &Hello) -> Arc<State> {
+        Arc::new(State {
+            origins: sites::from_hello(hello),
+            hello_answered: AtomicBool::new(false),
+        })
+    }
+
     /// Whether `/health` answers `ok`: has `hello` answered.
     fn healthy(&self) -> bool {
         self.hello_answered.load(Ordering::Relaxed)

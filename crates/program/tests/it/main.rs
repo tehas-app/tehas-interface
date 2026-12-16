@@ -43,9 +43,17 @@ pub fn free_port() -> u16 {
     listener.local_addr().expect("no local address").port()
 }
 
+/// The answer of the people's listener, read far enough to be held to
+/// its shape: the status, the content type, the body.
+pub struct Answer {
+    pub status: u16,
+    pub content_type: String,
+    pub body: String,
+}
+
 /// One request of the people's listener, as Caddy writes it: raw HTTP/1.1,
 /// its `Host` of the test's choosing, closed at the answer.
-pub async fn call(port: u16, host: &str, path: &str) -> (u16, String) {
+pub async fn call(port: u16, host: &str, path: &str) -> Answer {
     let mut stream = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("no people's listener");
@@ -64,10 +72,52 @@ pub async fn call(port: u16, host: &str, path: &str) -> (u16, String) {
         .expect("no status line")
         .parse()
         .expect("no status code");
-    let body = text
-        .split_once("\r\n\r\n")
-        .map_or(String::new(), |(_, body)| body.to_string());
-    (status, body)
+    let (head, body) = text.split_once("\r\n\r\n").expect("no end of headers");
+    let content_type = head
+        .lines()
+        .skip(1)
+        .find(|line| line.to_ascii_lowercase().starts_with("content-type:"))
+        .map_or(String::new(), |line| {
+            line.split_once(':')
+                .map_or("", |(_, value)| value)
+                .trim()
+                .to_string()
+        });
+    Answer {
+        status,
+        content_type,
+        body: body.to_string(),
+    }
+}
+
+/// Hold one answer to the shape of the design's 2.6: an RFC 9457
+/// problem, its type naming the kind, on `application/problem+json`.
+/// The whole of 9457's members the program promises: type, title, status.
+pub fn hold_problem(answer: &Answer, status: u16, kind: &str, title: &str) {
+    assert_eq!(answer.status, status);
+    assert_eq!(
+        answer.content_type, "application/problem+json",
+        "a problem that is not a problem"
+    );
+    let problem: Value = serde_json::from_str(&answer.body)
+        .unwrap_or_else(|e| panic!("the {kind} answer is no JSON: {e}: {}", answer.body));
+    assert_eq!(
+        problem["type"],
+        format!("https://interface.tehas/problems/{kind}"),
+        "the problem does not name itself"
+    );
+    assert_eq!(problem["title"], title);
+    assert_eq!(problem["status"], status);
+}
+
+/// Is this our program's listener: the word `ok` in plain text on
+/// `/health`, from any `Host`. A stranger that took the port between
+/// the ask and the bind says otherwise.
+async fn answers_our_health(port: u16) -> bool {
+    let answer = call(port, "health-check.nobody", "/health").await;
+    answer.status == 200
+        && answer.content_type == "text/plain; charset=utf-8"
+        && answer.body == "ok"
 }
 
 /// A fake industry: `ui.sock` of its own, answering `hello` as the design's
@@ -180,9 +230,12 @@ impl Started {
             };
             let path = industry.path.clone();
             let life = tokio::spawn(async move { run_from(&path, stop_future).await });
-            // The port opens only after the hello round and the bind, so
-            // a yes here means the program is up.
-            if wait_for(port).await {
+            // The port opens only after the hello round and the bind, and
+            // the word on `/health` says the one who opened it is our
+            // program: another thing that grabbed the freed port between
+            // the ask and the bind says otherwise, and the attempt is
+            // had again.
+            if wait_for(port).await && answers_our_health(port).await {
                 return Started {
                     port,
                     stop: Some(stop),
@@ -190,8 +243,8 @@ impl Started {
                     industry: Some(industry),
                 };
             }
-            // Nothing bound it: either something else holds the port, or
-            // the start failed. Stop the attempt and ask for another.
+            // Nothing bound it, or the wrong thing did. Stop the attempt
+            // and ask for another port.
             let _ = stop.send(());
             let _ = life.await;
         }
@@ -199,7 +252,7 @@ impl Started {
     }
 
     /// One request of the listener, with the `Host` named.
-    pub async fn get(&self, host: &str, path: &str) -> (u16, String) {
+    pub async fn get(&self, host: &str, path: &str) -> Answer {
         call(self.port, host, path).await
     }
 
@@ -212,6 +265,12 @@ impl Started {
             .expect("the program stopped badly");
         drop(self.industry.take());
     }
+}
+
+/// Until the port opens, with the panic spelled out: the caller decides
+/// what a no costs, when it has a timeout around this.
+pub async fn wait_open(port: u16) {
+    assert!(wait_for(port).await, "the people's listener never opened");
 }
 
 /// Poll the port until it opens, a second at most.
