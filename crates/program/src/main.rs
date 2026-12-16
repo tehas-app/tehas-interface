@@ -1,7 +1,7 @@
 //! `industry-interface`: the program people meet, run under
 //! `industry-interface.service` in the workshop container as the user
 //! `interface` (the design's 4.1). It takes no argument, reads no setting
-//! and no secret: `run` reaches the compiled `ui.sock`, and everything
+//! and no secret: `run_with` reaches the compiled `ui.sock`, and everything
 //! else comes from `hello`. systemd holds it up (`Restart=always`); a
 //! version mismatch is the one thing a restart cannot mend, and the
 //! program answers it by exiting 78 (the design's 2.6).
@@ -23,8 +23,8 @@ const RETRY: Duration = Duration::from_secs(30);
 async fn main() -> ExitCode {
     // `Restart=always` asks for the ordinary stops to be clean: SIGTERM to
     // drain and leave, SIGINT as the terminal's stop (the design's 4.1).
-    // One task minds both, and says the word once; `run` takes its stop
-    // by value, so the word travels on a channel, not a borrow.
+    // One task minds both, and says the word once; `run_with` takes its
+    // stop by value, so the word travels on a channel, not a borrow.
     let (word, mut stopping) = watch::channel(false);
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("cannot mind SIGTERM");

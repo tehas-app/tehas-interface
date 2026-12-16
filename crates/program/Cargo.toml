@@ -52,10 +52,6 @@ tower-service = { workspace = true }
 # `ui.sock`, which records every public call and answers what it is
 # shown.
 flate2 = { workspace = true }
-# The sessions test signs people in through the listener: the fake
-# provider is an `Exchange` of the auth crate's own making, the kind the
-# auth tests use.
-tehas-interface-auth = { path = "../auth", features = ["unstable-routes"] }
 tehas-interface-fake-industry = { path = "../fake-industry", features = ["unstable-routes"] }
 
 [lints]
