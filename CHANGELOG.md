@@ -5,6 +5,14 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+- **The program starts: `crates/program`** (N1, tehas-app/tehas-interface#104):
+  the `industry-interface` binary. It reads `hello` on `ui.sock` and holds
+  the versions to its own — a mismatch is a broken install and exits 78 —
+  binds the people's listener `hello` names, answers `/health` with the
+  word `ok` while `hello` answers, lets a request's `Host` pick its site
+  (a known site answers 501 until its pages land with N3 and N5, an
+  unknown one 404), and stops cleanly on a signal. No settings and no
+  secrets of its own (docs/plans/2026-12-15-interface-program.md, 4.1).
 - **The five building features leave the record, unshipped** (N0,
   tehas-app/tehas-interface#103): `ui-router`, `ui-files`, `ui-views`,
   `ui-signin` and `ui-door` with their specs, and the registries go empty

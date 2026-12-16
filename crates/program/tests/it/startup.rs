@@ -1,0 +1,320 @@
+//! The life of the program: start against a fake industry, answer
+//! `/health`, judge requests by their `Host`, and stop when asked — and
+//! the two starts that fail: no socket, and the pair of versions that only
+//! a broken install gives (the design's 2.6).
+
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::{Answer, Error, FakeIndustry, Started, exit_code, hello, hold_problem};
+use tehas_interface_program::run_from;
+
+/// The hello of a whole release at `port`, as `hello` must name the
+/// address and the program binds exactly what it says.
+fn hello_at(port: u16) -> Value {
+    hello(&format!("127.0.0.1:{port}"))
+}
+
+/// The ticket's first done-word: it starts against a fake industry.
+/// `/health` answers the word `ok` while `hello` answered
+/// (the design's 2.5).
+#[tokio::test]
+async fn it_starts_and_answers_health() {
+    let started = Started::against(hello_at).await;
+    // Twice: the line asks health again and again, and the second word
+    // must come as easily as the first.
+    for _ in 0..2 {
+        let answer = started.get("industry.example", "/health").await;
+        assert_eq!(answer.status, 200, "health did not answer");
+        assert_eq!(answer.content_type, "text/plain; charset=utf-8");
+        assert_eq!(answer.body, "ok");
+    }
+    started.stop().await;
+}
+
+/// Two lives against one fake industry, as systemd and a whole industry
+/// are: the second `hello` is a new connection to `ui.sock`, so the
+/// accept loop must mind the socket past the first. A timeout is the
+/// word no: a fake that stopped answering would hang the start, not
+/// answer wrongly (the design's 4.1).
+#[tokio::test]
+async fn a_second_life_asks_the_same_socket_again() {
+    let port = super::free_port();
+    let industry = FakeIndustry::new(hello_at(port)).await;
+    for life in 1..=2 {
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let path = industry.path.clone();
+        let lived = tokio::time::timeout(Duration::from_secs(5), async {
+            let handle = tokio::spawn(async move {
+                run_from(&path, async move {
+                    let _ = stopped.await;
+                })
+                .await
+            });
+            super::wait_open(port).await;
+            let _ = stop.send(());
+            handle
+                .await
+                .expect("the program died")
+                .expect("the program stopped badly");
+        })
+        .await;
+        assert!(lived.is_ok(), "life {life} never reached the fake industry");
+    }
+    drop(industry);
+}
+
+/// The third shape std5 R6 asks of a port, the one that times out:
+/// industry opens the door of `ui.sock` and says nothing. `hello` has an
+/// end to its waiting (the review round's promise, now held): the start
+/// fails with the hello error and the restartable 1, not pinned forever
+/// until systemd has to cut it. The bound here is generous; the real
+/// word is the timeout inside, and a missing one would outlive this.
+#[tokio::test]
+async fn a_hello_that_hangs_ends_as_a_plain_start_failure() {
+    let industry = FakeIndustry::hanging().await;
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(30),
+        run_from(&industry.path, std::future::pending()),
+    )
+    .await
+    .expect("the hang outlived even the generous bound: hello has no end to its waiting");
+    let error = outcome.expect_err("a hanging hello must fail the start");
+    assert!(
+        matches!(error, Error::Hello(_)),
+        "not the hello error: {error}"
+    );
+    assert_eq!(exit_code(&error), 1, "a restart may mend this one");
+}
+
+/// The review round's other promise, held: the stop is heard while
+/// `hello` is in flight. Against the hanging socket the life is stopped
+/// mid-round and ends cleanly at once — at once is the law, so the
+/// bound is short, well inside the timeout: a stop only honoured after
+/// the hello round would breach this (the design's 4.1).
+#[tokio::test]
+async fn a_stop_is_heard_while_hello_is_in_flight() {
+    let industry = FakeIndustry::hanging().await;
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let path = industry.path.clone();
+    let handle = tokio::spawn(async move {
+        run_from(&path, async move {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    // The round is in flight once the fake has taken the connection.
+    for _ in 0..200 {
+        if industry.connections.load(Ordering::Relaxed) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        industry.connections.load(Ordering::Relaxed) > 0,
+        "the hello round never began"
+    );
+    let _ = stop.send(());
+    let life = tokio::time::timeout(Duration::from_secs(2), handle)
+        .await
+        .expect("the stop was not heard while hello was in flight")
+        .expect("the program died");
+    assert!(
+        life.is_ok(),
+        "a stop during hello must end the life cleanly, not fail it: {life:?}"
+    );
+}
+
+/// A known site whose pages do not answer yet is 501, not 404: it is
+/// nobody's fault that N3 and N5 have not landed. The answer is held to
+/// the whole shape of a problem: the content type, the type that names
+/// the kind, the title, the status (the design's 2.6).
+#[tokio::test]
+async fn a_known_site_is_not_implemented_yet() {
+    let started = Started::against(hello_at).await;
+    for host in [
+        "industry.example",
+        "chat.example",
+        "acme-host.example",
+        "green-view.example",
+    ] {
+        let answer = started.get(host, "/").await;
+        hold_problem(
+            &answer,
+            501,
+            "not-implemented",
+            "the site's pages are not served yet",
+        );
+    }
+    started.stop().await;
+}
+
+/// The `Host` is read as browsers and Caddy write it: any case, with a
+/// port or without one (the design's 1).
+#[tokio::test]
+async fn the_host_is_read_lowercase_and_without_a_port() {
+    let started = Started::against(hello_at).await;
+    let answer = started.get("Chat.Example", "/").await;
+    assert_eq!(answer.status, 501, "a Host in another case is the chat");
+    let answer = started.get("ACME-HOST.Example:8443", "/").await;
+    assert_eq!(answer.status, 501, "a Host with its port is the host");
+    started.stop().await;
+}
+
+/// A `Host` that is none of `hello`'s origins is nobody's site: 404, and
+/// nothing behind it (the design's 1).
+#[tokio::test]
+async fn an_unknown_host_is_no_site() {
+    let started = Started::against(hello_at).await;
+    for host in ["elsewhere.example", "industry.example.evil", ""] {
+        let answer = started.get(host, "/").await;
+        hold_problem(
+            &answer,
+            404,
+            "no-site",
+            "no site of this listener answers that Host",
+        );
+    }
+    started.stop().await;
+}
+
+/// A stop is clean: the word `ok` was given, and the program leaves on
+/// the word `stop` (`Restart=always` asks for that, the design's 4.1).
+#[tokio::test]
+async fn it_stops_cleanly_when_asked() {
+    let started = Started::against(hello_at).await;
+    let answer = started.get("chat.example", "/health").await;
+    assert_eq!(answer.status, 200);
+    started.stop().await;
+}
+
+/// The ticket's other done-word: it exits 78 on a version mismatch.
+/// Another tag is a broken install, and a restart cannot mend it
+/// (the design's 2.6, 4.3).
+#[tokio::test]
+async fn another_interface_tag_is_a_broken_install() {
+    let mut document = hello_at(1);
+    document["interface"] = json!("v9.9.9");
+    let industry = FakeIndustry::new(document).await;
+    let error = run_from(&industry.path, std::future::pending())
+        .await
+        .expect_err("the mismatch must stop the start");
+    assert!(
+        matches!(error, Error::Version { .. }),
+        "not the version error: {error}"
+    );
+    assert_eq!(exit_code(&error), 78, "EX_CONFIG is the answer");
+}
+
+/// The same answer for the API's version: both sides come of one release,
+/// so a different api is the same broken install (the design's 2.6).
+#[tokio::test]
+async fn another_api_version_is_a_broken_install() {
+    let mut document = hello_at(1);
+    document["api"] = json!(tehas_interface_program::API_VERSION + 1);
+    let industry = FakeIndustry::new(document).await;
+    let error = run_from(&industry.path, std::future::pending())
+        .await
+        .expect_err("the mismatch must stop the start");
+    assert!(
+        matches!(error, Error::Version { .. }),
+        "not the version error: {error}"
+    );
+    assert_eq!(exit_code(&error), 78, "EX_CONFIG is the answer");
+}
+
+/// `ui.sock` that takes no connection is the ordinary answer of an early
+/// boot: the program says so and lets systemd restart it, not 78
+/// (the design's 4.1, 4.2).
+#[tokio::test]
+async fn no_socket_is_a_plain_start_failure() {
+    let error = run_from(
+        Path::new("/tmp/tehas-interface-n1-no-such-socket.sock"),
+        std::future::pending(),
+    )
+    .await
+    .expect_err("there is no socket here");
+    assert!(
+        matches!(error, Error::Socket(_)),
+        "not the socket error: {error}"
+    );
+    assert_eq!(exit_code(&error), 1, "a restart may mend this one");
+    // The line says which socket it tried, and the truth the io said.
+    let line = error.to_string();
+    assert!(
+        line.contains("/tmp/tehas-interface-n1-no-such-socket.sock"),
+        "the line hides the socket: {line}"
+    );
+}
+
+/// Industry up and `hello` not answering is not a version mismatch: the
+/// program says hello did not answer, and restarts to try again.
+#[tokio::test]
+async fn a_hello_that_does_not_answer_is_a_plain_start_failure() {
+    let industry = FakeIndustry::broken().await;
+    let error = run_from(&industry.path, std::future::pending())
+        .await
+        .expect_err("hello does not answer");
+    assert!(
+        matches!(error, Error::Hello(_)),
+        "not the hello error: {error}"
+    );
+    assert_eq!(exit_code(&error), 1, "a restart may mend this one");
+}
+
+/// A hello that is a lie about a host name is caught before anything is
+/// bound: an origin written as a URL could silently never match, and the
+/// design's 1 has no such thing (the check that keeps it out).
+#[tokio::test]
+async fn an_origin_that_is_no_host_name_is_a_plain_start_failure() {
+    let mut document = hello_at(1);
+    document["origins"][1]["host"] = json!("https://chat.example");
+    let industry = FakeIndustry::new(document).await;
+    let error = run_from(&industry.path, std::future::pending())
+        .await
+        .expect_err("no such host may stand");
+    assert!(
+        matches!(error, Error::Hello(_)),
+        "not the hello error: {error}"
+    );
+    assert_eq!(exit_code(&error), 1, "a restart may mend this one");
+}
+
+/// The 503 line, held to its shape before N2a brings the calls that set
+/// the flag: while `hello` does not answer, `/health` says not-answering
+/// and a known site still gives its 501 (the design's 2.5, 2.6). The
+/// state is built as N2a's quiet will build it.
+#[tokio::test]
+async fn health_gives_the_line_of_a_quiet_industry() {
+    let hello: tehas_interface_model::hello::Hello =
+        serde_json::from_value(hello_at(1)).expect("not a hello");
+    let state = tehas_interface_program::serve::State::waiting(&hello);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("no listener for the state");
+    let port = listener.local_addr().expect("no address").port();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let life = tokio::spawn(async move {
+        axum::serve(listener, tehas_interface_program::serve::router(state))
+            .with_graceful_shutdown(async move {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let answer: Answer = super::call(port, "industry.example", "/health").await;
+    hold_problem(&answer, 503, "not-answering", "industry is not answering");
+    let answer = super::call(port, "acme-host.example", "/").await;
+    hold_problem(
+        &answer,
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    let _ = stop.send(());
+    life.await
+        .expect("the state's listener died")
+        .expect("it stopped badly");
+}

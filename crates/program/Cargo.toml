@@ -1,0 +1,40 @@
+[package]
+name = "tehas-interface-program"
+description = "industry-interface: the program people meet (N1, the design's 1 and 4.1): it reads hello on ui.sock, binds the people's listener, answers /health, picks the site by Host, and stops cleanly. No settings, no secrets of its own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+# The name the release carries and workshop pushes into the container with
+# the workshop's programs (the design's 4.1).
+name = "industry-interface"
+path = "src/main.rs"
+
+[dependencies]
+# The program is a binary, and the freeze surface of the plan's section
+# 10.2 (M5) lists the library items industry links: this crate exports
+# none of those. Its stack is the house's: the same axum and hyper-util
+# the server crate builds on, at the same versions.
+axum = { workspace = true, features = ["http1", "tokio"] }
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true }
+serde_json = { workspace = true }
+# The hello document, and the sites it names: one crate that both sides
+# compile (the design's 2.4).
+tehas-interface-model = { path = "../model" }
+tokio = { workspace = true, features = ["signal"] }
+tower-service = { workspace = true }
+
+[dev-dependencies]
+# The tests hold a fake industry on a Unix socket — it answers hello with
+# hand-written HTTP/1.1, so the tests need no server of their own — and
+# call the people's listener as Caddy would. Nothing to add: the crate's
+# own dependencies, and tokio's macros, carry the whole test.
+
+[lints]
+workspace = true

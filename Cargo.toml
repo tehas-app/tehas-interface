@@ -3,12 +3,13 @@ resolver = "2"
 # Listed by name, not by glob: an untracked folder under crates/ must not
 # change what cargo builds. The crates join the list as the move lands
 # them: a2ui (A2), site (A4), pages (A5), model (P1), routes and
-# server (R1, R2), views (U2a), auth (U3a).
+# server (R1, R2), views (U2a), auth (U3a), program (N1).
 members = [
     "crates/a2ui",
     "crates/auth",
     "crates/model",
     "crates/pages",
+    "crates/program",
     "crates/routes",
     "crates/server",
     "crates/site",
