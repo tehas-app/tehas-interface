@@ -224,10 +224,10 @@ mod the_parser {
         fn poll_frame(
             self: Pin<&mut Self>,
             _cx: &mut Context<'_>,
-        ) -> Poll<Result<Option<hyper::body::Frame<Bytes>>, crate::BoxError>> {
+        ) -> Poll<Option<Result<hyper::body::Frame<Bytes>, crate::BoxError>>> {
             match self.get_mut().parts.pop_front() {
-                Some(chunk) => Poll::Ready(Ok(Some(hyper::body::Frame::data(chunk)))),
-                None => Poll::Ready(Ok(None)),
+                Some(chunk) => Poll::Ready(Some(Ok(hyper::body::Frame::data(chunk)))),
+                None => Poll::Ready(None),
             }
         }
     }
