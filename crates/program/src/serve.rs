@@ -3,23 +3,29 @@
 //! itself while `hello` answers (the design's 2.5), the `Host` of every
 //! other request picks its site (the design's 1), and the site answers
 //! 501 until its pages land with N3 and N5. A file the site serves
-//! answers already, from U1a's arms in the server crate (N4, #53). An
+//! answers already, from U1a's arms in the server crate (N4, #53); the
+//! public routes industry keeps on the people's sites are carried to
+//! endpoint 32 and back as they stand (N8, the design's 2.5). An
 //! unknown `Host` is nobody's site: 404.
 //!
 //! The answers are RFC 9457 problems, the one shape industry uses
 //! (the design's 2.6); `/health` is not a problem, it is the word `ok`.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::http::StatusCode;
-use axum::http::header::{CONTENT_TYPE, HOST};
+use axum::http::header::{CONTENT_TYPE, HOST, HeaderName};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use http_body_util::BodyExt;
 
+use tehas_interface_inside::{BoxError, CallBody, Inside, PublicRequest, PublicResponse};
 use tehas_interface_model::hello::Hello;
 use tehas_interface_pages::pages;
 use tehas_interface_server::{h_asset, h_ticket_asset};
@@ -35,15 +41,22 @@ pub struct State {
     /// Set when `hello` answered at the start, and every time the internal
     /// API is reached after it (N2a brings the calls that say so).
     hello_answered: AtomicBool,
+    /// The door to the internal API: the public routes industry keeps on
+    /// the people's sites are carried through it to endpoint 32 (N8, the
+    /// design's 2.5). The path is the compiled one, or the fake's in the
+    /// tests; the client dials it when a public call comes, and nothing
+    /// else.
+    inside: Arc<Inside>,
 }
 
 impl State {
-    /// The state a start of `hello` gives: the origins it named, and
-    /// `/health` answering, since it just did.
-    pub fn started(hello: &Hello) -> Arc<State> {
+    /// The state a start of `hello` gives: the origins it named, the
+    /// socket of the calls, and `/health` answering, since it just did.
+    pub fn started(hello: &Hello, ui_sock: &Path) -> Arc<State> {
         Arc::new(State {
             origins: sites::from_hello(hello),
             hello_answered: AtomicBool::new(true),
+            inside: Arc::new(Inside::new(ui_sock)),
         })
     }
 
@@ -52,10 +65,11 @@ impl State {
     /// [`State::started`] — the listener exists after a `hello` — but
     /// the calls N2a brings are what set and clear this flag, and the
     /// tests of the 503 line build this shape directly.
-    pub fn waiting(hello: &Hello) -> Arc<State> {
+    pub fn waiting(hello: &Hello, ui_sock: &Path) -> Arc<State> {
         Arc::new(State {
             origins: sites::from_hello(hello),
             hello_answered: AtomicBool::new(false),
+            inside: Arc::new(Inside::new(ui_sock)),
         })
     }
 
@@ -103,32 +117,43 @@ pub fn router(state: Arc<State>) -> Router {
 }
 
 /// One request of a people's site. Its `Host` names the site, or nobody's;
-/// a file the site serves answers from U1a's arms, and the rest of the
-/// site's paths wait for its pages.
+/// a public route of industry is carried to endpoint 32; a file the site
+/// serves answers from U1a's arms; and the rest of the site's paths wait
+/// for its pages.
 async fn answer(state: &State, request: Request) -> Response {
     let host = request
         .headers()
         .get(HOST)
         .and_then(|value| value.to_str().ok())
-        .unwrap_or("");
-    match sites::pick(&state.origins, host) {
-        Some(site) => match held_file(site, &request) {
-            // The files the pages load, from U1a's arms in the server
-            // crate (#53): the chat and the landing answer any file their
-            // pages load, a host site the files of the ticket page alone
-            // (the design's 1).
-            Some(Hand::Pages) => h_asset(request).await,
-            Some(Hand::Ticket) => h_ticket_asset(request).await,
-            // The site is known and answers nothing else yet: its pages
-            // land with N3 and N5 behind ui-program. A known site that is
-            // asked before its pages land is not a wrong address, so it
-            // is 501 and not 404.
-            None => problem(
-                StatusCode::NOT_IMPLEMENTED,
-                "not-implemented",
-                "the site's pages are not served yet",
-            ),
-        },
+        .unwrap_or("")
+        .to_owned();
+    match sites::pick(&state.origins, &host) {
+        Some(site) => {
+            // Industry keeps its public routes on the people's sites, and
+            // the program owns the listener: the senders' messages, what
+            // is under `/host/` and what is under `/annex/obeya/` go to
+            // endpoint 32 as they stand (the design's 2.5).
+            if public_route(&request) {
+                return through(state, &host, request).await;
+            }
+            match held_file(site, &request) {
+                // The files the pages load, from U1a's arms in the server
+                // crate (#53): the chat and the landing answer any file their
+                // pages load, a host site the files of the ticket page alone
+                // (the design's 1).
+                Some(Hand::Pages) => h_asset(request).await,
+                Some(Hand::Ticket) => h_ticket_asset(request).await,
+                // The site is known and answers nothing else yet: its pages
+                // land with N3 and N5 behind ui-program. A known site that is
+                // asked before its pages land is not a wrong address, so it
+                // is 501 and not 404.
+                None => problem(
+                    StatusCode::NOT_IMPLEMENTED,
+                    "not-implemented",
+                    "the site's pages are not served yet",
+                ),
+            }
+        }
         // No origin of the listener is this Host: not a site, no person's
         // page, nothing behind it (the design's 1). A file's path under a
         // stranger's `Host` is no file either: the `Host` is judged first.
@@ -166,6 +191,104 @@ enum Hand {
     Pages,
     /// The files of the ticket page alone: a host site.
     Ticket,
+}
+
+/// Whether this request asks one of the public routes industry keeps on
+/// the people's sites: the senders' two routes — `POST` to
+/// `/api/<factory>/messages` and the `GET` of a sender's own answer at
+/// `/api/<factory>/messages/<id>` — and everything under `/host/` or
+/// under `/annex/obeya/` (the design's 2.5, industry's
+/// `docs/contract.md`). The prefixes alone carry no route: what is under
+/// them is passed, and what is not stands with the site's pages.
+fn public_route(request: &Request) -> bool {
+    let path = request.uri().path();
+    if path.starts_with("/host/") || path.starts_with("/annex/obeya/") {
+        return true;
+    }
+    let parts: Vec<&str> = path
+        .strip_prefix('/')
+        .unwrap_or_default()
+        .split('/')
+        .collect();
+    match (request.method(), parts.as_slice()) {
+        (&Method::POST, ["api", factory, "messages"]) => !factory.is_empty(),
+        (&Method::GET, ["api", factory, "messages", id]) => !factory.is_empty() && !id.is_empty(),
+        _ => false,
+    }
+}
+
+/// One public request, to endpoint 32 and back: the `Host`, the method,
+/// the path with its query, the headers and the body go as they came, and
+/// of the headers only the two the program owns are stripped — that is
+/// the client's rule, with the framing ones (the design's 2.3). The
+/// headers travel as text: the callers of these routes are the senders,
+/// the bridge and the annex, and all of them write ASCII; a value that
+/// is no text has no place on them. An industry that cannot answer — no
+/// socket, silence, a 5xx — is the one quiet line (the design's 2.6).
+async fn through(state: &State, host: &str, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let path = match parts.uri.query() {
+        Some(query) => format!("{}?{}", parts.uri.path(), query),
+        None => parts.uri.path().to_owned(),
+    };
+    let mut headers = Vec::new();
+    for (name, value) in &parts.headers {
+        if let Ok(value) = value.to_str() {
+            headers.push((name.as_str().to_owned(), value.to_owned()));
+        }
+    }
+    let call = PublicRequest {
+        method: parts.method,
+        host: host.to_owned(),
+        path,
+        headers,
+        body: CallBody::new(body.map_err(box_it as fn(axum::Error) -> BoxError)),
+    };
+    match state.inside.public(call).await {
+        Ok(answer) => carried(answer),
+        // The quiet, whatever its shape: even a call this program could
+        // not assemble — which its own accepted words make impossible —
+        // is no person's fault.
+        Err(_) => quiet_line(),
+    }
+}
+
+/// The body's error, boxed for the client's transport.
+fn box_it(e: axum::Error) -> BoxError {
+    Box::new(e)
+}
+
+/// The answer of endpoint 32, carried back to the person as it stands:
+/// the status industry answered, the headers as industry wrote them, and
+/// the body handed on chunk by chunk (the design's 2.5). A header name
+/// that cannot be a name is no answer at all: the quiet then, like every
+/// word that cannot be spoken.
+fn carried(answer: PublicResponse) -> Response {
+    let mut builder = Response::builder().status(answer.status);
+    for (name, value) in answer.headers {
+        let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
+            return quiet_line();
+        };
+        builder = builder.header(name, value);
+    }
+    // The body of the answer is a body of the transport (the inside
+    // crate forwards its frames as they are polled): the pass-through
+    // buffers nothing on the people's side and holds no future of the
+    // call across its polls (the design's 2.2) — a sender's whole
+    // attachment may ride it while the program keeps no line of it.
+    builder
+        .body(Body::new(answer.body))
+        .unwrap_or_else(|_| quiet_line())
+}
+
+/// The 503 line of a quiet industry: the page is drawn plain, and
+/// sign-in is never blocked by it (the design's 2.6, rule 4).
+fn quiet_line() -> Response {
+    problem(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "not-answering",
+        "industry is not answering",
+    )
 }
 
 /// One RFC 9457 problem, the shape of every error the program gives

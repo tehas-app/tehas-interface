@@ -291,7 +291,10 @@ async fn an_origin_that_is_no_host_name_is_a_plain_start_failure() {
 async fn health_gives_the_line_of_a_quiet_industry() {
     let hello: tehas_interface_model::hello::Hello =
         serde_json::from_value(hello_at(1)).expect("not a hello");
-    let state = tehas_interface_program::serve::State::waiting(&hello);
+    // The socket is named for the state's door and never dialled:
+    // this test only asks the 503 line and the 501 of a known site.
+    let state =
+        tehas_interface_program::serve::State::waiting(&hello, Path::new("/nowhere/ui.sock"));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("no listener for the state");

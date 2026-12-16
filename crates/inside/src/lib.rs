@@ -19,6 +19,8 @@
 #![cfg(feature = "unstable-routes")]
 
 use std::error::Error as StdError;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 use bytes::Bytes;
 
@@ -34,11 +36,50 @@ mod public;
 /// translation.
 pub type BoxError = Box<dyn StdError + Send + Sync + 'static>;
 
-/// The body a call leaves with: boxed bytes, so one client speaks for
-/// every body shape — the empty word of a typed `GET` and the streamed
-/// attachments of a public call (the design's 2.2: bodies are streamed,
-/// not buffered).
-pub type CallBody = http_body_util::combinators::BoxBody<Bytes, BoxError>;
+/// The body a call leaves with: boxed bytes behind a box of `Send`
+/// alone, so one client speaks for every body shape — the empty word of
+/// a typed `GET` and the streamed attachments of a public call (the
+/// design's 2.2: bodies are streamed, not buffered). A box of `Send`
+/// and `Sync` — `http_body_util`'s `BoxBody` — would demand that every
+/// caller's body be shareable between threads; the program's own is not:
+/// `axum`'s body boxes its inner only behind `Send`, and the pass-through
+/// of N8 carries such a body to the client untouched, which needs no
+/// more than this.
+pub struct CallBody {
+    body: Pin<Box<dyn hyper::body::Body<Data = Bytes, Error = BoxError> + Send + 'static>>,
+}
+
+impl CallBody {
+    /// Box a streaming body whose error is the house's box.
+    pub fn new<B>(body: B) -> CallBody
+    where
+        B: hyper::body::Body<Data = Bytes, Error = BoxError> + Send + 'static,
+    {
+        CallBody {
+            body: Box::pin(body),
+        }
+    }
+}
+
+impl std::fmt::Debug for CallBody {
+    /// A body says nothing of itself while it streams: the word that it
+    /// is there is all a debug line can honestly hold.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CallBody(..)")
+    }
+}
+
+impl hyper::body::Body for CallBody {
+    type Data = Bytes;
+    type Error = BoxError;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<hyper::body::Frame<Bytes>, BoxError>>> {
+        self.get_mut().body.as_mut().poll_frame(cx)
+    }
+}
 
 pub use crate::call::Call;
 pub use crate::client::Inside;

@@ -6,6 +6,9 @@
 //! stand, of which only the program's own two headers are stripped (the
 //! design's 2.3), and the answer comes back as it stands too.
 
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
@@ -129,9 +132,35 @@ pub struct PublicResponse {
 /// The body of a public answer, taken chunk by chunk (the design's 2.2:
 /// bodies are streamed, not buffered — the largest may hold a sender's
 /// whole attachments).
+///
+/// It is also a body of the transport: [`hyper::body::Body`] is
+/// implemented here, forwarding frame by frame to the `Incoming` of the
+/// answer, so a caller that has the people's listener in front of it can
+/// hand an answer on without holding any of these futures across its own
+/// polls.
 #[derive(Debug)]
 pub struct PublicBody {
     body: Incoming,
+}
+
+impl hyper::body::Body for PublicBody {
+    type Data = Bytes;
+    type Error = Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<hyper::body::Frame<Bytes>, Error>>> {
+        let this = self.get_mut();
+        match Pin::new(&mut this.body).poll_frame(cx) {
+            Poll::Ready(Some(Ok(frame))) => Poll::Ready(Some(Ok(frame))),
+            Poll::Ready(Some(Err(e))) => Poll::Ready(Some(Err(Error::Quiet(format!(
+                "the answer broke off: {e}"
+            ))))),
+            Poll::Ready(None) => Poll::Ready(None),
+            Poll::Pending => Poll::Pending,
+        }
+    }
 }
 
 impl PublicBody {
