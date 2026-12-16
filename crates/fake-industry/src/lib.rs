@@ -17,17 +17,20 @@
 //! does with words that are no HTTP at all. The tests of the client wrap
 //! their own timeout around the quiet one: the client holds no clock.
 
+#![cfg(feature = "unstable-routes")]
+
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
-use hyper::header::CONTENT_TYPE;
+use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::net::UnixListener;
@@ -65,6 +68,14 @@ struct State {
     refused: AtomicUsize,
     /// Connections let in to be served.
     accepted: AtomicUsize,
+    /// Set by [`FakeIndustry::stop`] and [`Drop`]: the accept loop lets
+    /// nothing in from here on, even a connection that was already in the
+    /// listener's backlog when the socket file went away.
+    closed: AtomicBool,
+    /// The task of every connection served, so `stop` can cut them: a
+    /// client that pools keep-alive connections would else still be
+    /// answered by a live task after the fake was stopped.
+    serving: Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
 
 struct Answers {
@@ -102,12 +113,14 @@ impl Seen {
     }
 }
 
-/// One recorded answer: the status, the content type, the bytes.
+/// One recorded answer: the status, the content type, the bytes, and any
+/// headers the recording asks to ride besides the content type.
 #[derive(Clone, Debug)]
 pub struct Answer {
     status: u16,
     content_type: String,
     body: Bytes,
+    headers: Vec<(String, Bytes)>,
 }
 
 impl Answer {
@@ -117,6 +130,7 @@ impl Answer {
             status: 200,
             content_type: "application/json".to_owned(),
             body: Bytes::from(value.to_string()),
+            headers: Vec::new(),
         }
     }
 
@@ -126,7 +140,17 @@ impl Answer {
             status,
             content_type: content_type.to_owned(),
             body: body.into(),
+            headers: Vec::new(),
         }
+    }
+
+    /// One more header on the answer, its value as the bytes it carries:
+    /// the public family passes headers byte for byte (the design's 2.5),
+    /// so a test can show a value that is no UTF-8 at all and see it
+    /// reach the client unchanged.
+    pub fn header(mut self, name: &str, value: impl Into<Bytes>) -> Answer {
+        self.headers.push((name.to_owned(), value.into()));
+        self
     }
 
     /// One RFC 9457 problem, the shape industry answers errors in
@@ -142,6 +166,7 @@ impl Answer {
             status,
             content_type: "application/problem+json".to_owned(),
             body: Bytes::from(body.to_string()),
+            headers: Vec::new(),
         }
     }
 
@@ -181,6 +206,7 @@ impl Answer {
             status: 200,
             content_type: "text/event-stream".to_owned(),
             body: Bytes::from(body),
+            headers: Vec::new(),
         }
     }
 }
@@ -280,10 +306,32 @@ impl FakeIndustry {
         self.state.accepted.load(Ordering::Relaxed)
     }
 
-    /// Close the fake: the accept loop ends and the socket goes away, so
-    /// the next call meets no socket at all.
+    /// Close the fake: the accept loop ends, the socket file goes away
+    /// now (not when the loop task next runs), and every connection being
+    /// served is cut — a client that pools keep-alive connections finds
+    /// its pooled socket dead, so the next call meets the quiet of no
+    /// industry and not an answer from a stopped fake.
     pub fn stop(self) {
+        self.close();
+    }
+
+    /// The shutting-down of `stop` without taking the fake: shared with
+    /// `Drop`, so a test that ends without its `stop` says the same thing
+    /// on the wire.
+    fn close(&self) {
+        self.state.closed.store(true, Ordering::Relaxed);
         let _ = self.stop.send(());
+        let _ = std::fs::remove_file(&self.path);
+        let handles = self
+            .state
+            .serving
+            .lock()
+            .expect("the handles are held, not poisoned")
+            .drain(..)
+            .collect::<Vec<_>>();
+        for handle in handles {
+            handle.abort();
+        }
     }
 
     async fn build(mode: Mode, expected_uid: u32) -> io::Result<FakeIndustry> {
@@ -305,6 +353,8 @@ impl FakeIndustry {
             seen: Mutex::new(Vec::new()),
             refused: AtomicUsize::new(0),
             accepted: AtomicUsize::new(0),
+            closed: AtomicBool::new(false),
+            serving: Mutex::new(Vec::new()),
         });
         let (stop, mut stopped) = mpsc::unbounded_channel();
         let task_state = Arc::clone(&state);
@@ -314,7 +364,23 @@ impl FakeIndustry {
                 tokio::select! {
                     _ = stopped.recv() => break,
                     accepted = listener.accept() => {
-                        let Ok((stream, _addr)) = accepted else { break };
+                        // A transient accept error — a loaded runner out
+                        // of descriptors for a moment — is not the death
+                        // of the fake: a bound-but-dead socket would
+                        // leave every later call hanging. A short breath
+                        // and the loop tries again; if it never recovers,
+                        // the stop signal ends the test anyway.
+                        let Ok((stream, _addr)) = accepted else {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                            continue;
+                        };
+                        // Stopped between the accept and this line: the
+                        // socket file is gone and the caller is walking
+                        // away; do not let the backlog keep being served.
+                        if task_state.closed.load(Ordering::Relaxed) {
+                            drop(stream);
+                            continue;
+                        }
                         // The peer check on accept, as ui.sock holds it
                         // (the design's 2.1): the uid, before a word is
                         // read, or the connection is refused and counted.
@@ -322,9 +388,14 @@ impl FakeIndustry {
                             Ok(cred) if cred.uid() == expected_uid => {
                                 task_state.accepted.fetch_add(1, Ordering::Relaxed);
                                 let state = Arc::clone(&task_state);
-                                tokio::spawn(async move {
+                                let handle = tokio::spawn(async move {
                                     serve(stream, state, mode).await;
                                 });
+                                task_state
+                                    .serving
+                                    .lock()
+                                    .expect("the handles are held, not poisoned")
+                                    .push(handle);
                             }
                             _ => {
                                 task_state.refused.fetch_add(1, Ordering::Relaxed);
@@ -342,9 +413,9 @@ impl FakeIndustry {
 
 impl Drop for FakeIndustry {
     fn drop(&mut self) {
-        // A test that ends without its stop still takes its socket away.
-        let _ = self.stop.send(());
-        let _ = std::fs::remove_file(&self.path);
+        // A test that ends without its stop still says the same thing on
+        // the wire: the socket goes and the served connections are cut.
+        self.close();
     }
 }
 
@@ -450,20 +521,40 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Full<
 /// panicking task would leave the caller waiting for an answer that can
 /// no longer come, which reads as the quiet and not as the bug.
 fn answer_response(answer: Answer) -> Response<Full<Bytes>> {
-    Response::builder()
+    let mut builder = Response::builder()
         .status(answer.status)
-        .header(CONTENT_TYPE, answer.content_type)
+        .header(CONTENT_TYPE, answer.content_type);
+    for (name, value) in &answer.headers {
+        // The bytes go as they stand; a name or a value the wire cannot
+        // hold is a bug in the recording, and says so as loudly as the
+        // builder's own refusals do — never a quiet dropping of the
+        // header the test meant to see pass.
+        let (name, value) = match (
+            HeaderName::from_bytes(name.as_bytes()),
+            HeaderValue::from_bytes(value),
+        ) {
+            (Ok(name), Ok(value)) => (name, value),
+            (Err(e), _) | (_, Err(e)) => return unbuildable(&format!("header {name:?}: {e}")),
+        };
+        builder = builder.header(name, value);
+    }
+    builder
         .body(Full::new(answer.body))
-        .unwrap_or_else(|e| {
-            let body = format!("the fake was shown an answer it cannot write: {e}");
-            Response::builder()
-                .status(500)
-                .body(Full::new(Bytes::from(body)))
-                .unwrap_or_else(|_| {
-                    // 500 with no body is always writable; this arm is
-                    // unreachable, and says so if it ever is not.
-                    Response::new(Full::new(Bytes::new()))
-                })
+        .unwrap_or_else(|e| unbuildable(&format!("the answer as a whole: {e}")))
+}
+
+/// The 500 of a recording the fake cannot write. A panicking task would
+/// leave the caller waiting for an answer that can no longer come, which
+/// reads as the quiet and not as the bug.
+fn unbuildable(why: &str) -> Response<Full<Bytes>> {
+    let body = format!("the fake was shown an answer it cannot write: {why}");
+    Response::builder()
+        .status(500)
+        .body(Full::new(Bytes::from(body)))
+        .unwrap_or_else(|_| {
+            // 500 with no body is always writable; this arm is
+            // unreachable, and says so if it ever is not.
+            Response::new(Full::new(Bytes::new()))
         })
 }
 

@@ -273,3 +273,151 @@ async fn the_public_family_passes_its_error_statuses_through() {
         .expect("the route answers, as 404 or as anything");
     assert_eq!(answer.status, hyper::StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_public_5xx_is_the_one_quiet_answer() {
+    // The family's law of 5xx, said in the docs and here held: no page
+    // reads a 5xx of the public routes — the caller draws it plain, as
+    // for every other quiet (the design's 2.6).
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    fake.record_prefix(
+        "GET /v1/public",
+        Answer::problem(503, "not-there", "the workshop is not answering"),
+    );
+    match caller(&fake)
+        .public(tehas_interface_inside::PublicRequest::new(
+            hyper::Method::GET,
+            "industry.example.org",
+            "/host/message/7",
+        ))
+        .await
+    {
+        Err(Error::Quiet(_)) => {}
+        other => panic!("a public 5xx is quiet, not {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_401_that_is_no_json_is_a_problem_and_ends_nothing() {
+    // Only the signed-out problem ends sessions (the design's 2.6): a
+    // 401 whose body does not even read as a problem is one of the
+    // answers to pass, with its status and nothing else.
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    fake.record(
+        "GET",
+        "/v1/activity",
+        Answer::bytes(401, "text/plain", "gone"),
+    );
+    match caller(&fake).activity(&Call::none()).await {
+        Err(Error::Problem { status, kind, .. }) => {
+            assert_eq!(status.as_u16(), 401);
+            assert!(kind.is_none(), "no problem type to read: {kind:?}");
+        }
+        other => panic!("an unreadable 401 is a passed problem, not {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_two_headers_are_stripped_whatever_their_case() {
+    // Header names are case-insensitive on the wire, and the strip of
+    // the program's two is no case-sensitive trick (the design's 2.3).
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    fake.record_prefix(
+        "GET /v1/public",
+        Answer::bytes(200, "text/html", "<p>as sent</p>"),
+    );
+    let request = tehas_interface_inside::PublicRequest::new(
+        hyper::Method::GET,
+        "chat.example.org",
+        "/host/message/7",
+    )
+    .headers(vec![
+        ("X-Industry-Person".to_owned(), "janit".to_owned()),
+        ("X-INDUSTRY-VIEWER".to_owned(), "window-1".to_owned()),
+    ]);
+    caller(&fake)
+        .public(request)
+        .await
+        .expect("the route answers");
+    let seen = fake.requests();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].header("x-industry-person"), None, "no case passes");
+    assert_eq!(seen[0].header("x-industry-viewer"), None, "no case passes");
+}
+
+#[tokio::test]
+async fn the_framing_headers_never_ride_a_public_call() {
+    // The transport between here and industry reframes what it sends:
+    // a brought content-length or transfer-encoding would conflict with
+    // the body's real shape, a brought Host with the authority the
+    // people's host just wrote. None of them pass, and the Host that
+    // does is the request's own (the design's 2.5).
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    fake.record_prefix(
+        "GET /v1/public",
+        Answer::bytes(200, "text/html", "<p>as sent</p>"),
+    );
+    let request = tehas_interface_inside::PublicRequest::new(
+        hyper::Method::GET,
+        "chat.example.org",
+        "/host/message/7",
+    )
+    .headers(vec![
+        ("content-length".to_owned(), "999".to_owned()),
+        ("transfer-encoding".to_owned(), "chunked".to_owned()),
+        ("connection".to_owned(), "close".to_owned()),
+        ("keep-alive".to_owned(), "timeout=5".to_owned()),
+        ("upgrade".to_owned(), "websocket".to_owned()),
+        ("host".to_owned(), "somewhere.else.example.org".to_owned()),
+    ]);
+    caller(&fake)
+        .public(request)
+        .await
+        .expect("the route answers, framed as the client frames it");
+    let seen = fake.requests();
+    assert_eq!(seen.len(), 1);
+    for name in [
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "keep-alive",
+        "upgrade",
+    ] {
+        assert_eq!(seen[0].header(name), None, "{name} is the transport's");
+    }
+    assert_eq!(
+        seen[0].header("host"),
+        Some("chat.example.org"),
+        "the people's Host, from the authority — not the brought one"
+    );
+}
+
+#[tokio::test]
+async fn the_public_call_carries_a_brought_request_id_once() {
+    // The making of x-request-id on the public family has two sides too
+    // (the design's 2.3): a brought one rides, and is not doubled by a
+    // made one.
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    fake.record_prefix(
+        "GET /v1/public",
+        Answer::bytes(200, "text/html", "<p>as sent</p>"),
+    );
+    let request = tehas_interface_inside::PublicRequest::new(
+        hyper::Method::GET,
+        "chat.example.org",
+        "/host/message/7",
+    )
+    .headers(vec![("x-request-id".to_owned(), "r-9".to_owned())]);
+    caller(&fake)
+        .public(request)
+        .await
+        .expect("the route answers");
+    let seen = &fake.requests()[0];
+    assert_eq!(seen.header("x-request-id"), Some("r-9"));
+    let n = seen
+        .headers
+        .iter()
+        .filter(|(name, _)| name == "x-request-id")
+        .count();
+    assert_eq!(n, 1, "brought once, sent once");
+}

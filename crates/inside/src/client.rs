@@ -221,7 +221,12 @@ impl Inside {
         let mut builder = hyper::Request::builder().method(request.method).uri(uri);
         let mut has_request_id = false;
         for (name, value) in &request.headers {
-            if PublicRequest::is_stripped(name) {
+            // The two the program owns never pass (the design's 2.3),
+            // and neither do the framing headers: the body that leaves
+            // is framed by this transport from what it actually carries,
+            // and the `Host` rides as the authority of the URI just
+            // built — a brought one could only conflict with both.
+            if PublicRequest::is_stripped(name) || PublicRequest::is_framing(name) {
                 continue;
             }
             if name.eq_ignore_ascii_case("x-request-id") {
@@ -250,11 +255,11 @@ impl Inside {
         if status.is_server_error() {
             return Err(Error::Quiet(format!("industry answered {status}")));
         }
+        // The headers as industry wrote them, bytes kept: a value that
+        // is no UTF-8 still reaches the page (the design's 2.5).
         let mut headers = Vec::new();
         for (name, value) in answer.headers() {
-            if let Ok(value) = value.to_str() {
-                headers.push((name.as_str().to_owned(), value.to_owned()));
-            }
+            headers.push((name.as_str().to_owned(), value.clone()));
         }
         Ok(PublicResponse {
             status,

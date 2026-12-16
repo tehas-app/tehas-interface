@@ -16,6 +16,8 @@
 //! arrival time of the design's 2.2, and the fake's tests wrap their own
 //! timeout around a call that must be answered or not.
 
+#![cfg(feature = "unstable-routes")]
+
 use std::error::Error as StdError;
 
 use bytes::Bytes;

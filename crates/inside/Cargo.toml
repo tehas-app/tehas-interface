@@ -44,6 +44,12 @@ tehas-interface-inside = { path = ".", features = ["unstable-routes"] }
 tehas-interface-fake-industry = { path = "../fake-industry", features = ["unstable-routes"] }
 tehas-interface-model = { path = "../model" }
 serde_json = { workspace = true }
+# The tests name methods, statuses and bytes directly, so the crates that
+# carry them are dev-deps of their own: the tests must not lean on the
+# optional deps of the feature to bring the names in (the house's pattern,
+# crates/views beside it).
+hyper = { workspace = true, features = ["client", "http1"] }
+bytes = { workspace = true }
 
 [lints]
 workspace = true

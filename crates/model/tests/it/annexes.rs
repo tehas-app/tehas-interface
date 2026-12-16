@@ -52,3 +52,21 @@ fn an_annex_that_leaves_its_pin_out_is_not_one() {
     let got: Annex = serde_json::from_str(pinned_null).expect("null reads");
     assert_eq!(got.pinned, None);
 }
+
+#[test]
+fn an_annex_that_leaves_its_view_origin_out_is_not_one() {
+    // The same law for the other written Option (present() is on both):
+    // a writer that drops view_origin has a bug, not an annex at no
+    // separate view.
+    let no_view = r#"{"name":"obeya","origin":"https://obeya.example.org",
+        "served":true,"pinned":null}"#;
+    let got: Result<Annex, _> = serde_json::from_str(no_view);
+    assert!(
+        got.is_err(),
+        "a dropped view_origin field must not read: {got:?}"
+    );
+    let view_null = r#"{"name":"obeya","origin":"https://obeya.example.org",
+        "view_origin":null,"served":true,"pinned":null}"#;
+    let got: Annex = serde_json::from_str(view_null).expect("null reads");
+    assert_eq!(got.view_origin, None);
+}

@@ -441,8 +441,9 @@ async fn the_public_family_passes_bytes_both_ways() {
             .headers
             .iter()
             .find(|(n, _)| n == "content-type")
-            .map(|(_, v)| v.as_str()),
-        Some("text/html; charset=utf-8")
+            .map(|(_, v)| v.as_bytes()),
+        Some("text/html; charset=utf-8".as_bytes()),
+        "the answer's own header, as it came (the design's 2.5)"
     );
     assert_eq!(
         &answer.body.bytes().await.expect("the body ends")[..],
@@ -461,6 +462,41 @@ async fn the_public_family_passes_bytes_both_ways() {
     assert_eq!(seen[0].header("x-industry-person"), None);
     assert_eq!(seen[0].header("x-industry-viewer"), None);
     assert!(seen[0].header("x-request-id").is_some(), "made when absent");
+}
+
+#[tokio::test]
+async fn the_public_answer_keeps_a_header_that_is_no_utf_8() {
+    // Byte for byte means the hard case too (the design's 2.5): a value
+    // that is no UTF-8 at all — a Latin-1 filename in a disposition —
+    // reaches the caller's hands unchanged, and is not dropped for being
+    // unreadable.
+    use hyper::Method;
+    use tehas_interface_inside::PublicRequest;
+
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    // 0xE9 is é in Latin-1 and no start of a UTF-8 sequence.
+    let disposition: &[u8] = b"attachment; filename=\"caf\xe9.pdf\"";
+    fake.record_prefix(
+        "GET /v1/public",
+        Answer::bytes(200, "application/octet-stream", "").header(
+            "content-disposition",
+            bytes::Bytes::from_static(disposition),
+        ),
+    );
+    let answer = caller(&fake)
+        .public(PublicRequest::new(
+            Method::GET,
+            "industry.example.org",
+            "/host/file/3",
+        ))
+        .await
+        .expect("the route answers");
+    let kept = answer
+        .headers
+        .iter()
+        .find(|(n, _)| n == "content-disposition")
+        .expect("the header of unreadable bytes is kept, not dropped");
+    assert_eq!(kept.1.as_bytes(), disposition, "the bytes stand");
 }
 
 #[tokio::test]

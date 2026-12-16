@@ -9,6 +9,7 @@
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
+use hyper::header::HeaderValue;
 use hyper::{Method, StatusCode};
 
 use crate::error::Error;
@@ -18,6 +19,21 @@ use crate::error::Error;
 /// through a public route (the design's 2.3). Every other `x-industry-*`
 /// belongs to the caller and goes on.
 const STRIPPED: [&str; 2] = ["x-industry-person", "x-industry-viewer"];
+
+/// The headers of endpoint 32's request that the transport owns, and
+/// that never ride along either: the client reframes the body it sends
+/// (a brought `content-length` or `transfer-encoding` would conflict
+/// with the body's real shape), and the `Host` goes as the URI's
+/// authority, which is what [`PublicRequest::host`] says it is — a
+/// brought one could only disagree with it.
+const FRAMING: [&str; 6] = [
+    "content-length",
+    "transfer-encoding",
+    "connection",
+    "keep-alive",
+    "upgrade",
+    "host",
+];
 
 /// One public call, as the people's listener received it.
 pub struct PublicRequest {
@@ -67,7 +83,10 @@ impl PublicRequest {
 
     /// The headers of the call, as the people's listener received them.
     /// The two the program owns are stripped on the way, whatever the
-    /// caller brings; the rest go on whole (the design's 2.3).
+    /// caller brings, and so are the framing and connection headers —
+    /// those belong to the transport between this client and industry,
+    /// which remakes them from what it actually sends (the design's
+    /// 2.3). The rest go on whole.
     pub fn headers(mut self, headers: Vec<(String, String)>) -> PublicRequest {
         self.headers = headers;
         self
@@ -79,6 +98,14 @@ impl PublicRequest {
     pub fn is_stripped(name: &str) -> bool {
         STRIPPED.iter().any(|s| name.eq_ignore_ascii_case(s))
     }
+
+    /// Whether a header of a public call is one the transport owns: it
+    /// never rides, whatever the caller brings — see [`FRAMING`] for the
+    /// list and the why. Public for the same test reason as
+    /// [`is_stripped`](PublicRequest::is_stripped).
+    pub fn is_framing(name: &str) -> bool {
+        FRAMING.iter().any(|s| name.eq_ignore_ascii_case(s))
+    }
 }
 
 /// The answer of the public family: as it stands. The statuses the pages
@@ -88,10 +115,13 @@ impl PublicRequest {
 pub struct PublicResponse {
     /// The status, as industry answered it.
     pub status: StatusCode,
-    /// The headers, lowercased as hyper reads them, in their order. The
-    /// framing headers are the transport's to remake; the rest of them
-    /// are the route's own and reach the page as they came.
-    pub headers: Vec<(String, String)>,
+    /// The headers, lowercased as hyper reads them, in their order, with
+    /// their values as the bytes industry wrote: a value that is no
+    /// UTF-8 — a Latin-1 `content-disposition`, say — reaches the page
+    /// and is not silently dropped (the design's 2.5, byte for byte).
+    /// The framing headers are the transport's to remake on the way
+    /// out; the rest of them are the route's own.
+    pub headers: Vec<(String, HeaderValue)>,
     /// The body, streaming: read it chunk by chunk and pass each on.
     pub body: PublicBody,
 }
