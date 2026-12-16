@@ -3,6 +3,7 @@
 //! `hello` on it, and the callers come to the people's listener as Caddy
 //! does: raw HTTP/1.1 with a `Host` of the test's choosing.
 
+mod files;
 mod sites;
 mod startup;
 
