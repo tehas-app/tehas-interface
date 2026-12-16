@@ -4,6 +4,7 @@
 //! does: raw HTTP/1.1 with a `Host` of the test's choosing.
 
 mod files;
+mod pass_through;
 mod sites;
 mod startup;
 
@@ -115,7 +116,7 @@ pub fn hold_problem(answer: &Answer, status: u16, kind: &str, title: &str) {
 /// Is this our program's listener: the word `ok` in plain text on
 /// `/health`, from any `Host`. A stranger that took the port between
 /// the ask and the bind says otherwise.
-async fn answers_our_health(port: u16) -> bool {
+pub(crate) async fn answers_our_health(port: u16) -> bool {
     let answer = call(port, "health-check.nobody", "/health").await;
     answer.status == 200
         && answer.content_type == "text/plain; charset=utf-8"
@@ -316,7 +317,7 @@ pub async fn wait_open(port: u16) {
 }
 
 /// Poll the port until it opens, a second at most.
-async fn wait_for(port: u16) -> bool {
+pub(crate) async fn wait_for(port: u16) -> bool {
     for _ in 0..100 {
         if TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
             return true;

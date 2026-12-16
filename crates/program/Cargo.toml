@@ -24,6 +24,9 @@ http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
 serde_json = { workspace = true }
+# N8: the public routes industry keeps on the people's sites are carried
+# to endpoint 32 by the client of the internal API (the design's 2.5).
+tehas-interface-inside = { path = "../inside", features = ["unstable-routes"] }
 # The hello document, and the sites it names: one crate that both sides
 # compile (the design's 2.4).
 tehas-interface-model = { path = "../model" }
@@ -40,8 +43,11 @@ tower-service = { workspace = true }
 # hand-written HTTP/1.1, so the tests need no server of their own — and
 # call the people's listener as Caddy would. The files test reads a gzip
 # answer plain, to hold it to the answer industry recorded, as U1a does
-# of the server's arms.
+# of the server's arms. The pass-through test stands the N2a fake at
+# `ui.sock`, which records every public call and answers what it is
+# shown.
 flate2 = { workspace = true }
+tehas-interface-fake-industry = { path = "../fake-industry", features = ["unstable-routes"] }
 
 [lints]
 workspace = true

@@ -156,7 +156,7 @@ pub async fn run_from(
     let listener = tokio::net::TcpListener::bind(&hello.listen)
         .await
         .map_err(Error::Bind)?;
-    let state = serve::State::started(&hello);
+    let state = serve::State::started(&hello, ui_sock);
     axum::serve(listener, serve::router(state))
         .with_graceful_shutdown(stop_word(stopping))
         .await
