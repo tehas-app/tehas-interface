@@ -5,6 +5,22 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+- **The internal API has its client: `crates/inside`, with `crates/fake-industry`**
+  (N2a, tehas-app/tehas-interface#105): the calls to industry's
+  `ui.sock` for endpoints 1 to 8, 30 and 32 — `hello`, the public
+  documents, the reads the pages are drawn from, the annexes and the
+  byte-for-byte public family — each answering a model of
+  `tehas-interface-model`, with the headers of 2.3 (the request id made
+  when absent, the two program-owned headers stripped on the public
+  family) and the errors of 2.6: problems pass, `signed-out` is its own
+  answer, and everything that says industry is not there is quiet, which
+  draws the page plain. The fake is an HTTP/1.1 server on a Unix socket
+  with recorded answers, the peer check of `ui.sock` on accept, and the
+  three ways of std5 R6: answering, silent, oddly. `tehas-interface-model`
+  gains `annexes`: names, origins, served, pins (the `Registry`'s and the
+  `Vouched`'s asks). Everything here is a building step behind the one
+  pair `ui-program` and sits behind `unstable-routes` until it ships
+  (docs/plans/2026-12-15-interface-program.md, 2 and 5.1).
 - **The program starts: `crates/program`** (N1, tehas-app/tehas-interface#104):
   the `industry-interface` binary. It reads `hello` on `ui.sock` and holds
   the versions to its own — a mismatch is a broken install and exits 78 —

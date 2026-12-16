@@ -27,14 +27,21 @@ serde_json = { workspace = true }
 # The hello document, and the sites it names: one crate that both sides
 # compile (the design's 2.4).
 tehas-interface-model = { path = "../model" }
+# N4: the files the pages load, served by the program. The two arms are
+# the server crate's (U1a, #53), and the site's own file table is the
+# pages'. The server's items are unstable, so the feature says so.
+tehas-interface-pages = { path = "../pages" }
+tehas-interface-server = { path = "../server", features = ["unstable-routes"] }
 tokio = { workspace = true, features = ["signal"] }
 tower-service = { workspace = true }
 
 [dev-dependencies]
 # The tests hold a fake industry on a Unix socket — it answers hello with
 # hand-written HTTP/1.1, so the tests need no server of their own — and
-# call the people's listener as Caddy would. Nothing to add: the crate's
-# own dependencies, and tokio's macros, carry the whole test.
+# call the people's listener as Caddy would. The files test reads a gzip
+# answer plain, to hold it to the answer industry recorded, as U1a does
+# of the server's arms.
+flate2 = { workspace = true }
 
 [lints]
 workspace = true

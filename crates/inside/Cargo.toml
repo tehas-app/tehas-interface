@@ -1,0 +1,55 @@
+[package]
+name = "tehas-interface-inside"
+description = "The client of the internal API on ui.sock (N2a, the design's 2): the calls to industry's endpoints 1 to 8, 30 and 32, each answering a model of crates/model, with the headers of 2.3 and the errors of 2.6"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Every public item is unstable until the industry feature that uses it
+# ships, so it is behind this feature, off by default, and stays out of the
+# frozen surface (the plan's section 10.2, M5).
+unstable-routes = [
+    "dep:bytes",
+    "dep:http-body-util",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:tehas-interface-model",
+    "dep:tokio",
+    "dep:tower-service",
+]
+
+[dependencies]
+bytes = { workspace = true, optional = true }
+http-body-util = { workspace = true, optional = true }
+hyper = { workspace = true, features = ["client", "http1"], optional = true }
+hyper-util = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+# The answers are the same types industry fills: one crate both sides
+# compile (the design's 2.2).
+tehas-interface-model = { path = "../model", optional = true }
+tokio = { workspace = true, optional = true }
+tower-service = { workspace = true, optional = true }
+
+[dev-dependencies]
+# This crate itself with its items turned on, so the workspace's lints and
+# tests cover them with no flag on the command line.
+tehas-interface-inside = { path = ".", features = ["unstable-routes"] }
+# The industry end of the socket in the tests (N2a).
+tehas-interface-fake-industry = { path = "../fake-industry", features = ["unstable-routes"] }
+tehas-interface-model = { path = "../model" }
+serde_json = { workspace = true }
+# The tests name methods, statuses and bytes directly, so the crates that
+# carry them are dev-deps of their own: the tests must not lean on the
+# optional deps of the feature to bring the names in (the house's pattern,
+# crates/views beside it).
+hyper = { workspace = true, features = ["client", "http1"] }
+bytes = { workspace = true }
+
+[lints]
+workspace = true
