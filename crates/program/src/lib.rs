@@ -13,6 +13,7 @@
 //! people's listener and nothing public of its own (the design's 1).
 
 pub mod serve;
+pub mod sessions;
 pub mod sites;
 pub mod unix;
 
@@ -20,15 +21,20 @@ use std::fmt;
 use std::future::Future;
 use std::io;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::Duration;
 
+use axum::Router;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
+use tehas_interface_auth::{Exchange, SignIn};
 use tehas_interface_model::hello::Hello;
+use tehas_interface_pages::pages;
 use tokio::sync::watch;
 
+use crate::sessions::{Mount, Mounted, auth_from};
 use crate::unix::UiConnector;
 
 /// The socket `industry-workshop` serves the internal API on, made by
@@ -129,9 +135,67 @@ pub async fn run(stop: impl Future<Output = ()> + Send + 'static) -> Result<(), 
 
 /// [`run`] with the socket named, which is how the tests hold a fake
 /// industry: the real path stays compiled in, and no setting names it.
+/// This start mounts no sessions: the listener of N1, where every path
+/// of a known site that is no file waits for its pages. The program of
+/// the people mounts its sessions, and so do the tests of the sessions:
+/// both go through [`run_with`].
 pub async fn run_from(
     ui_sock: &Path,
     stop: impl Future<Output = ()> + Send + 'static,
+) -> Result<(), Error> {
+    life(ui_sock, stop, |hello, sock| {
+        Ok(serve::router(serve::State::started(hello, sock)))
+    })
+    .await
+}
+
+/// One life of the program with the people's sessions mounted (N6a, the
+/// design's 3.1 and 3.2): the same start as [`run_from`] on the same
+/// socket, and beside it the sign-in family, the gate and the ending of
+/// a login on a `signed-out` answer. What the run hands in is a
+/// [`Mount`]: the provider, the bar, the clock, and Obeya's origin if
+/// there is one. The sessions themselves are made of `hello`, which
+/// names the landing origin and the factories, so nothing but the socket
+/// and the mount's parts is known before `hello` answers (the design's
+/// 4.1: no setting, no secret). The binary and the tests of the sessions
+/// share this one start; the binary brings [`sessions::refusing`], since
+/// the real provider of sign-in waits on the people's endpoints with N6b.
+pub async fn run_with<E: Exchange>(
+    ui_sock: &Path,
+    stop: impl Future<Output = ()> + Send + 'static,
+    mount: Mount<E>,
+) -> Result<(), Error> {
+    life(ui_sock, stop, |hello, sock| {
+        let auth = auth_from(hello)?;
+        let sign_in = SignIn::new(tehas_interface_auth::Given {
+            auth,
+            exchange: mount.exchange,
+            obeya: mount.obeya,
+            bar: mount.bar,
+            clock: mount.clock,
+        });
+        Ok(serve::router(serve::State::started_signed(
+            hello,
+            sock,
+            std::sync::Arc::new(Mounted::new(sign_in)),
+        )))
+    })
+    .await
+}
+
+/// The foot's version of a page, named once per process by the first
+/// `hello` it hears: the version is handed in, never compiled in (rule
+/// 3), and what `hello` says industry is is what the pages say.
+static SHOWN_VERSION: OnceLock<String> = OnceLock::new();
+
+/// The shape of a life, shared by every start: hear the stop from the
+/// first moment, read `hello`, hold the versions to this binary's own,
+/// and bind what `hello` says to. `router` says what the listener
+/// answers, once it is up.
+async fn life(
+    ui_sock: &Path,
+    stop: impl Future<Output = ()> + Send + 'static,
+    router: impl FnOnce(&Hello, &Path) -> Result<Router, Error>,
 ) -> Result<(), Error> {
     // The stop as a word shared by all of the life: it must be heard
     // while `hello` is still in flight, not only once the listener is
@@ -153,11 +217,15 @@ pub async fn run_from(
         "industry-interface: industry {}, interface {}, api {}",
         hello.industry, hello.interface, hello.api
     );
+    // The pages name the version they were drawn at, and they learn it
+    // from `hello` alone (the design's 2.4 endpoint 1).
+    let shown = SHOWN_VERSION.get_or_init(|| hello.industry.clone());
+    pages::set_version(shown);
     let listener = tokio::net::TcpListener::bind(&hello.listen)
         .await
         .map_err(Error::Bind)?;
-    let state = serve::State::started(&hello, ui_sock);
-    axum::serve(listener, serve::router(state))
+    let router = router(&hello, ui_sock)?;
+    axum::serve(listener, router)
         .with_graceful_shutdown(stop_word(stopping))
         .await
         .map_err(Error::Serve)

@@ -24,6 +24,11 @@ http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
 serde_json = { workspace = true }
+# N6a: the people's sessions and the gate, held by the program (the
+# design's 3.1 and 3.2). The rules of cookies, states and hand-offs are
+# the crate's, copied from industry; the program adds none. The items
+# are unstable, so the feature says so.
+tehas-interface-auth = { path = "../auth", features = ["unstable-routes"] }
 # N8: the public routes industry keeps on the people's sites are carried
 # to endpoint 32 by the client of the internal API (the design's 2.5).
 tehas-interface-inside = { path = "../inside", features = ["unstable-routes"] }
@@ -47,6 +52,10 @@ tower-service = { workspace = true }
 # `ui.sock`, which records every public call and answers what it is
 # shown.
 flate2 = { workspace = true }
+# The sessions test signs people in through the listener: the fake
+# provider is an `Exchange` of the auth crate's own making, the kind the
+# auth tests use.
+tehas-interface-auth = { path = "../auth", features = ["unstable-routes"] }
 tehas-interface-fake-industry = { path = "../fake-industry", features = ["unstable-routes"] }
 
 [lints]

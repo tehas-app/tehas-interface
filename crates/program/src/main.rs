@@ -12,7 +12,7 @@ use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 
-use tehas_interface_program::{exit_code, run, stop_word};
+use tehas_interface_program::{UI_SOCK, exit_code, run_with, sessions, stop_word};
 
 /// The pause between starts that could not be made: the design's 4.2
 /// gives the program that finds no socket no hello, no bind, and a
@@ -39,8 +39,21 @@ async fn main() -> ExitCode {
     // systemd restarts the program, and so does this loop within one
     // process: an early boot where industry is still coming is retried
     // with the design's pause rather than a spin (the design's 4.2).
+    // The people's sessions are mounted from the first word (N6a, the
+    // design's 3.1): the sign-in family, the gate and the cookies answer
+    // while the pages are still industry's. The provider of sign-in is
+    // the refusing one until N6b brings the people's endpoints, so a
+    // press of the button says there is no provider yet and nothing
+    // else. No setting and no secret ride in besides the socket path
+    // compiled in (the design's 4.1, the E6 condition).
     loop {
-        match run(stop_word(stopping.clone())).await {
+        match run_with(
+            std::path::Path::new(UI_SOCK),
+            stop_word(stopping.clone()),
+            sessions::refusing(),
+        )
+        .await
+        {
             Ok(()) => return ExitCode::SUCCESS,
             Err(error) => {
                 let code = exit_code(&error);
