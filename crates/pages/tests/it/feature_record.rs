@@ -22,10 +22,12 @@ const KEYS: [&str; 9] = [
 const LIFE_DAYS: i64 = 90;
 
 /// What is wrong with the record on the day `today`, a line for each entry
-/// that breaks a rule, naming the first it breaks; none when it holds.
+/// that breaks a rule, naming the first it breaks; none when it holds. A
+/// record with no table holds: the specs may write none, as they do between
+/// the last feature removed and the next taken.
 fn problems(record: &DocumentMut, today: NaiveDate) -> Vec<String> {
     let Some(features) = record.get("features").and_then(Item::as_table_like) else {
-        return vec!["no [features.<name>] table".to_owned()];
+        return vec![];
     };
     features
         .iter()
@@ -244,8 +246,8 @@ fn an_entry_that_breaks_a_rule_is_refused() {
             "{rest}: {have:?}"
         );
     }
+    assert_eq!(problems(&"".parse().unwrap(), day("2026-12-15")), [""; 0]);
     for (record, want) in [
-        ("", "no [features.<name>] table"),
         ("[features]\nx = 1", "must be a table"),
         ("[features.Bad_Name]\nstate = \"shipped\"", "kebab-case"),
         ("[features.x]\nstate = \"shipped\"", "needs a description"),

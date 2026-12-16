@@ -5,6 +5,14 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+- **The five building features leave the record, unshipped** (N0,
+  tehas-app/tehas-interface#103): `ui-router`, `ui-files`, `ui-views`,
+  `ui-signin` and `ui-door` with their specs, and the registries go empty
+  with them. Their work comes back as building steps behind the one pair
+  `ui-program` (docs/plans/2026-12-15-interface-program.md, 5.1). The flag
+  machinery stays: the record is empty, the tests hold, and the next
+  feature this repository takes writes a spec again.
+
 ## [2.3.0-alpha.5] (2026-12-15)
 
 The release that tehas-industry takes its pages from. No page, script or

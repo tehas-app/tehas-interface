@@ -1,7 +1,0 @@
-added = "2026-12-15"
-default = false
-description = "An annex's screens open through the Interface's forwarding door"
-name = "ui-door"
-retire_by = "2027-03-15"
-seam = true
-state = "building"

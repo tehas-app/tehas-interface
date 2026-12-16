@@ -3,7 +3,7 @@
 // when its flag is on and the API it needs is served:
 //
 //   const shell = /** @type {HTMLElement | null} */ (document.querySelector(".shell-bar"));
-//   if (isOn(shell?.dataset, FEATURE.UI_VIEWS, "view-list=2.0")) …
+//   if (isOn(shell?.dataset, "the-feature", "view-list=2.0")) …
 //
 // With no shell, no attribute or one that does not read, every feature is
 // off. Pure: the element's dataset is handed in.

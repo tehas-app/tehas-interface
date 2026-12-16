@@ -1,8 +1,0 @@
-added = "2026-12-15"
-default = false
-description = "The page routes industry serves are built from the Interface's registrations"
-name = "ui-router"
-replaces = "tehas-industry:web-router"
-retire_by = "2027-03-15"
-seam = true
-state = "building"

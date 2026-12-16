@@ -18,11 +18,11 @@ pub const CHAT_CSS: &str = "/chat.c4943ef1.css";
 /// `chat.js` as the pages name it.
 pub const CHAT_JS: &str = "/chat.3b3c3b72.js";
 /// `features.pure.js` as the pages name it.
-pub const FEATURES_PURE_JS: &str = "/features.pure.8413276d.js";
+pub const FEATURES_PURE_JS: &str = "/features.pure.50957497.js";
 /// `feed.js` as the pages name it.
 pub const FEED_JS: &str = "/feed.7f9c4e66.js";
 /// `flags.pure.js` as the pages name it.
-pub const FLAGS_PURE_JS: &str = "/flags.pure.e73bef23.js";
+pub const FLAGS_PURE_JS: &str = "/flags.pure.aae777fc.js";
 /// `industry-chat-bar.js` as the pages name it.
 pub const INDUSTRY_CHAT_BAR_JS: &str = "/industry-chat-bar.d1f02bff.js";
 /// `industry-chat-bar.model.js` as the pages name it.

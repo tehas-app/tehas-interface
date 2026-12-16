@@ -3,8 +3,8 @@
 //! [`tehas_interface_routes`], each beside the name of its handler.
 //!
 //! **Unstable.** It is behind the cargo feature `unstable-routes`, off by
-//! default, and may change in any release until `ui-router` ships (the plan's
-//! M5).
+//! default, and may change in any release until the program serves the pages
+//! (the design's 5.1, docs/plans/2026-12-15-interface-program.md).
 //!
 //! [`core_routes`] gives the routes of one [`Site`]. A registration holds no
 //! handler, so a [`Route`] carries a [`Handler`] beside it: industry matches
