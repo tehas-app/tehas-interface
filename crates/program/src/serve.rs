@@ -2,8 +2,9 @@
 //! the rest goes. N1 is the shape of it: `/health` the program answers
 //! itself while `hello` answers (the design's 2.5), the `Host` of every
 //! other request picks its site (the design's 1), and the site answers
-//! 501 until its pages land with N3 and N5. An unknown `Host` is nobody's
-//! site: 404.
+//! 501 until its pages land with N3 and N5. A file the site serves
+//! answers already, from U1a's arms in the server crate (N4, #53). An
+//! unknown `Host` is nobody's site: 404.
 //!
 //! The answers are RFC 9457 problems, the one shape industry uses
 //! (the design's 2.6); `/health` is not a problem, it is the word `ok`.
@@ -13,14 +14,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Router;
 use axum::extract::Request;
+use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, HOST};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 
 use tehas_interface_model::hello::Hello;
+use tehas_interface_pages::pages;
+use tehas_interface_server::{h_asset, h_ticket_asset};
 
-use crate::sites::{self, Origin};
+use crate::sites::{self, Origin, Site};
 
 /// What the listener knows while it runs: the origins from `hello`, and
 /// whether `hello` has answered. `/health` is the word `ok` only while
@@ -98,7 +102,9 @@ pub fn router(state: Arc<State>) -> Router {
         })
 }
 
-/// One request of a people's site. Its `Host` names the site, or nobody's.
+/// One request of a people's site. Its `Host` names the site, or nobody's;
+/// a file the site serves answers from U1a's arms, and the rest of the
+/// site's paths wait for its pages.
 async fn answer(state: &State, request: Request) -> Response {
     let host = request
         .headers()
@@ -106,22 +112,60 @@ async fn answer(state: &State, request: Request) -> Response {
         .and_then(|value| value.to_str().ok())
         .unwrap_or("");
     match sites::pick(&state.origins, host) {
-        // The site is known and answers nothing yet: its pages land with
-        // N3 and N5 behind ui-program. A known site that is asked before
-        // its pages land is not a wrong address, so it is 501 and not 404.
-        Some(_site) => problem(
-            StatusCode::NOT_IMPLEMENTED,
-            "not-implemented",
-            "the site's pages are not served yet",
-        ),
+        Some(site) => match held_file(site, &request) {
+            // The files the pages load, from U1a's arms in the server
+            // crate (#53): the chat and the landing answer any file their
+            // pages load, a host site the files of the ticket page alone
+            // (the design's 1).
+            Some(Hand::Pages) => h_asset(request).await,
+            Some(Hand::Ticket) => h_ticket_asset(request).await,
+            // The site is known and answers nothing else yet: its pages
+            // land with N3 and N5 behind ui-program. A known site that is
+            // asked before its pages land is not a wrong address, so it
+            // is 501 and not 404.
+            None => problem(
+                StatusCode::NOT_IMPLEMENTED,
+                "not-implemented",
+                "the site's pages are not served yet",
+            ),
+        },
         // No origin of the listener is this Host: not a site, no person's
-        // page, nothing behind it (the design's 1).
+        // page, nothing behind it (the design's 1). A file's path under a
+        // stranger's `Host` is no file either: the `Host` is judged first.
         None => problem(
             StatusCode::NOT_FOUND,
             "no-site",
             "no site of this listener answers that Host",
         ),
     }
+}
+
+/// Which of U1a's two arms answers this request: `Some` when it is a
+/// `GET` of a path the site's own file table holds. A `POST` of a file's
+/// path is no file — the server's table registers `GET` alone — so it
+/// waits for the site's pages like any other path of it; and a path the
+/// site's table does not hold is no file of this site, whatever another
+/// site serves under it.
+fn held_file(site: &Site, request: &Request) -> Option<Hand> {
+    if request.method() != Method::GET {
+        return None;
+    }
+    let path = request.uri().path();
+    match site {
+        Site::Landing | Site::Chat => pages::asset(path).map(|_| Hand::Pages),
+        Site::Host { .. } => pages::ticket_asset(path).map(|_| Hand::Ticket),
+        // An annex view's files are the views' own: they land with N5.
+        Site::AnnexView { .. } => None,
+    }
+}
+
+/// The file arm of a site, picked by what the site is (the design's 1:
+/// each site is one origin, and serves its own files).
+enum Hand {
+    /// Any file the pages load: the chat and the landing alike.
+    Pages,
+    /// The files of the ticket page alone: a host site.
+    Ticket,
 }
 
 /// One RFC 9457 problem, the shape of every error the program gives
