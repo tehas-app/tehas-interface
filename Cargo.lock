@@ -766,6 +766,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "tehas-interface-fake-industry"
+version = "2.3.0-alpha.5"
+dependencies = [
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "tehas-interface-inside"
+version = "2.3.0-alpha.5"
+dependencies = [
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde",
+ "serde_json",
+ "tehas-interface-fake-industry",
+ "tehas-interface-inside",
+ "tehas-interface-model",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
 name = "tehas-interface-model"
 version = "2.3.0-alpha.5"
 dependencies = [

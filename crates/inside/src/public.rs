@@ -1,0 +1,135 @@
+//! Endpoint 32, the public family: industry's public routes carried to
+//! `ui.sock` and back byte for byte (the design's 2.5). The senders'
+//! messages, `/host/*` and `/annex/obeya/*` keep their addresses on the
+//! people's sites, so the words that leave must be the words that came:
+//! the method, the `Host`, the path, the headers and the body go as they
+//! stand, of which only the program's own two headers are stripped (the
+//! design's 2.3), and the answer comes back as it stands too.
+
+use bytes::Bytes;
+use http_body_util::BodyExt;
+use hyper::body::Incoming;
+use hyper::{Method, StatusCode};
+
+use crate::error::Error;
+
+/// The headers of endpoint 32's request that never pass: the person and
+/// the window are the program's to say, and a caller cannot send them
+/// through a public route (the design's 2.3). Every other `x-industry-*`
+/// belongs to the caller and goes on.
+const STRIPPED: [&str; 2] = ["x-industry-person", "x-industry-viewer"];
+
+/// One public call, as the people's listener received it.
+pub struct PublicRequest {
+    /// The method, as it came: this family is `ANY` (the design's 2.4).
+    pub method: Method,
+    /// The people's `Host`: the origin the request came in on. It leaves
+    /// as the request's authority, so industry reads the same `Host` the
+    /// browser wrote (the design's 2.5), and the socket itself is the
+    /// same wherever it is.
+    pub host: String,
+    /// The industry route, its path with its leading `/` and its query:
+    /// `/host/ticket/5`, `/annex/obeya/board?room=1`. It leaves under the
+    /// family's own head, `/v1/public`.
+    pub path: String,
+    /// The headers as they came, in their order. The two the program
+    /// owns are stripped here; the rest go as they stand, and the
+    /// `x-request-id` is made here when none came (the design's 2.3).
+    pub headers: Vec<(String, String)>,
+    /// The body, streamed: the design's 2.2 says bodies are streamed and
+    /// not buffered, and the caller holds it to the caps before handing
+    /// it here (the program's check; industry keeps its own).
+    pub body: crate::CallBody,
+}
+
+impl PublicRequest {
+    /// A call with no body, the shape of a `GET` of a sender's message or
+    /// of an annex's page.
+    pub fn new(method: Method, host: impl Into<String>, path: impl Into<String>) -> PublicRequest {
+        PublicRequest {
+            method,
+            host: host.into(),
+            path: path.into(),
+            headers: Vec::new(),
+            body: crate::client::empty(),
+        }
+    }
+
+    /// The same call with these bytes as its body. A caller that has the
+    /// body whole — a press, a word — hands it here; one that streams
+    /// sets [`body`](PublicRequest::body) itself instead, and holds it to
+    /// the caps on the way (the design's 2.2).
+    pub fn bytes_body(mut self, bytes: Bytes) -> PublicRequest {
+        self.body =
+            crate::CallBody::new(http_body_util::Full::new(bytes).map_err(|never| match never {}));
+        self
+    }
+
+    /// The headers of the call, as the people's listener received them.
+    /// The two the program owns are stripped on the way, whatever the
+    /// caller brings; the rest go on whole (the design's 2.3).
+    pub fn headers(mut self, headers: Vec<(String, String)>) -> PublicRequest {
+        self.headers = headers;
+        self
+    }
+
+    /// Whether a header of a public call is one of the two this family
+    /// strips (the design's 2.3). Public where the fake's tests check the
+    /// same rule from the other side.
+    pub fn is_stripped(name: &str) -> bool {
+        STRIPPED.iter().any(|s| name.eq_ignore_ascii_case(s))
+    }
+}
+
+/// The answer of the public family: as it stands. The statuses the pages
+/// read pass — 403, 404, 409, 423, 429 (the design's 2.6) — and a 5xx or
+/// no socket is the one quiet answer, which the caller draws plain.
+#[derive(Debug)]
+pub struct PublicResponse {
+    /// The status, as industry answered it.
+    pub status: StatusCode,
+    /// The headers, lowercased as hyper reads them, in their order. The
+    /// framing headers are the transport's to remake; the rest of them
+    /// are the route's own and reach the page as they came.
+    pub headers: Vec<(String, String)>,
+    /// The body, streaming: read it chunk by chunk and pass each on.
+    pub body: PublicBody,
+}
+
+/// The body of a public answer, taken chunk by chunk (the design's 2.2:
+/// bodies are streamed, not buffered — the largest may hold a sender's
+/// whole attachments).
+#[derive(Debug)]
+pub struct PublicBody {
+    body: Incoming,
+}
+
+impl PublicBody {
+    pub(crate) fn new(body: Incoming) -> PublicBody {
+        PublicBody { body }
+    }
+
+    /// The next chunk of the body, None when it ended. A body that dies
+    /// midway is quiet, like every unanswer (the design's 2.6): the page
+    /// keeps what arrived and says industry stopped answering.
+    pub async fn next_chunk(&mut self) -> Result<Option<Bytes>, Error> {
+        match self.body.frame().await {
+            Some(Ok(frame)) => match frame.into_data() {
+                Ok(chunk) => Ok(Some(chunk)),
+                Err(_) => Ok(None), // a trailers-only frame: the body is done
+            },
+            Some(Err(e)) => Err(Error::Quiet(format!("the answer broke off: {e}"))),
+            None => Ok(None),
+        }
+    }
+
+    /// The whole body at once, for the caller that truly must hold it
+    /// whole. The pass-through does not: it hands on chunk by chunk.
+    pub async fn bytes(mut self) -> Result<Bytes, Error> {
+        let mut whole = Vec::new();
+        while let Some(chunk) = self.next_chunk().await? {
+            whole.extend_from_slice(&chunk);
+        }
+        Ok(Bytes::from(whole))
+    }
+}

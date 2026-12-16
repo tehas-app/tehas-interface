@@ -1,0 +1,479 @@
+//! The industry end of `ui.sock` for the tests (N2a, ticket #105): an
+//! HTTP/1.1 server on a Unix socket that answers from what it has been
+//! shown, and remembers every call it saw, so a test can ask what left
+//! the client as well as what came back.
+//!
+//! It stands in for `industry-workshop`'s half of the design's 2.1 and
+//! 2.4: the socket is a path in the temp folder (compiled in for real
+//! hosts, named here for the tests), HTTP/1.1 as hyper serves it (the
+//! design's 2.2), and the peer check on accept is the one `ui.sock` is:
+//! the uid of the peer, or nothing — a foreign uid is refused before a
+//! word is read, and the fake only counts the refusal.
+//!
+//! Like every fake it must be met three ways (std5 R6): answering, which
+//! [`FakeIndustry::start`] does from its recordings; quiet, which
+//! [`FakeIndustry::silent`] does by holding the connection open and
+//! answering nothing; and answering oddly, which [`FakeIndustry::garbled`]
+//! does with words that are no HTTP at all. The tests of the client wrap
+//! their own timeout around the quiet one: the client holds no clock.
+
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::CONTENT_TYPE;
+use hyper::{Request, Response};
+use hyper_util::rt::TokioIo;
+use tokio::net::UnixListener;
+use tokio::net::UnixStream;
+use tokio::sync::mpsc;
+
+/// What the fake is when a connection arrives. The three ways of std5 R6,
+/// one per constructor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Answer from the recordings; what is not recorded is a 404 problem.
+    Answering,
+    /// Hold the connection and answer nothing: the industry that is up
+    /// and never gets an answer written.
+    Silent,
+    /// Answer words that are no HTTP at all: the odd answer a client must
+    /// survive as a plain failure, never a panic.
+    Garbled,
+}
+
+/// Bytes no HTTP/1.1 parser can call an answer.
+const GARBAGE: &[u8] = b"this is not an http response at all\r\n\r\n";
+
+/// The industry end of `ui.sock`, up on a path of the temp folder.
+pub struct FakeIndustry {
+    path: PathBuf,
+    stop: mpsc::UnboundedSender<()>,
+    state: Arc<State>,
+}
+
+struct State {
+    answers: Mutex<Answers>,
+    seen: Mutex<Vec<Seen>>,
+    /// Connections refused for their peer's uid.
+    refused: AtomicUsize,
+    /// Connections let in to be served.
+    accepted: AtomicUsize,
+}
+
+struct Answers {
+    /// `METHOD /path` as recorded, and what it answers.
+    exact: HashMap<String, Answer>,
+    /// `METHOD /prefix`, in the order recorded, for a family like the
+    /// public one where every path of the head is one answer shape.
+    prefixes: Vec<(String, Answer)>,
+}
+
+/// One call as the fake saw it: what left the client, before anything of
+/// it is answered.
+#[derive(Clone, Debug)]
+pub struct Seen {
+    /// The method, as it came.
+    pub method: String,
+    /// The path, without the query.
+    pub path: String,
+    /// The query, as it came after the `?`.
+    pub query: Option<String>,
+    /// The headers, lowercased as hyper reads them, in their order.
+    pub headers: Vec<(String, String)>,
+    /// The whole body. The fake is a test stand-in, so it holds bodies;
+    /// the real socket streams them (the design's 2.2).
+    pub body: Bytes,
+}
+
+impl Seen {
+    /// One header of the call, first of its name wins.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// One recorded answer: the status, the content type, the bytes.
+#[derive(Clone, Debug)]
+pub struct Answer {
+    status: u16,
+    content_type: String,
+    body: Bytes,
+}
+
+impl Answer {
+    /// A 200 answer of JSON, as every typed endpoint gives it.
+    pub fn json(value: &serde_json::Value) -> Answer {
+        Answer {
+            status: 200,
+            content_type: "application/json".to_owned(),
+            body: Bytes::from(value.to_string()),
+        }
+    }
+
+    /// An answer as it stands: the status, the content type, the bytes.
+    pub fn bytes(status: u16, content_type: &str, body: impl Into<Bytes>) -> Answer {
+        Answer {
+            status,
+            content_type: content_type.to_owned(),
+            body: body.into(),
+        }
+    }
+
+    /// One RFC 9457 problem, the shape industry answers errors in
+    /// (#2093, the design's 2.6), the same one the program answers with
+    /// (`crates/program`'s `problem`).
+    pub fn problem(status: u16, kind: &str, title: &str) -> Answer {
+        let body = serde_json::json!({
+            "type": format!("https://interface.tehas/problems/{kind}"),
+            "title": title,
+            "status": status,
+        });
+        Answer {
+            status,
+            content_type: "application/problem+json".to_owned(),
+            body: Bytes::from(body.to_string()),
+        }
+    }
+
+    /// A `text/event-stream` answer of the given frames (the design's
+    /// 2.2): each event framed as the rules write it, comments as lines
+    /// of no event.
+    pub fn sse(frames: &[Frame]) -> Answer {
+        let mut body = String::new();
+        for frame in frames {
+            match frame {
+                Frame::Comment(word) => {
+                    body.push(':');
+                    body.push_str(word);
+                    body.push('\n');
+                }
+                Frame::Event { id, event, data } => {
+                    if let Some(id) = id {
+                        body.push_str("id: ");
+                        body.push_str(id);
+                        body.push('\n');
+                    }
+                    if let Some(event) = event {
+                        body.push_str("event: ");
+                        body.push_str(event);
+                        body.push('\n');
+                    }
+                    for line in data.split('\n') {
+                        body.push_str("data: ");
+                        body.push_str(line);
+                        body.push('\n');
+                    }
+                }
+            }
+            body.push('\n');
+        }
+        Answer {
+            status: 200,
+            content_type: "text/event-stream".to_owned(),
+            body: Bytes::from(body),
+        }
+    }
+}
+
+/// One frame of the stream an [`Answer::sse`] answer carries.
+#[derive(Clone, Debug)]
+pub enum Frame {
+    /// A comment line: a keep-alive, or a word for people, and no event.
+    Comment(String),
+    /// One event of the stream.
+    Event {
+        /// Its `id:`, if it has one.
+        id: Option<String>,
+        /// Its `event:` name; None leaves it `message`.
+        event: Option<String>,
+        /// Its data; lines of it are written one `data:` each.
+        data: String,
+    },
+}
+
+impl FakeIndustry {
+    /// The answering fake: what is recorded answers, what is not is a
+    /// 404 problem, and the peer of its own uid — the test process — is
+    /// let in.
+    pub async fn start() -> io::Result<FakeIndustry> {
+        FakeIndustry::build(Mode::Answering, peer_uid()?).await
+    }
+
+    /// The quiet fake: it accepts and holds and answers nothing, like an
+    /// industry that is up and never gets an answer written. The caller's
+    /// timeout is what ends such a call.
+    pub async fn silent() -> io::Result<FakeIndustry> {
+        FakeIndustry::build(Mode::Silent, peer_uid()?).await
+    }
+
+    /// The odd fake: it answers every connection with words that are no
+    /// HTTP at all, which a client must read as industry not answering.
+    pub async fn garbled() -> io::Result<FakeIndustry> {
+        FakeIndustry::build(Mode::Garbled, peer_uid()?).await
+    }
+
+    /// The fake of the peer check, and of only that: it answers like
+    /// [`start`](FakeIndustry::start), but lets in the peer of `uid`
+    /// alone and refuses every other, which is the rule `ui.sock` holds
+    /// to the uid of the user `interface` (the design's 2.1). A test
+    /// names [`peer_uid`](peer_uid) to let itself in, and adds to it to
+    /// meet the refusal of a foreign one.
+    pub async fn accepting_uid(uid: u32) -> io::Result<FakeIndustry> {
+        FakeIndustry::build(Mode::Answering, uid).await
+    }
+
+    /// The path of the socket to call.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Record the answer of one call: `METHOD` as it is written (`GET`,
+    /// `POST`, …) and the path as the client sends it, without the query.
+    pub fn record(&self, method: &str, path: &str, answer: Answer) {
+        self.state
+            .answers
+            .lock()
+            .expect("the answers are held, not poisoned")
+            .exact
+            .insert(format!("{method} {path}"), answer);
+    }
+
+    /// Record the answer of a family: any call whose `METHOD path` starts
+    /// with `prefix` answers this, unless an exact recording answers
+    /// first. The public family records on `/v1/public`.
+    pub fn record_prefix(&self, prefix: &str, answer: Answer) {
+        self.state
+            .answers
+            .lock()
+            .expect("the answers are held, not poisoned")
+            .prefixes
+            .push((prefix.to_owned(), answer));
+    }
+
+    /// The calls the fake saw, in their order.
+    pub fn requests(&self) -> Vec<Seen> {
+        self.state
+            .seen
+            .lock()
+            .expect("the records are held, not poisoned")
+            .clone()
+    }
+
+    /// Connections refused for their peer's uid.
+    pub fn refusals(&self) -> usize {
+        self.state.refused.load(Ordering::Relaxed)
+    }
+
+    /// Connections let in to be served, refused ones not among them. It
+    /// says a quiet call reached the socket at all.
+    pub fn connections(&self) -> usize {
+        self.state.accepted.load(Ordering::Relaxed)
+    }
+
+    /// Close the fake: the accept loop ends and the socket goes away, so
+    /// the next call meets no socket at all.
+    pub fn stop(self) {
+        let _ = self.stop.send(());
+    }
+
+    async fn build(mode: Mode, expected_uid: u32) -> io::Result<FakeIndustry> {
+        static MADE: AtomicUsize = AtomicUsize::new(1);
+        let path = std::env::temp_dir().join(format!(
+            "tehas-fake-industry-{}-{}.sock",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        // A left socket of an earlier run of the same number would make
+        // the bind refuse: what is there is nobody's, and goes.
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path)?;
+        let state = Arc::new(State {
+            answers: Mutex::new(Answers {
+                exact: HashMap::new(),
+                prefixes: Vec::new(),
+            }),
+            seen: Mutex::new(Vec::new()),
+            refused: AtomicUsize::new(0),
+            accepted: AtomicUsize::new(0),
+        });
+        let (stop, mut stopped) = mpsc::unbounded_channel();
+        let task_state = Arc::clone(&state);
+        let task_path = path.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = stopped.recv() => break,
+                    accepted = listener.accept() => {
+                        let Ok((stream, _addr)) = accepted else { break };
+                        // The peer check on accept, as ui.sock holds it
+                        // (the design's 2.1): the uid, before a word is
+                        // read, or the connection is refused and counted.
+                        match stream.peer_cred() {
+                            Ok(cred) if cred.uid() == expected_uid => {
+                                task_state.accepted.fetch_add(1, Ordering::Relaxed);
+                                let state = Arc::clone(&task_state);
+                                tokio::spawn(async move {
+                                    serve(stream, state, mode).await;
+                                });
+                            }
+                            _ => {
+                                task_state.refused.fetch_add(1, Ordering::Relaxed);
+                                drop(stream);
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = std::fs::remove_file(&task_path);
+        });
+        Ok(FakeIndustry { path, stop, state })
+    }
+}
+
+impl Drop for FakeIndustry {
+    fn drop(&mut self) {
+        // A test that ends without its stop still takes its socket away.
+        let _ = self.stop.send(());
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// One connection, in the mode the fake was built for.
+async fn serve(stream: UnixStream, state: Arc<State>, mode: Mode) {
+    match mode {
+        Mode::Silent => {
+            // Hold the stream and answer nothing: the caller's timeout
+            // ends the call, and this task goes when the runtime does —
+            // the shape N1's hello fake set for the quiet way.
+            let _held = stream;
+            std::future::pending::<()>().await;
+        }
+        Mode::Garbled => {
+            if stream.writable().await.is_ok() {
+                let _ = stream.try_write(GARBAGE);
+            }
+            // The drop closes the connection over the words.
+        }
+        Mode::Answering => {
+            let service = hyper::service::service_fn(move |request: Request<Incoming>| {
+                let state = Arc::clone(&state);
+                async move { Ok::<_, std::convert::Infallible>(handle(request, state).await) }
+            });
+            let _ = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), service)
+                .await;
+        }
+    }
+}
+
+/// Read the call whole, record it, and answer what is recorded of it;
+/// nothing recorded is a 404 problem, so a client that calls somewhere
+/// the test did not record fails as a wrong call and not as silence. A
+/// body that breaks off on the way in is answered where it stands, and
+/// the service has no error of its own to carry.
+async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Full<Bytes>> {
+    let method = request.method().as_str().to_owned();
+    let path = request.uri().path().to_owned();
+    let query = request.uri().query().map(str::to_owned);
+    let headers = request
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            (
+                name.as_str().to_owned(),
+                String::from_utf8_lossy(value.as_bytes()).into_owned(),
+            )
+        })
+        .collect();
+    let body = match request.collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(e) => {
+            // The call itself broke off: nothing to record of a word not
+            // said, and the answer says so.
+            return answer_response(Answer::problem(
+                400,
+                "no-body",
+                &format!("the call's body broke off: {e}"),
+            ));
+        }
+    };
+    state
+        .seen
+        .lock()
+        .expect("the records are held, not poisoned")
+        .push(Seen {
+            method: method.clone(),
+            path: path.clone(),
+            query,
+            headers,
+            body,
+        });
+    let key = format!("{method} {path}");
+    // One holding of the answers: exact first, then the families, then
+    // nobody's answer.
+    let answer = {
+        let answers = state
+            .answers
+            .lock()
+            .expect("the answers are held, not poisoned");
+        answers
+            .exact
+            .get(&key)
+            .cloned()
+            .or_else(|| {
+                answers
+                    .prefixes
+                    .iter()
+                    .find(|(prefix, _)| key.starts_with(prefix.as_str()))
+                    .map(|(_, answer)| answer.clone())
+            })
+            .unwrap_or_else(|| {
+                Answer::problem(404, "no-answer", "the fake holds no answer for that call")
+            })
+    };
+    answer_response(answer)
+}
+
+/// A recorded answer as the bytes on the wire. A status or a content type
+/// the builder will not have is a bug in the recording, and is answered
+/// as a 500 rather than a panic in the middle of the connection — a
+/// panicking task would leave the caller waiting for an answer that can
+/// no longer come, which reads as the quiet and not as the bug.
+fn answer_response(answer: Answer) -> Response<Full<Bytes>> {
+    Response::builder()
+        .status(answer.status)
+        .header(CONTENT_TYPE, answer.content_type)
+        .body(Full::new(answer.body))
+        .unwrap_or_else(|e| {
+            let body = format!("the fake was shown an answer it cannot write: {e}");
+            Response::builder()
+                .status(500)
+                .body(Full::new(Bytes::from(body)))
+                .unwrap_or_else(|_| {
+                    // 500 with no body is always writable; this arm is
+                    // unreachable, and says so if it ever is not.
+                    Response::new(Full::new(Bytes::new()))
+                })
+        })
+}
+
+/// The uid of this process, the way `ui.sock` learns a peer's: of a pair
+/// of sockets, whose ends are both ours, one asks the other. A test names
+/// it to [`accepting_uid`](FakeIndustry::accepting_uid) to let itself in,
+/// and adds to it to be somebody else. tokio's `peer_cred` is the stable
+/// road to `SO_PEERCRED`; std's is still an unstable feature, and the
+/// workspace forbids unsafe of its own.
+pub fn peer_uid() -> io::Result<u32> {
+    let (ours, _theirs) = UnixStream::pair()?;
+    Ok(ours.peer_cred()?.uid())
+}

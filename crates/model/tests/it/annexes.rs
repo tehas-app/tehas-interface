@@ -1,0 +1,54 @@
+//! The annexes document of the internal API (the design's 2.4 endpoint
+//! 30): what the settings and the folder of the copies answer of each
+//! annex, and the rule that a field left out is not a field not known.
+
+use tehas_interface_model::annexes::{Annex, Annexes};
+
+fn annex() -> Annex {
+    Annex {
+        name: "obeya".to_owned(),
+        origin: "https://obeya.example.org".to_owned(),
+        view_origin: Some("https://obeya-view.example.org".to_owned()),
+        served: true,
+        pinned: Some("v1.4.2".to_owned()),
+    }
+}
+
+#[test]
+fn the_annexes_round_trip_through_their_json() {
+    let wanted = Annexes {
+        annexes: vec![
+            annex(),
+            Annex {
+                name: "grizzly".to_owned(),
+                origin: "http://127.0.0.1:8321".to_owned(),
+                view_origin: None,
+                served: false,
+                pinned: None,
+            },
+        ],
+    };
+    let text = serde_json::to_string(&wanted).expect("it writes");
+    let got: Annexes = serde_json::from_str(&text).expect("it reads back");
+    assert_eq!(got, wanted);
+}
+
+#[test]
+fn an_annex_that_leaves_its_pin_out_is_not_one() {
+    // present() is the rule: an Option field is written, null where the
+    // writer does not know it, so a field left out cannot read as one not
+    // known. A writer that drops `pinned` has a bug, not an annex at no pin.
+    let no_pin = r#"{"name":"obeya","origin":"https://obeya.example.org",
+        "view_origin":null,"served":true}"#;
+    let got: Result<Annex, _> = serde_json::from_str(no_pin);
+    assert!(
+        got.is_err(),
+        "a dropped pinned field must not read: {got:?}"
+    );
+    // The way it is written when industry knows of no pin, and the way the
+    // writer means it: None, and the document reads.
+    let pinned_null = r#"{"name":"obeya","origin":"https://obeya.example.org",
+        "view_origin":null,"served":true,"pinned":null}"#;
+    let got: Annex = serde_json::from_str(pinned_null).expect("null reads");
+    assert_eq!(got.pinned, None);
+}

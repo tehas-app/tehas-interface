@@ -1,0 +1,44 @@
+//! What the internal API answers of the annexes on `ui.sock`, `GET
+//! /v1/annexes` (the design's 2.4 endpoint 30): the names industry
+//! registers, the origins they are at, whether their view site is served,
+//! and the release each is pinned at. Industry fills it from the settings
+//! and from the folder of the copies; the Interface reads it and asks
+//! nothing else. The `views` crate draws its `Registry` and `Vouched`
+//! seams of these (U2a: name, url, served, view site, pin), and the
+//! door's plants come of them with N7.
+
+use serde::{Deserialize, Serialize};
+
+/// Every registered annex, in the registry's order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Annexes {
+    pub annexes: Vec<Annex>,
+}
+
+/// One annex as the settings and the folder of the copies know it. The
+/// fields answer the seams' asks one for one: `Registry::url` reads
+/// [`Annex::origin`], `Registry::view_site` [`Annex::view_origin`],
+/// `Registry::served` holds the names with [`Annex::served`], and
+/// `Vouched::pinned` reads [`Annex::pinned`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Annex {
+    /// The annex's name, as its `[annex.<name>]` entry registers it.
+    pub name: String,
+    /// Where the annex itself is: its `[annex.<name>] url`, an http or
+    /// https origin a browser could be sent to.
+    pub origin: String,
+    /// The origin of the annex's view site beside the landing site, as a
+    /// browser writes it; None while there is no landing site, that is
+    /// with no sign-in set up. Not knowing is not being unserved.
+    #[serde(deserialize_with = "crate::present")]
+    pub view_origin: Option<String>,
+    /// Whether its view site is served: registered with a release and on
+    /// for at least one factory when the workshop started. One that is
+    /// off or removed is false.
+    pub served: bool,
+    /// The release tag the settings pin the annex at now; None when they
+    /// pin none, which the view site says in words rather than drawing
+    /// an empty version.
+    #[serde(deserialize_with = "crate::present")]
+    pub pinned: Option<String>,
+}

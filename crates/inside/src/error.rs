@@ -1,0 +1,104 @@
+//! The answers a call can end in, as the design's 2.6 splits them: the
+//! problem shapes pass to the page, `signed-out` ends the sessions, and
+//! everything that says industry is not there is quiet, which draws the
+//! page plain and never blocks sign-in (UI layer rule 4).
+
+use std::fmt;
+
+use hyper::StatusCode;
+
+/// Why a call did not answer with its model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Industry is not there to answer: `ui.sock` took no connection, or
+    /// the call died before an answer, or industry answered 5xx — 503
+    /// among them (the design's 2.6). The page is then drawn plain, with
+    /// this line, and sign-in is never blocked by it (UI layer rule 4).
+    Quiet(String),
+    /// A 401 of the type `signed-out`: the provider no longer takes the
+    /// person's credential. The program ends every session of that login
+    /// on every site, as industry's `end_login` does today, and industry
+    /// drops the handle (the design's 2.6).
+    SignedOut,
+    /// An answer to pass to the page as it came: 403, 404, 409, 423 (the
+    /// control lock) and 429 above all (the design's 2.6). The fields are
+    /// the problem's, as read when they read; `kind` is the last word of
+    /// its type, the one that names the shape, as `not-answering` is.
+    Problem {
+        status: StatusCode,
+        kind: Option<String>,
+        title: Option<String>,
+        detail: Option<String>,
+    },
+    /// Industry answered, but not with what the endpoint answers: a body
+    /// that does not read as the model, or a stream that is not a stream.
+    /// This is not industry quiet — it is industry answering wrong, which
+    /// is a bug in one of the two sides and says so (the design's 2.6:
+    /// both sides come of one install, so one of them is that bug).
+    Answer {
+        /// The endpoint that answered so, by its number and name.
+        endpoint: &'static str,
+        why: String,
+    },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            // The line the plain page says beside its empty panels; the
+            // tests hold the reason of each quiet answer apart.
+            Error::Quiet(why) => write!(f, "industry is not answering: {why}"),
+            Error::SignedOut => write!(f, "the provider no longer takes this credential"),
+            Error::Problem {
+                status,
+                kind,
+                title,
+                detail,
+            } => {
+                write!(f, "industry answered {status}")?;
+                if let Some(kind) = kind {
+                    write!(f, " ({kind})")?;
+                }
+                if let Some(title) = title {
+                    write!(f, ": {title}")?;
+                }
+                if let Some(detail) = detail {
+                    write!(f, " — {detail}")?;
+                }
+                Ok(())
+            }
+            Error::Answer { endpoint, why } => write!(f, "{endpoint}: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// The error a not-ok answer gives, from its status and body: the problem
+/// shape read when it reads, and `signed-out` seen through it (the
+/// design's 2.6). A body that is not a problem still passes as a Problem
+/// with only its status: an answer from a stranger is passed to the page
+/// as it came, never dropped.
+pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> Error {
+    let value: Option<serde_json::Value> = serde_json::from_slice(body).ok();
+    let field = |name: &str| {
+        value
+            .as_ref()
+            .and_then(|v| v.get(name))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_owned())
+    };
+    let kind = field("type").map(|t| match t.rsplit_once('/') {
+        Some((_, last)) => last.to_owned(),
+        None => t,
+    });
+    if status == StatusCode::UNAUTHORIZED && kind.as_deref() == Some("signed-out") {
+        return Error::SignedOut;
+    }
+    Error::Problem {
+        status,
+        kind,
+        title: field("title"),
+        detail: field("detail"),
+    }
+}

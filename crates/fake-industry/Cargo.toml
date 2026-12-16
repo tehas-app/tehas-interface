@@ -1,0 +1,36 @@
+[package]
+name = "tehas-interface-fake-industry"
+description = "The industry end of ui.sock for the tests (N2a): an HTTP/1.1 server on a Unix socket that answers what it has been shown, checks the peer's uid on accept as ui.sock does, and remembers every call it saw"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Every public item is unstable until the industry feature that uses it
+# ships, so it is behind this feature, off by default, and stays out of the
+# frozen surface (the plan's section 10.2, M5).
+unstable-routes = [
+    "dep:bytes",
+    "dep:http-body-util",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:serde_json",
+    "dep:tokio",
+]
+
+[dependencies]
+bytes = { workspace = true, optional = true }
+http-body-util = { workspace = true, optional = true }
+# The server half, at the same 1 as the client's: hyper answers HTTP/1.1
+# itself on the socket, as the workshop will serve it (the design's 2.2),
+# so the fake speaks the wire with a real parser and the tests ask their
+# questions of the client's decoding, not of a hand-written framing.
+hyper = { workspace = true, features = ["http1", "server"], optional = true }
+hyper-util = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[lints]
+workspace = true
