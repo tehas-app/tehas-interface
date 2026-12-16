@@ -202,7 +202,13 @@ enum Hand {
 /// them is passed, and what is not stands with the site's pages.
 fn public_route(request: &Request) -> bool {
     let path = request.uri().path();
-    if path.starts_with("/host/") || path.starts_with("/annex/obeya/") {
+    if path
+        .strip_prefix("/host/")
+        .is_some_and(|rest| !rest.is_empty())
+        || path
+            .strip_prefix("/annex/obeya/")
+            .is_some_and(|rest| !rest.is_empty())
+    {
         return true;
     }
     let parts: Vec<&str> = path
@@ -221,10 +227,12 @@ fn public_route(request: &Request) -> bool {
 /// the path with its query, the headers and the body go as they came, and
 /// of the headers only the two the program owns are stripped — that is
 /// the client's rule, with the framing ones (the design's 2.3). The
-/// headers travel as text: the callers of these routes are the senders,
-/// the bridge and the annex, and all of them write ASCII; a value that
-/// is no text has no place on them. An industry that cannot answer — no
-/// socket, silence, a 5xx — is the one quiet line (the design's 2.6).
+/// headers travel as their bytes: a header value is bytes on the wire,
+/// the senders are webs third to this programme whose words it does not
+/// read, and a value that is no UTF-8 goes on whole — like the answer's
+/// unreadable values do on the way back (the design's 2.5). An industry
+/// that cannot answer — no socket, silence, a 5xx — is the one quiet
+/// line (the design's 2.6).
 async fn through(state: &State, host: &str, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let path = match parts.uri.query() {
@@ -233,9 +241,7 @@ async fn through(state: &State, host: &str, request: Request) -> Response {
     };
     let mut headers = Vec::new();
     for (name, value) in &parts.headers {
-        if let Ok(value) = value.to_str() {
-            headers.push((name.as_str().to_owned(), value.to_owned()));
-        }
+        headers.push((name.as_str().to_owned(), value.as_bytes().to_vec()));
     }
     let call = PublicRequest {
         method: parts.method,
@@ -246,9 +252,13 @@ async fn through(state: &State, host: &str, request: Request) -> Response {
     };
     match state.inside.public(call).await {
         Ok(answer) => carried(answer),
-        // The quiet, whatever its shape: even a call this program could
-        // not assemble — which its own accepted words make impossible —
-        // is no person's fault.
+        // The quiet, whatever its shape. The words this program passes
+        // here are the ones hyper already accepted, so a refusal to
+        // assemble is made impossible by the accepted forms; what is
+        // left besides industry's silence is a caller whose body broke
+        // off mid-upload — and its socket is gone with it, so the line
+        // is read by nobody but the record. The attribution of the
+        // quiet gets its own words with N3's error line (pile).
         Err(_) => quiet_line(),
     }
 }

@@ -51,10 +51,13 @@ pub struct PublicRequest {
     /// `/host/ticket/5`, `/annex/obeya/board?room=1`. It leaves under the
     /// family's own head, `/v1/public`.
     pub path: String,
-    /// The headers as they came, in their order. The two the program
-    /// owns are stripped here; the rest go as they stand, and the
-    /// `x-request-id` is made here when none came (the design's 2.3).
-    pub headers: Vec<(String, String)>,
+    /// The headers as they came, their values the bytes of the wire: a
+    /// header value is bytes, not text, and one that is no UTF-8 — a
+    /// sender's own `content-disposition` — goes on whole like every
+    /// other (the design's 2.5). The two the program owns are stripped
+    /// by the client; the rest go as they stand, and the `x-request-id`
+    /// is made when none came (the design's 2.3).
+    pub headers: Vec<(String, Vec<u8>)>,
     /// The body, streamed: the design's 2.2 says bodies are streamed and
     /// not buffered, and the caller holds it to the caps before handing
     /// it here (the program's check; industry keeps its own).
@@ -90,7 +93,7 @@ impl PublicRequest {
     /// those belong to the transport between this client and industry,
     /// which remakes them from what it actually sends (the design's
     /// 2.3). The rest go on whole.
-    pub fn headers(mut self, headers: Vec<(String, String)>) -> PublicRequest {
+    pub fn headers(mut self, headers: Vec<(String, Vec<u8>)>) -> PublicRequest {
         self.headers = headers;
         self
     }
@@ -118,12 +121,14 @@ impl PublicRequest {
 pub struct PublicResponse {
     /// The status, as industry answered it.
     pub status: StatusCode,
-    /// The headers, lowercased as hyper reads them, in their order, with
-    /// their values as the bytes industry wrote: a value that is no
-    /// UTF-8 — a Latin-1 `content-disposition`, say — reaches the page
-    /// and is not silently dropped (the design's 2.5, byte for byte).
-    /// The framing headers are the transport's to remake on the way
-    /// out; the rest of them are the route's own.
+    /// The headers, lowercased as hyper reads them, in the order of its
+    /// map (the wire's order is the map's to keep or lose — nothing of
+    /// this family reads order), with their values as the bytes industry
+    /// wrote: a value that is no UTF-8 — a Latin-1
+    /// `content-disposition`, say — reaches the page and is not silently
+    /// dropped (the design's 2.5, byte for byte). The framing headers
+    /// are the transport's to remake on the way out; the rest of them
+    /// are the route's own.
     pub headers: Vec<(String, HeaderValue)>,
     /// The body, streaming: read it chunk by chunk and pass each on.
     pub body: PublicBody,

@@ -120,24 +120,26 @@ async fn ask(
     host: &str,
     method: &str,
     path: &str,
-    with: &[(&str, &str)],
+    with: &[(&str, &[u8])],
     body: &[u8],
 ) -> Answered {
     let mut stream = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("no people's listener");
-    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n");
+    // Bytes all the way down: a header value is bytes on the wire, and
+    // the test writes the hard case too (a value that is no UTF-8).
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n").into_bytes();
     for (name, value) in with {
-        request.push_str(&format!("{name}: {value}\r\n"));
+        request.extend_from_slice(name.as_bytes());
+        request.extend_from_slice(b": ");
+        request.extend_from_slice(value);
+        request.extend_from_slice(b"\r\n");
     }
     if !body.is_empty() {
-        request.push_str(&format!("content-length: {}\r\n", body.len()));
+        request.extend_from_slice(format!("content-length: {}\r\n", body.len()).as_bytes());
     }
-    request.push_str("Connection: close\r\n\r\n");
-    stream
-        .write_all(request.as_bytes())
-        .await
-        .expect("no write");
+    request.extend_from_slice(b"Connection: close\r\n\r\n");
+    stream.write_all(&request).await.expect("no write");
     stream.write_all(body).await.expect("no body write");
     let mut bytes = Vec::new();
     stream.read_to_end(&mut bytes).await.expect("no read");
@@ -185,10 +187,13 @@ async fn the_senders_message_reaches_industry_as_it_came() {
         "POST",
         "/api/acme/messages",
         &[
-            ("content-type", "application/json"),
-            ("x-industry-person", "person-1"),
-            ("x-industry-viewer", "window-1"),
-            ("x-industry-obeya", "key-of-the-caller"),
+            ("content-type", b"application/json"),
+            ("x-industry-person", b"person-1"),
+            ("x-industry-viewer", b"window-1"),
+            ("x-industry-obeya", b"key-of-the-caller"),
+            // 0xE9 is é in Latin-1 and no start of a UTF-8 sequence:
+            // a sender's bytes are the sender's, and ride whole.
+            ("x-industry-note", b"caf\xe9"),
         ],
         br#"{"text":"the word"}"#,
     )
@@ -228,6 +233,11 @@ async fn the_senders_message_reaches_industry_as_it_came() {
     assert!(
         seen.header("x-request-id").is_some(),
         "every call comes with a request id"
+    );
+    assert_eq!(
+        seen.header_bytes("x-industry-note"),
+        Some(&b"caf\xe9"[..]),
+        "a value that is no UTF-8 rides as its bytes and is not dropped"
     );
     assert_eq!(&seen.body[..], &br#"{"text":"the word"}"#[..]);
     running.stop().await;
@@ -302,7 +312,7 @@ async fn the_obeya_words_reach_industry_with_their_query() {
         "industry.example",
         "POST",
         "/annex/obeya/f/acme/ticket/3/act?room=1",
-        &[("content-type", "application/json")],
+        &[("content-type", b"application/json")],
         br#"{"close":true}"#,
     )
     .await;
@@ -490,5 +500,69 @@ async fn a_streamed_answer_arrives_whole() {
     assert!(text.contains("event: board\ndata: tick 1"), "{text}");
     assert!(text.contains(":keep-alive"), "{text}");
     assert!(text.contains("event: board\ndata: tick 2"), "{text}");
+    running.stop().await;
+}
+
+/// The bare prefixes carry no route: `/host/` and `/annex/obeya/` are
+/// nobody's words, and stand with the site's pages, which are not served
+/// yet — the 501, and no public call (the design's 2.5: the family is
+/// `/host/*` and `/annex/obeya/*`, below the head).
+#[tokio::test]
+async fn the_bare_prefixes_stand_with_the_site() {
+    let running = Running::start().await;
+    for (host, path) in [
+        ("acme-host.example", "/host/"),
+        ("industry.example", "/annex/obeya/"),
+    ] {
+        let got = ask(running.port, host, "GET", path, &[], &[]).await;
+        hold_problem(
+            &got.line(),
+            501,
+            "not-implemented",
+            "the site's pages are not served yet",
+        );
+    }
+    assert!(
+        running.public_calls().is_empty(),
+        "the bare head of a prefix is no route to carry"
+    );
+    running.stop().await;
+}
+
+/// A `x-request-id` the caller brought rides as it came: the client
+/// makes one when none came and never overwrites the caller's (the
+/// design's 2.3).
+#[tokio::test]
+async fn a_brought_request_id_rides_as_it_came() {
+    let running = Running::start().await;
+    running.fake.record(
+        "GET",
+        "/v1/public/api/acme/messages/7",
+        Answer::json(&json!({"line": 7})),
+    );
+    ask(
+        running.port,
+        "chat.example",
+        "GET",
+        "/api/acme/messages/7",
+        &[("x-request-id", b"r-7")],
+        &[],
+    )
+    .await;
+    let seen = running
+        .public_calls()
+        .pop()
+        .expect("the fake saw no public call");
+    assert_eq!(
+        seen.header("x-request-id"),
+        Some("r-7"),
+        "the caller's own id, word for word"
+    );
+    let n = seen
+        .headers
+        .iter()
+        .filter(|(name, _)| name == "x-request-id")
+        .count();
+    assert_eq!(n, 1, "brought once, sent once");
     running.stop().await;
 }

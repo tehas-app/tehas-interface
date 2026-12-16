@@ -96,20 +96,33 @@ pub struct Seen {
     pub path: String,
     /// The query, as it came after the `?`.
     pub query: Option<String>,
-    /// The headers, lowercased as hyper reads them, in their order.
-    pub headers: Vec<(String, String)>,
+    /// The headers, lowercased as hyper reads them, their values as the
+    /// bytes of the wire — a header of a call is a value of bytes, and
+    /// the fake does not decide what is readable. The order of the map
+    /// is hyper's, not the wire's.
+    pub headers: Vec<(String, Vec<u8>)>,
     /// The whole body. The fake is a test stand-in, so it holds bodies;
     /// the real socket streams them (the design's 2.2).
     pub body: Bytes,
 }
 
 impl Seen {
-    /// One header of the call, first of its name wins.
+    /// One header of the call, first of its name wins: the bytes read as
+    /// text, None when they are none — the bytes themselves stand in
+    /// [`headers`](Seen::headers) either way.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(n, _)| n == name)
-            .map(|(_, v)| v.as_str())
+            .and_then(|(_, v)| std::str::from_utf8(v).ok())
+    }
+
+    /// One header of the call as its bytes, first of its name wins.
+    pub fn header_bytes(&self, name: &str) -> Option<&[u8]> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_slice())
     }
 }
 
@@ -459,12 +472,7 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Full<
     let headers = request
         .headers()
         .iter()
-        .map(|(name, value)| {
-            (
-                name.as_str().to_owned(),
-                String::from_utf8_lossy(value.as_bytes()).into_owned(),
-            )
-        })
+        .map(|(name, value)| (name.as_str().to_owned(), value.as_bytes().to_vec()))
         .collect();
     let body = match request.collect().await {
         Ok(collected) => collected.to_bytes(),

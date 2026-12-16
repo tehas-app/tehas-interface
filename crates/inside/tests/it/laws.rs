@@ -332,8 +332,8 @@ async fn the_two_headers_are_stripped_whatever_their_case() {
         "/host/message/7",
     )
     .headers(vec![
-        ("X-Industry-Person".to_owned(), "person-1".to_owned()),
-        ("X-INDUSTRY-VIEWER".to_owned(), "window-1".to_owned()),
+        ("X-Industry-Person".to_owned(), b"person-1".to_vec()),
+        ("X-INDUSTRY-VIEWER".to_owned(), b"window-1".to_vec()),
     ]);
     caller(&fake)
         .public(request)
@@ -363,12 +363,12 @@ async fn the_framing_headers_never_ride_a_public_call() {
         "/host/message/7",
     )
     .headers(vec![
-        ("content-length".to_owned(), "999".to_owned()),
-        ("transfer-encoding".to_owned(), "chunked".to_owned()),
-        ("connection".to_owned(), "close".to_owned()),
-        ("keep-alive".to_owned(), "timeout=5".to_owned()),
-        ("upgrade".to_owned(), "websocket".to_owned()),
-        ("host".to_owned(), "somewhere.else.example.org".to_owned()),
+        ("content-length".to_owned(), b"999".to_vec()),
+        ("transfer-encoding".to_owned(), b"chunked".to_vec()),
+        ("connection".to_owned(), b"close".to_vec()),
+        ("keep-alive".to_owned(), b"timeout=5".to_vec()),
+        ("upgrade".to_owned(), b"websocket".to_vec()),
+        ("host".to_owned(), b"somewhere.else.example.org".to_vec()),
     ]);
     caller(&fake)
         .public(request)
@@ -407,7 +407,7 @@ async fn the_public_call_carries_a_brought_request_id_once() {
         "chat.example.org",
         "/host/message/7",
     )
-    .headers(vec![("x-request-id".to_owned(), "r-9".to_owned())]);
+    .headers(vec![("x-request-id".to_owned(), b"r-9".to_vec())]);
     caller(&fake)
         .public(request)
         .await
