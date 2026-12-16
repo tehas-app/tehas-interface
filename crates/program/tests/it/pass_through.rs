@@ -569,3 +569,85 @@ async fn a_brought_request_id_rides_as_it_came() {
     assert_eq!(n, 1, "brought once, sent once");
     running.stop().await;
 }
+
+/// Every line of a repeated owned header is dropped, not the first
+/// alone: the map hands each occurrence to the rule, and a second line
+/// cannot smuggle the person past the first (the design's 2.3). The
+/// fake sees neither name, in any count.
+#[tokio::test]
+async fn every_line_of_a_repeated_owned_header_is_dropped() {
+    let running = Running::start().await;
+    running.fake.record(
+        "POST",
+        "/v1/public/api/acme/messages",
+        Answer::bytes(201, "application/json", "{}"),
+    );
+    ask(
+        running.port,
+        "chat.example",
+        "POST",
+        "/api/acme/messages",
+        &[
+            ("x-industry-person", b"person-1"),
+            ("x-industry-person", b"person-2"),
+            ("x-industry-viewer", b"window-1"),
+            ("x-industry-viewer", b"window-2"),
+        ],
+        b"{}",
+    )
+    .await;
+    let seen = running
+        .public_calls()
+        .pop()
+        .expect("the fake saw no public call");
+    assert_eq!(
+        seen.headers
+            .iter()
+            .filter(|(name, _)| name == "x-industry-person")
+            .count(),
+        0,
+        "two lines of the person are two lines dropped"
+    );
+    assert_eq!(
+        seen.headers
+            .iter()
+            .filter(|(name, _)| name == "x-industry-viewer")
+            .count(),
+        0,
+        "two lines of the window are two lines dropped"
+    );
+    running.stop().await;
+}
+
+/// The rule of the two owned headers reads names without regard to
+/// case: `X-Industry-Person` is as owned as its lowercase self (the
+/// design's 2.3). At this edge hyper lowercases what arrived, and the
+/// client's own check is case-blind twice over.
+#[tokio::test]
+async fn an_owned_header_named_in_another_casing_never_passes() {
+    let running = Running::start().await;
+    running.fake.record(
+        "POST",
+        "/v1/public/api/acme/messages",
+        Answer::bytes(201, "application/json", "{}"),
+    );
+    ask(
+        running.port,
+        "chat.example",
+        "POST",
+        "/api/acme/messages",
+        &[("X-Industry-Person", b"person-1")],
+        b"{}",
+    )
+    .await;
+    let seen = running
+        .public_calls()
+        .pop()
+        .expect("the fake saw no public call");
+    assert_eq!(
+        seen.header("x-industry-person"),
+        None,
+        "the casing a caller writes is not a door"
+    );
+    running.stop().await;
+}
