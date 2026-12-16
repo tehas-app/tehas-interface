@@ -796,11 +796,14 @@ version = "2.3.0-alpha.5"
 dependencies = [
  "axum",
  "bytes",
+ "flate2",
  "http-body-util",
  "hyper",
  "hyper-util",
  "serde_json",
  "tehas-interface-model",
+ "tehas-interface-pages",
+ "tehas-interface-server",
  "tokio",
  "tower-service",
 ]
