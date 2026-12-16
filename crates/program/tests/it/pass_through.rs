@@ -459,9 +459,12 @@ async fn an_api_path_outside_the_family_still_waits() {
     running.stop().await;
 }
 
-/// A streamed answer of the route arrives whole: the body is handed on
-/// chunk by chunk and the person reads the same bytes (the design's
-/// 2.2, 2.5).
+/// A streamed answer of the route arrives whole: the person reads the
+/// same bytes (the design's 2.5). What this test cannot see is the
+/// manner: the fake answers from one buffered `Full`, so chunk-by-chunk
+/// versus buffered is not distinguished here — the streaming is the
+/// code's own (the answer body forwards frames as they are polled) and
+/// the pin waits for a chunked answer in the fake (pile, N2b).
 #[tokio::test]
 async fn a_streamed_answer_arrives_whole() {
     let running = Running::start().await;

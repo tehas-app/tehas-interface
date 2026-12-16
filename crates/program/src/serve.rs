@@ -232,7 +232,11 @@ fn public_route(request: &Request) -> bool {
 /// read, and a value that is no UTF-8 goes on whole — like the answer's
 /// unreadable values do on the way back (the design's 2.5). An industry
 /// that cannot answer — no socket, silence, a 5xx — is the one quiet
-/// line (the design's 2.6).
+/// line (the design's 2.6). The client answers two of the three itself,
+/// the 5xx and the dead socket; it holds no clock, so a silent industry
+/// hangs this call until the door's 15 s rule holds it with N3a — the
+/// waiting is the door's to bring, and the tests beside endpoint 32 pin
+/// the two the client answers.
 async fn through(state: &State, host: &str, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let path = match parts.uri.query() {
