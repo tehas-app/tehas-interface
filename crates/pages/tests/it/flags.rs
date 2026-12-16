@@ -26,9 +26,10 @@ fn toml(path: &str) -> DocumentMut {
 /// and removal, in the order of the names.
 fn record() -> Vec<Value> {
     let doc = toml(".tehas/features.toml");
-    let features = doc["features"].as_table().unwrap();
+    let features = doc.get("features").and_then(|f| f.as_table());
     let mut out: Vec<(String, Value)> = features
-        .iter()
+        .into_iter()
+        .flat_map(|features| features.iter())
         .map(|(name, f)| {
             let mut v = json!({
                 "name": name,
@@ -42,7 +43,6 @@ fn record() -> Vec<Value> {
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
-    assert!(!out.is_empty());
     out.into_iter().map(|(_, v)| v).collect()
 }
 
@@ -130,20 +130,17 @@ fn the_javascript_registry_is_the_records() {
 fn every_feature_is_off_until_it_is_handed_in_on() {
     let none = Flags::default();
     assert!(REGISTRY.iter().all(|d| !none.on(d.feature)));
-    let one: Flags = [Feature::UiViews].into_iter().collect();
-    for d in REGISTRY {
-        assert_eq!(one.on(d.feature), d.feature == Feature::UiViews);
-    }
-    assert_eq!(
-        one.to_string(),
-        "ui-door=off,ui-files=off,ui-router=off,ui-signin=off,ui-views=on"
-    );
+    let off: Vec<String> = REGISTRY
+        .iter()
+        .map(|d| format!("{}=off", d.feature.name()))
+        .collect();
+    assert_eq!(none.to_string(), off.join(","));
 }
 
 #[test]
 fn the_values_survive_serde() {
     let handed = HandIn {
-        flags: [Feature::UiViews, Feature::UiDoor].into_iter().collect(),
+        flags: Flags::default(),
         apis: "obeya=2.0".to_owned(),
     };
     for handed in [HandIn::default(), handed] {
@@ -198,11 +195,10 @@ fn the_shell_carries_the_values_only_when_they_are_handed_in() {
     // their foot shows: set it before the first.
     pages::set_version(crate::pages::VERSION_UNDER_TEST);
     let handed = HandIn {
-        flags: [Feature::UiDoor].into_iter().collect(),
+        flags: Flags::default(),
         apis: "obeya=2.0,view-list=2.0".to_owned(),
     };
-    let written = " data-flags=\"ui-door=on,ui-files=off,ui-router=off,ui-signin=off,ui-views=off\" \
-                   data-apis=\"obeya=2.0,view-list=2.0\"";
+    let written = " data-flags=\"\" data-apis=\"obeya=2.0,view-list=2.0\"";
     let without = every_page(Some(&bar()));
     let with = every_page(Some(&bar().handing(handed)));
     for (without, with) in without.iter().zip(&with) {

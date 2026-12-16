@@ -31,14 +31,17 @@ the departure here. Here:
 - **The rules of an entry** (item 7) are checked by a cargo test,
   `crates/pages/tests/it/feature_record.rs`, in place of `tehas_flags
   check`: the same rules, and the form of `replaces` (C12). It fails once a
-  building feature's `retire-by` has passed, which is 2027-03-15 for all
-  five, on any commit that is tested after that day.
+  building feature's `retire-by` has passed, on any commit that is tested
+  after that day. N0 removed the five building features and their specs
+  (tehas-app/tehas-interface#103), so the record is empty: the machinery
+  stands ready for the next feature this repository takes, and an empty
+  record holds the tests.
 
 **The shared cases are not run here.** Each hands over a program's `[flags]`
 table, or none, and expects the values, the warnings or the refusal. The
 Interface has no code that reads one, so the cases are industry's to pass,
 with the Interface's registry among those it reads (F1). Until F1 lands
-nobody passes them for these features, and no setting turns one on.
+nobody passes them, and no setting turns a feature on.
 
 Not done here meanwhile, as no feature needs it yet: the registries do not
 mark a retiring or retired feature deprecated, nor list the removed ones
@@ -46,5 +49,6 @@ mark a retiring or retired feature deprecated, nor list the removed ones
 first feature that retires, is removed or ships without a seam brings them.
 
 It ends when tehas-flags is published and its record takes the key
-`replaces` (C12), which it refuses at 8fdc040: its generator then writes the
-registries, and the jig goes.
+`replaces` (C12): the released 8fdc040 refuses it, the pending `replaces`
+branch takes it. Its generator then writes the registries, and the jig
+goes.

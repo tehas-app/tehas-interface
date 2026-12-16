@@ -10,7 +10,12 @@ import { isOn } from "../assets/flags.pure.js";
 import fc, { check } from "./fast_check.mjs";
 
 const NAMES = Object.values(FEATURE);
-const feature = fc.constantFrom(...NAMES);
+// The five features N0 removed from the record (tehas-app/tehas-interface#103).
+// They are no features now: a flag naming one is off, and every property
+// below reads the same for a name the record does not hold — which is all
+// names, while the record holds none.
+const GONE = ["ui-door", "ui-files", "ui-router", "ui-signin", "ui-views"];
+const feature = fc.constantFrom(...NAMES, ...GONE);
 const flagsOf = (on) => NAMES.map((name) => `${name}=${on.has(name) ? "on" : "off"}`).join(",");
 const on = fc.subarray(NAMES).map((names) => new Set(names));
 // Small numbers, where two versions often meet, and those up to the largest

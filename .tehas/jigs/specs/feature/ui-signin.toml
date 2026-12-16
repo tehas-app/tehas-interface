@@ -1,8 +1,0 @@
-added = "2026-12-15"
-default = false
-description = "Signing in and out is served by the Interface"
-name = "ui-signin"
-replaces = "tehas-industry:web-signin"
-retire_by = "2027-03-15"
-seam = true
-state = "building"

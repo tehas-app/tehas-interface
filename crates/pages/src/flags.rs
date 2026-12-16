@@ -33,7 +33,8 @@ impl FromIterator<Feature> for Flags {
 }
 
 /// Each feature with `on` or `off`, as `data-flags` carries them:
-/// `ui-door=off,ui-files=on,...`.
+/// `the-feature=off,other-feature=on,...`; nothing, while the record is
+/// empty.
 impl fmt::Display for Flags {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (i, declared) in REGISTRY.iter().enumerate() {

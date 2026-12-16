@@ -1,8 +1,0 @@
-added = "2026-12-15"
-default = false
-description = "The lists of views and the annexes' view pages come from the Interface"
-name = "ui-views"
-replaces = "tehas-industry:web-views"
-retire_by = "2027-03-15"
-seam = true
-state = "building"
