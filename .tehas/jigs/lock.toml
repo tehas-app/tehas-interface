@@ -62,3 +62,11 @@ version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "variants"
 sha256 = "ddf869987aed6710ef5df86eb4240f49dc12cc5a0b05a80612b74e55bffe3984"
+
+[[output]]
+path = "docs/plans/2026-12-15-interface-program.md"
+kind = "scaffold"
+jig = "record"
+version = "1"
+spec = ".tehas/jigs/specs/record/interface-program.toml"
+sha256 = "ebd51d4a8966e1f58d245aff044cabadaf31045efdc0ec85b3dac58b5eed6016"
