@@ -7,7 +7,8 @@ mod sites;
 mod startup;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -120,10 +121,27 @@ async fn answers_our_health(port: u16) -> bool {
         && answer.body == "ok"
 }
 
+/// How the fake answers once the door is opened: the three shapes std5
+/// R6 asks of a port — answers, answers oddly, and answers never.
+#[derive(Clone)]
+enum Mode {
+    /// `GET /v1/hello` gets the document, anything else 500.
+    Answers(String),
+    /// Industry is up and nothing is right: every request 500s.
+    Silent,
+    /// Industry is up and stuck: the connection is held, nothing read,
+    /// nothing answered.
+    Hangs,
+}
+
 /// A fake industry: `ui.sock` of its own, answering `hello` as the design's
 /// 2.4 endpoint 1 says. `broken` answers nothing well: no start is here.
+/// `hanging` answers nothing at all.
 pub struct FakeIndustry {
     pub path: PathBuf,
+    /// Connections the accept loop has taken: how a test knows the
+    /// `hello` round is in flight.
+    pub connections: Arc<AtomicUsize>,
     /// A word to the accept loop: it lets the task end with the test.
     stop: mpsc::UnboundedSender<()>,
 }
@@ -134,16 +152,23 @@ impl FakeIndustry {
     /// A socket that answers `GET /v1/hello` with `hello`, and anything
     /// else with 500.
     pub async fn new(hello: Value) -> FakeIndustry {
-        FakeIndustry::build(Some(hello)).await
+        FakeIndustry::build(Mode::Answers(hello.to_string())).await
     }
 
     /// A socket where industry is up and `hello` is not: every request,
     /// the hello one included, answers 500.
     pub async fn broken() -> FakeIndustry {
-        FakeIndustry::build(None).await
+        FakeIndustry::build(Mode::Silent).await
     }
 
-    async fn build(hello: Option<Value>) -> FakeIndustry {
+    /// A socket that accepts and says nothing, industry up and stuck:
+    /// the shape that holds `hello` in flight until its timeout, and
+    /// the shape a stop must be heard in.
+    pub async fn hanging() -> FakeIndustry {
+        FakeIndustry::build(Mode::Hangs).await
+    }
+
+    async fn build(mode: Mode) -> FakeIndustry {
         let n = SOCKETS.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
             "tehas-interface-n1-{}-{n}.sock",
@@ -151,16 +176,28 @@ impl FakeIndustry {
         ));
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).expect("no fake ui.sock");
-        let document = hello.map(|hello| hello.to_string());
+        let connections = Arc::new(AtomicUsize::new(0));
+        let taken = Arc::clone(&connections);
         let (stop, mut stopped) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             loop {
                 tokio::select! {
                     _ = stopped.recv() => return,
                     accepted = listener.accept() => {
-                        let Ok((mut stream, _)) = accepted else { return };
-                        let document = document.clone();
+                        let Ok((stream, _)) = accepted else { return };
+                        taken.fetch_add(1, Ordering::Relaxed);
+                        let mode = mode.clone();
                         tokio::spawn(async move {
+                            if let Mode::Hangs = mode {
+                                // Up and stuck: the door is open and
+                                // nobody home. The stream is held, the
+                                // task waits forever, and the runtime
+                                // ends it with the test.
+                                let _held = stream;
+                                std::future::pending::<()>().await;
+                                return;
+                            }
+                            let mut stream = stream;
                             // The request line and headers, to know what
                             // is asked. The whole of it, read by byte:
                             // the requests here are one line and a few
@@ -180,8 +217,8 @@ impl FakeIndustry {
                                 .lines()
                                 .next()
                                 .is_some_and(|line| line.starts_with("GET /v1/hello"));
-                            let (status, reason, body) = match (&document, asked_hello) {
-                                (Some(document), true) => (200, "OK", document.clone()),
+                            let (status, reason, body) = match (&mode, asked_hello) {
+                                (Mode::Answers(document), true) => (200, "OK", document.clone()),
                                 _ => (500, "Internal Server Error", "{}".to_string()),
                             };
                             let answer = format!(
@@ -195,7 +232,11 @@ impl FakeIndustry {
                 }
             }
         });
-        FakeIndustry { path, stop }
+        FakeIndustry {
+            path,
+            connections,
+            stop,
+        }
     }
 }
 

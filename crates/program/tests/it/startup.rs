@@ -4,6 +4,7 @@
 //! a broken install gives (the design's 2.6).
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -64,6 +65,67 @@ async fn a_second_life_asks_the_same_socket_again() {
         assert!(lived.is_ok(), "life {life} never reached the fake industry");
     }
     drop(industry);
+}
+
+/// The third shape std5 R6 asks of a port, the one that times out:
+/// industry opens the door of `ui.sock` and says nothing. `hello` has an
+/// end to its waiting (the review round's promise, now held): the start
+/// fails with the hello error and the restartable 1, not pinned forever
+/// until systemd has to cut it. The bound here is generous; the real
+/// word is the timeout inside, and a missing one would outlive this.
+#[tokio::test]
+async fn a_hello_that_hangs_ends_as_a_plain_start_failure() {
+    let industry = FakeIndustry::hanging().await;
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(30),
+        run_from(&industry.path, std::future::pending()),
+    )
+    .await
+    .expect("the hang outlived even the generous bound: hello has no end to its waiting");
+    let error = outcome.expect_err("a hanging hello must fail the start");
+    assert!(
+        matches!(error, Error::Hello(_)),
+        "not the hello error: {error}"
+    );
+    assert_eq!(exit_code(&error), 1, "a restart may mend this one");
+}
+
+/// The review round's other promise, held: the stop is heard while
+/// `hello` is in flight. Against the hanging socket the life is stopped
+/// mid-round and ends cleanly at once — at once is the law, so the
+/// bound is short, well inside the timeout: a stop only honoured after
+/// the hello round would breach this (the design's 4.1).
+#[tokio::test]
+async fn a_stop_is_heard_while_hello_is_in_flight() {
+    let industry = FakeIndustry::hanging().await;
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let path = industry.path.clone();
+    let handle = tokio::spawn(async move {
+        run_from(&path, async move {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    // The round is in flight once the fake has taken the connection.
+    for _ in 0..200 {
+        if industry.connections.load(Ordering::Relaxed) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        industry.connections.load(Ordering::Relaxed) > 0,
+        "the hello round never began"
+    );
+    let _ = stop.send(());
+    let life = tokio::time::timeout(Duration::from_secs(2), handle)
+        .await
+        .expect("the stop was not heard while hello was in flight")
+        .expect("the program died");
+    assert!(
+        life.is_ok(),
+        "a stop during hello must end the life cleanly, not fail it: {life:?}"
+    );
 }
 
 /// A known site whose pages do not answer yet is 501, not 404: it is
