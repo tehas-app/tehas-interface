@@ -1,0 +1,685 @@
+//! N6a: the people's sessions and the gate in the program (the design's
+//! 3.1 and 3.2). The program runs over `run_with` with a fake provider
+//! of the auth tests' kind, and the recording fake industry of N2a
+//! stands at `ui.sock`: it answers `hello` and the public family, and
+//! remembers every call. The people come to the listener as Caddy
+//! writes it, with the `Host` and the cookies they would bring, and the
+//! questions are U3a's: who meets the gate, who trades a code for a
+//! session, who carries a sign-in between the sites, and who ends when
+//! industry says the provider no longer takes the credential (the
+//! design's 2.6). The words of every answer are the crate's, copied
+//! from industry: the tests hold them as they are.
+
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use serde_json::Value;
+use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, callback, form};
+use tehas_interface_fake_industry::{Answer, FakeIndustry};
+use tehas_interface_program::sessions::Mount;
+use tehas_interface_program::{Error, run_with};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::sync::oneshot;
+
+use super::{Answer as Line, free_port, hello, wait_for};
+
+/// The time the clock keeps, until a test moves it.
+const NOW: i64 = 1_800_000_000;
+/// The token the fake provider gives everyone. It never reaches an
+/// answer: the crate keeps it in the session alone.
+const USER_TOKEN: &str = "made-up-user-token";
+/// The sentence the fake provider refuses a bad code with. It is the
+/// person's word, shown as it is (the crate's rule for refusals).
+const REFUSED: &str = "the provider refused the sign-in";
+
+/// A provider that signs in whoever brings `good` as the person the
+/// tests' own making, `person-1`, and whoever brings `again` as their
+/// second, `person-2`. It notes each site and code it was asked for, so
+/// a test can tell a traded code from one that never left.
+#[derive(Clone, Default)]
+struct Provider {
+    asked: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl Provider {
+    /// The trades this provider was asked for, in their order.
+    fn asked(&self) -> Vec<(String, String)> {
+        self.asked.lock().expect("the lock is never held").clone()
+    }
+}
+
+impl Exchange for Provider {
+    fn link(&self, site: &str, state: &str) -> Result<String, String> {
+        Ok(format!(
+            "https://provider.example/sign-in?back={}&state={state}&more=1",
+            form(&callback(site))
+        ))
+    }
+
+    async fn person(&self, site: &str, code: &Secret) -> Result<Person, String> {
+        tokio::task::yield_now().await;
+        self.asked
+            .lock()
+            .expect("the lock is never held")
+            .push((site.to_owned(), code.expose().to_owned()));
+        let login = match code.expose() {
+            "good" => "person-1",
+            "again" => "person-2",
+            _ => return Err(REFUSED.to_owned()),
+        };
+        Ok(Person::new(login.to_owned(), USER_TOKEN.to_owned()))
+    }
+}
+
+/// The `hello` of a whole release at `port`: a landing, a chat, one
+/// factory with its host site, and one annex view.
+fn hello_at(port: u16) -> Value {
+    hello(&format!("127.0.0.1:{port}"))
+}
+
+/// The program, run with its sessions mounted: the same start the
+/// binary takes (`run_with`), over a recording fake industry that has
+/// been shown its `hello`, and over the test's own provider and clock.
+struct Seated {
+    port: u16,
+    fake: FakeIndustry,
+    provider: Provider,
+    stop: Option<oneshot::Sender<()>>,
+    life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
+}
+
+impl Seated {
+    /// Start with the default provider: `good` signs in `person-1`.
+    async fn start() -> Seated {
+        Seated::with(Provider::default()).await
+    }
+
+    async fn with(provider: Provider) -> Seated {
+        for _ in 0..3 {
+            let port = free_port();
+            let fake = FakeIndustry::start().await.expect("no fake ui.sock");
+            fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
+            let (stop, stopped) = oneshot::channel();
+            let path = fake.path().to_owned();
+            let clock = Arc::new(AtomicI64::new(NOW));
+            let told = Arc::clone(&clock);
+            let mount = Mount {
+                exchange: provider.clone(),
+                bar: tehas_interface_program::sessions::default_bar(),
+                clock: Arc::new(move || told.load(Ordering::SeqCst)),
+                obeya: None,
+            };
+            let life = tokio::spawn(async move {
+                run_with(
+                    &path,
+                    async move {
+                        let _ = stopped.await;
+                    },
+                    mount,
+                )
+                .await
+            });
+            // The port opens after the `hello` round and the bind, and
+            // the word on `/health` says the one who opened it is our
+            // program.
+            if wait_for(port).await && super::answers_our_health(port).await {
+                return Seated {
+                    port,
+                    fake,
+                    provider,
+                    stop: Some(stop),
+                    life: Some(life),
+                };
+            }
+            let _ = stop.send(());
+            let _ = life.await;
+        }
+        panic!("the people's listener never opened");
+    }
+
+    /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
+    /// closed at the answer.
+    async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port))
+            .await
+            .expect("no people's listener");
+        let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n").into_bytes();
+        for (name, value) in with {
+            request.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+        }
+        request.extend_from_slice(b"Connection: close\r\n\r\n");
+        stream.write_all(&request).await.expect("no write");
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.expect("no read");
+        let at = bytes
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("no end of headers");
+        let head = String::from_utf8_lossy(&bytes[..at]).into_owned();
+        let body = String::from_utf8_lossy(&bytes[at + 4..]).into_owned();
+        let status: u16 = head
+            .split_whitespace()
+            .nth(1)
+            .expect("no status line")
+            .parse()
+            .expect("no status code");
+        let headers = head
+            .lines()
+            .skip(1)
+            .filter_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                Some((name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+            })
+            .collect();
+        Got {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    async fn get(&self, host: &str, path: &str, with: &[(&str, &str)]) -> Got {
+        self.ask(host, "GET", path, with).await
+    }
+
+    /// Ask it to stop, and hold it to the answer: a clean end.
+    async fn stop(mut self) {
+        let _ = self.stop.take().expect("already stopped").send(());
+        let life = self.life.take().expect("already stopped");
+        life.await
+            .expect("the program died")
+            .expect("the program stopped badly");
+        self.fake.stop();
+    }
+
+    /// The button on `host`: the state the provider is sent, and the
+    /// nonce cookie as the browser holds it.
+    async fn start_sign_in(&self, host: &str) -> (String, String) {
+        let got = self.get(host, "/auth/signin?back=%2F", &[]).await;
+        assert_eq!(got.status, 303, "the button redirects: {}", got.body);
+        let location = got.header("location").unwrap_or_default().to_owned();
+        assert!(
+            location.starts_with("https://provider.example/sign-in?"),
+            "{location} is nobody's sign-in"
+        );
+        (state_in(&location), got.cookie(NONCE))
+    }
+
+    /// A whole sign-in on `host` with `code`: the session cookie it set.
+    async fn sign_in(&self, host: &str, code: &str) -> String {
+        let (state, nonce) = self.start_sign_in(host).await;
+        let got = self
+            .get(
+                host,
+                &format!("/auth/callback?code={code}&state={state}"),
+                &[("cookie", &nonce)],
+            )
+            .await;
+        assert_eq!(got.status, 303, "the sign-in opens: {}", got.body);
+        got.cookie(COOKIE)
+    }
+}
+
+/// One answer of the listener: the status, every header in its order,
+/// and the body as text.
+struct Got {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl Got {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Each `Set-Cookie`, whole.
+    fn set(&self) -> Vec<String> {
+        self.headers
+            .iter()
+            .filter(|(name, _)| name == "set-cookie")
+            .map(|(_, value)| value.clone())
+            .collect()
+    }
+
+    /// The cookie `name` it sets, as a whole pair. No cookie that names
+    /// itself empty: an ended session is a cleared one, and a test that
+    /// wants the pair wants a live one.
+    fn cookie(&self, name: &str) -> String {
+        let set = self.set();
+        set.iter()
+            .filter_map(|c| c.split(';').next())
+            .find(|pair| pair.starts_with(&format!("{name}=")) && !pair.ends_with('='))
+            .unwrap_or_else(|| panic!("no live {name} in {set:?}"))
+            .to_owned()
+    }
+
+    /// Whether it set a live cookie under `name` at all.
+    fn sets_cookie(&self, name: &str) -> bool {
+        self.set()
+            .iter()
+            .filter_map(|c| c.split(';').next())
+            .any(|pair| pair.starts_with(&format!("{name}=")) && !pair.ends_with('='))
+    }
+
+    /// The answer as `hold_problem` reads one.
+    fn line(&self) -> Line {
+        Line {
+            status: self.status,
+            content_type: self.header("content-type").unwrap_or_default().to_owned(),
+            body: self.body.clone(),
+        }
+    }
+}
+
+/// The state in a sign-in or hand-off address.
+fn state_in(url: &str) -> String {
+    let rest = url.split("state=").nth(1).expect("a state");
+    rest.split('&').next().expect("a state end").to_owned()
+}
+
+/// Hold a refusal of the crate or of the program to its shape and its
+/// word: the one problem shape, the title as it was written. The type
+/// of the crate's refusals names industry on purpose (the 2.x contract
+/// keeps them), so it is not held to the program's own prefix.
+fn hold_refusal(got: &Got, status: u16, title: &str) {
+    assert_eq!(got.status, status, "wrong status: {}", got.body);
+    assert_eq!(
+        got.header("content-type"),
+        Some("application/problem+json"),
+        "a refusal that is not a problem: {}",
+        got.body
+    );
+    let problem: Value = serde_json::from_str(&got.body).expect("a problem reads as JSON");
+    assert_eq!(problem["title"], title, "{}", got.body);
+    assert_eq!(problem["status"], status);
+}
+
+/// A personless page on the landing site meets the gate where the gate
+/// answers (the design's 3.2, U3a): the sign-in page, its words the
+/// crate's, with the button to the provider through the site's own
+/// sign-in path.
+#[tokio::test]
+async fn a_personless_page_on_the_landing_answers_the_sign_in_page() {
+    let seated = Seated::start().await;
+    let got = seated.get("industry.example", "/", &[]).await;
+    assert_eq!(got.status, 200, "{}", got.body);
+    assert_eq!(got.header("content-type"), Some("text/html; charset=utf-8"));
+    assert!(
+        got.body.contains("Sign in with GitHub"),
+        "the page says how to sign in: {}",
+        got.body
+    );
+    assert!(
+        got.body.contains("/auth/signin?back="),
+        "the button goes through the site's own sign-in: {}",
+        got.body
+    );
+    seated.stop().await;
+}
+
+/// A chat page for nobody signed in is handed to the landing site, as
+/// the crate gives the hand-offs: a 303 to the landing's `/auth/pass`
+/// for a fresh state, with the nonce cookie the browser must bring back.
+#[tokio::test]
+async fn a_chat_page_without_a_session_is_handed_to_the_landing_site() {
+    let seated = Seated::start().await;
+    let got = seated.get("chat.example", "/room", &[]).await;
+    assert_eq!(got.status, 303, "the chat hands off: {}", got.body);
+    let location = got.header("location").unwrap_or_default().to_owned();
+    assert!(
+        location.starts_with("http://industry.example/auth/pass?state="),
+        "{location} is not the landing's pass"
+    );
+    assert!(got.sets_cookie(NONCE), "the browser keeps a nonce");
+    seated.stop().await;
+}
+
+/// The data paths answer 401 where a page meets the sign-in: the gate's
+/// own word, "sign in first", on the chat's lines and on a landing
+/// document alike (the crate's rule for what wants data).
+#[tokio::test]
+async fn a_data_path_without_a_session_says_sign_in_first() {
+    let seated = Seated::start().await;
+    let got = seated.get("chat.example", "/api/acme/lines", &[]).await;
+    hold_refusal(&got, 401, "sign in first");
+    let got = seated.get("industry.example", "/status.json", &[]).await;
+    hold_refusal(&got, 401, "sign in first");
+    seated.stop().await;
+}
+
+/// A good state and a good code open the session: the callback trades
+/// the code with the provider once, sets the session cookie as the crate
+/// writes it, and after it the person is read by name, past the gate:
+/// the same page that answered the sign-in now waits with its site's
+/// pages, and a second person, signed in beside the first, holds a
+/// session of their own (their names part at the ending, held by the
+/// `signed-out` test).
+#[tokio::test]
+async fn a_good_state_and_code_open_the_session_and_the_person_is_read_by_name() {
+    let seated = Seated::start().await;
+    let (state, nonce) = seated.start_sign_in("industry.example").await;
+    let got = seated
+        .get(
+            "industry.example",
+            &format!("/auth/callback?code=good&state={state}"),
+            &[("cookie", &nonce)],
+        )
+        .await;
+    assert_eq!(got.status, 303, "the sign-in opens: {}", got.body);
+    let cookie = got.cookie(COOKIE);
+    let (_, id) = cookie.split_once('=').expect("a session pair");
+    assert_eq!(id.len(), 64, "the id is the crate's 64 hex characters");
+    assert!(
+        id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "the id is hex: {id}"
+    );
+    // The provider was asked for the code alone, on the landing's own
+    // site, and for nothing that was not handed to it.
+    assert_eq!(
+        seated.provider.asked(),
+        vec![("http://industry.example".to_owned(), "good".to_owned())]
+    );
+    // The person is read by name: past the gate, no longer nobody, the
+    // page waits with the site's pages instead of answering the sign-in.
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &cookie)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    // A second person signs in beside them, of their own name and their
+    // own session id.
+    let other = seated.sign_in("industry.example", "again").await;
+    assert_ne!(other, cookie, "two people, two session ids");
+    seated.stop().await;
+}
+
+/// A bad state or a bad code opens nothing: 400, no cookie to call a
+/// session, and the reason of the failure carried in the answer for the
+/// person to read (the crate's `Failed`, shown as it is).
+#[tokio::test]
+async fn a_bad_state_or_code_opens_no_session_and_carries_the_reason() {
+    let seated = Seated::start().await;
+    // A state the program never gave out.
+    let got = seated
+        .get(
+            "industry.example",
+            "/auth/callback?code=good&state=0000000000000000000000000000000000000000000000000000000000000000",
+            &[],
+        )
+        .await;
+    hold_refusal(
+        &got,
+        400,
+        "the sign-in is not one this browser started, or it took too long",
+    );
+    assert!(!got.sets_cookie(COOKIE), "no session for a forged state");
+    // A state that is one of ours, with a code the provider refuses.
+    let (state, nonce) = seated.start_sign_in("industry.example").await;
+    let got = seated
+        .get(
+            "industry.example",
+            &format!("/auth/callback?code=bad&state={state}"),
+            &[("cookie", &nonce)],
+        )
+        .await;
+    hold_refusal(&got, 400, REFUSED);
+    assert!(
+        got.body.contains(REFUSED),
+        "the reason rides to the person: {}",
+        got.body
+    );
+    assert!(!got.sets_cookie(COOKIE), "no session for a refused code");
+    seated.stop().await;
+}
+
+/// The hand-off carries a sign-in made on the landing to the chat's own
+/// cookie, as the crate gives it: the chat's 303 to the landing's pass,
+/// the pass answered to the signed-in browser with a one-use code, the
+/// chat trading it in the browser that holds its nonce, and after it the
+/// chat reads its person by its own cookie.
+#[tokio::test]
+async fn the_hand_off_carries_a_sign_in_made_on_the_landing_to_the_chat() {
+    let seated = Seated::start().await;
+    let landing = seated.sign_in("industry.example", "good").await;
+    // The chat, for nobody signed in there: the hand-off starts.
+    let got = seated.get("chat.example", "/room", &[]).await;
+    assert_eq!(got.status, 303, "the chat hands off: {}", got.body);
+    let state = state_in(got.header("location").unwrap_or_default());
+    let nonce = got.cookie(NONCE);
+    // The landing site trades the state for a code, for the browser it
+    // was started in, which is the one holding the landing session.
+    let pass = seated
+        .get(
+            "industry.example",
+            &format!("/auth/pass?state={state}"),
+            &[("cookie", &landing)],
+        )
+        .await;
+    assert_eq!(pass.status, 303, "the pass answers: {}", pass.body);
+    let location = pass.header("location").unwrap_or_default().to_owned();
+    assert!(
+        location.starts_with("http://chat.example/auth/take?code="),
+        "{location} is not the chat's take"
+    );
+    let code = location.split("code=").nth(1).expect("a code").to_owned();
+    // The chat takes it once, in the browser that asked, and opens its
+    // own session of the same person.
+    let got = seated
+        .get(
+            "chat.example",
+            &format!("/auth/take?code={code}"),
+            &[("cookie", &nonce)],
+        )
+        .await;
+    assert_eq!(got.status, 303, "the take answers: {}", got.body);
+    let chat = got.cookie(COOKIE);
+    assert_ne!(chat, landing, "the chat holds a cookie of its own");
+    // And it is the same person: the chat's own cookie passes its gate,
+    // and the page waits with the site's pages.
+    let got = seated
+        .get("chat.example", "/room", &[("cookie", &chat)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    seated.stop().await;
+}
+
+/// Sign-out ends the sessions: the site clears its cookie and the
+/// person is nobody again, and the sessions handed from that sign-in
+/// end with it, so the chat's cookie meets the gate too (the family
+/// rule, as `Auth::sign_out` holds it).
+#[tokio::test]
+async fn sign_out_ends_the_session_and_the_same_cookie_meets_the_gate_again() {
+    let seated = Seated::start().await;
+    let landing = seated.sign_in("industry.example", "good").await;
+    let chat = hand_off(&seated, &landing).await;
+    let got = seated
+        .ask(
+            "industry.example",
+            "POST",
+            "/auth/signout",
+            &[("origin", "http://industry.example"), ("cookie", &landing)],
+        )
+        .await;
+    assert_eq!(got.status, 303, "sign-out redirects home: {}", got.body);
+    // The same cookies now meet the gate where they passed it.
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &landing)])
+        .await;
+    assert!(
+        got.body.contains("Sign in with GitHub"),
+        "the landing cookie is nobody again: {}",
+        got.body
+    );
+    let got = seated
+        .get("chat.example", "/room", &[("cookie", &chat)])
+        .await;
+    assert_eq!(
+        got.status,
+        303,
+        "the family ended with it: {}",
+        got.header("location").unwrap_or_default()
+    );
+    seated.stop().await;
+}
+
+/// The chat's cookie, traded for the code the landing handed it.
+async fn hand_off(seated: &Seated, landing: &str) -> String {
+    let got = seated.get("chat.example", "/room", &[]).await;
+    assert_eq!(got.status, 303, "the chat hands off: {}", got.body);
+    let state = state_in(got.header("location").unwrap_or_default());
+    let nonce = got.cookie(NONCE);
+    let pass = seated
+        .get(
+            "industry.example",
+            &format!("/auth/pass?state={state}"),
+            &[("cookie", landing)],
+        )
+        .await;
+    assert_eq!(pass.status, 303, "the pass answers: {}", pass.body);
+    let code = pass
+        .header("location")
+        .unwrap_or_default()
+        .split("code=")
+        .nth(1)
+        .expect("a code")
+        .to_owned();
+    let got = seated
+        .get(
+            "chat.example",
+            &format!("/auth/take?code={code}"),
+            &[("cookie", &nonce)],
+        )
+        .await;
+    assert_eq!(got.status, 303, "the take answers: {}", got.body);
+    got.cookie(COOKIE)
+}
+
+/// A `signed-out` answer from industry ends every session of that login
+/// on every site, the way industry's `end_login` does today (the
+/// design's 2.6): after the person's call that got it the landing cookie
+/// is nobody, the second site's cookie is dead too, and the other
+/// person's sessions ride on, untouched, because it was that login and
+/// no other that the provider let go. The answer itself is not edited:
+/// the family is byte for byte, and the ending is added beside it. Where
+/// no session rode, nothing ended: the 401 that came for a stranger
+/// passed as it came and took nothing from anyone signed in.
+#[tokio::test]
+async fn a_signed_out_answer_ends_every_session_of_that_login() {
+    let seated = Seated::start().await;
+    let one = seated.sign_in("industry.example", "good").await;
+    let one_chat = hand_off(&seated, &one).await;
+    let two = seated.sign_in("industry.example", "again").await;
+    seated.fake.record(
+        "GET",
+        "/v1/public/host/quiet.json",
+        Answer::problem(
+            401,
+            "signed-out",
+            "the provider no longer takes this credential",
+        ),
+    );
+    // A call with no one riding: the family is byte for byte, the 401
+    // of the route passes as industry wrote it, and it ends nothing.
+    // Both people's sessions are the proof it stood.
+    let got = seated
+        .get("acme-host.example", "/host/quiet.json", &[])
+        .await;
+    assert_eq!(got.status, 401, "the route's own 401: {}", got.body);
+    assert!(
+        got.body.contains("signed-out"),
+        "the words are industry's: {}",
+        got.body
+    );
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &one)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &two)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    // The person's own call: they rode on it, the provider let go, and
+    // the answer still carries back as industry wrote it.
+    let got = seated
+        .get("acme-host.example", "/host/quiet.json", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 401, "the answer is not edited: {}", got.body);
+    assert!(got.body.contains("signed-out"), "{}", got.body);
+    // Every session of that login is gone, on every site: the landing
+    // cookie meets the sign-in page again, and the second site's cookie
+    // is dead too.
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &one)])
+        .await;
+    assert!(
+        got.body.contains("Sign in with GitHub"),
+        "the landing cookie ended with the login: {}",
+        got.body
+    );
+    let got = seated
+        .get("chat.example", "/api/acme/lines", &[("cookie", &one_chat)])
+        .await;
+    hold_refusal(&got, 401, "sign in first");
+    // And it was that login alone: the second person's sessions ride on.
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &two)])
+        .await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
+    seated.stop().await;
+}
+
+/// What the files answer is held by the files test; this is the one
+/// word the sessions must not disturb: `/health` is the word `ok` from
+/// any `Host`, signed in or not, and never meets the gate (the design's
+/// 2.5).
+#[tokio::test]
+async fn health_stands_outside_the_gate() {
+    let seated = Seated::start().await;
+    let landing = seated.sign_in("industry.example", "good").await;
+    let got = seated.ask("chat.example", "GET", "/health", &[]).await;
+    assert_eq!(got.status, 200, "the health word answers: {}", got.body);
+    assert_eq!(
+        got.header("content-type"),
+        Some("text/plain; charset=utf-8")
+    );
+    assert_eq!(got.body, "ok");
+    let with = [("cookie", landing.as_str())];
+    let got = seated.ask("chat.example", "GET", "/health", &with).await;
+    assert_eq!(
+        got.status, 200,
+        "the health word answers the signed-in too: {}",
+        got.body
+    );
+    assert_eq!(got.body, "ok");
+    seated.stop().await;
+}
