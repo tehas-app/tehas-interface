@@ -332,7 +332,7 @@ async fn the_two_headers_are_stripped_whatever_their_case() {
         "/host/message/7",
     )
     .headers(vec![
-        ("X-Industry-Person".to_owned(), "janit".to_owned()),
+        ("X-Industry-Person".to_owned(), "person-1".to_owned()),
         ("X-INDUSTRY-VIEWER".to_owned(), "window-1".to_owned()),
     ]);
     caller(&fake)
