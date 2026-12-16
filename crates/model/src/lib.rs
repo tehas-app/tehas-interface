@@ -7,7 +7,8 @@
 //! are read from industry's public status document. [`activity`] and
 //! [`achievements`] are its own state, which it converts. [`usage`] is read
 //! from the gate's `usage --json` and `live --json` (P3). [`hello`] is what
-//! industry answers on `ui.sock` (N1, the design's 2.4). The structs here are
+//! industry answers on `ui.sock` (N1, the design's 2.4) and [`annexes`]
+//! what it answers there of its annexes (N2a). The structs here are
 //! what the pages need beside them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 pub mod achievements;
 pub mod activity;
 pub mod alerts;
+pub mod annexes;
 pub mod disk;
 pub mod hello;
 pub mod line;
