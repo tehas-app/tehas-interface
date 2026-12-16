@@ -426,10 +426,10 @@ async fn the_public_family_passes_bytes_both_ways() {
         .headers(vec![
             // The two the program owns: a caller cannot push them through a
             // public route (the design's 2.3)…
-            ("x-industry-person".to_owned(), "person-1".to_owned()),
-            ("x-industry-viewer".to_owned(), "window-1".to_owned()),
+            ("x-industry-person".to_owned(), b"person-1".to_vec()),
+            ("x-industry-viewer".to_owned(), b"window-1".to_vec()),
             // …and one that belongs to its caller, and goes on whole.
-            ("x-industry-door".to_owned(), "sig-3".to_owned()),
+            ("x-industry-door".to_owned(), b"sig-3".to_vec()),
         ]);
     let answer = caller(&fake)
         .public(request)

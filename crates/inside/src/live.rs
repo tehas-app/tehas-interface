@@ -56,10 +56,9 @@ pub struct Live {
 
 impl Live {
     pub(crate) fn new(body: Incoming) -> Live {
-        Live::from_boxed(
-            body.map_err(box_it as fn(hyper::Error) -> crate::BoxError)
-                .boxed(),
-        )
+        Live::from_boxed(CallBody::new(
+            body.map_err(box_it as fn(hyper::Error) -> crate::BoxError),
+        ))
     }
 
     fn from_boxed(body: CallBody) -> Live {

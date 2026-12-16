@@ -237,7 +237,15 @@ impl Inside {
                     endpoint: ENDPOINT,
                     why: format!("a header of the request reads as nothing: {e}"),
                 })?;
-            builder = builder.header(name, value.clone());
+            // The value is bytes, not text: what is no header value at
+            // all is no call, and a value that is no UTF-8 is still a
+            // value (the design's 2.5).
+            let value =
+                hyper::header::HeaderValue::from_bytes(value).map_err(|e| Error::Answer {
+                    endpoint: ENDPOINT,
+                    why: format!("a header of the request reads as nothing: {e}"),
+                })?;
+            builder = builder.header(name, value);
         }
         if !has_request_id {
             builder = builder.header(X_REQUEST_ID, call::request_id(&Call::none()));
