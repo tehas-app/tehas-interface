@@ -529,12 +529,12 @@ fn answer_response(answer: Answer) -> Response<Full<Bytes>> {
         // hold is a bug in the recording, and says so as loudly as the
         // builder's own refusals do — never a quiet dropping of the
         // header the test meant to see pass.
-        let (name, value) = match (
-            HeaderName::from_bytes(name.as_bytes()),
-            HeaderValue::from_bytes(value),
-        ) {
+        let name_read = HeaderName::from_bytes(name.as_bytes());
+        let value_read = HeaderValue::from_bytes(value);
+        let (name, value) = match (name_read, value_read) {
             (Ok(name), Ok(value)) => (name, value),
-            (Err(e), _) | (_, Err(e)) => return unbuildable(&format!("header {name:?}: {e}")),
+            (Err(e), _) => return unbuildable(&format!("the header name {name:?}: {e}")),
+            (_, Err(e)) => return unbuildable(&format!("the value of {name:?}: {e}")),
         };
         builder = builder.header(name, value);
     }
