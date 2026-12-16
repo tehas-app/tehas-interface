@@ -830,6 +830,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "serde_json",
+ "tehas-interface-fake-industry",
+ "tehas-interface-inside",
  "tehas-interface-model",
  "tehas-interface-pages",
  "tehas-interface-server",
