@@ -5,6 +5,7 @@
 
 mod files;
 mod pass_through;
+mod sessions;
 mod sites;
 mod startup;
 
