@@ -1004,15 +1004,17 @@ async fn an_annex_not_served_or_unpinned_serves_nothing() {
     let d = TestDir::new("n5-view-off");
     copy_in(d.path());
     let seated = Seated::start(d.path()).await;
-    /// One way to bend the fixture's answer, and its name.
+    /// One way to bend the fixture's answer, and its name. Each case
+    /// bends a fresh copy of the fixture, so a case shows its own bend
+    /// and not the ones before it.
     type Edit = fn(&mut Value);
-    let mut answer = fixture("annexes.json");
     let edits: [(&str, Edit); 3] = [
         ("off", |a| a["annexes"][0]["served"] = json!(false)),
         ("no pin", |a| a["annexes"][0]["pinned"] = Value::Null),
         ("no annex at all", |a| a["annexes"] = json!([])),
     ];
     for (why, edit) in edits {
+        let mut answer = fixture("annexes.json");
         edit(&mut answer);
         seated
             .fake
@@ -1244,7 +1246,7 @@ async fn the_signed_in_bar_frames_the_vouched_views() {
     let at_main = body.find(&format!("src=\"{main_src}\""));
     let at_second = body.find(&format!("src=\"{second_src}\""));
     assert!(
-        matches!(at_main, Some(_)) && matches!(at_second, Some(_)),
+        at_main.is_some() && at_second.is_some(),
         "a frame is missing from the bar: {body}"
     );
     assert!(

@@ -554,24 +554,43 @@ mod tests {
         // The decoys: what each removed rule would let a join reach.
         std::fs::create_dir_all(w.path().join("plugin/room")).unwrap();
         std::fs::write(w.path().join("plugin/room/x.js"), b"CLIMB").unwrap();
+        std::fs::write(w.path().join("x.js"), b"OUTER").unwrap();
+        std::fs::write(folder.join("x.js"), b"ABOVE").unwrap();
         std::fs::write(copy.join("x.js"), b"EMPTY-PART").unwrap();
         std::fs::create_dir_all(copy.join("plugin/a")).unwrap();
         std::fs::write(copy.join("plugin/a/b"), b"SLASH").unwrap();
         std::fs::write(copy.join("plugin/a\\b"), b"BACKSLASH").unwrap();
         std::fs::write(copy.join("plugin/a%b"), b"PERCENT").unwrap();
-        // The set names a naive join would answer for a bad annex.
+        // For every bad annex name that can name a path at all, the set
+        // a naive join would answer, the plugin folder one would list,
+        // and the file another would read. A NUL holds out by nature: no
+        // filename carries one, and the read fails before the rule
+        // would matter, so its asks are kept for uniformity alone.
         std::fs::write(folder.join(".set.json"), b"EMPTY-ANNEX").unwrap();
         std::fs::write(folder.join("..set.json"), b"DOT-ANNEX").unwrap();
         std::fs::write(folder.join("...set.json"), b"DOTDOT-ANNEX").unwrap();
+        for bad in ["", ".", "a/b", "a\\b", "a%b"] {
+            let listed = folder.join(bad).join("plugin");
+            std::fs::create_dir_all(&listed).unwrap();
+            std::fs::write(listed.join("listed.js"), b"LISTED").unwrap();
+        }
+        for bad in ["", "a/b", "a\\b", "a%b"] {
+            std::fs::write(folder.join(bad).join("x.js"), b"ANNEXED").unwrap();
+            std::fs::write(folder.join(format!("{bad}.set.json")), b"ANNEXED-SET").unwrap();
+        }
         for bad in ["", ".", "..", "a/b", "a\\b", "a%b", "a\0b"] {
+            assert!(copies.plugins(bad).is_empty(), "an annex listing: {bad:?}");
+            assert_eq!(copies.set(bad), None, "a set: {bad:?}");
+            assert_eq!(copies.file(bad, &["x.js"]), None, "an annex: {bad:?}");
+        }
+        // A part that is a whole way, or a climb, is joined as one and
+        // refused: the decoys sit where each removed rule would reach.
+        for bad in ["a/b", "a\\b", "a%b", "a\0b"] {
             assert_eq!(
                 copies.file(ANNEX, &["plugin", bad]),
                 None,
                 "a part: {bad:?}"
             );
-            assert_eq!(copies.file(bad, &["plugin"]), None, "an annex: {bad:?}");
-            assert!(copies.plugins(bad).is_empty(), "an annex listing: {bad:?}");
-            assert_eq!(copies.set(bad), None, "a set: {bad:?}");
         }
         // The ways that name the decoys only when a rule is gone: the
         // annex that climbs to the outer folder, the empty part and the
@@ -595,11 +614,6 @@ mod tests {
             copies.file(ANNEX, &["..", "x.js"]),
             None,
             "the climbing part is answered above the copy"
-        );
-        assert_eq!(
-            copies.file(ANNEX, &["plugin", "a/b"]),
-            None,
-            "a part that is a whole way is joined as one"
         );
         // The listing of the annex that climbs would name the outer
         // folder's plugins; the rule keeps it empty.
