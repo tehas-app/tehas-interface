@@ -1,0 +1,877 @@
+//! The pages of a people's site (N3a, the design's 1: the pages are the
+//! Interface's, the state is industry's). What the gate lets through on a
+//! known site is no longer the 501 of a site without pages: the site's
+//! route table answers it, and the unit's seven handlers answer from
+//! there — the landing page, the room's stub, `usage.json`, the landing's
+//! live stream, a factory's page, its usage file, and its live stream.
+//!
+//! Every word a person reads here is the pages crate's, copied from
+//! industry: the handlers draw with `pages` and the panels, and the
+//! program composes no prose (rule 1, AGENTS.md). What a page is drawn
+//! from is what the internal API answers for it (endpoints 2 to 8, the
+//! design's 2.4): each read is a call, and a read that does not answer
+//! leaves its panel in the state industry's board keeps for a read that
+//! has not come — `Unread`, `Unavailable`, the not-read line — and never
+//! stops the page (the design's 2.6, rule 4). The one word the program
+//! says for itself is the quiet line of a stream industry will not open.
+//!
+//! The checks a handler keeps are the ones the route table names beside
+//! its [`Handler`]: the factory's page, usage and stream answer 404 for a
+//! name that is no factory of `known`, plain as industry's `not_found`
+//! answers it; and a `GET` path no route of the site takes is what
+//! industry's otherwise answers it — a page's plain "Not found.", a call
+//! path's the same said as a problem (#2093). A method a path does not
+//! name is never a route of it, so it is not found too: 404 and never
+//! 405, as the table's own page says of industry's otherwise.
+
+use std::collections::BTreeSet;
+use std::convert::Infallible;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, HOST, HeaderValue, IF_NONE_MATCH,
+    X_CONTENT_TYPE_OPTIONS,
+};
+use axum::response::Response;
+use bytes::Bytes;
+use hyper::body::Frame;
+use tokio::sync::mpsc;
+
+use tehas_interface_inside::{Call, Error as InsideError, Live};
+use tehas_interface_model::activity::Kept as ActivityKept;
+use tehas_interface_model::usage::{Book, LiveLine, Usage};
+use tehas_interface_model::{Known, TicketLinks};
+use tehas_interface_pages::routes::{Handler, Route, Site as PagesSite, core_routes};
+use tehas_interface_pages::{achievements_panel, activity_panel, pages, usage};
+use tehas_interface_routes::{Table, build};
+
+use crate::serve::State;
+
+/// How long a live stream may go without a line of the gate before the
+/// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
+const STREAM_TICK: Duration = Duration::from_secs(15);
+
+/// A page: no script, style, connection or form target but the site's
+/// own, and no frame (industry's `POLICY`, copied whole).
+const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; \
+     font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; \
+     form-action 'self'; frame-ancestors 'none'";
+
+/// The pages this unit lands: the landing page, the room's stub,
+/// `usage.json`, the landing's live stream, a factory's page, its usage
+/// file, and its live stream. Every other handler of the table waits for
+/// its unit — N3b's presses and milestone pages, N5's ticket and chat
+/// pages, N6's and N8's sign-in and sender routes — and the 501 says so.
+fn landed(handler: Handler) -> bool {
+    matches!(
+        handler,
+        Handler::Landing
+            | Handler::Room
+            | Handler::UsageJson
+            | Handler::LandingLive
+            | Handler::FactoryPage
+            | Handler::FactoryUsage
+            | Handler::FactoryLive
+    )
+}
+
+/// One people's site: the routes a request can find, and the handlers
+/// beside them. [`build`] orders the table; the handlers ride beside the
+/// registrations the table answers with.
+struct SiteTable {
+    table: Table,
+    routes: Vec<Route>,
+}
+
+/// The landing's routes and handlers, made once at the start. The chat's
+/// and the host's tables come with their own units; until then their
+/// paths wait with the 501 they waited with before.
+pub(crate) struct Tables {
+    landing: SiteTable,
+}
+
+impl Tables {
+    pub(crate) fn build() -> Tables {
+        let routes = core_routes(PagesSite::Landing);
+        let table = build(routes.iter().map(|r| r.registration.clone()))
+            .expect("the core's routes are whole, as their tests hold");
+        Tables {
+            landing: SiteTable { table, routes },
+        }
+    }
+}
+
+/// What the landing's pages answer of a request the gate has let through.
+/// The `GET` of a path the landing's table holds, whose handler has
+/// landed, is the page; a table path whose handler waits for its unit is
+/// still the 501 it was; and a path no route of the landing takes is not
+/// found, plain for a page and a problem for a call path (industry's
+/// `fallback` over its `dispatch`).
+pub(crate) async fn dispatch(
+    state: &Arc<State>,
+    site: &crate::sites::Site,
+    person: Option<String>,
+    // Whole, not by reference: an answer of a person's call that says the
+    // credential is gone ends the login and asks the gate again with the
+    // cookies as they came, and axum's body is not `Sync` — the request
+    // must be owned to ride an await.
+    request: Request,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    let method = request.method().as_str().to_owned();
+    let table = &state.tables.landing;
+    let Some(found) = table.table.find(&method, &path) else {
+        // No route of the site takes this method and this path: the
+        // otherwise, which for industry is never a 405 (the table page's
+        // rule, held above) and answers as nothing names this way.
+        return not_found_of(&path);
+    };
+    let handler = table
+        .routes
+        .iter()
+        .find(|r| &r.registration == found.route)
+        .map(|r| r.handler)
+        .filter(|handler| landed(*handler));
+    let Some(handler) = handler else {
+        // A route of the site whose handler waits for its unit: still
+        // the 501 of a page not landed yet, as it was before this unit.
+        return crate::serve::pages_not_served();
+    };
+    let binds: Vec<String> = found
+        .binds
+        .iter()
+        .map(|(_, bound)| (*bound).to_owned())
+        .collect();
+    let headers = request.headers();
+    let host = headers
+        .get(HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let if_none_match = headers.get(IF_NONE_MATCH).cloned();
+    let last_event_id = headers
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let login = person;
+    let answer = match handler {
+        Handler::Landing => landing(state, &path, login.as_deref(), &host).await,
+        Handler::Room => room(state, &path, login.as_deref()).await,
+        Handler::UsageJson => usage_json(state).await,
+        Handler::LandingLive => live_stream(state, None, last_event_id).await,
+        Handler::FactoryPage => factory_page(state, &path, login.as_deref(), binds).await,
+        Handler::FactoryUsage => factory_usage(state, binds).await,
+        Handler::FactoryLive => factory_live(state, last_event_id, binds).await,
+        // `landed` filtered every other handler out above.
+        _ => unreachable!("only the unit's seven handlers reach here"),
+    };
+    match answer {
+        Ok(answer) => unless_held(if_none_match.as_ref(), answer),
+        // The provider no longer takes this person's credential: the
+        // login ends everywhere at once (the design's 2.6), and what the
+        // person meets is what the site answers for nobody now.
+        Err(InsideError::SignedOut) => crate::serve::ended(state, site, login.as_deref(), &request),
+        // A read that has no other word to say is the one quiet line.
+        Err(_) => crate::serve::quiet_line(),
+    }
+}
+
+/// The landing page, drawn from the calls as industry draws it from its
+/// board (its `App::landing`): the status, the known factories, the token
+/// panel, millwright's activity, the achievements, and the line's record.
+async fn landing(
+    state: &Arc<State>,
+    path: &str,
+    login: Option<&str>,
+    host: &str,
+) -> Result<Response, InsideError> {
+    let call = Call::none();
+    let now = (state.now)();
+    let (status, known, use_read, activity, achievements, line) = tokio::join!(
+        state.inside.status(&call),
+        state.inside.known(&call),
+        state.inside.usage(&call),
+        state.inside.activity(&call),
+        state.inside.achievements(&call),
+        state.inside.line(&call),
+    );
+    let status = ok(status)?;
+    let known = ok(known)?.unwrap_or_default();
+    let links = ticket_links(state, &known);
+    let activity = match activity {
+        Ok(acts) => ActivityKept {
+            acts: Some(acts),
+            failed: None,
+        },
+        Err(InsideError::SignedOut) => return Err(InsideError::SignedOut),
+        Err(why) => ActivityKept {
+            acts: None,
+            failed: Some(why.to_string()),
+        },
+    };
+    let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
+    let line = ok(line)?;
+    let achievements = achievements_section(
+        &known,
+        known.factories.iter().cloned().collect(),
+        achievements,
+        now,
+        &links,
+        true,
+        achievements_panel::section,
+    )?;
+    let shell = bar(&known, path, login);
+    let opts = pages::Landing {
+        now,
+        domain: domain_of(host),
+        usage: usage_body,
+        activity: activity_panel::section(&activity, &known.factories, &links, now),
+        achievements,
+        login: login.map(str::to_owned),
+        line,
+        // Obeya's links belong to the frame half the program does not
+        // mount (the design's 3.4): no page says Obeya is anywhere yet.
+        obeya: None,
+        shell: Some(shell),
+    };
+    // The chat tabs are the factories, as industry's board's tabs are —
+    // and only where `hello` names a chat site of its own to link to.
+    let chat: Vec<String> = if state.has_chat {
+        known.factories.iter().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    let policy = shell_policy(opts.shell.as_ref().expect("the bar is drawn above"));
+    Ok(page_under(
+        &policy,
+        pages::landing(status.as_ref(), &known, &chat, &opts),
+    ))
+}
+
+/// The room's stub (industry's `h_room`): the shell over the pages
+/// crate's stub page, which is plain and not available until the view of
+/// #2103 replaces it. The bar's factory entries ride on `known`.
+async fn room(
+    state: &Arc<State>,
+    path: &str,
+    login: Option<&str>,
+) -> Result<Response, InsideError> {
+    let known = ok(state.inside.known(&Call::none()).await)?.unwrap_or_default();
+    let shell = bar(&known, path, login);
+    Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
+}
+
+/// What `/usage.json` answers (industry's `usage_json`): when the gate's
+/// answer was made and how long ago it was read, and the panel drawn from
+/// it, which the page swaps in. The program has just read the answer, so
+/// its age is nil; and none of the answer's rows ride, as none may
+/// (#1132).
+async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
+    let (read, body) = usage_draw(state, state.inside.usage(&Call::none()).await, |panel| {
+        usage::body(panel)
+    })?;
+    let mut out = serde_json::Map::new();
+    if let Some(u) = read.as_ref() {
+        let a = u.answer();
+        out.insert("at".to_owned(), serde_json::json!(a.at));
+        out.insert("live_at".to_owned(), serde_json::json!(a.live_at));
+        out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
+        out.insert("unreadable".to_owned(), serde_json::json!(a.unreadable));
+    }
+    out.insert("age_seconds".to_owned(), serde_json::json!(0));
+    out.insert("panel".to_owned(), serde_json::json!(body));
+    Ok(json_answer(&serde_json::Value::Object(out)))
+}
+
+/// A factory's page (industry's `factory_page`): 404 for a name the
+/// settings have no factory for, and else its own page — the usage
+/// narrowed to it, the achievements of that one factory, and no
+/// Milestones section: the milestone setups are not among the endpoints
+/// the internal API answers yet, so the page draws as one whose factory
+/// has none (the scope call, in the report).
+async fn factory_page(
+    state: &Arc<State>,
+    path: &str,
+    login: Option<&str>,
+    binds: Vec<String>,
+) -> Result<Response, InsideError> {
+    let Some(name) = binds.into_iter().next() else {
+        return Ok(not_found());
+    };
+    let known = known_or_quiet(state).await?;
+    if !known.factories.contains(&name) {
+        return Ok(not_found());
+    }
+    let now = (state.now)();
+    let links = ticket_links(state, &known);
+    let achievements = achievements_section(
+        &known,
+        vec![name.clone()],
+        state.inside.achievements(&Call::none()).await,
+        now,
+        &links,
+        false,
+        achievements_panel::section,
+    )?;
+    let section = factory_draw(
+        state,
+        &name,
+        state.inside.usage(&Call::none()).await,
+        usage::section,
+    )?;
+    let shell = bar(&known, path, login);
+    Ok(page_under(
+        &shell_policy(&shell),
+        pages::factory(&name, &section, &achievements, false, Some(&shell)),
+    ))
+}
+
+/// What a factory's page polls (industry's `factory_usage`): the panel
+/// and the achievements bodies, and no rows — the page already holds the
+/// sections, and its script swaps the blocks inside them.
+async fn factory_usage(state: &Arc<State>, binds: Vec<String>) -> Result<Response, InsideError> {
+    let Some(name) = binds.into_iter().next() else {
+        return Ok(not_found());
+    };
+    let known = known_or_quiet(state).await?;
+    if !known.factories.contains(&name) {
+        return Ok(not_found());
+    }
+    let now = (state.now)();
+    let links = ticket_links(state, &known);
+    let achievements = achievements_section(
+        &known,
+        vec![name.clone()],
+        state.inside.achievements(&Call::none()).await,
+        now,
+        &links,
+        false,
+        achievements_panel::body,
+    )?;
+    let body = factory_draw(
+        state,
+        &name,
+        state.inside.usage(&Call::none()).await,
+        usage::body,
+    )?;
+    Ok(json_answer(&serde_json::json!({
+        "panel": body,
+        "achievements": achievements,
+    })))
+}
+
+/// The landing's live stream, and a factory's (industry's `live_stream`):
+/// the blocks of requests in flight and tokens per second each time a
+/// line of the gate's `live --json` comes, and a comment when none has
+/// for a while, so a proxy does not close a quiet stream. A stream
+/// industry will not open is the one quiet line, said before any header
+/// of a stream goes out.
+async fn live_stream(
+    state: &Arc<State>,
+    factory: Option<String>,
+    last_event_id: Option<String>,
+) -> Result<Response, InsideError> {
+    let call = Call::none();
+    let live = state
+        .inside
+        .live(factory.as_deref(), last_event_id.as_deref(), &call)
+        .await?;
+    let numbers = ok(state.inside.usage(&call).await)?;
+    let (tx, rx) = mpsc::channel(4);
+    tokio::spawn(live_task(Arc::clone(state), factory, live, tx, numbers));
+    let mut answer = Response::new(Body::new(Sse(rx)));
+    let h = answer.headers_mut();
+    h.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
+    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    Ok(answer)
+}
+
+/// A factory's stream: 404, plain, for a name that is no factory
+/// (industry's dispatch arm held the check beside the stream, and the
+/// table names it beside [`Handler::FactoryLive`]).
+async fn factory_live(
+    state: &Arc<State>,
+    last_event_id: Option<String>,
+    binds: Vec<String>,
+) -> Result<Response, InsideError> {
+    let Some(name) = binds.into_iter().next() else {
+        return Ok(not_found());
+    };
+    let known = known_or_quiet(state).await?;
+    if !known.factories.contains(&name) {
+        return Ok(not_found());
+    }
+    live_stream(state, Some(name), last_event_id).await
+}
+
+/// The stream's task, industry's own shape: the first block at once, then
+/// one per line of the gate, a comment per quiet tick, and an end when
+/// the window goes or the stream does. A slow page skips a second rather
+/// than holding the rest. The numbers are the read the stream holds: the
+/// usage read at the open and again at every keep, and the last line of
+/// the gate that read.
+async fn live_task(
+    state: Arc<State>,
+    factory: Option<String>,
+    mut live: Live,
+    tx: mpsc::Sender<Bytes>,
+    mut numbers: Option<Usage>,
+) {
+    let call = Call::none();
+    let mut held: Option<LiveLine> = None;
+    let send = |tx: &mpsc::Sender<Bytes>, block: Option<(String, String)>| {
+        let tx = tx.clone();
+        async move {
+            let b = match block {
+                Some((flight, graph)) => event(
+                    "second",
+                    None,
+                    &serde_json::json!({ "flight": flight, "html": graph }),
+                ),
+                None => Bytes::from_static(b": keep\n\n"),
+            };
+            tx.send(b).await.is_ok()
+        }
+    };
+    if !send(
+        &tx,
+        second_block(&state, factory.as_deref(), &numbers, held.as_ref()),
+    )
+    .await
+    {
+        return;
+    }
+    loop {
+        let block = tokio::select! {
+            () = tx.closed() => return,
+            r = tokio::time::timeout(STREAM_TICK, live.next()) => match r {
+                // A tick with no line: the keep comment, and the numbers
+                // fresh again for the second the next line brings.
+                Err(_) => {
+                    numbers = ok(state.inside.usage(&call).await).unwrap_or(None);
+                    None
+                }
+                // The stream died, or industry ended it: the page keeps
+                // what it was shown, and the body ends with it.
+                Ok(Err(_)) | Ok(Ok(None)) => return,
+                Ok(Ok(Some(line))) => {
+                    if let Ok(read) = line.line() {
+                        held = Some(read);
+                    }
+                    second_block(&state, factory.as_deref(), &numbers, held.as_ref())
+                }
+            },
+        };
+        // A slow page skips a second rather than holding the rest.
+        if tx.capacity() == 0 {
+            continue;
+        }
+        if !send(&tx, block).await {
+            return;
+        }
+    }
+}
+
+/// The blocks that move each second (industry's `second_block`): requests
+/// in flight and the graph, of the numbers the stream holds and the last
+/// line that read. No numbers is no block, and the comment stands for it.
+fn second_block(
+    state: &State,
+    factory: Option<&str>,
+    numbers: &Option<Usage>,
+    held: Option<&LiveLine>,
+) -> Option<(String, String)> {
+    let read = numbers.as_ref()?;
+    match factory {
+        None => usage::live_parts(&usage::Panel::Read {
+            usage: read,
+            book: &state.colours(),
+            age: 0,
+            failed: false,
+            live: held,
+        }),
+        Some(f) => {
+            let narrowed = read.narrow(f);
+            let mut book = state.colours();
+            usage::keep_colours(&mut book, &narrowed);
+            let live = held.map(|l| usage::live_of(l, f));
+            usage::live_parts(&usage::Panel::Read {
+                usage: &narrowed,
+                book: &book,
+                age: 0,
+                failed: false,
+                live: live.as_ref(),
+            })
+        }
+    }
+}
+
+/// The panel of the whole industry (industry's `usage_view`), drawn at
+/// once by `then` — `usage::section` for a page, `usage::body` for the
+/// polled file — with the read handed back beside it, which is what
+/// `/usage.json` names. A read that did not answer is the panel with
+/// nothing to show: `Unavailable`, the state of a board that asked and
+/// got no answer. A read that says the credential is gone says so.
+fn usage_draw<T>(
+    state: &State,
+    read: Result<Usage, InsideError>,
+    then: impl FnOnce(&usage::Panel<'_>) -> T,
+) -> Result<(Option<Usage>, T), InsideError> {
+    match read {
+        Ok(read) => {
+            let book = state.keep_colours(&read);
+            let drawn = then(&usage::Panel::Read {
+                usage: &read,
+                book: &book,
+                age: 0,
+                failed: false,
+                live: None,
+            });
+            Ok((Some(read), drawn))
+        }
+        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(_) => Ok((None, then(&usage::Panel::Unavailable))),
+    }
+}
+
+/// `then`, on the panel of `factory` alone (industry's `factory_view`):
+/// the kept answer narrowed, with a copy of the colours so a model looks
+/// as it does on the landing page and a factory with few models never
+/// gets `other`, and nothing stored. If the narrowed answer does not read
+/// it is not available: the whole answer is never the way out.
+fn factory_draw<T>(
+    state: &State,
+    factory: &str,
+    read: Result<Usage, InsideError>,
+    then: impl FnOnce(&usage::Panel<'_>) -> T,
+) -> Result<T, InsideError> {
+    match read {
+        Ok(read) => {
+            let mut book = state.keep_colours(&read);
+            let narrowed = read.narrow(factory);
+            usage::keep_colours(&mut book, &narrowed);
+            Ok(then(&usage::Panel::Read {
+                usage: &narrowed,
+                book: &book,
+                age: 0,
+                failed: false,
+                live: None,
+            }))
+        }
+        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(_) => Ok(then(&usage::Panel::Unavailable)),
+    }
+}
+
+/// The achievements panel, of the factories the page shows (industry's
+/// `achievements_panel`): all of them with tabs on the landing page, one
+/// name and no tabs on a factory's page. The cards are industry's own,
+/// worked out by its `workshop_sync::cards` and answered by endpoint 7; a
+/// read that did not answer, and a page with no factory to show, leave
+/// the panel in its not-read state.
+fn achievements_section<T>(
+    known: &Known,
+    factories: Vec<String>,
+    read: Result<tehas_interface_model::achievements::Cards, InsideError>,
+    now: i64,
+    links: &TicketLinks,
+    tabs: bool,
+    then: fn(&achievements_panel::Panel<'_>) -> T,
+) -> Result<T, InsideError> {
+    let factories: Vec<String> = factories
+        .into_iter()
+        .filter(|f| known.factories.contains(f))
+        .collect();
+    let cards = match read {
+        Ok(cards) => cards,
+        Err(InsideError::SignedOut) => return Err(InsideError::SignedOut),
+        Err(_) => return Ok(then(&achievements_panel::Panel::Unread)),
+    };
+    if factories.is_empty() {
+        return Ok(then(&achievements_panel::Panel::Unread));
+    }
+    Ok(then(&achievements_panel::Panel::Read {
+        cards: &cards,
+        // When each factory was last read is what the endpoint would
+        // carry beside the cards; until it does, the panel says nothing
+        // of a read's age — the cards themselves are industry's own.
+        kept: &tehas_interface_model::achievements::Kept::default(),
+        links,
+        factories: &factories,
+        tabs,
+        now,
+    }))
+}
+
+/// Where a page's tickets link: the shell's ticket page on the landing
+/// site, with the known repositories (industry builds the same from its
+/// sign-in's sites and its board).
+fn ticket_links(state: &State, known: &Known) -> TicketLinks {
+    TicketLinks {
+        landing: state.landing.clone(),
+        repos: known.repos.clone(),
+    }
+}
+
+/// The shell's bar over the unit's pages (industry's `shell_bar`, of the
+/// core menu brought to the pages this unit serves): the landing page,
+/// each factory's page, and the room. The names are the core menu's, as
+/// industry draws them.
+fn bar(known: &Known, path: &str, login: Option<&str>) -> pages::Shell {
+    let mut menu: Vec<(&str, String)> = vec![("Industry", "/".to_owned())];
+    for factory in &known.factories {
+        menu.push(("The factories", format!("/factory/{factory}")));
+    }
+    menu.push(("Room", "/room".to_owned()));
+    pages::Shell::bar(
+        login,
+        menu.into_iter()
+            .map(|(label, href)| pages::MenuEntry {
+                label: label.to_owned(),
+                current: path == href,
+                href,
+                view: None,
+            })
+            .collect(),
+    )
+}
+
+/// A factory the page cannot tell known from unknown because industry
+/// did not answer is not a factory there is no page for: the quiet line,
+/// the one word that says who is missing, rather than the 404 of a name
+/// that is none.
+async fn known_or_quiet(state: &Arc<State>) -> Result<Known, InsideError> {
+    match state.inside.known(&Call::none()).await {
+        Ok(known) => Ok(known),
+        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(_) => Err(InsideError::Quiet("5 known".to_owned())),
+    }
+}
+
+/// A read that did not answer still says `signed-out` when that is what
+/// it says, and nothing else stops the page: the value becomes None
+/// where the panel has a not-read state of its own.
+fn ok<T>(read: Result<T, InsideError>) -> Result<Option<T>, InsideError> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The policy of a page whose bar is `shell` (industry's `shell_policy`):
+/// a bar that frames no plugin view — none of this unit's bars do, since
+/// the views are N5's — is [`POLICY`] as it is.
+fn shell_policy(shell: &pages::Shell) -> String {
+    let paths: BTreeSet<String> = shell
+        .entries
+        .iter()
+        .filter_map(|e| e.view.as_ref())
+        .map(|v| format!("{}/_v/{}/plugin/{}/", v.origin, v.version, v.name))
+        .collect();
+    if paths.is_empty() {
+        return POLICY.to_owned();
+    }
+    let paths: Vec<String> = paths.into_iter().collect();
+    format!("{POLICY}; frame-src {}", paths.join(" "))
+}
+
+/// A page with `policy`: the workshop's headers, the policy, and an
+/// entity tag of its bytes, so `no-cache` costs a 304 and no body while
+/// the page reads the same (industry's `page_under` and `tag_of`).
+fn page_under(policy: &str, body: String) -> Response {
+    let tag = tag_of(body.as_bytes());
+    let policy = HeaderValue::from_str(policy).unwrap_or(HeaderValue::from_static(POLICY));
+    let mut answer = answered(StatusCode::OK, "text/html; charset=utf-8", body);
+    answer.headers_mut().insert(CONTENT_SECURITY_POLICY, policy);
+    answer.headers_mut().insert(ETAG, tag);
+    answer
+}
+
+/// A page's entity tag: a hash of its bytes (industry's `tag_of`).
+fn tag_of(body: &[u8]) -> HeaderValue {
+    use base64::Engine;
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(body);
+    let tag = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&hash[..16]);
+    HeaderValue::from_str(&format!("\"{tag}\"")).unwrap_or(HeaderValue::from_static("\"\""))
+}
+
+/// Whether `if_none_match` names `tag`, by the weak comparison the header
+/// takes (industry's `names_tag`: a proxy that compresses may mark it
+/// weak).
+fn names_tag(if_none_match: &HeaderValue, tag: &HeaderValue) -> bool {
+    let (Ok(list), Ok(tag)) = (if_none_match.to_str(), tag.to_str()) else {
+        return false;
+    };
+    let tag = tag.trim_start_matches("W/");
+    list.split(',')
+        .map(str::trim)
+        .any(|t| t == "*" || t.trim_start_matches("W/") == tag)
+}
+
+/// `answer`, or a 304 with no body when it is a page the client already
+/// holds (industry's `unless_held`, which its door holds over every
+/// answer of a site).
+fn unless_held(if_none_match: Option<&HeaderValue>, answer: Response) -> Response {
+    let held = answer.status() == StatusCode::OK
+        && if_none_match
+            .zip(answer.headers().get(ETAG))
+            .is_some_and(|(asked, tag)| names_tag(asked, tag));
+    if !held {
+        return answer;
+    }
+    let (mut parts, _) = answer.into_parts();
+    parts.status = StatusCode::NOT_MODIFIED;
+    parts.headers.remove(CONTENT_TYPE);
+    Response::from_parts(parts, Body::empty())
+}
+
+/// An answer with the workshop's headers (industry's `kit`): checked
+/// before each use, never sniffed.
+fn answered(status: StatusCode, kind: &str, body: String) -> Response {
+    Response::builder()
+        .status(status)
+        .header(CONTENT_TYPE, kind)
+        .header(CACHE_CONTROL, "no-cache")
+        .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .body(Body::from(body))
+        .unwrap_or_else(|_| crate::serve::quiet_line())
+}
+
+/// A JSON answer as industry answers one: `application/json` and the
+/// workshop's headers (its `json_answer`).
+fn json_answer(v: &serde_json::Value) -> Response {
+    answered(StatusCode::OK, "application/json", v.to_string())
+}
+
+/// A page's plain 404, as industry's `not_found` answers it: the two
+/// words and nothing else, with the workshop's headers.
+fn not_found() -> Response {
+    answered(
+        StatusCode::NOT_FOUND,
+        "text/plain; charset=utf-8",
+        "Not found.\n".to_owned(),
+    )
+}
+
+/// What a call path, and each of the routes a program calls, answers for
+/// a path that names nothing: the plain 404 said as a problem (#2093).
+/// The kind and the sentence are industry's, kept as its public answers
+/// name them — the 2.x contract keeps them, as the gate's refusals are
+/// kept the same way.
+fn not_found_problem() -> Response {
+    answered(
+        StatusCode::NOT_FOUND,
+        "application/problem+json",
+        serde_json::json!({
+            "type": "urn:tehas:industry:not-found",
+            "title": "There is nothing here by that name.",
+            "status": 404,
+        })
+        .to_string(),
+    )
+}
+
+/// Whether this path is one a program calls rather than a page's (the
+/// rule of industry's door, whole): one under `/api/`, or one that names
+/// a `.json` file.
+fn call_path(path: &str) -> bool {
+    path.starts_with("/api/") || path.split('/').any(|s| s.ends_with(".json"))
+}
+
+/// What the site answers for a path no route of it takes: a call path's
+/// plain 404 said as a problem, and a page's plain one (industry's
+/// `fallback` over its `dispatch`).
+fn not_found_of(path: &str) -> Response {
+    if call_path(path) {
+        not_found_problem()
+    } else {
+        not_found()
+    }
+}
+
+/// One event of a stream, as industry's `event` frames it.
+fn event(name: &str, id: Option<&str>, data: &dyn std::fmt::Display) -> Bytes {
+    let id = id.map(|i| format!("id: {i}\n")).unwrap_or_default();
+    Bytes::from(format!("{id}event: {name}\ndata: {data}\n\n"))
+}
+
+/// An SSE body fed from a channel: the stream's task writes, hyper reads
+/// (industry's `Sse`, whole: when the window goes, hyper drops this and
+/// the task sees the channel closed).
+struct Sse(mpsc::Receiver<Bytes>);
+
+impl hyper::body::Body for Sse {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        self.0.poll_recv(cx).map(|b| b.map(|b| Ok(Frame::data(b))))
+    }
+}
+
+/// The host the pages are built for, from the `Host` the request came
+/// with (industry's `domain_of`, whole): the first label off, the port
+/// kept, and nothing at all when the rest is no plain host name, so no
+/// link is made from a header that is odd.
+fn domain_of(host: &str) -> Option<String> {
+    let (_, rest) = host.split_once('.')?;
+    let name = host_name(rest);
+    let port = &rest[name.len()..];
+    let plain = !name.is_empty()
+        && name
+            .split('.')
+            .all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    plain.then(|| format!("{}{port}", name.to_ascii_lowercase()))
+}
+
+/// A host without its port, when what follows the last colon is a port
+/// (industry's `host_name`, whole).
+fn host_name(host: &str) -> &str {
+    host.rsplit_once(':').map_or(host, |(h, port)| {
+        if port.bytes().all(|b| b.is_ascii_digit()) {
+            h
+        } else {
+            host
+        }
+    })
+}
+
+/// A read of the kept colours, and a kept read of the whole answer: the
+/// colours follow their models, as industry's board keeps them, and the
+/// unit's pages keep them across requests (the landing page colours the
+/// whole answer, a factory page narrows from what is kept, and nothing
+/// else touches the book).
+impl State {
+    /// The colours kept so far.
+    pub(crate) fn colours(&self) -> Book {
+        self.book
+            .lock()
+            .expect("the book is held, not poisoned")
+            .clone()
+    }
+
+    /// Gives a colour to each model of `read` that has none, and hands
+    /// back the book as it is kept now (pages' `keep_colours` over the
+    /// kept book).
+    pub(crate) fn keep_colours(&self, read: &Usage) -> Book {
+        let mut book = self
+            .book
+            .lock()
+            .expect("the book is held, not poisoned")
+            .clone();
+        usage::keep_colours(&mut book, read);
+        *self.book.lock().expect("the book is held, not poisoned") = book.clone();
+        book
+    }
+}

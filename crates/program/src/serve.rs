@@ -2,13 +2,16 @@
 //! the rest goes. N1 is the shape of it: `/health` the program answers
 //! itself while `hello` answers (the design's 2.5), the `Host` of every
 //! other request picks its site (the design's 1), and the site answers
-//! 501 until its pages land with N3 and N5. A file the site serves
-//! answers already, from U1a's arms in the server crate (N4, #53); the
-//! public routes industry keeps on the people's sites are carried to
-//! endpoint 32 and back as they stand (N8, the design's 2.5). The
-//! sessions and the gate are the program's since N6a (the design's 3.1
-//! and 3.2): the sign-in family under `/auth` answers on each site, the
-//! gate of the crate answers what is not open to all before it reaches
+//! its pages. N3a lands the unit's seven of them — the landing page, the
+//! room, `usage.json`, the live streams and the factory's three — behind
+//! the gate, over the route table of the pages crate ([`web`]); what the
+//! table holds and its unit has not landed yet is still the 501. A file
+//! the site serves answers already, from U1a's arms in the server crate
+//! (N4, #53); the public routes industry keeps on the people's sites are
+//! carried to endpoint 32 and back as they stand (N8, the design's 2.5).
+//! The sessions and the gate are the program's since N6a (the design's
+//! 3.1 and 3.2): the sign-in family under `/auth` answers on each site,
+//! the gate of the crate answers what is not open to all before it reaches
 //! the pages, and a `signed-out` answer of a person's call ends that
 //! login on every site at once (the design's 2.6). An unknown `Host` is
 //! nobody's site: 404.
@@ -20,6 +23,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Router;
@@ -36,12 +40,14 @@ use hyper::body::Frame;
 use tower_service::Service;
 
 use tehas_interface_inside::{BoxError, CallBody, Inside, PublicRequest, PublicResponse};
-use tehas_interface_model::hello::Hello;
+use tehas_interface_model::hello::{Hello, OriginSite};
+use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
-use tehas_interface_server::{h_asset, h_ticket_asset};
+use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
-use crate::sessions::Seats;
+use crate::sessions::{Seats, landing_origin, system_clock};
 use crate::sites::{self, Origin, Site};
+use crate::web::{self, Tables};
 
 /// What the listener knows while it runs: the origins from `hello`, and
 /// whether `hello` has answered. `/health` is the word `ok` only while
@@ -57,7 +63,7 @@ pub struct State {
     /// design's 2.5). The path is the compiled one, or the fake's in the
     /// tests; the client dials it when a public call comes, and nothing
     /// else.
-    inside: Arc<Inside>,
+    pub(crate) inside: Arc<Inside>,
     /// The people's sessions and the gate, held by the program since N6a
     /// (the design's 3.1): one table for every site, so a sign-in on the
     /// landing site reaches the chat and the host sites by hand-off, and
@@ -66,30 +72,79 @@ pub struct State {
     /// the sign-in family is not asked and every page path of a known
     /// site still waits for its pages with the 501.
     seats: Option<Arc<dyn Seats>>,
+    /// The route table of each people's site, and the handlers beside
+    /// them (N3a): the pages crate's table, which its tests hold against
+    /// industry's `web.rs` at the sync commit.
+    pub(crate) tables: Tables,
+    /// The time the pages are drawn at — the mount's clock, so a test's
+    /// pages read the same moment its sign-in does, and the binary reads
+    /// the system's (N6a's `Mount`, riding on to the pages with N3a).
+    pub(crate) now: Clock,
+    /// Which model holds which colour, kept across requests as
+    /// industry's board keeps it (N3a): a colour follows its model, and
+    /// the pages that draw the token panel keep it there.
+    pub(crate) book: Mutex<Book>,
+    /// The landing site's origin as a browser writes it, from `hello`
+    /// alone: where the pages link a ticket's shell page (the pages
+    /// crate's [`pages::TicketLinks`], N3a).
+    pub(crate) landing: Option<String>,
+    /// Whether `hello` names a chat site of its own: the landing page's
+    /// factory rows link their chat tab only where one exists (N3a).
+    pub(crate) has_chat: bool,
 }
 
 impl State {
     /// The state a start of `hello` gives: the origins it named, the
     /// socket of the calls, and `/health` answering, since it just did.
     pub fn started(hello: &Hello, ui_sock: &Path) -> Arc<State> {
-        Arc::new(State {
-            origins: sites::from_hello(hello),
-            hello_answered: AtomicBool::new(true),
-            inside: Arc::new(Inside::new(ui_sock)),
-            seats: None,
-        })
+        State::make(hello, ui_sock, None, system_clock())
     }
 
     /// [`State::started`] with the people's sessions mounted beside it
     /// (N6a): the sign-in family answers, the gate answers before the
     /// pages do, and a `signed-out` answer of a person's call ends that
-    /// login on every site (the design's 2.6).
-    pub fn started_signed(hello: &Hello, ui_sock: &Path, seats: Arc<dyn Seats>) -> Arc<State> {
+    /// login on every site (the design's 2.6). With the sessions mounted
+    /// the pages answer too (N3a), drawn at the mount's own clock — the
+    /// time the sign-in keeps is the time the pages keep.
+    pub fn started_signed(
+        hello: &Hello,
+        ui_sock: &Path,
+        seats: Arc<dyn Seats>,
+        now: Clock,
+    ) -> Arc<State> {
+        State::make(hello, ui_sock, Some(seats), now)
+    }
+
+    /// The one build every start shares: the reads, the origins, the
+    /// tables, and the origin the pages link tickets from — all of it
+    /// from `hello` and the socket, as the design's 4.1 holds (no
+    /// setting, no secret).
+    fn make(
+        hello: &Hello,
+        ui_sock: &Path,
+        seats: Option<Arc<dyn Seats>>,
+        now: Clock,
+    ) -> Arc<State> {
+        let origins = sites::from_hello(hello);
+        let has_chat = hello
+            .origins
+            .iter()
+            .any(|origin| origin.site == OriginSite::Chat);
+        let landing = hello
+            .origins
+            .iter()
+            .find(|origin| origin.site == OriginSite::Landing)
+            .map(|origin| landing_origin(&origin.host));
         Arc::new(State {
-            origins: sites::from_hello(hello),
+            origins,
             hello_answered: AtomicBool::new(true),
             inside: Arc::new(Inside::new(ui_sock)),
-            seats: Some(seats),
+            seats,
+            tables: web::Tables::build(),
+            now,
+            book: Mutex::new(std::array::from_fn(|_| None)),
+            landing,
+            has_chat,
         })
     }
 
@@ -99,12 +154,9 @@ impl State {
     /// the calls N2a brings are what set and clear this flag, and the
     /// tests of the 503 line build this shape directly.
     pub fn waiting(hello: &Hello, ui_sock: &Path) -> Arc<State> {
-        Arc::new(State {
-            origins: sites::from_hello(hello),
-            hello_answered: AtomicBool::new(false),
-            inside: Arc::new(Inside::new(ui_sock)),
-            seats: None,
-        })
+        let state = State::make(hello, ui_sock, None, system_clock());
+        state.hello_answered.store(false, Ordering::Relaxed);
+        state
     }
 
     /// Whether `/health` answers `ok`: has `hello` answered.
@@ -154,7 +206,7 @@ pub fn router(state: Arc<State>) -> Router {
 /// a public route of industry is carried to endpoint 32; a file the site
 /// serves answers from U1a's arms; and the rest of the site's paths wait
 /// for its pages.
-async fn answer(state: &State, request: Request) -> Response {
+async fn answer(state: &Arc<State>, request: Request) -> Response {
     let host = request
         .headers()
         .get(HOST)
@@ -207,7 +259,7 @@ async fn answer(state: &State, request: Request) -> Response {
                 // session table the whole of it is the 501, as it was
                 // before N6a.
                 None => match &state.seats {
-                    Some(seats) => gated(seats, site, request).await,
+                    Some(_) => gated(state, site, request).await,
                     None => pages_not_served(),
                 },
             }
@@ -227,11 +279,15 @@ async fn answer(state: &State, request: Request) -> Response {
 /// file of the site: the sign-in's own routes under `/auth`, as the
 /// crate mounts them for this site, and the gate before everything else
 /// that is not open to all (the design's 3.2, and the crate's rule that
-/// the caller asks the gate first). What the gate lets through, and what
-/// it has no word for on a site that holds a session, waits for the
-/// site's pages: the 501 stays where neither the gate nor a route
-/// answers.
-async fn gated(seats: &Arc<dyn Seats>, site: &Site, request: Request) -> Response {
+/// the caller asks the gate first). What the gate lets through is the
+/// site's pages (N3a, [`web`]): the site's own route table answers the
+/// person, and what no route of it takes — or takes with a handler whose
+/// unit has not landed yet — waits with the 501 it waited with before.
+async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
+    let seats = state
+        .seats
+        .as_ref()
+        .expect("asked only of a start that mounted the sessions");
     let here = auth_site(site);
     if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
         let mut router = seats.sign_in(here, pages_are_not_served());
@@ -240,12 +296,46 @@ async fn gated(seats: &Arc<dyn Seats>, site: &Site, request: Request) -> Respons
         return router.call(request).await.unwrap_or_else(|_| quiet_line());
     }
     match seats.gate(&here, request.uri().path(), request.headers()) {
-        // The gate let the person through, and the site has no page for
-        // them yet: the 501 stays where neither the gate nor a route
-        // answers.
+        // Nobody, and the gate answers: the sign-in card, the hand-off,
+        // the 401 of a data path (the crate's words, as before N3a).
         Some(answer) => answer,
-        None => pages_not_served(),
+        // The person is through the gate. The landing's pages are the
+        // unit's (N3a): its own table answers the person, and what no
+        // route of it takes — or takes with a handler whose unit has not
+        // landed yet — waits with the 501 it waited with before. The
+        // other sites' pages are their units' (the chat's N5, the host's
+        // N8): past the gate they still wait, as they did before N3a.
+        None => match site {
+            Site::Landing => {
+                // A live use of the session, so its clock starts again,
+                // and the name the page shows beside Sign out.
+                let person = seats.person(&here, request.headers()).map(|p| p.login);
+                web::dispatch(state, site, person, request).await
+            }
+            _ => pages_not_served(),
+        },
     }
+}
+
+/// A read of a person's page found the credential is no longer taken:
+/// the login ends on every site at once (the design's 2.6), and what the
+/// person meets now is what nobody meets — the gate asked again, whose
+/// words are the crate's.
+pub(crate) fn ended(
+    state: &Arc<State>,
+    site: &Site,
+    login: Option<&str>,
+    request: &Request,
+) -> Response {
+    let Some(seats) = &state.seats else {
+        return quiet_line();
+    };
+    if let Some(login) = login {
+        seats.end_login(login);
+    }
+    seats
+        .gate(&auth_site(site), request.uri().path(), request.headers())
+        .unwrap_or_else(quiet_line)
 }
 
 /// The site as the auth crate names it. The listener has no factory
@@ -261,10 +351,11 @@ fn auth_site(site: &Site) -> tehas_interface_auth::Site {
     }
 }
 
-/// The site is known and answers nothing else yet: its pages land with
-/// N3 and N5 behind ui-program. A known site that is asked before its
-/// pages land is not a wrong address, so it is 501 and not 404.
-fn pages_not_served() -> Response {
+/// The site is known and this path answers nothing yet: the pages of
+/// this unit land, and the rest land with N3b, N5, N6 and N8 behind
+/// ui-program. A known site that is asked before a page lands is not a
+/// wrong address, so it is 501 and not 404.
+pub(crate) fn pages_not_served() -> Response {
     problem(
         StatusCode::NOT_IMPLEMENTED,
         "not-implemented",
@@ -546,8 +637,11 @@ fn carried(answer: PublicResponse) -> Response {
 }
 
 /// The 503 line of a quiet industry: the page is drawn plain, and
-/// sign-in is never blocked by it (the design's 2.6, rule 4).
-fn quiet_line() -> Response {
+/// sign-in is never blocked by it (the design's 2.6, rule 4). The unit's
+/// pages keep this one line for a stream industry will not open; the
+/// attribution of the quiet gets its own words with the door's error
+/// line (pile), and they are not invented here.
+pub(crate) fn quiet_line() -> Response {
     problem(
         StatusCode::SERVICE_UNAVAILABLE,
         "not-answering",
