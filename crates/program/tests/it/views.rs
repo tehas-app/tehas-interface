@@ -1,0 +1,1180 @@
+//! N5: the views, in the program. The views crate (U2a) draws its annex
+//! view sites and its bar's plugin views over the two seams; this file
+//! runs the program over the recording fake industry of N2a, answered
+//! from the `annexes.json` fixture at endpoint 30, and over a temp
+//! folder holding an annex's copy with its vouched set written beside
+//! it — the U2a checks, asked of the people's listener with a `Host` as
+//! Caddy writes it, against the program's own `Registry` and `Vouched`
+//! rather than the crate's testing fakes. Where an answer is a page the
+//! views draw, it is held to what the views crate renders of the very
+//! same inputs: the program composes no view answer of its own (rule 1,
+//! AGENTS.md). What needs a person, a window or the bridge's door is
+//! not landed here — endpoints 9 to 29 and 31 are N2b's — and the
+//! `the_waiting_paths_stay_501` case says so in the listener's own
+//! words.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use serde_json::{Value, json};
+use sha2::Digest as _;
+use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, callback, form};
+use tehas_interface_fake_industry::{Answer, FakeIndustry};
+use tehas_interface_program::sessions::Mount;
+use tehas_interface_program::views::{Copies, Read};
+use tehas_interface_program::{Error, run_with_copies};
+use tehas_interface_views::annex_view;
+use tehas_interface_views::view_lists::Kept;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::sync::oneshot;
+
+use super::{Answer as Line, free_port, hello, hold_problem, wait_for};
+
+/// The time the clock keeps: a fixed second, so a drawn page says the
+/// same words twice.
+const NOW: i64 = 1_800_000_000;
+/// The landing's host and the annex's view site, as the release's
+/// `hello` names them.
+const LANDING: &str = "industry.example";
+const VIEW_HOST: &str = "green-view.example";
+/// The annex of the fixture and of the copies: the same one `hello`
+/// names a view site for.
+const ANNEX: &str = "green";
+/// The tag the fixture pins the annex at, and the plugin of its copy.
+const PINNED: &str = "v1.1.0-beta.2";
+const PLUGIN: &str = "room";
+
+/// The view's page, which loads its script by a relative URL, and its
+/// script, which imports another by a relative URL (the bytes U2a's own
+/// copies are made of, held at the same names).
+const PAGE: &[u8] = b"<!doctype html>\n<script type=\"module\" src=\"./app.js\"></script>\n";
+const APP: &[u8] = b"import { room } from \"../main.js\";\nimport \"./lib/util.js\";\n";
+const UTIL: &[u8] = b"export {};\n";
+const SCRIPT: &[u8] = b"export const room = 1;\n";
+const WASM: &[u8] = b"\0asm\x01\0\0\0";
+/// The manifest, with the one view the bar frames.
+const MANIFEST: &[u8] =
+    b"{\"label\":\"Room\",\"views\":[{\"id\":\"main\",\"entry\":\"dist/view/index.html\"}]}";
+/// The plugin's index and the set the apply writes, by their names.
+const INDEX: &str = "tehas-package.sha256";
+const SET_INSIDE: &str = "vouched.json";
+
+/// The files of `room` its index names, with their bytes.
+const FILES: [(&str, &[u8]); 6] = [
+    ("dist/main.js", SCRIPT),
+    ("dist/view/app.js", APP),
+    ("dist/view/index.html", PAGE),
+    ("dist/view/lib/util.js", UTIL),
+    ("dist/view/wasm/main.wasm", WASM),
+    ("tehas-plugin.json", MANIFEST),
+];
+
+/// The `hello` of a whole release at `port`, as `hello` must name the
+/// address and the program binds exactly what it says.
+fn hello_at(port: u16) -> Value {
+    hello(&format!("127.0.0.1:{port}"))
+}
+
+/// The fixture as the unit keeps it: endpoint 30's answer, one annex,
+/// served and pinned.
+fn fixture(name: &str) -> Value {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
+    let text = std::fs::read_to_string(format!("{path}{name}"))
+        .unwrap_or_else(|e| panic!("no fixture {name}: {e}"));
+    serde_json::from_str(&text).expect("the fixture is JSON")
+}
+
+/// A fixture of the pages crate, as the pages tests read it: the bar's
+/// pages ask the same reads the pages tests seat the fake with, and the
+/// answers here are those same bytes.
+fn pages_fixture(name: &str) -> Value {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../pages/tests/fixtures/");
+    let text = std::fs::read_to_string(format!("{path}{name}"))
+        .unwrap_or_else(|e| panic!("no fixture {name}: {e}"));
+    serde_json::from_str(&text).expect("the fixture is JSON")
+}
+
+/// The lowercase hex of the SHA-256 of `bytes`, as `sha256sum` writes it
+/// (the same reading the views crate checks the digests with).
+fn hex(bytes: &[u8]) -> String {
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A fresh, empty directory under the temp dir, removed with all it
+/// holds when the value drops (the shape the views crate's tests use,
+/// so a test leaves nothing behind whether it passes or panics).
+struct TestDir(PathBuf);
+
+impl TestDir {
+    fn new(prefix: &str) -> TestDir {
+        static NEXT: AtomicI64 = AtomicI64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("{prefix}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("TestDir: cannot make the directory");
+        TestDir(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The index of `room` over the files of [`FILES`], as the plugin
+/// standard writes it: one `sha256sum` line each.
+fn index_body() -> String {
+    FILES
+        .iter()
+        .map(|(p, bytes)| format!("{}  {p}\n", hex(bytes)))
+        .collect()
+}
+
+/// The set the apply writes beside the copy: the annex, the tag it was
+/// vouched at, and the one plugin with the digest of its index.
+fn set_body() -> String {
+    json!({
+        "annex": ANNEX,
+        "tag": PINNED,
+        "annex_release": "1.1",
+        "plugins": [{"name": PLUGIN, "package_sha256": hex(index_body().as_bytes())}],
+    })
+    .to_string()
+}
+
+/// A copy as the apply writes it, in `dir`: the folder named for the
+/// annex, its `plugin/room` files with their index, the copy's own set
+/// inside it, and the same set written **beside** the copy in the swap.
+/// A `stray.js` the index does not name rides in the plugin folder.
+fn copy_in(dir: &Path) -> PathBuf {
+    let copy = dir.join(ANNEX);
+    let room = copy.join("plugin").join(PLUGIN);
+    for (p, bytes) in FILES {
+        let at = room.join(p);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, bytes).unwrap();
+    }
+    std::fs::write(room.join("stray.js"), b"stray").unwrap();
+    std::fs::write(room.join(INDEX), index_body()).unwrap();
+    let set = set_body();
+    std::fs::write(copy.join(SET_INSIDE), &set).unwrap();
+    std::fs::write(dir.join(format!("{ANNEX}.set.json")), set).unwrap();
+    copy
+}
+
+/// The version `room` is served under: the first 16 hex digits of its
+/// package digest in the set beside the copy.
+fn version() -> String {
+    hex(index_body().as_bytes())[..16].to_owned()
+}
+
+/// The origins that may frame a view: the landing site and the
+/// factory's site, as `hello` names them and the program derives the
+/// ancestors from them (what the answers' policy is held to).
+fn ancestors() -> Vec<String> {
+    vec![
+        "http://industry.example".to_owned(),
+        "http://acme-host.example".to_owned(),
+    ]
+}
+
+/// The endpoint-30 read of the same inputs the program reads: for
+/// holding what the views draw to what the views crate renders.
+fn read_fixture() -> Read {
+    let answer = serde_json::from_value(fixture("annexes.json")).expect("the fixture is an answer");
+    Read::new(answer)
+}
+
+/// A provider that signs in whoever brings `good` as `person-1` and
+/// whoever brings `again` as `person-2` — the names of every test here.
+#[derive(Clone, Default)]
+struct Provider {
+    asked: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl Exchange for Provider {
+    fn link(&self, site: &str, state: &str) -> Result<String, String> {
+        Ok(format!(
+            "https://provider.example/sign-in?back={}&state={state}&more=1",
+            form(&callback(site))
+        ))
+    }
+
+    async fn person(&self, site: &str, code: &Secret) -> Result<Person, String> {
+        tokio::task::yield_now().await;
+        self.asked
+            .lock()
+            .expect("the lock is never held")
+            .push((site.to_owned(), code.expose().to_owned()));
+        let login = match code.expose() {
+            "good" => "person-1",
+            "again" => "person-2",
+            _ => return Err("the provider refused the sign-in".to_owned()),
+        };
+        Ok(Person::new(
+            login.to_owned(),
+            "made-up-user-token".to_owned(),
+        ))
+    }
+}
+
+/// The program, seated as the pages tests seat it: `run_with_copies`
+/// over a recording fake industry shown its `hello`, the endpoint-30
+/// fixture and the reads the bar's page asks, and over a temp folder
+/// holding the annex's copy with its set beside it.
+struct Seated {
+    port: u16,
+    fake: FakeIndustry,
+    stop: Option<oneshot::Sender<()>>,
+    life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
+}
+
+impl Seated {
+    /// Start against the copies in `copies`.
+    async fn start(copies: &Path) -> Seated {
+        for _ in 0..3 {
+            let port = free_port();
+            let fake = FakeIndustry::start().await.expect("no fake ui.sock");
+            fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
+            fake.record("GET", "/v1/annexes", Answer::json(&fixture("annexes.json")));
+            // The reads the bar's pages ask, the same bytes the pages
+            // tests seat the fake with.
+            fake.record(
+                "GET",
+                "/v1/status",
+                Answer::json(&pages_fixture("status.json")),
+            );
+            fake.record(
+                "GET",
+                "/v1/known",
+                Answer::json(&json!({
+                    "factories": ["acme"],
+                    "repos": {},
+                    "endpoints": [],
+                })),
+            );
+            fake.record(
+                "GET",
+                "/v1/usage",
+                Answer::json(&pages_fixture("usage.json")),
+            );
+            fake.record("GET", "/v1/activity", Answer::json(&json!([])));
+            fake.record(
+                "GET",
+                "/v1/achievements",
+                Answer::json(&json!({"epics": [], "tickets": [], "heads": []})),
+            );
+            fake.record(
+                "GET",
+                "/v1/line",
+                Answer::json(&json!({
+                    "head": "all current",
+                    "columns": ["acme"],
+                    "rows": [["requests", [["acme", "3", false]]]],
+                })),
+            );
+            let (stop, stopped) = oneshot::channel();
+            let path = fake.path().to_owned();
+            let copies = copies.to_path_buf();
+            let clock = Arc::new(AtomicI64::new(NOW));
+            let told = Arc::clone(&clock);
+            let mount = Mount {
+                exchange: Provider::default(),
+                bar: tehas_interface_program::sessions::default_bar(),
+                clock: Arc::new(move || told.load(Ordering::SeqCst)),
+                obeya: None,
+            };
+            let life = tokio::spawn(async move {
+                run_with_copies(
+                    &path,
+                    async move {
+                        let _ = stopped.await;
+                    },
+                    mount,
+                    &copies,
+                )
+                .await
+            });
+            if wait_for(port).await && super::answers_our_health(port).await {
+                return Seated {
+                    port,
+                    fake,
+                    stop: Some(stop),
+                    life: Some(life),
+                };
+            }
+            let _ = stop.send(());
+            let _ = life.await;
+        }
+        panic!("the people's listener never opened");
+    }
+
+    /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
+    /// closed at the answer.
+    async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port))
+            .await
+            .expect("no people's listener");
+        let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n").into_bytes();
+        for (name, value) in with {
+            request.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+        }
+        request.extend_from_slice(b"Connection: close\r\n\r\n");
+        stream.write_all(&request).await.expect("no write");
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.expect("no read");
+        let at = bytes
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("no end of headers");
+        let head = String::from_utf8_lossy(&bytes[..at]).into_owned();
+        let status: u16 = head
+            .split_whitespace()
+            .nth(1)
+            .expect("no status line")
+            .parse()
+            .expect("no status code");
+        let headers: Vec<(String, String)> = head
+            .lines()
+            .skip(1)
+            .filter_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                Some((name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+            })
+            .collect();
+        let chunked = headers
+            .iter()
+            .any(|(n, v)| n == "transfer-encoding" && v.eq_ignore_ascii_case("chunked"));
+        let body = &bytes[at + 4..];
+        let body = if chunked {
+            dechunk(body)
+        } else {
+            body.to_vec()
+        };
+        Got {
+            status,
+            headers,
+            bytes: body,
+        }
+    }
+
+    async fn get(&self, host: &str, path: &str, with: &[(&str, &str)]) -> Got {
+        self.ask(host, "GET", path, with).await
+    }
+
+    /// A `GET` of the view site: the one host every site test asks.
+    async fn view(&self, path: &str, with: &[(&str, &str)]) -> Got {
+        self.get(VIEW_HOST, path, with).await
+    }
+
+    /// Ask it to stop, and hold it to the answer: a clean end.
+    async fn stop(mut self) {
+        let _ = self.stop.take().expect("already stopped").send(());
+        let life = self.life.take().expect("already stopped");
+        life.await
+            .expect("the program died")
+            .expect("the program stopped badly");
+        self.fake.stop();
+    }
+
+    /// A whole sign-in on the landing: the session cookie it set.
+    async fn sign_in(&self, code: &str) -> String {
+        let got = self.get(LANDING, "/auth/signin?back=%2F", &[]).await;
+        assert_eq!(got.status, 303, "the button redirects: {}", got.text());
+        let location = got.header("location").unwrap_or_default().to_owned();
+        let state = location
+            .split("state=")
+            .nth(1)
+            .expect("a state")
+            .split('&')
+            .next()
+            .expect("a state end")
+            .to_owned();
+        let nonce = got.cookie(NONCE);
+        let got = self
+            .get(
+                LANDING,
+                &format!("/auth/callback?code={code}&state={state}"),
+                &[("cookie", &nonce)],
+            )
+            .await;
+        assert_eq!(got.status, 303, "the sign-in opens: {}", got.text());
+        got.cookie(COOKIE)
+    }
+}
+
+/// Undo the chunked framing of an answer: size, bytes, and on to the
+/// next, until the zero that ends the body.
+fn dechunk(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = bytes;
+    loop {
+        let nl = rest
+            .windows(2)
+            .position(|w| w == b"\r\n")
+            .expect("a chunked answer ends its framing");
+        let size = usize::from_str_radix(
+            std::str::from_utf8(&rest[..nl]).expect("a chunk size is hex"),
+            16,
+        )
+        .expect("a chunk size reads");
+        if size == 0 {
+            return out;
+        }
+        let body_at = nl + 2;
+        assert!(
+            rest.len() >= body_at + size + 2,
+            "a chunk is cut off mid-frame"
+        );
+        out.extend_from_slice(&rest[body_at..body_at + size]);
+        assert_eq!(
+            &rest[body_at + size..body_at + size + 2],
+            b"\r\n",
+            "no chunk end"
+        );
+        rest = &rest[body_at + size + 2..];
+    }
+}
+
+/// One answer of the listener: the status, every header in its order,
+/// and the body as bytes.
+struct Got {
+    status: u16,
+    headers: Vec<(String, String)>,
+    bytes: Vec<u8>,
+}
+
+impl Got {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.bytes).into_owned()
+    }
+
+    /// The `Set-Cookie` of `name` with its attributes cut away, as the
+    /// pages tests read one; empty when the answer brings no such cookie.
+    fn cookie(&self, name: &str) -> String {
+        for (n, value) in &self.headers {
+            if n == "set-cookie" {
+                let (pair, _) = value.split_once(';').unwrap_or((value.as_str(), ""));
+                if let Some(v) = pair.strip_prefix(&format!("{name}=")) {
+                    return format!("{name}={v}");
+                }
+            }
+        }
+        String::new()
+    }
+
+    /// The answer as `hold_problem` reads one.
+    fn line(&self) -> Line {
+        Line {
+            status: self.status,
+            content_type: self.header("content-type").unwrap_or_default().to_owned(),
+            body: self.text(),
+        }
+    }
+}
+
+/// The one refusal every other path of the site has: the plain 404, no
+/// cookie, no opening of the bytes to other origins, and the same body
+/// every unknown path is answered with.
+fn refused(got: &Got, why: &str) {
+    assert_eq!(got.status, 404, "{why}: {} {}", got.status, got.text());
+    assert_eq!(
+        got.header("content-type"),
+        Some("text/plain; charset=utf-8"),
+        "{why}"
+    );
+    assert_eq!(got.text(), "Not found.\n", "{why}: not the one body");
+    assert_eq!(got.header("set-cookie"), None, "{why}: a cookie");
+    assert_eq!(
+        got.header("access-control-allow-origin"),
+        None,
+        "{why}: only a served file is open to other origins"
+    );
+}
+
+/// The headers every served file of the site carries, and what none of
+/// them carries: no cookie, no credentials, no entity tag (the site
+/// serves public bytes and says so in the headers alone).
+fn hold_served_headers(got: &Got, kind: &str) {
+    assert_eq!(got.header("content-type"), Some(kind));
+    assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(got.header("access-control-allow-origin"), Some("*"));
+    assert_eq!(got.header("access-control-allow-credentials"), None);
+    assert_eq!(got.header("set-cookie"), None);
+    assert_eq!(got.header("etag"), None, "the site gives no entity tag");
+}
+
+/// The whole of the views crate's own answer of the same request over
+/// the same inputs: the site's status, body and the headers that carry
+/// its rules, read of the copy and the set as the program reads them.
+async fn views_render(path: &str, folder: &Path, with: &[(&str, &str)]) -> Got {
+    use http_body_util::BodyExt as _;
+    let read = read_fixture();
+    let copies = Copies::new(folder, &read);
+    let mut builder = axum::http::Request::builder().method("GET").uri(path);
+    for (name, value) in with {
+        builder = builder.header(*name, *value);
+    }
+    let request = builder.body(axum::body::Body::empty()).unwrap();
+    let want = annex_view::site(&read, &copies, ANNEX, &request, &ancestors());
+    let status = want.status().as_u16();
+    let headers: Vec<(String, String)> = want
+        .headers()
+        .iter()
+        .map(|(n, v)| {
+            (
+                n.as_str().to_ascii_lowercase(),
+                v.to_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let bytes = want
+        .into_body()
+        .collect()
+        .await
+        .expect("the views crate answers whole")
+        .to_bytes()
+        .to_vec();
+    Got {
+        status,
+        headers,
+        bytes,
+    }
+}
+
+/// Hold one answer of the listener to the views crate's own answer of
+/// the same request, over the same copy and the same endpoint-30
+/// answer: the status, the whole body, and every header that carries a
+/// rule of the site.
+async fn held_to_the_views_crate(got: &Got, path: &str, folder: &Path, with: &[(&str, &str)]) {
+    let want = views_render(path, folder, with).await;
+    assert_eq!(
+        got.status, want.status,
+        "{path}: the status is not the views'"
+    );
+    assert_eq!(got.bytes, want.bytes, "{path}: the body is not the views'");
+    for name in [
+        "content-type",
+        "cache-control",
+        "content-security-policy",
+        "x-content-type-options",
+        "access-control-allow-origin",
+        "location",
+    ] {
+        assert_eq!(
+            got.header(name),
+            want.header(name),
+            "{path}: the {name} is not the views'"
+        );
+    }
+}
+
+/// The served file, whole: the bytes of the copy the set vouches for,
+/// the site's headers, and no session read — and the very answer the
+/// views crate renders of the same inputs.
+#[tokio::test]
+async fn a_vouched_file_is_served_as_the_views_crate_renders_it() {
+    let d = TestDir::new("n5-view-good");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let got = seated.view("/plugin/room/dist/main.js", &[]).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert_eq!(got.bytes, SCRIPT, "the bytes are not the copy's");
+    hold_served_headers(&got, "text/javascript; charset=utf-8");
+    assert_eq!(got.header("cache-control"), Some("no-store"));
+    let csp = got.header("content-security-policy").unwrap_or_default();
+    assert!(
+        csp.starts_with("default-src 'self'; connect-src 'none'"),
+        "{csp}"
+    );
+    assert!(
+        csp.contains("frame-ancestors http://industry.example http://acme-host.example"),
+        "the site frames only the landing and the factory: {csp}"
+    );
+    held_to_the_views_crate(&got, "/plugin/room/dist/main.js", d.path(), &[]).await;
+    seated.stop().await;
+}
+
+/// A file asked under its version is kept for good; a page is never
+/// kept; and another version is the one 404, never the bytes installed
+/// now (#2582).
+#[tokio::test]
+async fn a_file_under_its_version_is_kept_and_another_version_is_none() {
+    let d = TestDir::new("n5-view-version");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let v = version();
+    let got = seated
+        .view(&format!("/_v/{v}/plugin/room/dist/main.js"), &[])
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert_eq!(got.bytes, SCRIPT);
+    hold_served_headers(&got, "text/javascript; charset=utf-8");
+    assert_eq!(
+        got.header("cache-control"),
+        Some("public, max-age=31536000, immutable"),
+        "a file under its version is kept for good"
+    );
+    held_to_the_views_crate(
+        &got,
+        &format!("/_v/{v}/plugin/room/dist/main.js"),
+        d.path(),
+        &[],
+    )
+    .await;
+    // A page under the version is never kept.
+    let page = seated
+        .view(&format!("/_v/{v}/plugin/room/dist/view/index.html"), &[])
+        .await;
+    assert_eq!(page.status, 200);
+    assert_eq!(page.header("cache-control"), Some("no-store"));
+    held_to_the_views_crate(
+        &page,
+        &format!("/_v/{v}/plugin/room/dist/view/index.html"),
+        d.path(),
+        &[],
+    )
+    .await;
+    // Another version is none, and the plain path still serves.
+    refused(
+        &seated
+            .view("/_v/deadbeefdeadbeef/plugin/room/dist/main.js", &[])
+            .await,
+        "another version",
+    );
+    seated.stop().await;
+}
+
+/// A navigation to a plain path is a 303 to the same path and query
+/// under the version, so the view's relative URLs resolve under it.
+#[tokio::test]
+async fn a_navigation_moves_under_the_version() {
+    let d = TestDir::new("n5-view-navigate");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let v = version();
+    let with = [("sec-fetch-mode", "navigate")];
+    let got = seated.view("/plugin/room/dist/main.js?x=1", &with).await;
+    assert_eq!(got.status, 303, "{}", got.text());
+    assert_eq!(
+        got.header("location"),
+        Some(&format!("/_v/{v}/plugin/room/dist/main.js?x=1")[..]),
+        "the move keeps the path and the query"
+    );
+    assert_eq!(got.header("cache-control"), Some("no-store"));
+    assert_eq!(got.header("set-cookie"), None, "no session is read");
+    // The same ask with no word of a navigation is the file itself.
+    let plain = seated.view("/plugin/room/dist/main.js", &[]).await;
+    assert_eq!(plain.status, 200);
+    seated.stop().await;
+}
+
+/// A byte changed under the vouched index serves nothing: the file is
+/// checked against its line in the index at this very read.
+#[tokio::test]
+async fn a_tampered_byte_is_not_served() {
+    let d = TestDir::new("n5-view-tampered");
+    let copy = copy_in(d.path());
+    let mut bytes = SCRIPT.to_vec();
+    bytes[0] ^= 1;
+    std::fs::write(copy.join("plugin/room/dist/main.js"), bytes).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "tampered file",
+    );
+    seated.stop().await;
+}
+
+/// A whole copy as the workshop's user could build it — its own set,
+/// index and files agreeing — put where the copy was: the digest the
+/// serve checks comes from the set beside the copy, never from the copy
+/// (#2528).
+#[tokio::test]
+async fn a_forged_copy_that_agrees_with_itself_is_not_served() {
+    let d = TestDir::new("n5-view-forged");
+    let copy = copy_in(d.path());
+    std::fs::write(copy.join("plugin/room/dist/main.js"), b"alert(1);\n").unwrap();
+    // The index and the set inside are written again over the files as
+    // they now are: the copy agrees with itself. The set beside it,
+    // which the workshop's user cannot write, still names the old index.
+    let room = copy.join("plugin/room");
+    let forged: String = FILES
+        .iter()
+        .map(|(p, _)| format!("{}  {p}\n", hex(&std::fs::read(room.join(p)).unwrap())))
+        .collect();
+    std::fs::write(room.join(INDEX), &forged).unwrap();
+    let set = json!({
+        "annex": ANNEX,
+        "tag": PINNED,
+        "annex_release": "1.1",
+        "plugins": [{"name": PLUGIN, "package_sha256": hex(forged.as_bytes())}],
+    });
+    std::fs::write(copy.join(SET_INSIDE), set.to_string()).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "forged copy",
+    );
+    refused(
+        &seated.view("/plugin/room/tehas-plugin.json", &[]).await,
+        "forged copy",
+    );
+    seated.stop().await;
+}
+
+/// A copy whose set beside it names another tag than the one the answer
+/// pins now serves nothing, so a copy of a release the pin moved away
+/// from is never served, even one a clear missed (#2528).
+#[tokio::test]
+async fn a_copy_whose_set_names_another_tag_is_not_served() {
+    let d = TestDir::new("n5-view-moved");
+    copy_in(d.path());
+    let beside = d.path().join(format!("{ANNEX}.set.json"));
+    let seated = Seated::start(d.path()).await;
+    for other in [json!("v1.1.0-beta.1"), json!(""), Value::Null] {
+        let mut set: Value = serde_json::from_str(&set_body()).unwrap();
+        set["tag"] = other.clone();
+        std::fs::write(&beside, set.to_string()).unwrap();
+        refused(
+            &seated.view("/plugin/room/dist/main.js", &[]).await,
+            &format!("a set of {other}"),
+        );
+    }
+    seated.stop().await;
+}
+
+/// A copy with no set beside it, or a set beside it that is a link or a
+/// folder, serves nothing: its own set is never enough (#2528).
+#[tokio::test]
+async fn a_copy_with_no_set_beside_it_is_not_served() {
+    let d = TestDir::new("n5-view-alone");
+    let copy = copy_in(d.path());
+    std::fs::remove_file(d.path().join(format!("{ANNEX}.set.json"))).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "no set beside",
+    );
+    let elsewhere = d.path().join("elsewhere.json");
+    std::fs::write(&elsewhere, set_body()).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, d.path().join(format!("{ANNEX}.set.json"))).unwrap();
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "a linked set",
+    );
+    std::fs::remove_file(d.path().join(format!("{ANNEX}.set.json"))).unwrap();
+    std::fs::create_dir(d.path().join(format!("{ANNEX}.set.json"))).unwrap();
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "a folder where the set is",
+    );
+    drop(copy);
+    seated.stop().await;
+}
+
+/// An index that is not the vouched one serves nothing, whatever the
+/// path asks: the package digest in the set is the index's sha256 at
+/// this read, and no line is trusted from an index that is not that one.
+#[tokio::test]
+async fn an_index_that_is_not_the_vouched_one_serves_nothing() {
+    let d = TestDir::new("n5-view-index");
+    let copy = copy_in(d.path());
+    let at = copy.join("plugin/room").join(INDEX);
+    let mut index = std::fs::read(&at).unwrap();
+    index.extend_from_slice(format!("{}  stray.js\n", hex(b"stray")).as_bytes());
+    std::fs::write(&at, index).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/stray.js", &[]).await,
+        "index changed",
+    );
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "index changed",
+    );
+    seated.stop().await;
+}
+
+/// A path the index does not name is none, and so is every shape that
+/// is no file of a plugin: the plugin's own index, an empty tail, the
+/// copy's set inside it, another plugin, a path without the plugin
+/// head.
+#[tokio::test]
+async fn a_path_not_in_the_index_is_not_served() {
+    let d = TestDir::new("n5-view-unlisted");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    for path in [
+        "/plugin/room/stray.js",
+        "/plugin/room/tehas-package.sha256",
+        "/plugin/room/",
+        "/plugin/room",
+        "/plugin/",
+        "/",
+        "/vouched.json",
+        "/plugin/other/dist/main.js",
+        "/dist/main.js",
+    ] {
+        refused(&seated.view(path, &[]).await, path);
+    }
+    seated.stop().await;
+}
+
+/// No link is followed anywhere on the way: not the copy, not a folder
+/// on the way, not the file. Each is looked at without following it, a
+/// folder must be a folder and the file a regular file, and anything
+/// else is the one 404 (the `Vouched` doc, held by its supplier).
+#[tokio::test]
+async fn no_link_is_followed_anywhere_on_the_way() {
+    // The file a link to bytes that are all vouched: still none.
+    let d = TestDir::new("n5-view-link-file");
+    let copy = copy_in(d.path());
+    std::fs::rename(
+        copy.join("plugin/room/dist/main.js"),
+        d.path().join("elsewhere.js"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        d.path().join("elsewhere.js"),
+        copy.join("plugin/room/dist/main.js"),
+    )
+    .unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "a linked file",
+    );
+    seated.stop().await;
+
+    // A folder on the way a link to the real tree: still none.
+    let d = TestDir::new("n5-view-link-folder");
+    let real = TestDir::new("n5-view-link-folder-real");
+    let room = real.path().join("plugin/room");
+    std::fs::create_dir_all(&room).unwrap();
+    for (p, bytes) in FILES {
+        let at = room.join(p);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, bytes).unwrap();
+    }
+    std::fs::write(room.join(INDEX), index_body()).unwrap();
+    let copy = d.path().join(ANNEX);
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(d.path().join(format!("{ANNEX}.set.json")), set_body()).unwrap();
+    std::os::unix::fs::symlink(real.path(), copy.join("plugin")).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "a linked folder",
+    );
+    seated.stop().await;
+
+    // The copy itself a link to a whole vouched tree: still none.
+    let d = TestDir::new("n5-view-link-copy");
+    let real = TestDir::new("n5-view-link-copy-real");
+    copy_in(real.path());
+    std::fs::write(d.path().join(format!("{ANNEX}.set.json")), set_body()).unwrap();
+    std::os::unix::fs::symlink(real.path().join(ANNEX), d.path().join(ANNEX)).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "a linked copy",
+    );
+    seated.stop().await;
+}
+
+/// A path that hides a part is refused at the door the whole listener
+/// holds — no percent-escaped slash, dot or percent, no part that is `.`
+/// or `..` reaches any further (the rule of industry's own site, held by
+/// N6a's gate ahead of every site) — and a path that is plain to that
+/// rule and still no file's path is the views' own refusal: a backslash,
+/// an empty part or an encoded `m` never reaches the disk unchecked, and
+/// each is answered with the one 404.
+#[tokio::test]
+async fn a_path_that_hides_or_climbs_is_refused_at_its_own_door() {
+    let d = TestDir::new("n5-view-traversal");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    // The listener's own plain-path rule (N6a), ahead of every site.
+    for path in [
+        "/plugin/room/../room/dist/main.js",
+        "/plugin/room/./dist/main.js",
+        "/plugin/room/%2e%2e/room/dist/main.js",
+        "/plugin/room/%2E%2E/room/dist/main.js",
+        "/plugin/room/dist%2fmain.js",
+        "/plugin/room%2F..%2Fwall/dist/main.js",
+        "/plugin/../green.set.json",
+        "/plugin/room/%25zz",
+    ] {
+        let got = seated.view(path, &[]).await;
+        hold_problem(
+            &got.line(),
+            400,
+            "bad-request",
+            "the path is not a plain one",
+        );
+    }
+    // The views' own refusal, for what is plain to the listener and
+    // still no path of a copy.
+    for path in [
+        "/plugin/room/dist\\main.js",
+        "/plugin/room//dist/main.js",
+        "/plugin/room/dist/%6dain.js",
+        "/plugin/room/dist/%zzmain.js",
+    ] {
+        refused(&seated.view(path, &[]).await, path);
+    }
+    seated.stop().await;
+}
+
+/// An annex the answer does not serve, pins none, or does not name at
+/// all serves nothing: the site exists in `hello` alone is not enough,
+/// the answer's `served` and `pinned` are what serves (and the copy on
+/// the disk cannot say otherwise).
+#[tokio::test]
+async fn an_annex_not_served_or_unpinned_serves_nothing() {
+    let d = TestDir::new("n5-view-off");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    /// One way to bend the fixture's answer, and its name.
+    type Edit = fn(&mut Value);
+    let mut answer = fixture("annexes.json");
+    let edits: [(&str, Edit); 3] = [
+        ("off", |a| a["annexes"][0]["served"] = json!(false)),
+        ("no pin", |a| a["annexes"][0]["pinned"] = Value::Null),
+        ("no annex at all", |a| a["annexes"] = json!([])),
+    ];
+    for (why, edit) in edits {
+        edit(&mut answer);
+        seated
+            .fake
+            .record("GET", "/v1/annexes", Answer::json(&answer));
+        refused(
+            &seated.view("/plugin/room/dist/main.js", &[]).await,
+            &format!("the annex is {why}"),
+        );
+    }
+    seated.stop().await;
+}
+
+/// The pin is read when it is asked: an endpoint 30 that stops
+/// answering is a pin that cannot be read, and the site serves nothing
+/// from what it pinned last — while the people's pages go on drawing,
+/// without a frame to draw (the design's 2.6, rule 4).
+#[tokio::test]
+async fn a_pin_that_cannot_be_read_serves_nothing_and_stops_no_page() {
+    let d = TestDir::new("n5-view-quiet");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    seated.fake.record(
+        "GET",
+        "/v1/annexes",
+        Answer::bytes(500, "text/plain", "down"),
+    );
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "an unreadable pin",
+    );
+    let page = seated.get(LANDING, "/", &[("cookie", &cookie)]).await;
+    assert_eq!(page.status, 200, "a page is never stopped: {}", page.text());
+    assert!(
+        !page.text().contains("tehas-plugin-view"),
+        "a page of an unreadable pin frames nothing"
+    );
+    seated.stop().await;
+}
+
+/// Only `GET` is answered: every other method of the site is the one
+/// 404, with the one body and no cookie.
+#[tokio::test]
+async fn only_get_is_answered() {
+    let d = TestDir::new("n5-view-method");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    for m in ["POST", "PUT", "DELETE"] {
+        refused(
+            &seated
+                .ask(VIEW_HOST, m, "/plugin/room/dist/main.js", &[])
+                .await,
+            m,
+        );
+    }
+    // A `HEAD` carries no body by the protocol itself, so its refusal
+    // is held to its shape alone: the 404, its type, no cookie.
+    let head = seated
+        .ask(VIEW_HOST, "HEAD", "/plugin/room/dist/main.js", &[])
+        .await;
+    assert_eq!(head.status, 404, "HEAD: {}", head.status);
+    assert_eq!(
+        head.header("content-type"),
+        Some("text/plain; charset=utf-8")
+    );
+    assert_eq!(head.header("set-cookie"), None);
+    seated.stop().await;
+}
+
+/// A type not in the served list is not served, whatever the index
+/// vouches for it: the extension decides, and nothing else.
+#[tokio::test]
+async fn a_type_not_listed_is_not_served() {
+    let d = TestDir::new("n5-view-kind");
+    let copy = copy_in(d.path());
+    let room = copy.join("plugin/room");
+    std::fs::write(room.join("dist/run.sh"), b"echo").unwrap();
+    let mut index = index_body();
+    index.push_str(&format!("{}  dist/run.sh\n", hex(b"echo")));
+    std::fs::write(room.join(INDEX), &index).unwrap();
+    let set = json!({
+        "annex": ANNEX,
+        "tag": PINNED,
+        "annex_release": "1.1",
+        "plugins": [{"name": PLUGIN, "package_sha256": hex(index.as_bytes())}],
+    });
+    std::fs::write(copy.join(SET_INSIDE), set.to_string()).unwrap();
+    std::fs::write(d.path().join(format!("{ANNEX}.set.json")), set.to_string()).unwrap();
+    let seated = Seated::start(d.path()).await;
+    refused(
+        &seated.view("/plugin/room/dist/run.sh", &[]).await,
+        "no type",
+    );
+    assert_eq!(
+        seated.view("/plugin/room/dist/main.js", &[]).await.status,
+        200,
+        "a listed type still serves beside it"
+    );
+    seated.stop().await;
+}
+
+/// The view site reads no session and sets no cookie: a file comes to
+/// nobody as it comes to a person, the sign-in's own paths of the site
+/// are nobody's pages, and no hand-off is asked on the way.
+#[tokio::test]
+async fn the_view_site_reads_no_session_and_sets_no_cookie() {
+    let d = TestDir::new("n5-view-nosession");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let got = seated.view("/plugin/room/dist/main.js", &[]).await;
+    assert_eq!(got.status, 200, "the site is open to all: {}", got.text());
+    assert_eq!(got.header("set-cookie"), None, "no cookie is set");
+    // The sign-in family is the landing's, not the view site's: it is
+    // not mounted here, and the site answers it as every other path.
+    refused(
+        &seated.view("/auth/signin", &[]).await,
+        "the site is no sign-in's",
+    );
+    seated.stop().await;
+}
+
+/// The bar of a signed-in page frames the views of the vouched copy:
+/// the element the pages draw, its name, its label, and its address on
+/// the annex's view site — the same views, from the same copy and the
+/// same endpoint-30 answer, that the views crate's own keeper reads.
+/// The page's policy names the versioned path beside it.
+#[tokio::test]
+async fn the_signed_in_bar_frames_the_vouched_views() {
+    let d = TestDir::new("n5-view-bar");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    let got = seated.get(LANDING, "/", &[("cookie", &cookie)]).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    let body = got.text();
+    // What the views crate renders of the same inputs: one view, the
+    // plugin's own label, its version, and its address.
+    let read = read_fixture();
+    let copies = Copies::new(d.path(), &read);
+    let views = Kept::default().plugin_views(&read, &copies);
+    assert_eq!(views.len(), 1, "the copy holds one view: {views:?}");
+    let view = &views[0];
+    assert_eq!(view.plugin, PLUGIN);
+    assert_eq!(view.label, "Room");
+    assert_eq!(view.version, version());
+    assert_eq!(view.origin, "http://green-view.example");
+    let src = view.src();
+    assert_eq!(
+        src,
+        format!(
+            "http://green-view.example/_v/{}/plugin/room/dist/view/index.html",
+            view.version
+        )
+    );
+    assert!(
+        body.contains(&format!(
+            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{src}\" aria-label=\"Room\">"
+        )),
+        "the bar does not frame the view the views crate reads: {body}"
+    );
+    let csp = got.header("content-security-policy").unwrap_or_default();
+    assert!(
+        csp.contains("frame-src http://green-view.example/_v/")
+            && csp.contains(&format!("/plugin/{PLUGIN}/")),
+        "the policy does not name the framed path: {csp}"
+    );
+    // A room page is a page of the bar too.
+    let room = seated.get(LANDING, "/room", &[("cookie", &cookie)]).await;
+    assert!(
+        room.text().contains("tehas-plugin-view"),
+        "the room's bar frames it as the landing's does"
+    );
+    seated.stop().await;
+}
+
+/// Nobody gets no frames: the bar of a page for nobody is the core's
+/// alone, and a person's own page is the one that frames.
+#[tokio::test]
+async fn the_bar_draws_no_frames_for_nobody() {
+    let d = TestDir::new("n5-view-bar-nobody");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let got = seated.get(LANDING, "/", &[]).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert!(
+        !got.text().contains("tehas-plugin-view"),
+        "a bar for nobody frames nothing: {}",
+        got.text()
+    );
+    seated.stop().await;
+}
+
+/// What the unit does not land stays the 501 it was, and says so: the
+/// pages that need a person or a window (endpoints 9 to 29, N2b and
+/// N3b), the door's own family (endpoint 31, N7), and the list poll
+/// that asks annexes through the bridge's door the program has no
+/// endpoint for yet — the chat's and the host's pages behind the gate
+/// are the plain 501 still.
+#[tokio::test]
+async fn the_waiting_paths_stay_501() {
+    let d = TestDir::new("n5-view-waiting");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    for host in ["chat.example", "acme-host.example"] {
+        let got = seated.get(host, "/", &[("cookie", &cookie)]).await;
+        hold_problem(
+            &got.line(),
+            501,
+            "not-implemented",
+            "the site's pages are not served yet",
+        );
+    }
+    seated.stop().await;
+}

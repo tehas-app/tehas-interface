@@ -18,6 +18,7 @@ pub mod serve;
 pub mod sessions;
 pub mod sites;
 pub mod unix;
+pub mod views;
 mod web;
 
 use std::fmt;
@@ -164,6 +165,21 @@ pub async fn run_with<E: Exchange>(
     stop: impl Future<Output = ()> + Send + 'static,
     mount: Mount<E>,
 ) -> Result<(), Error> {
+    run_with_copies(ui_sock, stop, mount, Path::new(views::COPIES_FOLDER)).await
+}
+
+/// [`run_with`] with the folder of the annexes' copies named (N5): the
+/// same life, the same start, and the `Vouched` reading its copies from
+/// `copies` instead of the compiled [`views::COPIES_FOLDER`]. The binary
+/// has no way to name a folder (the design's 4.1: no setting), and the
+/// tests of the views name their own, as industry's tests named theirs
+/// beside `FOLDER`.
+pub async fn run_with_copies<E: Exchange>(
+    ui_sock: &Path,
+    stop: impl Future<Output = ()> + Send + 'static,
+    mount: Mount<E>,
+    copies: &Path,
+) -> Result<(), Error> {
     life(ui_sock, stop, |hello, sock| {
         let auth = auth_from(hello)?;
         // The clock the sign-in keeps is the clock the pages are drawn
@@ -182,6 +198,7 @@ pub async fn run_with<E: Exchange>(
             sock,
             std::sync::Arc::new(Mounted::new(sign_in)),
             now,
+            copies.to_path_buf(),
         )))
     })
     .await

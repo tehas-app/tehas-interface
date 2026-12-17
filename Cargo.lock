@@ -839,6 +839,7 @@ dependencies = [
  "tehas-interface-pages",
  "tehas-interface-routes",
  "tehas-interface-server",
+ "tehas-interface-views",
  "tokio",
  "tower-service",
 ]

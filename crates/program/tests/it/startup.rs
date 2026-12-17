@@ -129,18 +129,15 @@ async fn a_stop_is_heard_while_hello_is_in_flight() {
 }
 
 /// A known site whose pages do not answer yet is 501, not 404: it is
-/// nobody's fault that N3 and N5 have not landed. The answer is held to
+/// nobody's fault that N3b has not landed. The answer is held to
 /// the whole shape of a problem: the content type, the type that names
-/// the kind, the title, the status (the design's 2.6).
+/// the kind, the title, the status (the design's 2.6). An annex's view
+/// site is not one of them: since N5 it answers its own paths, and what
+/// its copy does not vouch for is the views' one 404, held in `views`.
 #[tokio::test]
 async fn a_known_site_is_not_implemented_yet() {
     let started = Started::against(hello_at).await;
-    for host in [
-        "industry.example",
-        "chat.example",
-        "acme-host.example",
-        "green-view.example",
-    ] {
+    for host in ["industry.example", "chat.example", "acme-host.example"] {
         let answer = started.get(host, "/").await;
         hold_problem(
             &answer,
