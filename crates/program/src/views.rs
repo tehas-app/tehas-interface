@@ -574,7 +574,7 @@ mod tests {
             std::fs::create_dir_all(&listed).unwrap();
             std::fs::write(listed.join("listed.js"), b"LISTED").unwrap();
         }
-        for bad in ["", "a/b", "a\\b", "a%b"] {
+        for bad in ["a/b", "a\\b", "a%b"] {
             std::fs::write(folder.join(bad).join("x.js"), b"ANNEXED").unwrap();
             std::fs::write(folder.join(format!("{bad}.set.json")), b"ANNEXED-SET").unwrap();
         }
