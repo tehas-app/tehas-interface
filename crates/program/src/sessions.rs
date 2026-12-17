@@ -108,8 +108,9 @@ pub fn auth_from(hello: &Hello) -> Result<Arc<Auth>, Error> {
 /// The landing site's origin as a browser writes it. https, except under
 /// a suffix of one label, where the settings allow http and a browser
 /// would refuse the `__Host-` prefix anyway (the rule the auth crate
-/// holds its caller to).
-fn landing_origin(host: &str) -> String {
+/// holds its caller to). The pages link a ticket's shell page from this
+/// one origin too (the pages crate's `TicketLinks`).
+pub(crate) fn landing_origin(host: &str) -> String {
     let suffix_of_one_label = host
         .split_once('.')
         .is_none_or(|(_, suffix)| !suffix.contains('.'));

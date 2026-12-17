@@ -78,7 +78,7 @@ async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str, &st
         .expect("no status line")
         .parse()
         .expect("no status code");
-    let headers = head
+    let headers: Vec<(String, String)> = head
         .lines()
         .skip(1)
         .filter_map(|line| {
@@ -86,10 +86,55 @@ async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str, &st
             Some((name.trim().to_ascii_lowercase(), value.trim().to_owned()))
         })
         .collect();
+    // A page-built answer may come streamed, which is chunked framing:
+    // the file arms do not stream, but the reader holds the whole shape
+    // of the listener's answers, so it undoes the framing when it is
+    // there (the pile's rule, shared with the pages test).
+    let chunked = headers
+        .iter()
+        .any(|(n, v)| n == "transfer-encoding" && v.eq_ignore_ascii_case("chunked"));
+    let rest = &bytes[at + 4..];
     Raw {
         status,
         headers,
-        body: bytes[at + 4..].to_vec(),
+        body: if chunked {
+            dechunk(rest)
+        } else {
+            rest.to_vec()
+        },
+    }
+}
+
+/// Undo the chunked framing of an answer: size, bytes, and on to the
+/// next, until the zero that ends the body.
+fn dechunk(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = bytes;
+    loop {
+        let nl = rest
+            .windows(2)
+            .position(|w| w == b"\r\n")
+            .expect("a chunked answer ends its framing");
+        let size = usize::from_str_radix(
+            std::str::from_utf8(&rest[..nl]).expect("a chunk size is hex"),
+            16,
+        )
+        .expect("a chunk size reads");
+        if size == 0 {
+            return out;
+        }
+        let body_at = nl + 2;
+        assert!(
+            rest.len() >= body_at + size + 2,
+            "a chunk is cut off mid-frame"
+        );
+        out.extend_from_slice(&rest[body_at..body_at + size]);
+        assert_eq!(
+            &rest[body_at + size..body_at + size + 2],
+            b"\r\n",
+            "no chunk end"
+        );
+        rest = &rest[body_at + size + 2..];
     }
 }
 
