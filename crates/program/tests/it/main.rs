@@ -4,6 +4,7 @@
 //! does: raw HTTP/1.1 with a `Host` of the test's choosing.
 
 mod files;
+mod pages;
 mod pass_through;
 mod sessions;
 mod sites;

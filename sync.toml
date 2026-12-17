@@ -1790,6 +1790,13 @@ here = "crates/pages/tests/fixtures/industry/web.rs.txt"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "verbatim"
 
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/program/src/web.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar"
+
 # The checks of the pages that industry's gate had and this one had not, taken
 # over when industry's pages came from here (B6, #22).
 

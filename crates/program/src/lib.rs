@@ -18,6 +18,7 @@ pub mod serve;
 pub mod sessions;
 pub mod sites;
 pub mod unix;
+mod web;
 
 use std::fmt;
 use std::future::Future;
@@ -165,6 +166,10 @@ pub async fn run_with<E: Exchange>(
 ) -> Result<(), Error> {
     life(ui_sock, stop, |hello, sock| {
         let auth = auth_from(hello)?;
+        // The clock the sign-in keeps is the clock the pages are drawn
+        // at (N3a): one Mount, one moment, held by the sign-in and the
+        // pages alike.
+        let now = mount.clock.clone();
         let sign_in = SignIn::new(tehas_interface_auth::Given {
             auth,
             exchange: mount.exchange,
@@ -176,6 +181,7 @@ pub async fn run_with<E: Exchange>(
             hello,
             sock,
             std::sync::Arc::new(Mounted::new(sign_in)),
+            now,
         )))
     })
     .await

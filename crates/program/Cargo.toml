@@ -38,10 +38,21 @@ tehas-interface-model = { path = "../model" }
 # N4: the files the pages load, served by the program. The two arms are
 # the server crate's (U1a, #53), and the site's own file table is the
 # pages'. The server's items are unstable, so the feature says so.
-tehas-interface-pages = { path = "../pages" }
+# N3a: the pages themselves are drawn here, and the route table of the
+# pages crate says which handler answers which path (R3, the design's
+# 5.1) — the table is unstable, so the feature says so.
+tehas-interface-pages = { path = "../pages", features = ["unstable-routes"] }
 tehas-interface-server = { path = "../server", features = ["unstable-routes"] }
+# N3a: the table the pages are asked on, held by the routes crate and
+# read beside the pages' own (the same one the pages' tests hold to
+# industry's `web.rs`).
+tehas-interface-routes = { path = "../routes", features = ["unstable-routes"] }
 tokio = { workspace = true, features = ["signal"] }
 tower-service = { workspace = true }
+# N3a: a page's entity tag is a hash of its bytes, as industry's is, so
+# `no-cache` costs a 304 and no body while the page reads the same.
+base64 = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
 # The tests hold a fake industry on a Unix socket — it answers hello with
