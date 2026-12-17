@@ -109,7 +109,7 @@ pub fn auth_from(hello: &Hello) -> Result<Arc<Auth>, Error> {
 /// a suffix of one label, where the settings allow http and a browser
 /// would refuse the `__Host-` prefix anyway (the rule the auth crate
 /// holds its caller to). The pages link a ticket's shell page from this
-/// one origin too (N3a, the pages crate's `TicketLinks`).
+/// one origin too (the pages crate's `TicketLinks`).
 pub(crate) fn landing_origin(host: &str) -> String {
     let suffix_of_one_label = host
         .split_once('.')
@@ -128,15 +128,17 @@ pub fn system_clock() -> Clock {
     })
 }
 
-/// The bar of the landing site's sign-in page: the names of the pages
-/// that answer now (N3a brought the listener's pages: the landing page
-/// and the room), and no person in the bar, since the bar is only drawn
-/// for nobody signed in. A name the menu would lead to but no page
-/// answers yet — the shell's sign-in page, the chat — is not named: a
-/// bar leads to pages, not to the 404 of a page not landed yet.
+/// The bar of the landing site's sign-in page, as the program draws it
+/// before N3 lands the pages: the names the page table will hold, and no
+/// person in the bar, since the bar is only drawn for nobody signed in.
 pub fn default_bar() -> Bar {
     Box::new(|path: &str| {
-        let menu = [("Industry", "/"), ("Room", "/room")];
+        let menu = [
+            ("Industry", "/"),
+            ("Sign in", "/signin"),
+            ("Chat", "/chat"),
+            ("Room", "/room"),
+        ];
         Shell::bar(
             None,
             menu.map(|(label, href)| MenuEntry {

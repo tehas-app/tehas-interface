@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use serde_json::{Value, json};
 use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame};
+use tehas_interface_model::usage::{Book, Usage};
 use tehas_interface_pages::{pages, usage};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::{Error, run_with};
@@ -612,6 +613,165 @@ async fn an_unknown_factory_is_not_found_plain() {
             "{path}"
         );
         assert_eq!(got.text(), "Not found.\n", "{path}");
+    }
+    seated.stop().await;
+}
+
+/// What the usage fixture becomes narrowed to the unit's factory, as
+/// the factory handlers narrow it.
+fn narrowed_read() -> Usage {
+    let read: Usage = serde_json::from_value(fixture("usage.json"))
+        .expect("the usage fixture is a usage read");
+    read.narrow(FACTORY)
+}
+
+/// The colouring the factory handlers give their narrowed read: the
+/// kept book copied (a person coming straight to a factory's page has
+/// kept nothing), the copy coloured for the narrowing, and nothing
+/// written back — what a factory's page shows never enters the book.
+fn kept_for(narrowed: &Usage) -> Book {
+    let mut book: Book = Default::default();
+    usage::keep_colours(&mut book, narrowed);
+    book
+}
+
+/// The factory's own page, asked signed in: 200 under the shell, the
+/// factory named in the page's words, and the usage section of the
+/// pages crate for the read narrowed to the one factory riding whole
+/// in the answer — the copy draw the landing's panel never asks. No
+/// Milestones link: the milestone setups are not among the endpoints
+/// the internal API answers yet, so the page draws as one whose factory
+/// has none.
+#[tokio::test]
+async fn the_factory_page_answers_the_person() {
+    let seated = Seated::start().await;
+    let cookie = seated.sign_in("good").await;
+    let got = seated
+        .get(
+            LANDING,
+            &format!("/factory/{FACTORY}"),
+            &[("cookie", &cookie)],
+        )
+        .await;
+    hold_page(&got, "text/html; charset=utf-8");
+    let body = got.text();
+    assert!(
+        body.contains(&format!("<title>{FACTORY} tokens</title>")),
+        "the page does not name its factory: {body}"
+    );
+    let narrowed = narrowed_read();
+    let section = usage::section(&usage::Panel::Read {
+        usage: &narrowed,
+        book: &kept_for(&narrowed),
+        age: 0,
+        failed: false,
+        live: None,
+    });
+    assert!(
+        body.contains(&section),
+        "the page does not carry the pages crate's drawing of the narrowed read: {body}"
+    );
+    assert!(
+        !body.contains("Milestones"),
+        "the page draws a Milestones link it must not: {body}"
+    );
+    seated.stop().await;
+}
+
+/// A factory's `usage.json`, asked signed in: the panel and the
+/// achievements bodies and no rows — and the panel is the pages crate's
+/// own drawing of the read narrowed to the one factory, held byte for
+/// byte, not merely present.
+#[tokio::test]
+async fn the_factory_usage_file_carries_the_narrowed_panel() {
+    let seated = Seated::start().await;
+    let cookie = seated.sign_in("good").await;
+    let got = seated
+        .get(
+            LANDING,
+            &format!("/factory/{FACTORY}/usage.json"),
+            &[("cookie", &cookie)],
+        )
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert_eq!(got.header("content-type"), Some("application/json"));
+    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
+    let body = got.json();
+    let narrowed = narrowed_read();
+    assert_eq!(
+        body["panel"].as_str(),
+        Some(
+            usage::body(&usage::Panel::Read {
+                usage: &narrowed,
+                book: &kept_for(&narrowed),
+                age: 0,
+                failed: false,
+                live: None,
+            })
+            .as_str()
+        ),
+        "the panel is not the pages crate's drawing of the narrowed read"
+    );
+    assert!(
+        body["achievements"].as_str().is_some(),
+        "the achievements body does not ride: {body}"
+    );
+    seated.stop().await;
+}
+
+/// A factory's live stream, asked signed in: the stream shape of the
+/// landing's, and a first block of the numbers read at the open — the
+/// flight block as the factory's narrowing draws it.
+#[tokio::test]
+async fn the_factory_live_stream_streams_the_seconds() {
+    let seated = Seated::start().await;
+    let cookie = seated.sign_in("good").await;
+    let got = seated
+        .get(
+            LANDING,
+            &format!("/factory/{FACTORY}/live"),
+            &[("cookie", &cookie)],
+        )
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert_eq!(got.header("content-type"), Some("text/event-stream"));
+    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    let body = got.text();
+    assert!(
+        body.contains("event: second"),
+        "no second came down the factory's stream: {body}"
+    );
+    assert!(
+        body.contains("flight"),
+        "the factory's first block carries no flight: {body}"
+    );
+    seated.stop().await;
+}
+
+/// A known read that answers nothing is the quiet on all three of the
+/// factory's paths: without it the program cannot say the factory is
+/// one of ours, and a guessed page, an unnarrowed panel or a stream of
+/// nobody's factory is not the answer (the design's 2.6).
+#[tokio::test]
+async fn a_known_read_that_answers_nothing_is_quiet_on_the_factory() {
+    let seated = Seated::start().await;
+    seated
+        .fake
+        .record("GET", "/v1/known", Answer::bytes(500, "text/plain", "down"));
+    let cookie = seated.sign_in("good").await;
+    for path in [
+        &format!("/factory/{FACTORY}"),
+        &format!("/factory/{FACTORY}/usage.json"),
+        &format!("/factory/{FACTORY}/live"),
+    ] {
+        let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
+        super::hold_problem(
+            &got.line(),
+            503,
+            "not-answering",
+            "industry is not answering",
+        );
     }
     seated.stop().await;
 }
