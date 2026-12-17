@@ -88,9 +88,6 @@ pub struct State {
     /// alone: where the pages link a ticket's shell page (the pages
     /// crate's [`pages::TicketLinks`], N3a).
     pub(crate) landing: Option<String>,
-    /// Whether `hello` names a chat site of its own: the landing page's
-    /// factory rows link their chat tab only where one exists (N3a).
-    pub(crate) has_chat: bool,
 }
 
 impl State {
@@ -126,10 +123,6 @@ impl State {
         now: Clock,
     ) -> Arc<State> {
         let origins = sites::from_hello(hello);
-        let has_chat = hello
-            .origins
-            .iter()
-            .any(|origin| origin.site == OriginSite::Chat);
         let landing = hello
             .origins
             .iter()
@@ -144,7 +137,6 @@ impl State {
             now,
             book: Mutex::new(std::array::from_fn(|_| None)),
             landing,
-            has_chat,
         })
     }
 
@@ -284,10 +276,12 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// person, and what no route of it takes — or takes with a handler whose
 /// unit has not landed yet — waits with the 501 it waited with before.
 async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
-    let seats = state
-        .seats
-        .as_ref()
-        .expect("asked only of a start that mounted the sessions");
+    // Asked only of a start that mounted the sessions; were it ever
+    // asked without them, the answer is what a seatless start gives
+    // every path of a known site anyway: the 501, not a panic.
+    let Some(seats) = state.seats.as_ref() else {
+        return pages_not_served();
+    };
     let here = auth_site(site);
     if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
         let mut router = seats.sign_in(here, pages_are_not_served());

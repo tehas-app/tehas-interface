@@ -227,6 +227,7 @@ async fn landing(
         achievements_panel::section,
     )?;
     let shell = bar(&known, path, login);
+    let policy = shell_policy(&shell);
     let opts = pages::Landing {
         now,
         domain: domain_of(host),
@@ -240,14 +241,10 @@ async fn landing(
         obeya: None,
         shell: Some(shell),
     };
-    // The chat tabs are the factories, as industry's board's tabs are —
-    // and only where `hello` names a chat site of its own to link to.
-    let chat: Vec<String> = if state.has_chat {
-        known.factories.iter().cloned().collect()
-    } else {
-        Vec::new()
-    };
-    let policy = shell_policy(opts.shell.as_ref().expect("the bar is drawn above"));
+    // The chat tabs are the factories, as industry's board's tabs are:
+    // the names ride as they are, whether or not `hello` names a chat
+    // site (the board passes its tabs as it holds them).
+    let chat: Vec<String> = known.factories.iter().cloned().collect();
     Ok(page_under(
         &policy,
         pages::landing(status.as_ref(), &known, &chat, &opts),
@@ -284,7 +281,13 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
         out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
         out.insert("unreadable".to_owned(), serde_json::json!(a.unreadable));
     }
-    out.insert("age_seconds".to_owned(), serde_json::json!(0));
+    // The age of the read the file answers with: nil for one just read,
+    // and nothing at all where there is no read, as industry's file
+    // gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.
+    out.insert(
+        "age_seconds".to_owned(),
+        serde_json::json!(read.as_ref().map(|_| 0)),
+    );
     out.insert("panel".to_owned(), serde_json::json!(body));
     Ok(json_answer(&serde_json::Value::Object(out)))
 }
@@ -452,9 +455,14 @@ async fn live_task(
             () = tx.closed() => return,
             r = tokio::time::timeout(STREAM_TICK, live.next()) => match r {
                 // A tick with no line: the keep comment, and the numbers
-                // fresh again for the second the next line brings.
+                // fresh again for the second the next line brings. A
+                // refresh that fails keeps the last read, as the board
+                // always has its last: one lost answer does not empty
+                // the numbers of every following block.
                 Err(_) => {
-                    numbers = ok(state.inside.usage(&call).await).unwrap_or(None);
+                    if let Ok(fresh) = state.inside.usage(&call).await {
+                        numbers = Some(fresh);
+                    }
                     None
                 }
                 // The stream died, or industry ended it: the page keeps
@@ -553,7 +561,10 @@ fn factory_draw<T>(
 ) -> Result<T, InsideError> {
     match read {
         Ok(read) => {
-            let mut book = state.keep_colours(&read);
+            // A copy of the kept book, coloured for the narrowed read
+            // and no more: what a factory's page shows never writes
+            // back, as industry's `factory_view` keeps nothing.
+            let mut book = state.colours();
             let narrowed = read.narrow(factory);
             usage::keep_colours(&mut book, &narrowed);
             Ok(then(&usage::Panel::Read {
@@ -619,14 +630,23 @@ fn ticket_links(state: &State, known: &Known) -> TicketLinks {
     }
 }
 
-/// The shell's bar over the unit's pages (industry's `shell_bar`, of the
-/// core menu brought to the pages this unit serves): the landing page,
-/// each factory's page, and the room. The names are the core menu's, as
-/// industry draws them.
+/// The shell's bar over the unit's pages (industry's `shell_bar`, over
+/// its `shell_entries`, in this unit's slice of the core menu and its
+/// order): Industry, Sign in while no one is signed in, Chat always, one
+/// entry per factory once someone is signed in and labelled by the
+/// factory's own name, and Room. The kept views and the Releases claims
+/// draw nothing here: they are N5's and N3b's, so the run is the order
+/// itself and no tie arises.
 fn bar(known: &Known, path: &str, login: Option<&str>) -> pages::Shell {
     let mut menu: Vec<(&str, String)> = vec![("Industry", "/".to_owned())];
-    for factory in &known.factories {
-        menu.push(("The factories", format!("/factory/{factory}")));
+    if login.is_none() {
+        menu.push(("Sign in", "/signin".to_owned()));
+    }
+    menu.push(("Chat", "/chat".to_owned()));
+    if login.is_some() {
+        for factory in &known.factories {
+            menu.push((factory.as_str(), format!("/factory/{factory}")));
+        }
     }
     menu.push(("Room", "/room".to_owned()));
     pages::Shell::bar(
@@ -857,21 +877,21 @@ impl State {
     pub(crate) fn colours(&self) -> Book {
         self.book
             .lock()
-            .expect("the book is held, not poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
     /// Gives a colour to each model of `read` that has none, and hands
     /// back the book as it is kept now (pages' `keep_colours` over the
-    /// kept book).
+    /// kept book). The read, the colouring and the keeping are one hold
+    /// of the lock, as industry's board does its reads under one lock:
+    /// two first reads cannot both be given the same free slot.
     pub(crate) fn keep_colours(&self, read: &Usage) -> Book {
         let mut book = self
             .book
             .lock()
-            .expect("the book is held, not poisoned")
-            .clone();
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         usage::keep_colours(&mut book, read);
-        *self.book.lock().expect("the book is held, not poisoned") = book.clone();
-        book
+        book.clone()
     }
 }

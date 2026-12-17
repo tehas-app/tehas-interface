@@ -499,7 +499,11 @@ async fn an_unreadable_usage_draws_the_unavailable_panel() {
     assert_eq!(got.status, 200, "a page says what it has: {}", got.text());
     let body = got.json();
     assert!(body.get("at").is_none(), "no times for no read");
-    assert_eq!(body["age_seconds"], 0);
+    assert!(
+        body["age_seconds"].is_null(),
+        "no age for no read: {} is no claim of one",
+        body["age_seconds"]
+    );
     assert_eq!(
         body["panel"].as_str().expect("a panel string"),
         usage::body(&usage::Panel::Unavailable),
@@ -526,15 +530,23 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
                 current: false,
                 view: None,
             },
-            // The known set is ordered: the names come as they sort.
             tehas_interface_pages::pages::MenuEntry {
-                label: "The factories".to_owned(),
+                label: "Chat".to_owned(),
+                href: "/chat".to_owned(),
+                current: false,
+                view: None,
+            },
+            // The known set is ordered: each factory entry carries its
+            // own name, as industry's bar draws them (its `shell_entries`,
+            // `EachFactory`).
+            tehas_interface_pages::pages::MenuEntry {
+                label: "acme-api".to_owned(),
                 href: "/factory/acme-api".to_owned(),
                 current: false,
                 view: None,
             },
             tehas_interface_pages::pages::MenuEntry {
-                label: "The factories".to_owned(),
+                label: FACTORY.to_owned(),
                 href: format!("/factory/{FACTORY}"),
                 current: false,
                 view: None,
