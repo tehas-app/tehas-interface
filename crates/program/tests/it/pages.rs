@@ -620,8 +620,8 @@ async fn an_unknown_factory_is_not_found_plain() {
 /// What the usage fixture becomes narrowed to the unit's factory, as
 /// the factory handlers narrow it.
 fn narrowed_read() -> Usage {
-    let read: Usage = serde_json::from_value(fixture("usage.json"))
-        .expect("the usage fixture is a usage read");
+    let read: Usage =
+        serde_json::from_value(fixture("usage.json")).expect("the usage fixture is a usage read");
     read.narrow(FACTORY)
 }
 
