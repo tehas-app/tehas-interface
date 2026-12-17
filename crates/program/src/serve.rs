@@ -5,11 +5,18 @@
 //! 501 until its pages land with N3 and N5. A file the site serves
 //! answers already, from U1a's arms in the server crate (N4, #53); the
 //! public routes industry keeps on the people's sites are carried to
-//! endpoint 32 and back as they stand (N8, the design's 2.5). An
-//! unknown `Host` is nobody's site: 404.
+//! endpoint 32 and back as they stand (N8, the design's 2.5). The
+//! sessions and the gate are the program's since N6a (the design's 3.1
+//! and 3.2): the sign-in family under `/auth` answers on each site, the
+//! gate of the crate answers what is not open to all before it reaches
+//! the pages, and a `signed-out` answer of a person's call ends that
+//! login on every site at once (the design's 2.6). An unknown `Host` is
+//! nobody's site: 404.
 //!
 //! The answers are RFC 9457 problems, the one shape industry uses
 //! (the design's 2.6); `/health` is not a problem, it is the word `ok`.
+//! The words of the sign-in and the gate are the auth crate's, copied
+//! from industry: the program adds none.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -22,14 +29,18 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, HOST, HeaderName};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{any, get};
+use bytes::Bytes;
 use http_body_util::BodyExt;
+use hyper::body::Frame;
+use tower_service::Service;
 
 use tehas_interface_inside::{BoxError, CallBody, Inside, PublicRequest, PublicResponse};
 use tehas_interface_model::hello::Hello;
 use tehas_interface_pages::pages;
 use tehas_interface_server::{h_asset, h_ticket_asset};
 
+use crate::sessions::Seats;
 use crate::sites::{self, Origin, Site};
 
 /// What the listener knows while it runs: the origins from `hello`, and
@@ -47,6 +58,14 @@ pub struct State {
     /// tests; the client dials it when a public call comes, and nothing
     /// else.
     inside: Arc<Inside>,
+    /// The people's sessions and the gate, held by the program since N6a
+    /// (the design's 3.1): one table for every site, so a sign-in on the
+    /// landing site reaches the chat and the host sites by hand-off, and
+    /// ending a login ends it everywhere. `None` is a start that mounted
+    /// no sessions: [`crate::run_from`] keeps the listener of N1, where
+    /// the sign-in family is not asked and every page path of a known
+    /// site still waits for its pages with the 501.
+    seats: Option<Arc<dyn Seats>>,
 }
 
 impl State {
@@ -57,6 +76,20 @@ impl State {
             origins: sites::from_hello(hello),
             hello_answered: AtomicBool::new(true),
             inside: Arc::new(Inside::new(ui_sock)),
+            seats: None,
+        })
+    }
+
+    /// [`State::started`] with the people's sessions mounted beside it
+    /// (N6a): the sign-in family answers, the gate answers before the
+    /// pages do, and a `signed-out` answer of a person's call ends that
+    /// login on every site (the design's 2.6).
+    pub fn started_signed(hello: &Hello, ui_sock: &Path, seats: Arc<dyn Seats>) -> Arc<State> {
+        Arc::new(State {
+            origins: sites::from_hello(hello),
+            hello_answered: AtomicBool::new(true),
+            inside: Arc::new(Inside::new(ui_sock)),
+            seats: Some(seats),
         })
     }
 
@@ -70,6 +103,7 @@ impl State {
             origins: sites::from_hello(hello),
             hello_answered: AtomicBool::new(false),
             inside: Arc::new(Inside::new(ui_sock)),
+            seats: None,
         })
     }
 
@@ -129,29 +163,53 @@ async fn answer(state: &State, request: Request) -> Response {
         .to_owned();
     match sites::pick(&state.origins, &host) {
         Some(site) => {
+            // The site's own first word, before any route of it: a path
+            // that climbs, or hides a slash, a dot or a percent, is
+            // nobody's route (the rule of industry's own site, and the
+            // caller duty the mounted sign-in states: it is refused
+            // before this router and behind it, so the program holds it
+            // ahead of the files, the family and the gate alike).
+            if !plain_path(request.uri().path()) {
+                return problem(
+                    StatusCode::BAD_REQUEST,
+                    "bad-request",
+                    "the path is not a plain one",
+                );
+            }
             // Industry keeps its public routes on the people's sites, and
             // the program owns the listener: the senders' messages, what
             // is under `/host/` and what is under `/annex/obeya/` go to
             // endpoint 32 as they stand (the design's 2.5).
             if public_route(&request) {
-                return through(state, &host, request).await;
+                // Who is riding on this call, if anyone: a public call is
+                // the person's like any other, and if industry answers it
+                // `signed-out` the login ends everywhere (the design's
+                // 2.6). Read before the body is taken apart, as the
+                // cookie rides in the headers.
+                let riding = state.seats.as_ref().and_then(|seats| {
+                    seats
+                        .person(&auth_site(site), request.headers())
+                        .map(|person| person.login)
+                });
+                return through(state, &host, riding, request).await;
             }
             match held_file(site, &request) {
                 // The files the pages load, from U1a's arms in the server
                 // crate (#53): the chat and the landing answer any file their
                 // pages load, a host site the files of the ticket page alone
-                // (the design's 1).
+                // (the design's 1). Files are open to all, so the gate does
+                // not stand before them.
                 Some(Hand::Pages) => h_asset(request).await,
                 Some(Hand::Ticket) => h_ticket_asset(request).await,
-                // The site is known and answers nothing else yet: its pages
-                // land with N3 and N5 behind ui-program. A known site that is
-                // asked before its pages land is not a wrong address, so it
-                // is 501 and not 404.
-                None => problem(
-                    StatusCode::NOT_IMPLEMENTED,
-                    "not-implemented",
-                    "the site's pages are not served yet",
-                ),
+                // Not a file of the site: the sign-in's own paths, then
+                // the gate, and what neither answers waits for the site's
+                // pages (N6a, the design's 3.2). Without a mounted
+                // session table the whole of it is the 501, as it was
+                // before N6a.
+                None => match &state.seats {
+                    Some(seats) => gated(seats, site, request).await,
+                    None => pages_not_served(),
+                },
             }
         }
         // No origin of the listener is this Host: not a site, no person's
@@ -163,6 +221,62 @@ async fn answer(state: &State, request: Request) -> Response {
             "no site of this listener answers that Host",
         ),
     }
+}
+
+/// What the sessions answer of a path that is no public route and no
+/// file of the site: the sign-in's own routes under `/auth`, as the
+/// crate mounts them for this site, and the gate before everything else
+/// that is not open to all (the design's 3.2, and the crate's rule that
+/// the caller asks the gate first). What the gate lets through, and what
+/// it has no word for on a site that holds a session, waits for the
+/// site's pages: the 501 stays where neither the gate nor a route
+/// answers.
+async fn gated(seats: &Arc<dyn Seats>, site: &Site, request: Request) -> Response {
+    let here = auth_site(site);
+    if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
+        let mut router = seats.sign_in(here, pages_are_not_served());
+        // The crate's routers do not fail their own calls; a failure is
+        // the one quiet line, like every word that cannot be spoken.
+        return router.call(request).await.unwrap_or_else(|_| quiet_line());
+    }
+    match seats.gate(&here, request.uri().path(), request.headers()) {
+        // The gate let the person through, and the site has no page for
+        // them yet: the 501 stays where neither the gate nor a route
+        // answers.
+        Some(answer) => answer,
+        None => pages_not_served(),
+    }
+}
+
+/// The site as the auth crate names it. The listener has no factory
+/// sites (the design's 1: their names are not its origins), and an annex
+/// view holds no session: the gate's own 404 answers it, which is the
+/// crate's word, not the program's.
+fn auth_site(site: &Site) -> tehas_interface_auth::Site {
+    match site {
+        Site::Landing => tehas_interface_auth::Site::Industry,
+        Site::Chat => tehas_interface_auth::Site::Chat,
+        Site::Host { factory } => tehas_interface_auth::Site::Host(factory.clone()),
+        Site::AnnexView { annex } => tehas_interface_auth::Site::AnnexView(annex.clone()),
+    }
+}
+
+/// The site is known and answers nothing else yet: its pages land with
+/// N3 and N5 behind ui-program. A known site that is asked before its
+/// pages land is not a wrong address, so it is 501 and not 404.
+fn pages_not_served() -> Response {
+    problem(
+        StatusCode::NOT_IMPLEMENTED,
+        "not-implemented",
+        "the site's pages are not served yet",
+    )
+}
+
+/// The same 501 as the handler the sign-in router hands its signed-in
+/// people: what is past the gate and past every sign-in arm is still
+/// what is past every other path of the site.
+fn pages_are_not_served() -> axum::routing::MethodRouter {
+    any(|| async { pages_not_served() })
 }
 
 /// Which of U1a's two arms answers this request: `Some` when it is a
@@ -223,6 +337,22 @@ fn public_route(request: &Request) -> bool {
     }
 }
 
+/// Whether this path is a plain one: no hidden slash, dot or percent,
+/// and no segment that climbs. The rule of industry's own site
+/// (`crates/workshop/src/web.rs`, held by its files test at
+/// `crates/server/tests/it/files.rs:548`), word for word: a path that
+/// is not plain could pass one door as one route and reach another, so
+/// it is refused before any routing, here as there.
+fn plain_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    !["%2f", "%2e", "%25"]
+        .iter()
+        .any(|escape| lower.contains(escape))
+        && !path
+            .split('/')
+            .any(|segment| segment == "." || segment == "..")
+}
+
 /// One public request, to endpoint 32 and back: the `Host`, the method,
 /// the path with its query, the headers and the body go as they came, and
 /// of the headers only the two the program owns are stripped — that is
@@ -236,8 +366,14 @@ fn public_route(request: &Request) -> bool {
 /// the 5xx and the dead socket; it holds no clock, so a silent industry
 /// hangs this call until the door's 15 s rule holds it with N3a — the
 /// waiting is the door's to bring, and the tests beside endpoint 32 pin
-/// the two the client answers.
-async fn through(state: &State, host: &str, request: Request) -> Response {
+/// the two the client answers. The one answer told apart from the rest
+/// is the `signed-out` 401 (the design's 2.6): where a person was
+/// riding, the call was theirs, and the problem of that type ends their
+/// login everywhere at once, as industry's `end_login` does today. The
+/// answer itself goes on as industry wrote it: the family is byte for
+/// byte, and the ending is added beside it, not instead of it. Where no
+/// session rode, nothing ends.
+async fn through(state: &State, host: &str, riding: Option<String>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let path = match parts.uri.query() {
         Some(query) => format!("{}?{}", parts.uri.path(), query),
@@ -255,8 +391,22 @@ async fn through(state: &State, host: &str, request: Request) -> Response {
         body: CallBody::new(body.map_err(box_it as fn(axum::Error) -> BoxError)),
     };
     match state.inside.public(call).await {
-        Ok(answer) => carried(answer),
-        // The quiet, whatever its shape. The words this program passes
+        Ok(answer) => match (&state.seats, riding) {
+            // A 401 for a riding person is the one answer that speaks
+            // of the session itself: its type is read, and the whole of
+            // it rides on to the page as it came.
+            (Some(seats), Some(login)) if answer.status == StatusCode::UNAUTHORIZED => {
+                ended_or_carried(seats, &login, answer).await
+            }
+            _ => carried(answer),
+        },
+        // The quiet, whatever its shape: the client answers the 5xx and
+        // the dead socket itself, and it holds no clock. No `signed-out`
+        // error reaches here to end a session: the family's 4xx, that
+        // 401 among them, arrive as answers (the client's rule), and
+        // the ending reads them there, where the answer can ride on as
+        // it came (the design's 2.6).
+        // The words this program passes
         // here are the ones hyper already accepted, so a refusal to
         // assemble is made impossible by the accepted forms; what is
         // left besides industry's silence is a caller whose body broke
@@ -265,6 +415,106 @@ async fn through(state: &State, host: &str, request: Request) -> Response {
         // quiet gets its own words with N3's error line (pile).
         Err(_) => quiet_line(),
     }
+}
+
+/// How far of a 401's body is read to find its type: a problem is one
+/// small document (the design's 2.6), and the crate's own body cap is
+/// the same shape's measure. A 401 whose head is no problem within the
+/// cap is no `signed-out`: it carries back as it came.
+const PROBLEM_HEAD: usize = 64 << 10;
+
+/// The 401 of a person's call, told apart from a route's own 401: the
+/// problem of the type `signed-out` ends every session of the riding
+/// login (the design's 2.6), and the answer says so in its own words
+/// alone, so a word that says nothing of the credential ends nothing.
+/// The whole of the answer carries back as industry wrote it: the head
+/// the program read is chained before the rest of the body, and what
+/// the person reads is the bytes that came.
+async fn ended_or_carried(seats: &Arc<dyn Seats>, login: &str, answer: PublicResponse) -> Response {
+    let PublicResponse {
+        status,
+        headers,
+        mut body,
+    } = answer;
+    let mut head: Vec<u8> = Vec::new();
+    while !says_signed_out(&head) && head.len() < PROBLEM_HEAD {
+        match body.next_chunk().await {
+            Ok(Some(chunk)) => head.extend_from_slice(&chunk),
+            // The body ended, or it died on the way: what was read says
+            // what it says, and the rest of the reading is the person's,
+            // as it is for every answer that breaks off.
+            Ok(None) | Err(_) => break,
+        }
+    }
+    if says_signed_out(&head) {
+        seats.end_login(login);
+    }
+    let mut builder = Response::builder().status(status);
+    for (name, value) in headers {
+        let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
+            return quiet_line();
+        };
+        builder = builder.header(name, value);
+    }
+    builder
+        .body(Body::new(Chained {
+            head: Bytes::from(head),
+            handed: false,
+            rest: body,
+        }))
+        .unwrap_or_else(|_| quiet_line())
+}
+
+/// The head of a 401 the program read for its type, handed on before the
+/// rest of the answer's body: what the person reads are the bytes that
+/// came, whether or not the program read the first of them (the design's
+/// 2.5). A read of the head that reached no document within the cap ends
+/// the read and not the answer: what was seen rides, and the person's
+/// poll sees what the stream then says.
+struct Chained {
+    head: Bytes,
+    /// Whether the head has been handed on: once whole, never again.
+    handed: bool,
+    rest: tehas_interface_inside::PublicBody,
+}
+
+impl hyper::body::Body for Chained {
+    type Data = Bytes;
+    type Error = tehas_interface_inside::Error;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+        let this = self.get_mut();
+        if !this.handed {
+            this.handed = true;
+            if !this.head.is_empty() {
+                return std::task::Poll::Ready(Some(Ok(Frame::data(std::mem::take(
+                    &mut this.head,
+                )))));
+            }
+        }
+        std::pin::Pin::new(&mut this.rest).poll_frame(cx)
+    }
+}
+
+/// Whether these bytes read as a problem that says the provider no
+/// longer takes this credential: the last word of its type, as the
+/// client's own read names it (the design's 2.6). Bytes that are no
+/// whole document yet say nothing: the read goes on.
+fn says_signed_out(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|v| {
+            v.get("type")
+                .and_then(|t| t.as_str())
+                .map(|t| match t.rsplit_once('/') {
+                    Some((_, last)) => last == "signed-out",
+                    None => t == "signed-out",
+                })
+        })
+        .unwrap_or(false)
 }
 
 /// The body's error, boxed for the client's transport.
