@@ -199,6 +199,9 @@ impl Vouched for Copies<'_> {
         if !plain_part(annex) {
             return Vec::new();
         }
+        if !std::fs::symlink_metadata(self.folder).is_ok_and(|m| m.is_dir()) {
+            return Vec::new();
+        }
         let Ok(folders) = std::fs::read_dir(self.folder.join(annex).join("plugin")) else {
             return Vec::new();
         };
@@ -219,9 +222,15 @@ impl Vouched for Copies<'_> {
 
     /// The bytes of the file of `annex`'s copy that `parts` name. Every
     /// part of the way is held to the doc's rule before it is looked at,
-    /// and the look itself follows nothing.
+    /// and the look itself follows nothing — the folder of the copies
+    /// included, which `read_plain` could not see once the annex's name
+    /// is joined to it (the kernel would resolve the folder for us, as
+    /// any other part of the way).
     fn file(&self, annex: &str, parts: &[&str]) -> Option<Vec<u8>> {
         if !plain_part(annex) || !parts.iter().all(|p| plain_part(p)) {
+            return None;
+        }
+        if !std::fs::symlink_metadata(self.folder).ok()?.is_dir() {
             return None;
         }
         read_plain(&self.folder.join(annex), parts)
@@ -371,6 +380,19 @@ mod tests {
         assert_eq!(read.door(), None);
     }
 
+    /// `served` is what the workshop served at start, independent of
+    /// the pin: an annex served and pinned by nothing is among the
+    /// served all the same, the pin being the ask's own to miss (the
+    /// seam's words, and the reading tests never see the served set).
+    #[test]
+    fn the_served_set_does_not_ask_the_pin() {
+        let d = TestDir::new("n5-served");
+        let read = Read::new(answer(None, true, Some("http://green-view.example")));
+        assert_eq!(read.served(), [ANNEX.to_owned()].into_iter().collect());
+        let copies = Copies::new(d.path(), &read);
+        assert_eq!(copies.pinned(ANNEX), None, "the answer pins none");
+    }
+
     /// The `Registry` of an answer that did not come: no names, nothing
     /// served, no origin — the empty read asks nothing.
     #[test]
@@ -395,6 +417,10 @@ mod tests {
         let empty = Read::new(Annexes::default());
         let none = Copies::new(d.path(), &empty);
         assert_eq!(none.pinned(ANNEX), None);
+        // The pin asks nothing of the disk, so these names answer
+        // nothing by the answer's own table; the disk rule for the same
+        // names is driven where the disk is touched, in the file, set
+        // and listing tests below.
         for odd in ["", ".", "..", "a/b", "a\\b", "a%b", "a\0b"] {
             assert_eq!(copies.pinned(odd), None, "a name that is no part: {odd:?}");
         }
@@ -429,6 +455,10 @@ mod tests {
     /// copies, not the copy, not a folder on the way, not the file. Each
     /// is looked at without following it, a folder must be a folder and
     /// the file a regular file, and anything else is None.
+    /// Every leg is built so that following the link would reach the
+    /// very bytes the ask names: a leg whose target is unreachable
+    /// either way answers None with the check removed too, and proves
+    /// nothing. Each of these fails the moment a look starts following.
     #[test]
     fn no_link_is_followed_anywhere_on_the_way() {
         let d = TestDir::new("n5-links");
@@ -438,7 +468,8 @@ mod tests {
         std::fs::create_dir_all(&room).unwrap();
         std::fs::write(room.join("x.js"), b"x").unwrap();
 
-        // The file itself a link.
+        // The file itself a link: followed, the bytes are there and the
+        // ask would answer them.
         copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
         std::fs::remove_file(d.path().join(ANNEX).join("plugin/room/x.js")).unwrap();
         std::os::unix::fs::symlink(
@@ -449,40 +480,89 @@ mod tests {
         let copies = Copies::new(d.path(), &read);
         assert_eq!(copies.file(ANNEX, &["plugin", "room", "x.js"]), None);
 
-        // A folder on the way a link.
+        // A folder on the way a link, pointed at the folder that holds
+        // `room`: followed, `plugin/room/x.js` resolves to real bytes.
         let d = TestDir::new("n5-links-folder");
         copy_with_set(d.path(), b"beside", b"inside", "keep", b"k");
         std::fs::remove_dir_all(d.path().join(ANNEX).join("plugin")).unwrap();
-        std::os::unix::fs::symlink(real.path(), d.path().join(ANNEX).join("plugin")).unwrap();
+        std::os::unix::fs::symlink(
+            real.path().join("plugin"),
+            d.path().join(ANNEX).join("plugin"),
+        )
+        .unwrap();
         let copies = Copies::new(d.path(), &read);
-        assert_eq!(copies.file(ANNEX, &["plugin", "room", "x.js"]), None);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room", "x.js"]),
+            None,
+            "a folder on the way is followed"
+        );
 
-        // The copy itself a link.
+        // The copy itself a link to a folder that holds the whole way.
         let d = TestDir::new("n5-links-copy");
+        let real_copy = TestDir::new("n5-links-copy-real");
+        let _ = copy_with_set(real_copy.path(), b"beside", b"inside", "x.js", b"x");
         std::fs::write(d.path().join(format!("{ANNEX}{SET_BESIDE}")), b"beside").unwrap();
-        std::os::unix::fs::symlink(real.path(), d.path().join(ANNEX)).unwrap();
+        std::os::unix::fs::symlink(real_copy.path().join(ANNEX), d.path().join(ANNEX)).unwrap();
         let copies = Copies::new(d.path(), &read);
-        assert_eq!(copies.file(ANNEX, &["plugin", "room", "x.js"]), None);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room", "x.js"]),
+            None,
+            "the copy is followed"
+        );
 
-        // The folder of the copies itself a link: nothing under it is
-        // looked at at all.
+        // The folder of the copies itself a link, to a folder holding a
+        // copy with its set beside it: followed, both reads answer.
         let d = TestDir::new("n5-links-root");
+        let real_folder = TestDir::new("n5-links-root-real");
+        let _ = copy_with_set(real_folder.path(), b"beside", b"inside", "x.js", b"x");
         let link = d.path().join("link");
-        std::os::unix::fs::symlink(real.path(), &link).unwrap();
+        std::os::unix::fs::symlink(real_folder.path(), &link).unwrap();
         let copies = Copies::new(&link, &read);
-        assert_eq!(copies.file(ANNEX, &["plugin", "room", "x.js"]), None);
-        assert_eq!(copies.set(ANNEX), None);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room", "x.js"]),
+            None,
+            "the folder of the copies is followed"
+        );
+        assert_eq!(
+            copies.set(ANNEX),
+            None,
+            "the set is read through a folder that is a link"
+        );
+        assert_eq!(
+            copies.plugins(ANNEX),
+            Vec::<String>::new(),
+            "the listing of a folder that is a link is empty"
+        );
     }
 
     /// No part of a way may be empty, `.` or `..`, or hold a `/`, a
     /// `\`, a `%` or a NUL: the file and the set asks refuse each
     /// before the disk is touched, and the plugin listing of such a
-    /// name is empty.
+    /// name is empty. Every refusal is asked against a folder that
+    /// holds the bytes a naive join would have reached: take the rule
+    /// away and the asks answer the decoys below, not None.
     #[test]
     fn no_part_of_a_way_is_one_that_hides() {
-        let d = TestDir::new("n5-parts");
+        let w = TestDir::new("n5-parts");
+        // The folder of the copies sits inside an outer one, so `..`
+        // has somewhere to climb to that holds bytes.
+        let folder = w.path().join("copies");
+        std::fs::create_dir_all(&folder).unwrap();
+        let copy = copy_with_set(&folder, b"beside", b"inside", "x.js", b"x");
         let read = Read::new(answer(Some(PINNED), true, None));
-        let copies = Copies::new(d.path(), &read);
+        let copies = Copies::new(&folder, &read);
+        // The decoys: what each removed rule would let a join reach.
+        std::fs::create_dir_all(w.path().join("plugin/room")).unwrap();
+        std::fs::write(w.path().join("plugin/room/x.js"), b"CLIMB").unwrap();
+        std::fs::write(copy.join("x.js"), b"EMPTY-PART").unwrap();
+        std::fs::create_dir_all(copy.join("plugin/a")).unwrap();
+        std::fs::write(copy.join("plugin/a/b"), b"SLASH").unwrap();
+        std::fs::write(copy.join("plugin/a\\b"), b"BACKSLASH").unwrap();
+        std::fs::write(copy.join("plugin/a%b"), b"PERCENT").unwrap();
+        // The set names a naive join would answer for a bad annex.
+        std::fs::write(folder.join(".set.json"), b"EMPTY-ANNEX").unwrap();
+        std::fs::write(folder.join("..set.json"), b"DOT-ANNEX").unwrap();
+        std::fs::write(folder.join("...set.json"), b"DOTDOT-ANNEX").unwrap();
         for bad in ["", ".", "..", "a/b", "a\\b", "a%b", "a\0b"] {
             assert_eq!(
                 copies.file(ANNEX, &["plugin", bad]),
@@ -493,11 +573,41 @@ mod tests {
             assert!(copies.plugins(bad).is_empty(), "an annex listing: {bad:?}");
             assert_eq!(copies.set(bad), None, "a set: {bad:?}");
         }
+        // The ways that name the decoys only when a rule is gone: the
+        // annex that climbs to the outer folder, the empty part and the
+        // staying part, and the part that is a whole way or a climb.
+        assert_eq!(
+            copies.file("..", &["plugin", "room", "x.js"]),
+            None,
+            "the annex that climbs is answered the bytes above the folder"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &["", "x.js"]),
+            None,
+            "the empty part is answered the file beside the way"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &[".", "plugin", "room", "x.js"]),
+            None,
+            "the staying part is answered through itself"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &["..", "x.js"]),
+            None,
+            "the climbing part is answered above the copy"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "a/b"]),
+            None,
+            "a part that is a whole way is joined as one"
+        );
+        // The listing of the annex that climbs would name the outer
+        // folder's plugins; the rule keeps it empty.
+        assert!(copies.plugins("..").is_empty(), "the listing climbs");
         // The empty way, and a way whose only part is the file: the
         // reading has no file to name, and says None rather than the
         // folder.
         assert_eq!(copies.file(ANNEX, &[]), None);
-        copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
         assert_eq!(
             copies.file(ANNEX, &["plugin", "room"]),
             None,

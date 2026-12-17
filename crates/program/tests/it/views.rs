@@ -58,18 +58,23 @@ const WASM: &[u8] = b"\0asm\x01\0\0\0";
 /// The manifest, with the one view the bar frames.
 const MANIFEST: &[u8] =
     b"{\"label\":\"Room\",\"views\":[{\"id\":\"main\",\"entry\":\"dist/view/index.html\"}]}";
+/// A second manifest, for the bar's ordering: two views of one plugin,
+/// numbered apart so the bar's order is the numbers' and not the ids'.
+const MANIFEST_TWO: &[u8] = b"{\"label\":\"Room\",\"views\":[{\"id\":\"main\",\"entry\":\"dist/view/index.html\",\"order\":5},{\"id\":\"second\",\"entry\":\"dist/view/second.html\",\"order\":2}]}";
 /// The plugin's index and the set the apply writes, by their names.
 const INDEX: &str = "tehas-package.sha256";
 const SET_INSIDE: &str = "vouched.json";
 
-/// The files of `room` its index names, with their bytes.
+/// The files of `room` its index names, with their bytes. The manifest
+/// is not among them: the copy lays it from the bytes it vouches by,
+/// so that the index digests the very manifest the bar reads.
 const FILES: [(&str, &[u8]); 6] = [
     ("dist/main.js", SCRIPT),
     ("dist/view/app.js", APP),
     ("dist/view/index.html", PAGE),
+    ("dist/view/second.html", PAGE),
     ("dist/view/lib/util.js", UTIL),
     ("dist/view/wasm/main.wasm", WASM),
-    ("tehas-plugin.json", MANIFEST),
 ];
 
 /// The `hello` of a whole release at `port`, as `hello` must name the
@@ -132,32 +137,18 @@ impl Drop for TestDir {
     }
 }
 
-/// The index of `room` over the files of [`FILES`], as the plugin
-/// standard writes it: one `sha256sum` line each.
-fn index_body() -> String {
-    FILES
-        .iter()
-        .map(|(p, bytes)| format!("{}  {p}\n", hex(bytes)))
-        .collect()
-}
-
-/// The set the apply writes beside the copy: the annex, the tag it was
-/// vouched at, and the one plugin with the digest of its index.
-fn set_body() -> String {
-    json!({
-        "annex": ANNEX,
-        "tag": PINNED,
-        "annex_release": "1.1",
-        "plugins": [{"name": PLUGIN, "package_sha256": hex(index_body().as_bytes())}],
-    })
-    .to_string()
-}
-
 /// A copy as the apply writes it, in `dir`: the folder named for the
 /// annex, its `plugin/room` files with their index, the copy's own set
 /// inside it, and the same set written **beside** the copy in the swap.
 /// A `stray.js` the index does not name rides in the plugin folder.
 fn copy_in(dir: &Path) -> PathBuf {
+    copy_in_manifest(dir, MANIFEST)
+}
+
+/// The same, with the manifest of the caller's word: the two-view
+/// ordering case lays the same copy with [`MANIFEST_TWO`], and the
+/// bytes it is vouched by move with the manifest they name.
+fn copy_in_manifest(dir: &Path, manifest: &'static [u8]) -> PathBuf {
     let copy = dir.join(ANNEX);
     let room = copy.join("plugin").join(PLUGIN);
     for (p, bytes) in FILES {
@@ -166,17 +157,44 @@ fn copy_in(dir: &Path) -> PathBuf {
         std::fs::write(at, bytes).unwrap();
     }
     std::fs::write(room.join("stray.js"), b"stray").unwrap();
-    std::fs::write(room.join(INDEX), index_body()).unwrap();
-    let set = set_body();
+    std::fs::write(room.join("tehas-plugin.json"), manifest).unwrap();
+    std::fs::write(room.join(INDEX), index_body(manifest)).unwrap();
+    let set = set_body(manifest);
     std::fs::write(copy.join(SET_INSIDE), &set).unwrap();
     std::fs::write(dir.join(format!("{ANNEX}.set.json")), set).unwrap();
     copy
 }
 
+/// The index of `room` over the files of [`FILES`] and the manifest
+/// bytes it names, as the plugin standard writes it: one `sha256sum`
+/// line each.
+fn index_body(manifest: &[u8]) -> String {
+    FILES
+        .iter()
+        .map(|(p, bytes)| format!("{}  {p}\n", hex(bytes)))
+        .chain(std::iter::once(format!(
+            "{}  tehas-plugin.json\n",
+            hex(manifest)
+        )))
+        .collect()
+}
+
+/// The set the apply writes beside the copy: the annex, the tag it was
+/// vouched at, and the one plugin with the digest of its index.
+fn set_body(manifest: &[u8]) -> String {
+    json!({
+        "annex": ANNEX,
+        "tag": PINNED,
+        "annex_release": "1.1",
+        "plugins": [{"name": PLUGIN, "package_sha256": hex(index_body(manifest).as_bytes())}],
+    })
+    .to_string()
+}
+
 /// The version `room` is served under: the first 16 hex digits of its
 /// package digest in the set beside the copy.
-fn version() -> String {
-    hex(index_body().as_bytes())[..16].to_owned()
+fn version(manifest: &[u8]) -> String {
+    hex(index_body(manifest).as_bytes())[..16].to_owned()
 }
 
 /// The origins that may frame a view: the landing site and the
@@ -621,7 +639,7 @@ async fn a_file_under_its_version_is_kept_and_another_version_is_none() {
     let d = TestDir::new("n5-view-version");
     copy_in(d.path());
     let seated = Seated::start(d.path()).await;
-    let v = version();
+    let v = version(MANIFEST);
     let got = seated
         .view(&format!("/_v/{v}/plugin/room/dist/main.js"), &[])
         .await;
@@ -670,7 +688,7 @@ async fn a_navigation_moves_under_the_version() {
     let d = TestDir::new("n5-view-navigate");
     copy_in(d.path());
     let seated = Seated::start(d.path()).await;
-    let v = version();
+    let v = version(MANIFEST);
     let with = [("sec-fetch-mode", "navigate")];
     let got = seated.view("/plugin/room/dist/main.js?x=1", &with).await;
     assert_eq!(got.status, 303, "{}", got.text());
@@ -681,6 +699,9 @@ async fn a_navigation_moves_under_the_version() {
     );
     assert_eq!(got.header("cache-control"), Some("no-store"));
     assert_eq!(got.header("set-cookie"), None, "no session is read");
+    // And the whole answer, the empty 303 body and all, is the views
+    // crate's own word on the same ask, not merely its headers.
+    held_to_the_views_crate(&got, "/plugin/room/dist/main.js?x=1", d.path(), &with).await;
     // The same ask with no word of a navigation is the file itself.
     let plain = seated.view("/plugin/room/dist/main.js", &[]).await;
     assert_eq!(plain.status, 200);
@@ -751,7 +772,7 @@ async fn a_copy_whose_set_names_another_tag_is_not_served() {
     let beside = d.path().join(format!("{ANNEX}.set.json"));
     let seated = Seated::start(d.path()).await;
     for other in [json!("v1.1.0-beta.1"), json!(""), Value::Null] {
-        let mut set: Value = serde_json::from_str(&set_body()).unwrap();
+        let mut set: Value = serde_json::from_str(&set_body(MANIFEST)).unwrap();
         set["tag"] = other.clone();
         std::fs::write(&beside, set.to_string()).unwrap();
         refused(
@@ -775,7 +796,7 @@ async fn a_copy_with_no_set_beside_it_is_not_served() {
         "no set beside",
     );
     let elsewhere = d.path().join("elsewhere.json");
-    std::fs::write(&elsewhere, set_body()).unwrap();
+    std::fs::write(&elsewhere, set_body(MANIFEST)).unwrap();
     std::os::unix::fs::symlink(&elsewhere, d.path().join(format!("{ANNEX}.set.json"))).unwrap();
     refused(
         &seated.view("/plugin/room/dist/main.js", &[]).await,
@@ -839,10 +860,14 @@ async fn a_path_not_in_the_index_is_not_served() {
     seated.stop().await;
 }
 
-/// No link is followed anywhere on the way: not the copy, not a folder
-/// on the way, not the file. Each is looked at without following it, a
-/// folder must be a folder and the file a regular file, and anything
-/// else is the one 404 (the `Vouched` doc, held by its supplier).
+/// No link is followed anywhere on the way: not the folder of the
+/// copies, not the copy, not a folder on the way, not the file. Each is
+/// looked at without following it, a folder must be a folder and the
+/// file a regular file, and anything else is the one 404 (the `Vouched`
+/// doc, held by its supplier). Every leg points its link at a whole
+/// vouched tree placed so that following it would serve: a leg whose
+/// target was unreachable either way would answer the 404 with the
+/// check removed too, and hold nothing.
 #[tokio::test]
 async fn no_link_is_followed_anywhere_on_the_way() {
     // The file a link to bytes that are all vouched: still none.
@@ -865,20 +890,26 @@ async fn no_link_is_followed_anywhere_on_the_way() {
     );
     seated.stop().await;
 
-    // A folder on the way a link to the real tree: still none.
+    // A folder on the way a link to the vouched one: followed, the
+    // whole way under it resolves and the file would serve.
     let d = TestDir::new("n5-view-link-folder");
     let real = TestDir::new("n5-view-link-folder-real");
-    let room = real.path().join("plugin/room");
+    let room = real.path().join("room");
     std::fs::create_dir_all(&room).unwrap();
     for (p, bytes) in FILES {
         let at = room.join(p);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         std::fs::write(at, bytes).unwrap();
     }
-    std::fs::write(room.join(INDEX), index_body()).unwrap();
+    std::fs::write(room.join("tehas-plugin.json"), MANIFEST).unwrap();
+    std::fs::write(room.join(INDEX), index_body(MANIFEST)).unwrap();
     let copy = d.path().join(ANNEX);
     std::fs::create_dir_all(&copy).unwrap();
-    std::fs::write(d.path().join(format!("{ANNEX}.set.json")), set_body()).unwrap();
+    std::fs::write(
+        d.path().join(format!("{ANNEX}.set.json")),
+        set_body(MANIFEST),
+    )
+    .unwrap();
     std::os::unix::fs::symlink(real.path(), copy.join("plugin")).unwrap();
     let seated = Seated::start(d.path()).await;
     refused(
@@ -891,12 +922,31 @@ async fn no_link_is_followed_anywhere_on_the_way() {
     let d = TestDir::new("n5-view-link-copy");
     let real = TestDir::new("n5-view-link-copy-real");
     copy_in(real.path());
-    std::fs::write(d.path().join(format!("{ANNEX}.set.json")), set_body()).unwrap();
+    std::fs::write(
+        d.path().join(format!("{ANNEX}.set.json")),
+        set_body(MANIFEST),
+    )
+    .unwrap();
     std::os::unix::fs::symlink(real.path().join(ANNEX), d.path().join(ANNEX)).unwrap();
     let seated = Seated::start(d.path()).await;
     refused(
         &seated.view("/plugin/room/dist/main.js", &[]).await,
         "a linked copy",
+    );
+    seated.stop().await;
+
+    // The folder of the copies itself a link, to a folder that holds a
+    // whole copy with its set beside it: followed, the file and its set
+    // would both serve; the folder is a link, so nothing under it is.
+    let d = TestDir::new("n5-view-link-copies");
+    let real = TestDir::new("n5-view-link-copies-real");
+    copy_in(real.path());
+    let link = d.path().join("copies");
+    std::os::unix::fs::symlink(real.path(), &link).unwrap();
+    let seated = Seated::start(&link).await;
+    refused(
+        &seated.view("/plugin/room/dist/main.js", &[]).await,
+        "a linked folder of the copies",
     );
     seated.stop().await;
 }
@@ -1003,6 +1053,55 @@ async fn a_pin_that_cannot_be_read_serves_nothing_and_stops_no_page() {
     seated.stop().await;
 }
 
+/// The pin is read at every ask, not kept from the first one: the same
+/// ask of the same file answers as the endpoint's answer of the moment
+/// says. The pair that pins this down is the move itself — serve, bend
+/// the answer, ask the very same thing again — which no reading that
+/// memoized its first answer of the process survives in either
+/// direction.
+#[tokio::test]
+async fn the_pin_moves_when_the_answer_moves() {
+    async fn ask(seated: &Seated, v: &str) -> Got {
+        seated
+            .view(&format!("/_v/{v}/plugin/room/dist/main.js"), &[])
+            .await
+    }
+    let d = TestDir::new("n5-view-pin-moves");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let v = version(MANIFEST);
+    // The answer of the start pins the tag the copy is vouched at: the
+    // versioned file serves.
+    let got = ask(&seated, &v).await;
+    assert_eq!(
+        got.status,
+        200,
+        "the pin of the start serves: {}",
+        got.text()
+    );
+    // The registry moves the pin away: the very same ask serves
+    // nothing, whatever the first answer was.
+    let mut moved = fixture("annexes.json");
+    moved["annexes"][0]["pinned"] = json!("v9.9.9");
+    seated
+        .fake
+        .record("GET", "/v1/annexes", Answer::json(&moved));
+    refused(&ask(&seated, &v).await, "the pin moved away");
+    // And back again: a reading that kept the first answer of the
+    // process, or the last one it refused, answers wrong here.
+    seated
+        .fake
+        .record("GET", "/v1/annexes", Answer::json(&fixture("annexes.json")));
+    let back = ask(&seated, &v).await;
+    assert_eq!(
+        back.status,
+        200,
+        "the pin came back and the ask does not see it: {}",
+        back.text()
+    );
+    seated.stop().await;
+}
+
 /// Only `GET` is answered: every other method of the site is the one
 /// 404, with the one body and no cookie.
 #[tokio::test]
@@ -1040,7 +1139,7 @@ async fn a_type_not_listed_is_not_served() {
     let copy = copy_in(d.path());
     let room = copy.join("plugin/room");
     std::fs::write(room.join("dist/run.sh"), b"echo").unwrap();
-    let mut index = index_body();
+    let mut index = index_body(MANIFEST);
     index.push_str(&format!("{}  dist/run.sh\n", hex(b"echo")));
     std::fs::write(room.join(INDEX), &index).unwrap();
     let set = json!({
@@ -1092,42 +1191,75 @@ async fn the_view_site_reads_no_session_and_sets_no_cookie() {
 #[tokio::test]
 async fn the_signed_in_bar_frames_the_vouched_views() {
     let d = TestDir::new("n5-view-bar");
-    copy_in(d.path());
+    copy_in_manifest(d.path(), MANIFEST_TWO);
     let seated = Seated::start(d.path()).await;
     let cookie = seated.sign_in("good").await;
     let got = seated.get(LANDING, "/", &[("cookie", &cookie)]).await;
     assert_eq!(got.status, 200, "{}", got.text());
     let body = got.text();
-    // What the views crate renders of the same inputs: one view, the
-    // plugin's own label, its version, and its address.
+    // What the views crate renders of the same inputs: the plugin's
+    // two views, their labels, their version, and their addresses.
     let read = read_fixture();
     let copies = Copies::new(d.path(), &read);
     let views = Kept::default().plugin_views(&read, &copies);
-    assert_eq!(views.len(), 1, "the copy holds one view: {views:?}");
-    let view = &views[0];
-    assert_eq!(view.plugin, PLUGIN);
-    assert_eq!(view.label, "Room");
-    assert_eq!(view.version, version());
-    assert_eq!(view.origin, "http://green-view.example");
-    let src = view.src();
+    assert_eq!(views.len(), 2, "the copy holds two views: {views:?}");
+    let by_id = |id: &str| {
+        views
+            .iter()
+            .find(|v| v.id == id)
+            .unwrap_or_else(|| panic!("no view {id}: {views:?}"))
+    };
+    let main = by_id("main");
+    let second = by_id("second");
+    assert_eq!(main.plugin, PLUGIN);
+    assert_eq!(main.label, "Room");
+    assert_eq!(main.version, version(MANIFEST_TWO));
+    assert_eq!(main.origin, "http://green-view.example");
     assert_eq!(
-        src,
+        main.src(),
         format!(
             "http://green-view.example/_v/{}/plugin/room/dist/view/index.html",
-            view.version
+            main.version
         )
+    );
+    let main_src = main.src();
+    let second_src = second.src();
+    // Two views of one plugin are named by their ids, so a person can
+    // tell the frames apart.
+    assert!(
+        body.contains(&format!(
+            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{main_src}\" aria-label=\"Room · main\">"
+        )),
+        "the bar does not name the main view by its id: {body}"
     );
     assert!(
         body.contains(&format!(
-            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{src}\" aria-label=\"Room\">"
+            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{second_src}\" aria-label=\"Room · second\">"
         )),
-        "the bar does not frame the view the views crate reads: {body}"
+        "the bar does not name the second view by its id: {body}"
     );
+    // The bar keeps the views' numbers, not their ids: the second view
+    // carries the smaller number (2 before 5) though its id sorts
+    // after main's, so an id-sorted bar fails here.
+    let at_main = body.find(&format!("src=\"{main_src}\""));
+    let at_second = body.find(&format!("src=\"{second_src}\""));
+    assert!(
+        matches!(at_main, Some(_)) && matches!(at_second, Some(_)),
+        "a frame is missing from the bar: {body}"
+    );
+    assert!(
+        at_second < at_main,
+        "the bar sorted by something but the numbers: main at {at_main:?}, second at {at_second:?}"
+    );
+    // The policy names the versioned path, version and all: a policy
+    // naming another version would not hold here.
     let csp = got.header("content-security-policy").unwrap_or_default();
     assert!(
-        csp.contains("frame-src http://green-view.example/_v/")
-            && csp.contains(&format!("/plugin/{PLUGIN}/")),
-        "the policy does not name the framed path: {csp}"
+        csp.contains(&format!(
+            "frame-src http://green-view.example/_v/{}/plugin/{PLUGIN}/",
+            main.version
+        )),
+        "the policy does not name the versioned framed path: {csp}"
     );
     // A room page is a page of the bar too.
     let room = seated.get(LANDING, "/room", &[("cookie", &cookie)]).await;
