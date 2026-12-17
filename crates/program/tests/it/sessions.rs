@@ -386,15 +386,23 @@ async fn a_good_state_and_code_open_the_session_and_the_person_is_read_by_name()
         vec![("http://industry.example".to_owned(), "good".to_owned())]
     );
     // The person is read by name: past the gate, no longer nobody, the
-    // page waits with the site's pages instead of answering the sign-in.
+    // landing answers the person, and the bar holds the person's name
+    // beside Sign out (the shell's, as industry draws it). The reads the
+    // page asks for are not recorded on this fake, and the page stands
+    // anyway, each unread panel as the pages crate draws an unread one.
     let got = seated
         .get("industry.example", "/", &[("cookie", &cookie)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
+    assert_eq!(
+        got.status, 200,
+        "the person meets the landing: {}",
+        got.body
+    );
+    assert_eq!(got.header("content-type"), Some("text/html; charset=utf-8"));
+    assert!(
+        got.body.contains("person-1"),
+        "the bar reads the person by name: {}",
+        got.body
     );
     // A second person signs in beside them, of their own name and their
     // own session id.
@@ -608,20 +616,18 @@ async fn a_signed_out_answer_ends_every_session_of_that_login() {
     let got = seated
         .get("industry.example", "/", &[("cookie", &one)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
+    assert_eq!(
+        got.status, 200,
+        "the first person's session still rides: {}",
+        got.body
     );
     let got = seated
         .get("industry.example", "/", &[("cookie", &two)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
+    assert_eq!(
+        got.status, 200,
+        "the second person's sessions stand too: {}",
+        got.body
     );
     // The person's own call: they rode on it, the provider let go, and
     // the answer still carries back as industry wrote it.
@@ -649,11 +655,15 @@ async fn a_signed_out_answer_ends_every_session_of_that_login() {
     let got = seated
         .get("industry.example", "/", &[("cookie", &two)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
+    assert_eq!(
+        got.status, 200,
+        "the second person still meets the landing: {}",
+        got.body
+    );
+    assert!(
+        got.body.contains("person-2"),
+        "and it is their own page: {}",
+        got.body
     );
     seated.stop().await;
 }
@@ -790,15 +800,15 @@ async fn a_riding_401_that_says_nothing_of_the_credential_ends_nothing() {
         .await;
     assert_eq!(got.status, 200, "the 200 rides: {}", got.body);
     // Nothing ended: both sites still read the same person by the same
-    // cookies, past the gate and past the data gate alike.
+    // cookies — the landing draws the person's page, and the chat's
+    // pages (their unit's, N5) still wait behind the person's gate.
     let got = seated
         .get("industry.example", "/", &[("cookie", &one)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
+    assert_eq!(
+        got.status, 200,
+        "the landing still reads this person: {}",
+        got.body
     );
     let got = seated
         .get("chat.example", "/api/acme/lines", &[("cookie", &one_chat)])
@@ -844,15 +854,14 @@ async fn a_401_longer_than_the_head_cap_rides_back_whole() {
         "and as the bytes that came, none doubled"
     );
     // And it ended nothing: the head that was read says nothing of the
-    // credential.
+    // credential, and the person still meets the landing.
     let got = seated
         .get("industry.example", "/", &[("cookie", &one)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
+    assert_eq!(
+        got.status, 200,
+        "the person still rides their session: {}",
+        got.body
     );
     seated.stop().await;
 }
