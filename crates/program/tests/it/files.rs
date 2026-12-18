@@ -334,18 +334,18 @@ async fn a_host_site_answers_the_ticket_page_s_files_alone() {
     started.stop().await;
 }
 
-/// An annex view's files are the views' own and land with N5: until
-/// then the whole site answers 501, a file's path included.
+/// An annex view's files are the views' own, not the pages crate's
+/// (N5): the site answers its files from the folder of the copies, and
+/// a file's path of the pages is no path of a copy — the views' one
+/// 404, with the one body every unknown path of that site has, not the
+/// 501 a page not landed yet is.
 #[tokio::test]
-async fn an_annex_view_answers_no_files_yet() {
+async fn an_annex_view_answers_the_views_own_one_404_for_the_pages_files() {
     let started = Started::against(hello_at).await;
     let answer = started.get("green-view.example", "/kit.js").await;
-    hold_problem(
-        &answer,
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
-    );
+    assert_eq!(answer.status, 404, "{}", answer.body);
+    assert_eq!(answer.content_type, "text/plain; charset=utf-8");
+    assert_eq!(answer.body, "Not found.\n", "not the one body");
     started.stop().await;
 }
 

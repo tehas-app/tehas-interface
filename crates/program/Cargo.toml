@@ -47,6 +47,12 @@ tehas-interface-server = { path = "../server", features = ["unstable-routes"] }
 # read beside the pages' own (the same one the pages' tests hold to
 # industry's `web.rs`).
 tehas-interface-routes = { path = "../routes", features = ["unstable-routes"] }
+# N5: the views, in the program. The two traits the views crate draws
+# its view lists and its annex view sites over are supplied here —
+# `Registry` over endpoint 30, `Vouched` over the folder of the copies —
+# and the site and the bar are the crate's, as the views are its (U2a).
+# The crate's items are unstable, so the feature says so.
+tehas-interface-views = { path = "../views", features = ["unstable-routes"] }
 tokio = { workspace = true, features = ["signal"] }
 tower-service = { workspace = true }
 # N3a: a page's entity tag is a hash of its bytes, as industry's is, so

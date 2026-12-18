@@ -21,7 +21,7 @@
 //! The words of the sign-in and the gate are the auth crate's, copied
 //! from industry: the program adds none.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -88,13 +88,33 @@ pub struct State {
     /// alone: where the pages link a ticket's shell page (the pages
     /// crate's [`pages::TicketLinks`], N3a).
     pub(crate) landing: Option<String>,
+    /// The folder of the annexes' copies the `Vouched` reads (N5): the
+    /// compiled [`crate::views::COPIES_FOLDER`] of a start, or the
+    /// folder the tests name through [`crate::run_with_copies`] — the
+    /// same way industry's tests named theirs beside `FOLDER`.
+    pub(crate) copies: PathBuf,
+    /// What the view-list keeper holds (N5): the plugin views the bar
+    /// frames are read through it, so a fault of one is said once and
+    /// not every round. The list poll itself waits on the door's
+    /// endpoints (`Registry::door`, the design's 2.4 with N2b).
+    pub(crate) views: tehas_interface_views::view_lists::Kept,
+    /// The origins that may frame a view (N5, the views crate's
+    /// `ancestors`): the landing site and the factories' sites, from
+    /// `hello` alone (the design's 1).
+    pub(crate) view_ancestors: Vec<String>,
 }
 
 impl State {
     /// The state a start of `hello` gives: the origins it named, the
     /// socket of the calls, and `/health` answering, since it just did.
     pub fn started(hello: &Hello, ui_sock: &Path) -> Arc<State> {
-        State::make(hello, ui_sock, None, system_clock())
+        State::make(
+            hello,
+            ui_sock,
+            None,
+            system_clock(),
+            PathBuf::from(crate::views::COPIES_FOLDER),
+        )
     }
 
     /// [`State::started`] with the people's sessions mounted beside it
@@ -102,14 +122,17 @@ impl State {
     /// pages do, and a `signed-out` answer of a person's call ends that
     /// login on every site (the design's 2.6). With the sessions mounted
     /// the pages answer too (N3a), drawn at the mount's own clock — the
-    /// time the sign-in keeps is the time the pages keep.
+    /// time the sign-in keeps is the time the pages keep. The annexes'
+    /// copies are read from `copies` (N5): the compiled folder of a
+    /// start, the tests' own of a test.
     pub fn started_signed(
         hello: &Hello,
         ui_sock: &Path,
         seats: Arc<dyn Seats>,
         now: Clock,
+        copies: PathBuf,
     ) -> Arc<State> {
-        State::make(hello, ui_sock, Some(seats), now)
+        State::make(hello, ui_sock, Some(seats), now, copies)
     }
 
     /// The one build every start shares: the reads, the origins, the
@@ -121,6 +144,7 @@ impl State {
         ui_sock: &Path,
         seats: Option<Arc<dyn Seats>>,
         now: Clock,
+        copies: PathBuf,
     ) -> Arc<State> {
         let origins = sites::from_hello(hello);
         let landing = hello
@@ -128,6 +152,21 @@ impl State {
             .iter()
             .find(|origin| origin.site == OriginSite::Landing)
             .map(|origin| landing_origin(&origin.host));
+        // The origins that may frame a view (N5, the views crate's
+        // `ancestors`): the landing site first, then the factories'
+        // sites, each the origin its host name makes under the one
+        // scheme rule (the design's 1) — as industry's workshop holds
+        // the landing site and the factories' dashboards.
+        let mut view_ancestors: Vec<String> = Vec::new();
+        for origin in &hello.origins {
+            let at = match &origin.site {
+                OriginSite::Landing | OriginSite::Host { .. } => landing_origin(&origin.host),
+                _ => continue,
+            };
+            if !view_ancestors.contains(&at) {
+                view_ancestors.push(at);
+            }
+        }
         Arc::new(State {
             origins,
             hello_answered: AtomicBool::new(true),
@@ -137,6 +176,9 @@ impl State {
             now,
             book: Mutex::new(std::array::from_fn(|_| None)),
             landing,
+            copies,
+            views: tehas_interface_views::view_lists::Kept::default(),
+            view_ancestors,
         })
     }
 
@@ -146,7 +188,13 @@ impl State {
     /// the calls N2a brings are what set and clear this flag, and the
     /// tests of the 503 line build this shape directly.
     pub fn waiting(hello: &Hello, ui_sock: &Path) -> Arc<State> {
-        let state = State::make(hello, ui_sock, None, system_clock());
+        let state = State::make(
+            hello,
+            ui_sock,
+            None,
+            system_clock(),
+            PathBuf::from(crate::views::COPIES_FOLDER),
+        );
         state.hello_answered.store(false, Ordering::Relaxed);
         state
     }
@@ -236,6 +284,17 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
                         .map(|person| person.login)
                 });
                 return through(state, &host, riding, request).await;
+            }
+            // An annex's own view site is the views' (N5, #2528): it
+            // reads no session and sets no cookie, so it never reaches
+            // the gate, the sign-in or a table. The files come from the
+            // copy in the folder of the copies through the program's
+            // `Vouched`, at the tag endpoint 30 pins now; every other
+            // answer of the site is the views crate's one 404. The
+            // industry public routes above still pass first: the `Host`
+            // of a view site carries them as any other site's does.
+            if let Site::AnnexView { annex } = site {
+                return crate::views::answer_site(state, annex, request).await;
             }
             match held_file(site, &request) {
                 // The files the pages load, from U1a's arms in the server
@@ -378,7 +437,9 @@ fn held_file(site: &Site, request: &Request) -> Option<Hand> {
     match site {
         Site::Landing | Site::Chat => pages::asset(path).map(|_| Hand::Pages),
         Site::Host { .. } => pages::ticket_asset(path).map(|_| Hand::Ticket),
-        // An annex view's files are the views' own: they land with N5.
+        // An annex view's files are the views' own, and answered ahead
+        // of here since N5 ([`crate::views`]): the copy holds them, not
+        // the pages crate.
         Site::AnnexView { .. } => None,
     }
 }

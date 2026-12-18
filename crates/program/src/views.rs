@@ -1,0 +1,647 @@
+//! The views, in the program (N5, the design's 1 and 5.1): the two traits
+//! the views crate draws its view lists and its annex view sites over,
+//! read here rather than in industry. [`Read`] is the `Registry`: one
+//! fresh answer of endpoint 30 (`GET /v1/annexes`, the design's 2.4), the
+//! names, origins, served and pins it carries, and nothing else.
+//! [`Copies`] is the `Vouched`: the folder of the annexes' copies, read
+//! by the trait's own contract, and the contract alone —
+//!
+//! - the set is the one the apply wrote **beside** the copy, never the
+//!   one inside it: [`set`](Vouched::set) reads `<folder>/<annex>.set.json`
+//!   and nothing under the copy is ever taken for the set;
+//! - **no link is followed anywhere on the way**: the folder, the copy,
+//!   a folder on the way and the file are each looked at without
+//!   following it ([`read_plain`], industry's own reading verbatim), a
+//!   folder must be a folder and the file a regular file, and anything
+//!   else is None;
+//! - the pin is read when it is asked — endpoint 30 is read at the
+//!   moment the site answers, never kept from the start (industry reads
+//!   the clone's `industry.toml` at serve time for the same reason,
+//!   #2528) — and an answer that does not come is a pin that cannot be
+//!   read: nothing is served, and the people's pages are not stopped by
+//!   it (the design's 2.6, rule 4);
+//! - no part of a way may be empty, `.` or `..`, or hold a `/`, a `\`,
+//!   a `%` or a NUL ([`plain_part`]): nothing here hands a name of the
+//!   request or of an answer to the disk unchecked.
+//!
+//! The folder of the copies is compiled in ([`COPIES_FOLDER`], the
+//! design's 4.1: no setting names it); the tests of the unit name their
+//! own through [`crate::run_with_copies`], as industry's tests named
+//! theirs beside `FOLDER`.
+//!
+//! What waits on endpoints this program does not have: [`Registry::door`]
+//! answers None, because none of the endpoints of N2a carries the
+//! bridge's door — the bridge and its signing are the door family,
+//! endpoint 31 with N2b and R2 — so the list poll has nothing to ask
+//! through and is not started (the poll that cannot reach an annex says
+//! `no door` of it, which is what None says; starting it to say that
+//! forever would only be noise). The bar draws the plugin views of the
+//! vouched copies, which need no door; the kept surface views of the
+//! poll stay empty until the door's endpoints land.
+
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+
+use axum::extract::Request;
+use axum::response::Response;
+
+use tehas_interface_inside::Call;
+use tehas_interface_model::annexes::{Annex, Annexes};
+use tehas_interface_views::{Registry, Vouched, annex_view};
+
+use crate::serve::State;
+
+/// The folder that holds the annexes' view copies, one folder per annex
+/// named for it, each with its set beside it: root's, read only, made by
+/// the apply (`industry annex apply`, the design's 4.1). Compiled in —
+/// the program reads no setting (the E6 condition), and the uid check on
+/// `ui.sock` guards the calls, not a path in a file.
+pub const COPIES_FOLDER: &str = "/var/lib/industry-annex-views";
+
+/// The name of an annex's set beside its copy, after the annex's name:
+/// the digests every serve checks against, as the apply wrote them. The
+/// copy's own set is a different file, and is never read.
+const SET_BESIDE: &str = ".set.json";
+
+/// Whether one part of a way is plain: not empty, not `.` nor `..`, and
+/// holding no `/`, no `\`, no `%` and no NUL. The `Vouched` doc's rule,
+/// held by the supplier of the reading, as the doc says.
+fn plain_part(part: &str) -> bool {
+    !part.is_empty() && part != "." && part != ".." && !part.contains(['/', '\\', '%', '\0'])
+}
+
+/// Every name the endpoint has ever answered with, kept for the life of
+/// the process, so [`Registry::known`] can hand out a slice of `&str`
+/// that borrows from something that outlives the read it came of. The
+/// names are few, short, and come from the checked peer on `ui.sock`;
+/// one leak each is the price of the trait's borrowed slice, and the
+/// table behind it keeps the leak at one per name however often the
+/// endpoint is read.
+fn intern(name: &str) -> &'static str {
+    static NAMES: OnceLock<Mutex<BTreeMap<String, &'static str>>> = OnceLock::new();
+    let names = NAMES.get_or_init(Default::default);
+    let mut names = names.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(known) = names.get(name) {
+        return known;
+    }
+    let kept: &'static str = Box::leak(name.to_owned().into_boxed_str());
+    names.insert(name.to_owned(), kept);
+    kept
+}
+
+/// Endpoint 30, read at one moment: the one answer every ask of the two
+/// traits of this unit is made from. Made once per ask of the site or of
+/// the page, never kept across a life: the pin is read when it is asked.
+#[derive(Clone, Debug)]
+pub struct Read {
+    annexes: Annexes,
+    /// The names in the registry's order, interned so `known` can hand
+    /// out a slice (see [`intern`]).
+    names: Vec<&'static str>,
+}
+
+impl Read {
+    /// The registry `answer` names. An answer that did not come is the
+    /// empty one: every ask of it is nothing, which is what a pin that
+    /// cannot be read is.
+    pub fn new(answer: Annexes) -> Read {
+        Read {
+            names: answer.annexes.iter().map(|a| intern(&a.name)).collect(),
+            annexes: answer,
+        }
+    }
+
+    /// The one entry `annex` names, when a plain name registers it.
+    fn annex(&self, annex: &str) -> Option<&Annex> {
+        plain_part(annex)
+            .then(|| self.annexes.annexes.iter().find(|a| a.name == annex))
+            .flatten()
+    }
+}
+
+impl Registry for Read {
+    /// Every annex industry knows, in the registry's order.
+    fn known(&self) -> &[&str] {
+        &self.names
+    }
+
+    /// The origin `annex` is registered at: its entry's `url`, as the
+    /// settings hold it. None when nothing registers it.
+    fn url(&self, annex: &str) -> Option<String> {
+        self.annex(annex).map(|a| a.origin.clone())
+    }
+
+    /// The bridge's door: no endpoint of N2a carries it (the door's
+    /// family is endpoint 31, with N2b and R2), so there is none to
+    /// name, and the list poll is not started. Every other ask of the
+    /// views needs no door.
+    fn door(&self) -> Option<SocketAddr> {
+        None
+    }
+
+    /// The annexes whose view site is served: registered with a release
+    /// and on for at least one factory when the workshop started — the
+    /// `served` of each entry, worked out by industry where the settings
+    /// are.
+    fn served(&self) -> BTreeSet<String> {
+        self.annexes
+            .annexes
+            .iter()
+            .filter(|a| a.served)
+            .map(|a| a.name.clone())
+            .collect()
+    }
+
+    /// The origin of `annex`'s view site beside the landing site; None
+    /// while there is no landing site, which is what no `view_origin`
+    /// in the entry says.
+    fn view_site(&self, annex: &str) -> Option<String> {
+        self.annex(annex).and_then(|a| a.view_origin.clone())
+    }
+}
+
+/// The folder of the annexes' copies with the registry read beside it:
+/// the `Vouched`, read by its doc's rules alone. The folder is root's
+/// and the set beside the copy is root's, and this is safe only where
+/// nobody who runs the sessions can change the way in between — the
+/// apply writes both, and the design's 4.1 has the copies in a folder of
+/// root's, mode 0755, read only to everyone else.
+#[derive(Debug)]
+pub struct Copies<'a> {
+    folder: &'a Path,
+    read: &'a Read,
+}
+
+impl<'a> Copies<'a> {
+    /// The copies in `folder`, pinned as `read` names them now.
+    pub fn new(folder: &'a Path, read: &'a Read) -> Copies<'a> {
+        Copies { folder, read }
+    }
+}
+
+impl Vouched for Copies<'_> {
+    /// The release tag the settings pin `annex` at now: what the fresh
+    /// answer names, and None when the answer did not come, names no
+    /// such annex, or pins none — an unreadable pin serves nothing.
+    fn pinned(&self, annex: &str) -> Option<String> {
+        self.read.annex(annex).and_then(|a| a.pinned.clone())
+    }
+
+    /// The names of what is in the `plugin` folder of `annex`'s copy, in
+    /// any order and unchecked: the listing gives only names, and every
+    /// read that follows them goes through [`read_plain`], so a folder
+    /// that is a link holds no manifest and no file (industry's own
+    /// listing is this same one).
+    fn plugins(&self, annex: &str) -> Vec<String> {
+        if !plain_part(annex) {
+            return Vec::new();
+        }
+        if !std::fs::symlink_metadata(self.folder).is_ok_and(|m| m.is_dir()) {
+            return Vec::new();
+        }
+        let Ok(folders) = std::fs::read_dir(self.folder.join(annex).join("plugin")) else {
+            return Vec::new();
+        };
+        folders
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .collect()
+    }
+
+    /// The bytes of the set beside `annex`'s copy — never the one
+    /// inside it, which is what a forged copy agrees with instead
+    /// (#2528).
+    fn set(&self, annex: &str) -> Option<Vec<u8>> {
+        if !plain_part(annex) {
+            return None;
+        }
+        read_plain(self.folder, &[&format!("{annex}{SET_BESIDE}")])
+    }
+
+    /// The bytes of the file of `annex`'s copy that `parts` name. Every
+    /// part of the way is held to the doc's rule before it is looked at,
+    /// and the look itself follows nothing — the folder of the copies
+    /// included, which `read_plain` could not see once the annex's name
+    /// is joined to it (the kernel would resolve the folder for us, as
+    /// any other part of the way).
+    fn file(&self, annex: &str, parts: &[&str]) -> Option<Vec<u8>> {
+        if !plain_part(annex) || !parts.iter().all(|p| plain_part(p)) {
+            return None;
+        }
+        if !std::fs::symlink_metadata(self.folder).ok()?.is_dir() {
+            return None;
+        }
+        read_plain(&self.folder.join(annex), parts)
+    }
+}
+
+/// The bytes of the regular file `parts` names under `copy`, when no
+/// part of the way, `copy` itself included, is a link: each is looked at
+/// without following it, a folder must be a folder and the file a
+/// regular file. Industry's `read_plain` (its `web/annex_view.rs`, at
+/// the sync commit), whole — the one reading rule the `Vouched` doc
+/// hands to the supplier, and the one the program now holds.
+fn read_plain(copy: &Path, parts: &[&str]) -> Option<Vec<u8>> {
+    let (last, folders) = parts.split_last()?;
+    let mut at = copy.to_path_buf();
+    if !std::fs::symlink_metadata(&at).ok()?.is_dir() {
+        return None;
+    }
+    for f in folders {
+        at.push(f);
+        if !std::fs::symlink_metadata(&at).ok()?.is_dir() {
+            return None;
+        }
+    }
+    at.push(last);
+    if !std::fs::symlink_metadata(&at).ok()?.is_file() {
+        return None;
+    }
+    std::fs::read(&at).ok()
+}
+
+/// Endpoint 30, read now: the answer of the moment, or the empty one
+/// where it does not come. The views' pins are read at ask time, never
+/// kept from the start, and an industry that is not answering pins
+/// nothing — which serves nothing, and stops no page (the design's 2.6,
+/// rule 4).
+pub(crate) async fn read(state: &State) -> Read {
+    match state.inside.annexes(&Call::none()).await {
+        Ok(answer) => Read::new(answer),
+        Err(_) => Read::new(Annexes::default()),
+    }
+}
+
+/// The answer of annex `annex`'s view site, read from the copy as it
+/// stands now: no session is read, no cookie set, and the site is the
+/// views crate's own — this unit hands it the two traits and the
+/// ancestors, and composes no answer of its own.
+pub(crate) async fn answer_site(state: &State, annex: &str, request: Request) -> Response {
+    let read = read(state).await;
+    let copies = Copies::new(&state.copies, &read);
+    annex_view::site(&read, &copies, annex, &request, &state.view_ancestors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::path::PathBuf;
+
+    /// The annex of these tests.
+    const ANNEX: &str = "green";
+    const PINNED: &str = "v1.1.0-beta.2";
+
+    /// A fresh, empty directory under the temp dir, gone when the value
+    /// drops, so a test leaves nothing behind whether it passes or
+    /// panics (the shape the views crate's tests use).
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(prefix: &str) -> TestDir {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("{prefix}-{}-{n}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("TestDir: cannot make the directory");
+            TestDir(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The registry read of one annex, served and pinned.
+    fn answer(pinned: Option<&str>, served: bool, view_origin: Option<&str>) -> Annexes {
+        serde_json::from_value(json!({
+            "annexes": [{
+                "name": ANNEX,
+                "origin": "http://green.example",
+                "view_origin": view_origin,
+                "served": served,
+                "pinned": pinned,
+            }],
+        }))
+        .expect("the answer reads")
+    }
+
+    /// A copy as the apply writes it: the folder, its `plugin/room` file
+    /// `name`, and the set beside the copy. `inside` is the copy's own
+    /// set, which the reading must never take.
+    fn copy_with_set(d: &Path, beside: &[u8], inside: &[u8], name: &str, bytes: &[u8]) -> PathBuf {
+        let copy = d.join(ANNEX);
+        let room = copy.join("plugin/room");
+        std::fs::create_dir_all(&room).unwrap();
+        std::fs::write(room.join(name), bytes).unwrap();
+        std::fs::write(copy.join("vouched.json"), inside).unwrap();
+        std::fs::write(d.join(format!("{ANNEX}{SET_BESIDE}")), beside).unwrap();
+        copy
+    }
+
+    /// The `Registry` of one read: the names in order, the origins, the
+    /// served set, the view site — and the door, which none of N2a's
+    /// endpoints can name.
+    #[test]
+    fn the_registry_answers_endpoint_30() {
+        let read = Read::new(answer(
+            Some(PINNED),
+            true,
+            Some("http://green-view.example"),
+        ));
+        assert_eq!(read.known(), [ANNEX]);
+        assert_eq!(read.url(ANNEX).as_deref(), Some("http://green.example"));
+        assert_eq!(read.url("other"), None);
+        assert_eq!(read.served(), [ANNEX.to_owned()].into_iter().collect());
+        assert_eq!(
+            read.view_site(ANNEX).as_deref(),
+            Some("http://green-view.example")
+        );
+        // No landing site, no view site: the entry says so, and None it
+        // stays — not knowing is not being unserved.
+        let no_site = Read::new(answer(Some(PINNED), true, None));
+        assert_eq!(no_site.view_site(ANNEX), None);
+        // Off: not among the served, whatever else it says.
+        let off = Read::new(answer(
+            Some(PINNED),
+            false,
+            Some("http://green-view.example"),
+        ));
+        assert!(off.served().is_empty());
+        // The bridge's door is the door family's to bring (endpoint 31).
+        assert_eq!(read.door(), None);
+    }
+
+    /// `served` is what the workshop served at start, independent of
+    /// the pin: an annex served and pinned by nothing is among the
+    /// served all the same, the pin being the ask's own to miss (the
+    /// seam's words, and the reading tests never see the served set).
+    #[test]
+    fn the_served_set_does_not_ask_the_pin() {
+        let d = TestDir::new("n5-served");
+        let read = Read::new(answer(None, true, Some("http://green-view.example")));
+        assert_eq!(read.served(), [ANNEX.to_owned()].into_iter().collect());
+        let copies = Copies::new(d.path(), &read);
+        assert_eq!(copies.pinned(ANNEX), None, "the answer pins none");
+    }
+
+    /// The `Registry` of an answer that did not come: no names, nothing
+    /// served, no origin — the empty read asks nothing.
+    #[test]
+    fn an_answer_that_did_not_come_is_the_empty_registry() {
+        let read = Read::new(Annexes::default());
+        assert!(read.known().is_empty());
+        assert_eq!(read.url(ANNEX), None);
+        assert!(read.served().is_empty());
+        assert_eq!(read.view_site(ANNEX), None);
+    }
+
+    /// The pin is the answer's, asked now: Some while the answer pins
+    /// it, None for an annex nothing pins, None where the whole read
+    /// was empty, and None for a name that is no part at all.
+    #[test]
+    fn the_pin_is_read_when_it_is_asked() {
+        let d = TestDir::new("n5-pin");
+        let read = Read::new(answer(Some(PINNED), true, None));
+        let copies = Copies::new(d.path(), &read);
+        assert_eq!(copies.pinned(ANNEX).as_deref(), Some(PINNED));
+        assert_eq!(copies.pinned("other"), None);
+        let empty = Read::new(Annexes::default());
+        let none = Copies::new(d.path(), &empty);
+        assert_eq!(none.pinned(ANNEX), None);
+        // The pin asks nothing of the disk, so these names answer
+        // nothing by the answer's own table; the disk rule for the same
+        // names is driven where the disk is touched, in the file, set
+        // and listing tests below.
+        for odd in ["", ".", "..", "a/b", "a\\b", "a%b", "a\0b"] {
+            assert_eq!(copies.pinned(odd), None, "a name that is no part: {odd:?}");
+        }
+    }
+
+    /// The set is the one beside the copy, never the one inside it:
+    /// the copy's own set, agreeing with the copy, is not what `set`
+    /// hands back (#2528).
+    #[test]
+    fn the_set_is_the_one_beside_the_copy() {
+        let d = TestDir::new("n5-set");
+        let read = Read::new(answer(Some(PINNED), true, None));
+        let copies = Copies::new(d.path(), &read);
+        copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
+        assert_eq!(copies.set(ANNEX).unwrap(), b"beside");
+        // No set beside: no set, whatever the copy holds.
+        std::fs::remove_file(d.path().join(format!("{ANNEX}{SET_BESIDE}"))).unwrap();
+        assert_eq!(copies.set(ANNEX), None);
+        // A set beside that is a link, a folder, or nothing at all.
+        std::fs::write(d.path().join("elsewhere"), b"elsewhere").unwrap();
+        std::os::unix::fs::symlink(
+            d.path().join("elsewhere"),
+            d.path().join(ANNEX).join(SET_BESIDE),
+        )
+        .unwrap();
+        assert_eq!(copies.set(ANNEX), None);
+        std::fs::create_dir(d.path().join(format!("{ANNEX}{SET_BESIDE}"))).unwrap();
+        assert_eq!(copies.set(ANNEX), None);
+    }
+
+    /// No link is followed anywhere on the way: not the folder of the
+    /// copies, not the copy, not a folder on the way, not the file. Each
+    /// is looked at without following it, a folder must be a folder and
+    /// the file a regular file, and anything else is None.
+    /// Every leg is built so that following the link would reach the
+    /// very bytes the ask names: a leg whose target is unreachable
+    /// either way answers None with the check removed too, and proves
+    /// nothing. Each of these fails the moment a look starts following.
+    #[test]
+    fn no_link_is_followed_anywhere_on_the_way() {
+        let d = TestDir::new("n5-links");
+        let read = Read::new(answer(Some(PINNED), true, None));
+        let real = TestDir::new("n5-links-real");
+        let room = real.path().join("plugin/room");
+        std::fs::create_dir_all(&room).unwrap();
+        std::fs::write(room.join("x.js"), b"x").unwrap();
+
+        // The file itself a link: followed, the bytes are there and the
+        // ask would answer them.
+        copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
+        std::fs::remove_file(d.path().join(ANNEX).join("plugin/room/x.js")).unwrap();
+        std::os::unix::fs::symlink(
+            room.join("x.js"),
+            d.path().join(ANNEX).join("plugin/room/x.js"),
+        )
+        .unwrap();
+        let copies = Copies::new(d.path(), &read);
+        assert_eq!(copies.file(ANNEX, &["plugin", "room", "x.js"]), None);
+
+        // A folder on the way a link, pointed at the folder that holds
+        // `room`: followed, `plugin/room/x.js` resolves to real bytes.
+        let d = TestDir::new("n5-links-folder");
+        copy_with_set(d.path(), b"beside", b"inside", "keep", b"k");
+        std::fs::remove_dir_all(d.path().join(ANNEX).join("plugin")).unwrap();
+        std::os::unix::fs::symlink(
+            real.path().join("plugin"),
+            d.path().join(ANNEX).join("plugin"),
+        )
+        .unwrap();
+        let copies = Copies::new(d.path(), &read);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room", "x.js"]),
+            None,
+            "a folder on the way is followed"
+        );
+
+        // The copy itself a link to a folder that holds the whole way.
+        let d = TestDir::new("n5-links-copy");
+        let real_copy = TestDir::new("n5-links-copy-real");
+        let _ = copy_with_set(real_copy.path(), b"beside", b"inside", "x.js", b"x");
+        std::fs::write(d.path().join(format!("{ANNEX}{SET_BESIDE}")), b"beside").unwrap();
+        std::os::unix::fs::symlink(real_copy.path().join(ANNEX), d.path().join(ANNEX)).unwrap();
+        let copies = Copies::new(d.path(), &read);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room", "x.js"]),
+            None,
+            "the copy is followed"
+        );
+
+        // The folder of the copies itself a link, to a folder holding a
+        // copy with its set beside it: followed, both reads answer.
+        let d = TestDir::new("n5-links-root");
+        let real_folder = TestDir::new("n5-links-root-real");
+        let _ = copy_with_set(real_folder.path(), b"beside", b"inside", "x.js", b"x");
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(real_folder.path(), &link).unwrap();
+        let copies = Copies::new(&link, &read);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room", "x.js"]),
+            None,
+            "the folder of the copies is followed"
+        );
+        assert_eq!(
+            copies.set(ANNEX),
+            None,
+            "the set is read through a folder that is a link"
+        );
+        assert_eq!(
+            copies.plugins(ANNEX),
+            Vec::<String>::new(),
+            "the listing of a folder that is a link is empty"
+        );
+    }
+
+    /// No part of a way may be empty, `.` or `..`, or hold a `/`, a
+    /// `\`, a `%` or a NUL: the file and the set asks refuse each
+    /// before the disk is touched, and the plugin listing of such a
+    /// name is empty. Every refusal is asked against a folder that
+    /// holds the bytes a naive join would have reached: take the rule
+    /// away and the asks answer the decoys below, not None.
+    #[test]
+    fn no_part_of_a_way_is_one_that_hides() {
+        let w = TestDir::new("n5-parts");
+        // The folder of the copies sits inside an outer one, so `..`
+        // has somewhere to climb to that holds bytes.
+        let folder = w.path().join("copies");
+        std::fs::create_dir_all(&folder).unwrap();
+        let copy = copy_with_set(&folder, b"beside", b"inside", "x.js", b"x");
+        let read = Read::new(answer(Some(PINNED), true, None));
+        let copies = Copies::new(&folder, &read);
+        // The decoys: what each removed rule would let a join reach.
+        std::fs::create_dir_all(w.path().join("plugin/room")).unwrap();
+        std::fs::write(w.path().join("plugin/room/x.js"), b"CLIMB").unwrap();
+        std::fs::write(w.path().join("x.js"), b"OUTER").unwrap();
+        std::fs::write(folder.join("x.js"), b"ABOVE").unwrap();
+        std::fs::write(copy.join("x.js"), b"EMPTY-PART").unwrap();
+        std::fs::create_dir_all(copy.join("plugin/a")).unwrap();
+        std::fs::write(copy.join("plugin/a/b"), b"SLASH").unwrap();
+        std::fs::write(copy.join("plugin/a\\b"), b"BACKSLASH").unwrap();
+        std::fs::write(copy.join("plugin/a%b"), b"PERCENT").unwrap();
+        // For every bad annex name that can name a path at all, the set
+        // a naive join would answer, the plugin folder one would list,
+        // and the file another would read. A NUL holds out by nature: no
+        // filename carries one, and the read fails before the rule
+        // would matter, so its asks are kept for uniformity alone.
+        std::fs::write(folder.join(".set.json"), b"EMPTY-ANNEX").unwrap();
+        std::fs::write(folder.join("..set.json"), b"DOT-ANNEX").unwrap();
+        std::fs::write(folder.join("...set.json"), b"DOTDOT-ANNEX").unwrap();
+        for bad in ["", ".", "a/b", "a\\b", "a%b"] {
+            let listed = folder.join(bad).join("plugin");
+            std::fs::create_dir_all(&listed).unwrap();
+            std::fs::write(listed.join("listed.js"), b"LISTED").unwrap();
+        }
+        for bad in ["a/b", "a\\b", "a%b"] {
+            std::fs::write(folder.join(bad).join("x.js"), b"ANNEXED").unwrap();
+            std::fs::write(folder.join(format!("{bad}.set.json")), b"ANNEXED-SET").unwrap();
+        }
+        for bad in ["", ".", "..", "a/b", "a\\b", "a%b", "a\0b"] {
+            assert!(copies.plugins(bad).is_empty(), "an annex listing: {bad:?}");
+            assert_eq!(copies.set(bad), None, "a set: {bad:?}");
+            assert_eq!(copies.file(bad, &["x.js"]), None, "an annex: {bad:?}");
+        }
+        // A part that is a whole way, or a climb, is joined as one and
+        // refused: the decoys sit where each removed rule would reach.
+        for bad in ["a/b", "a\\b", "a%b", "a\0b"] {
+            assert_eq!(
+                copies.file(ANNEX, &["plugin", bad]),
+                None,
+                "a part: {bad:?}"
+            );
+        }
+        // The ways that name the decoys only when a rule is gone: the
+        // annex that climbs to the outer folder, the empty part and the
+        // staying part, and the part that is a whole way or a climb.
+        assert_eq!(
+            copies.file("..", &["plugin", "room", "x.js"]),
+            None,
+            "the annex that climbs is answered the bytes above the folder"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &["", "x.js"]),
+            None,
+            "the empty part is answered the file beside the way"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &[".", "plugin", "room", "x.js"]),
+            None,
+            "the staying part is answered through itself"
+        );
+        assert_eq!(
+            copies.file(ANNEX, &["..", "x.js"]),
+            None,
+            "the climbing part is answered above the copy"
+        );
+        // The listing of the annex that climbs would name the outer
+        // folder's plugins; the rule keeps it empty.
+        assert!(copies.plugins("..").is_empty(), "the listing climbs");
+        // The empty way, and a way whose only part is the file: the
+        // reading has no file to name, and says None rather than the
+        // folder.
+        assert_eq!(copies.file(ANNEX, &[]), None);
+        assert_eq!(
+            copies.file(ANNEX, &["plugin", "room"]),
+            None,
+            "a folder is no file"
+        );
+    }
+
+    /// The listing names what is in the plugin folder, in any order and
+    /// unchecked: names, and nothing about what they hold. No folder,
+    /// and the listing is empty.
+    #[test]
+    fn the_listing_names_the_plugin_folders() {
+        let d = TestDir::new("n5-listing");
+        let read = Read::new(answer(Some(PINNED), true, None));
+        let copies = Copies::new(d.path(), &read);
+        assert!(copies.plugins(ANNEX).is_empty());
+        let _ = copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
+        std::fs::create_dir_all(d.path().join(ANNEX).join("plugin/other")).unwrap();
+        let mut names = copies.plugins(ANNEX);
+        names.sort();
+        assert_eq!(names, vec!["other".to_owned(), "room".to_owned()]);
+    }
+}

@@ -944,13 +944,12 @@ async fn the_provider_token_never_rides_on_an_answer() {
     seated.stop().await;
 }
 
-/// An annex view holds no session, and the gate of the crate says so
-/// with its plain 404, the word for a site it holds nothing of: under
-/// the mounted run a view path answers that 404, where the same path
-/// with no sessions mounted answers the 501 of a site without pages.
-/// The views' own files land with N5; until then this is their shape
-/// too, and it is the crate's word, not the program's (the comment at
-/// the gate arm of `serve.rs`).
+/// An annex view holds no session: since N5 its own site answers every
+/// path the copy does not vouch for with the views' plain 404 and one
+/// body, never a gate word and never a cookie — the same shape the
+/// crate's gate gave this site before the views landed, which is why
+/// this test holds across the landing (the comment at the view arm of
+/// `serve.rs`).
 #[tokio::test]
 async fn a_view_site_that_holds_no_session_answers_the_crate_404() {
     let seated = Seated::start().await;

@@ -50,6 +50,12 @@ use tehas_interface_model::{Known, TicketLinks};
 use tehas_interface_pages::routes::{Handler, Route, Site as PagesSite, core_routes};
 use tehas_interface_pages::{achievements_panel, activity_panel, pages, usage};
 use tehas_interface_routes::{Table, build};
+// N5: the views, in the program. The bar frames the plugin views the
+// views crate reads of the vouched copies, and the view site's own
+// `frame-src` is the views crate's `scope` — the one way the versioned
+// path of a plugin is made, held by the crate that serves it.
+use tehas_interface_views::annex_view;
+use tehas_interface_views::view_lists::PluginView;
 
 use crate::serve::State;
 
@@ -226,7 +232,8 @@ async fn landing(
         true,
         achievements_panel::section,
     )?;
-    let shell = bar(&known, path, login);
+    let plugins = plugin_views(state, login).await;
+    let shell = bar(&known, path, login, &plugins);
     let policy = shell_policy(&shell);
     let opts = pages::Landing {
         now,
@@ -260,7 +267,8 @@ async fn room(
     login: Option<&str>,
 ) -> Result<Response, InsideError> {
     let known = ok(state.inside.known(&Call::none()).await)?.unwrap_or_default();
-    let shell = bar(&known, path, login);
+    let plugins = plugin_views(state, login).await;
+    let shell = bar(&known, path, login, &plugins);
     Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
 }
 
@@ -328,7 +336,8 @@ async fn factory_page(
         state.inside.usage(&Call::none()).await,
         usage::section,
     )?;
-    let shell = bar(&known, path, login);
+    let plugins = plugin_views(state, login).await;
+    let shell = bar(&known, path, login, &plugins);
     Ok(page_under(
         &shell_policy(&shell),
         pages::factory(&name, &section, &achievements, false, Some(&shell)),
@@ -630,14 +639,38 @@ fn ticket_links(state: &State, known: &Known) -> TicketLinks {
     }
 }
 
+/// The plugin views the bar may frame now (N5, #2528): the views of the
+/// vouched copies, read through the views crate over the program's
+/// `Registry` and `Vouched` — endpoint 30 read at this moment, the pin
+/// with it, never kept from the start. The bar draws views for a person
+/// only, and never on the sign-in's own page (the views crate's rule,
+/// held at the caller as industry holds it); nobody is none, and an
+/// industry that does not answer the annexes is none too — the page
+/// draws without frames, never stopped by a read that did not come
+/// (the design's 2.6, rule 4). The keeper says each fault once.
+async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView> {
+    if login.is_none() {
+        return Vec::new();
+    }
+    let read = crate::views::read(state).await;
+    let copies = crate::views::Copies::new(&state.copies, &read);
+    state.views.plugin_views(&read, &copies)
+}
+
 /// The shell's bar over the unit's pages (industry's `shell_bar`, over
 /// its `shell_entries`, in this unit's slice of the core menu and its
 /// order): Industry, Sign in while no one is signed in, Chat always, one
 /// entry per factory once someone is signed in and labelled by the
-/// factory's own name, and Room. The kept views and the Releases claims
-/// draw nothing here: they are N5's and N3b's, so the run is the order
-/// itself and no tie arises.
-fn bar(known: &Known, path: &str, login: Option<&str>) -> pages::Shell {
+/// factory's own name, and Room. Then the plugin views the bar may frame
+/// (N5), each by its own number, labelled by its plugin — the id follows
+/// where a plugin has several views — and framing on its annex's view
+/// site. The Releases claims of the kept lists draw nothing yet: they
+/// are N3b's. The core menu's own numbers belong to the full port of
+/// `shell_entries` with the chat pages (N3b): until that table is the
+/// program's, the core's run keeps its own order and the views follow
+/// it, ordered among themselves as industry's sort of them orders them
+/// — order, annex, then the plugin before its view's id.
+fn bar(known: &Known, path: &str, login: Option<&str>, views: &[PluginView]) -> pages::Shell {
     let mut menu: Vec<(&str, String)> = vec![("Industry", "/".to_owned())];
     if login.is_none() {
         menu.push(("Sign in", "/signin".to_owned()));
@@ -649,17 +682,50 @@ fn bar(known: &Known, path: &str, login: Option<&str>) -> pages::Shell {
         }
     }
     menu.push(("Room", "/room".to_owned()));
-    pages::Shell::bar(
-        login,
-        menu.into_iter()
-            .map(|(label, href)| pages::MenuEntry {
-                label: label.to_owned(),
-                current: path == href,
-                href,
-                view: None,
-            })
-            .collect(),
-    )
+    let mut entries: Vec<pages::MenuEntry> = menu
+        .into_iter()
+        .map(|(label, href)| pages::MenuEntry {
+            label: label.to_owned(),
+            current: path == href,
+            href,
+            view: None,
+        })
+        .collect();
+    // One order, industry's: by the view's number, then its annex, and
+    // the plugin's name before its view's id, so two plugins of one
+    // annex that name a view alike keep one order and are both drawn.
+    let mut run: Vec<&PluginView> = views.iter().collect();
+    run.sort_by(|a, b| {
+        (a.order, a.annex.as_str(), a.plugin.as_str(), a.id.as_str()).cmp(&(
+            b.order,
+            b.annex.as_str(),
+            b.plugin.as_str(),
+            b.id.as_str(),
+        ))
+    });
+    for p in run {
+        let several = views
+            .iter()
+            .any(|q| q.annex == p.annex && q.plugin == p.plugin && q.id != p.id);
+        let label = if several {
+            format!("{} · {}", p.label, p.id)
+        } else {
+            p.label.clone()
+        };
+        let src = p.src();
+        entries.push(pages::MenuEntry {
+            label,
+            href: src.clone(),
+            current: false,
+            view: Some(pages::PluginFrame {
+                name: p.plugin.clone(),
+                origin: p.origin.clone(),
+                version: p.version.clone(),
+                src,
+            }),
+        });
+    }
+    pages::Shell::bar(login, entries)
 }
 
 /// A factory the page cannot tell known from unknown because industry
@@ -686,14 +752,17 @@ fn ok<T>(read: Result<T, InsideError>) -> Result<Option<T>, InsideError> {
 }
 
 /// The policy of a page whose bar is `shell` (industry's `shell_policy`):
-/// a bar that frames no plugin view — none of this unit's bars do, since
-/// the views are N5's — is [`POLICY`] as it is.
+/// a bar that frames no plugin view is [`POLICY`] as it is; a bar that
+/// frames views names each one's versioned path on its annex's view
+/// site, the paths the pages' `<tehas-plugin-view>` loads — made by the
+/// views crate's own [`annex_view::scope`], the one way that path is
+/// built (N5).
 fn shell_policy(shell: &pages::Shell) -> String {
     let paths: BTreeSet<String> = shell
         .entries
         .iter()
         .filter_map(|e| e.view.as_ref())
-        .map(|v| format!("{}/_v/{}/plugin/{}/", v.origin, v.version, v.name))
+        .map(|v| annex_view::scope(&v.origin, &v.version, &v.name))
         .collect();
     if paths.is_empty() {
         return POLICY.to_owned();
