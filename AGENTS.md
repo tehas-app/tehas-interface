@@ -3,7 +3,7 @@
 This repository follows tehas-standard std5 (`.tehas/tehas.toml`):
 https://github.com/tehas-app/tehas-standard/tree/std5/std5
 One pull request of its own moves it to std5 at the first std5 stamp
-(tehas-pm7's ruling of 2026-12-13).
+(the programme manager's ruling of 2026-12-13).
 
 Rules for agents working in this repository.
 
@@ -55,7 +55,7 @@ repository.
    proposed, and CI must be green on the pull request. One pull request
    per ticket; the ticket's "Done when" is its acceptance.
 7. **Nothing merges on its own.** Open a pull request and stop. Merges
-   are the lead's; tags need tehas-pm7's go. Gate files (`AGENTS.md`,
+   are the lead's; tags need the programme manager's go. Gate files (`AGENTS.md`,
    `.github/workflows/*`, `.pi/`) are the lead's, approved by the owner.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 

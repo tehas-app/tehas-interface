@@ -3,7 +3,7 @@
 # signed or published (the plan, section 4.5). tehas-industry takes its
 # crates pinned by tag, and Cargo.lock records the commit, so a moved tag
 # fails --locked there: tags are never moved, and each goes out on
-# tehas-pm7's go (AGENTS.md, Releasing the Interface).
+# the programme manager's go (AGENTS.md, Releasing the Interface).
 #
 # A tag is vX.Y.Z, or a pre-release vX.Y.Z-alpha.N, vX.Y.Z-beta.N or
 # vX.Y.Z-rc.N. A pre-release is published as a GitHub pre-release and
