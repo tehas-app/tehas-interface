@@ -101,6 +101,8 @@ step "lints (cargo clippy -D warnings)" \
 step "tests (cargo test)" cargo test --workspace --all-targets --locked
 # Each property of the page models' tests at the larger number it names. The
 # runner takes only this word for the setting and refuses any other.
+step "the changelog's collector (scripts/collect_changelog_test.py)" \
+  python3 -I scripts/collect_changelog_test.py
 step "the property tests at their larger numbers (node)" \
   env INDUSTRY_PROPERTY_RUNS=release \
   cargo test -q -p tehas-interface-pages --test it --locked \
