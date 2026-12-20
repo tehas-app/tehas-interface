@@ -59,6 +59,17 @@ repository.
    `.github/workflows/*`, `.pi/`) are the lead's, approved by the owner.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 
+## The changelog
+
+A change people notice gets an entry, but not in `CHANGELOG.md`, where two
+open pull requests conflict. Add `changelog.d/<issue>.md`, or with no issue
+the branch's name with each `/` a `-` (`fix/typo`: `changelog.d/fix-typo.md`).
+Write it as the entry will read, usually one list item. The release's version
+pull request runs `python3 -I scripts/collect_changelog.py`, which moves the
+entries under `## Unreleased` and removes their files, and then names that
+section for the version. A tag with an entry left in `changelog.d/` publishes
+nothing.
+
 ## Releasing the Interface
 
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
