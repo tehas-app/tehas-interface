@@ -1,7 +1,7 @@
 # How this repository is kept, for the tehas system. Each table has one
 # owner; [standard] and [platform] are scripts/architecture.py's for now.
 # The std4 pin is the line the copied code is held to in industry 2.1
-# (the implementation plan, section 4.6, tehas-pm7's ruling of 2026-12-13):
+# (the implementation plan, section 4.6, the programme manager's ruling of 2026-12-13):
 # one PR of its own moves this to std5 at the first std5 stamp (r22-std5).
 [standard]
 url = "https://github.com/tehas-app/tehas-standard"
