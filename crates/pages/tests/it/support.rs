@@ -17,3 +17,17 @@ pub mod browser;
 pub mod line;
 #[path = "support/node.rs"]
 pub mod node;
+
+/// The adapter the tests hand the pages, as industry hands in its shipped
+/// entry's ([`tehas_interface_pages::pages::set_adapter`]): the label a
+/// person reads, and the host whose item pages the ticket's links go to.
+/// The tests' rows and their expected texts are GitHub's, so these are too.
+pub const ADAPTER_LABEL: &str = "GitHub";
+pub const ADAPTER_HOST: &str = "github.com";
+
+/// Hands the pages [`ADAPTER_LABEL`] and [`ADAPTER_HOST`]. The pages keep
+/// the first adapter handed in, so every test that hands one in hands in
+/// these, and a test that draws a label or a ticket link calls this first.
+pub fn adapter() {
+    tehas_interface_pages::pages::set_adapter(ADAPTER_LABEL, ADAPTER_HOST);
+}

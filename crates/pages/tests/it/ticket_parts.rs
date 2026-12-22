@@ -363,6 +363,7 @@ fn a_first_view_holds_the_place_of_the_line_and_marks_its_parts() {
 
 #[test]
 fn the_head_is_text_and_links_only_to_github() {
+    crate::support::adapter();
     let html = ticket_parts::head(&with(json!({"title": "<img src=x onerror=boom> & co"})));
     assert!(html.contains("<h1><a href=\"https://github.com/acme/acme-web/issues/398\" rel=\"noreferrer\">#398</a> &lt;img src=x onerror=boom&gt; &amp; co</h1>"), "{html}");
     assert!(
@@ -384,13 +385,14 @@ fn the_head_is_text_and_links_only_to_github() {
 }
 
 #[test]
-fn github_urls_are_issues_pulls_and_their_comments() {
+fn item_urls_are_issues_pulls_and_their_comments() {
+    crate::support::adapter();
     for ok in [
         "https://github.com/acme/acme-web/issues/398",
         "https://github.com/acme/acme.web_2/pull/1",
         "https://github.com/acme/acme-web/issues/398#issuecomment-12",
     ] {
-        assert!(ticket_parts::github_url(ok), "{ok}");
+        assert!(ticket_parts::item_url(ok), "{ok}");
     }
     for bad in [
         "http://github.com/acme/acme-web/issues/398",
@@ -401,17 +403,18 @@ fn github_urls_are_issues_pulls_and_their_comments() {
         "https://github.com/acme/acme-web/issues/1#a b",
         "https://github.com/acme/acme-web/issues/1?x=1",
     ] {
-        assert!(!ticket_parts::github_url(bad), "{bad}");
+        assert!(!ticket_parts::item_url(bad), "{bad}");
     }
 }
 
 #[test]
-fn a_github_url_is_its_plain_page_or_one_comment_on_it() {
+fn an_item_url_is_its_plain_page_or_one_comment_on_it() {
+    crate::support::adapter();
     for ok in [
         "https://github.com/Acme/Acme-Web/pull/398",
         "https://github.com/acme/acme-web/pull/398#discussion_r12",
     ] {
-        assert!(ticket_parts::github_url(ok), "{ok}");
+        assert!(ticket_parts::item_url(ok), "{ok}");
     }
     for bad in [
         "https://github.com/acme/acme-web/issues/398/",
@@ -431,29 +434,60 @@ fn a_github_url_is_its_plain_page_or_one_comment_on_it() {
         " https://github.com/acme/acme-web/issues/398",
         "https://github.com/acme/acme-web/issues/398\n",
     ] {
-        assert!(!ticket_parts::github_url(bad), "{bad:?}");
+        assert!(!ticket_parts::item_url(bad), "{bad:?}");
     }
 }
 
-/// Any run of digits is a number here, zero and leading zeros included and
-/// with no limit on its length, and an owner or repository of `.` or `..`
-/// passes the name rule, where the history's pull request reader and the
-/// remote readers are stricter.
+/// The number and the names follow the rule of the ports' reader: from 1, no
+/// leading zero, at most 64 bits, and no owner or repository of dots alone.
 #[test]
-fn a_github_url_takes_any_digits_and_dot_names_today() {
-    for ok in [
+fn an_item_url_takes_no_odd_number_and_no_dot_names() {
+    crate::support::adapter();
+    for bad in [
         "https://github.com/acme/acme-web/pull/0",
         "https://github.com/acme/acme-web/issues/0398",
         "https://github.com/acme/acme-web/issues/123456789012345678901234567890",
         "https://github.com/../acme-web/issues/1",
         "https://github.com/acme/./pull/1",
     ] {
-        assert!(ticket_parts::github_url(ok), "{ok}");
+        assert!(!ticket_parts::item_url(bad), "{bad}");
+    }
+    assert!(ticket_parts::item_url(
+        "https://github.com/acme/acme-web/issues/18446744073709551615"
+    ));
+    assert!(!ticket_parts::item_url(
+        "https://github.com/acme/acme-web/issues/18446744073709551616"
+    ));
+}
+
+/// The links are read on the host handed in, the shipped entry's in
+/// industry, never on a host written here: on another host the same
+/// addresses are no item, and a host that is not a lower case host name
+/// reads nothing.
+#[test]
+fn an_item_url_is_on_the_host_handed_in() {
+    let at = "https://forge.example/acme/acme-web/issues/398#note-1";
+    assert!(ticket_parts::item_url_on(at, "forge.example"));
+    assert!(!ticket_parts::item_url_on(at, "github.com"));
+    assert!(!ticket_parts::item_url_on(
+        "https://github.com/acme/acme-web/issues/398",
+        "forge.example"
+    ));
+    for host in [
+        "",
+        "Forge.example",
+        "forge..example",
+        "-forge.example",
+        "forge.example/",
+    ] {
+        let url = format!("https://{host}/acme/acme-web/issues/398");
+        assert!(!ticket_parts::item_url_on(&url, host), "{host:?}");
     }
 }
 
 #[test]
 fn the_logbook_is_a_list_with_no_controls_and_its_markdown_as_rendered() {
+    crate::support::adapter();
     let html = ticket_parts::logbook(&view());
     assert!(html.contains("data-count=\"3\""), "{html}");
     assert_eq!(html.matches("<li>").count(), 3);
@@ -714,6 +748,7 @@ fn the_quick_actions_press_and_hold_asks_why() {
 /// says so, and the rest cannot be pressed.
 #[test]
 fn a_proposed_change_cannot_be_saved_from_the_page() {
+    crate::support::adapter();
     let mut v = idle();
     v["chat"] = json!([edit(21, true), edit(22, false)]);
     let html = chat_of(&v);
@@ -800,6 +835,7 @@ fn a_question_is_answered_by_its_buttons_unless_barred() {
 
 #[test]
 fn the_assistant_answers_in_markdown_and_proposes_presses() {
+    crate::support::adapter();
     let html = chat_of(&assistant());
     assert!(html.contains("<div class=\"md tk-md\"><p>It waits on <a href=\"423\">#423</a>. &lt;b&gt;bold&lt;/b&gt;"), "{html}");
     assert!(html.contains("class=\"tk-thinking\""), "{html}");
@@ -977,6 +1013,7 @@ fn the_skeleton_holds_every_part_s_place() {
 
 #[test]
 fn the_browser_test_page_draws_what_the_renderer_writes() {
+    crate::support::adapter();
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ticket.parts.test.js");
     let want = page_fixtures();
     if std::env::var_os("UPDATE_TICKET_PARTS").is_some() {

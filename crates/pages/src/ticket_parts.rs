@@ -24,6 +24,8 @@ use interface_site::escape;
 use interface_site::markdown::{self, Refs};
 use serde_json::Value;
 
+use crate::pages::adapter_label as label;
+
 /// The parts the server renders, in the order a stream sends them.
 pub const PARTS: [&str; 4] = ["head", "progress", "chat", "logbook"];
 
@@ -128,34 +130,69 @@ fn partial(v: &Value) -> &'static str {
     }
 }
 
-/// Whether `url` is an issue or a pull request on GitHub, or a comment on
-/// one: the only links out of the head and the logbook.
-pub fn github_url(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://github.com/") else {
+/// Whether `url` is the page of an issue or a pull request, or of a comment
+/// on one, on the adapter's web host ([`crate::pages::set_adapter`]): the
+/// only links out of the head and the logbook.
+pub fn item_url(url: &str) -> bool {
+    item_url_on(url, crate::pages::adapter_host())
+}
+
+/// Whether `url` is the page of an issue or a pull request on `host`, or
+/// of a comment on one, by the rule of the ports' reader of an item's page
+/// (tehas's `item_link`, which industry hands its shipped entry's host):
+/// `https://<host>/<owner>/<name>/issues/<n>` or `.../pull/<n>`, an anchor
+/// after the number when it is not empty and holds only ASCII letters,
+/// digits, `_` and `-`, a number of digits with no leading zero from 1 to
+/// `u64::MAX`, and an owner and a name of ASCII letters, digits, `-`, `_`
+/// and `.`, neither `.` nor `..`. Nothing around it, no trailing `/`, no
+/// query, no port and no other case of the host. A `host` that is not a
+/// lower case host name (dot separated labels of 1 to 63 lower case ASCII
+/// letters, digits and inner `-`) reads nothing.
+pub fn item_url_on(url: &str, host: &str) -> bool {
+    let host_ok = host.split('.').all(|label| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    });
+    if !host_ok {
+        return false;
+    }
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .and_then(|r| r.strip_prefix(host))
+        .and_then(|r| r.strip_prefix('/'))
+    else {
         return false;
     };
-    let (path, anchor) = match rest.split_once('#') {
-        Some((p, a)) => (p, Some(a)),
-        None => (rest, None),
+    let path = match rest.split_once('#') {
+        Some((path, anchor))
+            if !anchor.is_empty()
+                && anchor
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')) =>
+        {
+            path
+        }
+        Some(_) => return false,
+        None => rest,
     };
     let name = |s: &str| {
         !s.is_empty()
+            && s != "."
+            && s != ".."
             && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
     };
-    let anchored = anchor.is_none_or(|a| {
-        !a.is_empty()
-            && a.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-    });
+    let number = |s: &str| {
+        !s.starts_with('0')
+            && s.bytes().all(|b| b.is_ascii_digit())
+            && s.parse::<std::num::NonZeroU64>().is_ok()
+    };
     let p: Vec<&str> = path.split('/').collect();
-    anchored
-        && p.len() == 4
-        && name(p[0])
-        && name(p[1])
-        && matches!(p[2], "issues" | "pull")
-        && !p[3].is_empty()
-        && p[3].bytes().all(|b| b.is_ascii_digit())
+    p.len() == 4 && name(p[0]) && name(p[1]) && matches!(p[2], "issues" | "pull") && number(p[3])
 }
 
 /// Whether `href` is an address of the web, for a link in the status box.
@@ -188,7 +225,7 @@ fn when(tag: &str, at: &Value, attrs: &str) -> String {
 pub fn head(v: &Value) -> String {
     let n = v["issue"].as_u64().unwrap_or(0);
     let url = text(v, "url");
-    let linked = github_url(url);
+    let linked = item_url(url);
     let number = if linked {
         format!("<a href=\"{}\" rel=\"noreferrer\">#{n}</a>", escape(url))
     } else {
@@ -210,8 +247,9 @@ pub fn head(v: &Value) -> String {
     if linked {
         let _ = write!(
             out,
-            "<a class=\"tk-github\" href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">Open on GitHub ↗</a>",
-            escape(url)
+            "<a class=\"tk-github\" href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">Open on {} ↗</a>",
+            escape(url),
+            escape(label())
         );
     }
     out.push_str("</div>");
@@ -573,7 +611,7 @@ fn thread(v: &Value, n: u64) -> String {
 /// Where a row went in the logbook, linked when GitHub gave its address.
 fn filed(logged: &str, who: &str) -> String {
     let says = format!("In the logbook as {}", escape(who));
-    if github_url(logged) {
+    if item_url(logged) {
         format!(
             "<span class=\"tk-filed\"><a href=\"{}\" rel=\"noreferrer\">{says}</a></span>",
             escape(logged)
@@ -605,7 +643,10 @@ fn log_button(row: &Value, v: &Value) -> String {
         row["id"].as_i64().unwrap_or(0),
         escape(text(row, "text")),
         if lock.is_some() { " disabled" } else { "" },
-        escape(lock.unwrap_or("Read and edit it, then post it to the ticket on GitHub as you"))
+        escape(lock.unwrap_or(&format!(
+            "Read and edit it, then post it to the ticket on {} as you",
+            label()
+        )))
     )
 }
 
@@ -694,11 +735,17 @@ fn edited(row: &Value) -> String {
         escape(if body.is_empty() { "(no text)" } else { body })
     );
     if row["saved"] == true {
-        out.push_str("<div class=\"tk-note\">Saved to GitHub.</div></div>");
+        let _ = write!(
+            out,
+            "<div class=\"tk-note\">Saved to {}.</div></div>",
+            escape(label())
+        );
         return out;
     }
-    out.push_str(
-        "<button type=\"button\" class=\"tk-choice\" disabled title=\"It cannot be changed now.\">Save to GitHub</button><div class=\"tk-note\">It cannot be changed now.</div></div>",
+    let _ = write!(
+        out,
+        "<button type=\"button\" class=\"tk-choice\" disabled title=\"It cannot be changed now.\">Save to {}</button><div class=\"tk-note\">It cannot be changed now.</div></div>",
+        escape(label())
     );
     out
 }
@@ -790,9 +837,10 @@ fn compose(v: &Value, n: u64) -> String {
 pub fn logbook(v: &Value) -> String {
     let entries = v["logbook"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let mut out = format!(
-        "<section class=\"tk-pane tk-logbook\" data-part=\"logbook\"{} data-count=\"{}\" aria-label=\"Logbook\"><div class=\"tk-ph\"><h2>Logbook</h2><span>the record on GitHub · read only</span></div><ul class=\"tk-book\">",
+        "<section class=\"tk-pane tk-logbook\" data-part=\"logbook\"{} data-count=\"{}\" aria-label=\"Logbook\"><div class=\"tk-ph\"><h2>Logbook</h2><span>the record on {} · read only</span></div><ul class=\"tk-book\">",
         partial(v),
-        entries.len()
+        entries.len(),
+        escape(label())
     );
     for e in entries {
         let kind = text(e, "kind");
@@ -802,7 +850,7 @@ pub fn logbook(v: &Value) -> String {
             k => format!(" <span class=\"tk-kind\">{}</span>", escape(k)),
         };
         let url = text(e, "url");
-        let at = if github_url(url) {
+        let at = if item_url(url) {
             when(
                 "a",
                 &e["at"],
@@ -823,8 +871,8 @@ pub fn logbook(v: &Value) -> String {
         // A long entry is cut on the server; say so, and where the rest is.
         let more = e["more"].as_u64().unwrap_or(0);
         if more > 0 {
-            let rest = format!("{more} more characters on GitHub");
-            if github_url(url) {
+            let rest = format!("{more} more characters on {}", escape(label()));
+            if item_url(url) {
                 let _ = write!(
                     out,
                     "<div class=\"tk-more\"><a href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">{rest} ↗</a></div>",
@@ -836,7 +884,11 @@ pub fn logbook(v: &Value) -> String {
         }
         out.push_str("</li>");
     }
-    out.push_str("</ul><div class=\"tk-ro\">A reference: every entry is a comment on GitHub. Entries come from the chat, one press each.</div></section>");
+    let _ = write!(
+        out,
+        "</ul><div class=\"tk-ro\">A reference: every entry is a comment on {}. Entries come from the chat, one press each.</div></section>",
+        escape(label())
+    );
     out
 }
 

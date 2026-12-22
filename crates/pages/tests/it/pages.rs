@@ -944,3 +944,87 @@ fn every_page_writes_what_it_is_given_as_text() {
         );
     }
 }
+
+/// The pages whose scripts say the adapter's name hand it to them on the
+/// body: it is the label industry hands in, its shipped entry's (from
+/// industry's `the_shell_gives_the_scripts_the_label`, over the label
+/// handed in with `set_adapter` in place of the entry industry reads).
+#[test]
+fn the_shell_gives_the_scripts_the_label() {
+    crate::support::adapter();
+    assert_eq!(pages::adapter_label(), crate::support::ADAPTER_LABEL);
+    let body = format!("<body data-adapter=\"{}\">", pages::adapter_label());
+    let host = pages::TicketHome::Host;
+    for (page, html) in [
+        ("chat", pages::chat(None, None)),
+        ("ticket", pages::ticket("acme-web", 7, None, None)),
+        (
+            "ticket_at",
+            pages::ticket_at(host, "acme-web", 7, None, None),
+        ),
+        ("milestones", pages::milestones("acme-web", None, None)),
+        ("releases", pages::releases("acme-web", None, None)),
+    ] {
+        assert!(html.contains(&body), "{page}: {html}");
+    }
+}
+
+/// The sign-in page's button names the adapter by the label handed in, as
+/// the person signs in with it.
+#[test]
+fn the_sign_in_page_names_the_entrys_label() {
+    crate::support::adapter();
+    let html = pages::signin("/auth/signin?back=%2F", None);
+    let button = format!("Sign in with {}</a>", pages::adapter_label());
+    assert!(html.contains(&button), "{html}");
+}
+
+/// The milestones page says it reads the adapter by its label while its
+/// script has not drawn yet.
+#[test]
+fn the_milestones_page_reads_the_adapter_by_its_label() {
+    crate::support::adapter();
+    let html = pages::milestones("acme-web", None, None);
+    let reading = format!(
+        "<div class=\"pad\">Reading {}.</div>",
+        pages::adapter_label()
+    );
+    assert_eq!(html.matches(&reading).count(), 2, "{html}");
+}
+
+/// The texts that name the adapter take its label, and the rest a fixed
+/// word: no line but a comment writes a provider's name in the files that
+/// hold them (industry's list, over the files of it that are here: the
+/// pages' templates and scripts, and the ticket page's parts).
+#[test]
+fn the_labelled_texts_name_no_provider() {
+    let mut named = Vec::new();
+    for (file, text) in [
+        ("ticket_parts.rs", include_str!("../../src/ticket_parts.rs")),
+        ("signin.html", include_str!("../../assets/signin.html")),
+        (
+            "milestones.html",
+            include_str!("../../assets/milestones.html"),
+        ),
+        ("milestones.js", include_str!("../../assets/milestones.js")),
+        (
+            "industry-ticket.render.js",
+            include_str!("../../assets/industry-ticket.render.js"),
+        ),
+        (
+            "industry-chat-queue.model.js",
+            include_str!("../../assets/industry-chat-queue.model.js"),
+        ),
+        (
+            "industry-chat-talk.model.js",
+            include_str!("../../assets/industry-chat-talk.model.js"),
+        ),
+    ] {
+        for (n, line) in text.lines().enumerate() {
+            if line.contains("GitHub") && !line.trim_start().starts_with("//") {
+                named.push(format!("{file}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(named.is_empty(), "{}:\n{}", named.len(), named.join("\n"));
+}

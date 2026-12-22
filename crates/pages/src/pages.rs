@@ -44,6 +44,38 @@ pub fn version() -> &'static str {
     VERSION.get().copied().unwrap_or("")
 }
 
+/// The adapter these pages name, handed in with [`set_adapter`]: the label
+/// of the entry industry's release carries, and the host of the pages a
+/// person reads there. The Interface knows no entry, so the site that
+/// serves these pages names it, as it names its version.
+static ADAPTER: std::sync::OnceLock<(&'static str, &'static str)> = std::sync::OnceLock::new();
+
+/// What a page says for the adapter while nobody has named one: industry's
+/// own word for an entry that does not read.
+const NO_ADAPTER: &str = "the adapter";
+
+/// Name the adapter these pages speak of: `label`, the word a person sees
+/// for it (the sign-in button, the body's `data-adapter` its scripts read,
+/// the queue's, the milestones' and the ticket's words), and `web_host`,
+/// the host whose issue and pull request pages a ticket's links may go to
+/// ([`crate::ticket_parts::item_url`]). Industry calls it beside
+/// [`set_version`] with its shipped entry's label and web host; the first
+/// call holds.
+pub fn set_adapter(label: &'static str, web_host: &'static str) {
+    let _ = ADAPTER.set((label, web_host));
+}
+
+/// The label [`set_adapter`] named, "the adapter" while nobody has.
+pub fn adapter_label() -> &'static str {
+    ADAPTER.get().map_or(NO_ADAPTER, |a| a.0)
+}
+
+/// The web host [`set_adapter`] named, empty while nobody has: then no
+/// address is a ticket's link.
+pub fn adapter_host() -> &'static str {
+    ADAPTER.get().map_or("", |a| a.1)
+}
+
 /// A page as its template writes it. The fields are text and numbers, and
 /// writing those to a String cannot fail.
 fn render(page: &impl Template) -> String {
