@@ -214,8 +214,8 @@ what = "the x-industry-* header names are constants of one module"
 pattern = '[xX]-[iI]ndustry-[A-Za-z]+'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs", "crates/pages/assets/**/*.js"]
 comment = "//"
-max = 0
-why = "0 at the copy, measured here, equal to industry's 0 for the same files: the pages name no such header. The server's door has four, constants of crates/server/src/headers.rs. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+max = 3
+why = "3 since the shell relays an annex's calls (tehas-app/tehas-industry#2586, tehas-app/tehas-industry#2587): crates/pages/assets/shell-relay.wire.js, industry's file byte for byte, names x-industry-relay, x-industry-method and x-industry-framed once each, as constants at its top, raised on the manager's ruling by name as industry raised its own for the same file. Before: 0 at the copy, measured here, equal to industry's 0 for the same files: the pages named no such header. The server's door has four, constants of crates/server/src/headers.rs. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
 
 [[check]]
 id = "github-state-words"
@@ -234,8 +234,8 @@ what = "a GitHub URL (remote, issue, pull) is turned into owner/name and number 
 pattern = 'strip_prefix\("(https://github\.com/|git@github\.com:|ssh://git@github\.com/)'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
 comment = "//"
-max = 1
-why = "1 at the copy, measured here, equal to industry's 1 for the same file: ticket_parts.rs cuts an issue's or a pull request's address to the repository and number it shows. Industry held it as a written departure (tehas-app/tehas-industry#1977). The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, when the page is given the two apart."
+max = 0
+why = "0 since item_url checks a ticket link on the adapter's host by the ports' own rule and cuts nothing from a GitHub address; the aim below is met. Before: 1 at the copy, measured here, equal to industry's 1 for the same file: ticket_parts.rs cut an issue's or a pull request's address to the repository and number it shows. Industry held it as a written departure (tehas-app/tehas-industry#1977). The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, when the page is given the two apart."
 
 [[check]]
 id = "github-web-urls"
