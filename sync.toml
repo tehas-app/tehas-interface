@@ -778,7 +778,7 @@ industry = "crates/workshop/assets/milestones.js"
 here = "crates/pages/assets/milestones.js"
 sha256 = "a060120ecdd32c46145330bd1823be46e2d7a3ef049008a7ab2e63927ffda1cf"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; and a refusal's title said as its reason, of industry v2.1.1 (tehas-app/tehas-industry#2952): now byte for byte industry v2.2.0-rc.1's"
 [[file]]
 industry = "crates/workshop/assets/room.html"
 here = "crates/pages/assets/room.html"
