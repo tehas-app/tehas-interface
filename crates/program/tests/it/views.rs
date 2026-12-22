@@ -1230,13 +1230,19 @@ async fn the_signed_in_bar_frames_the_vouched_views() {
     // tell the frames apart.
     assert!(
         body.contains(&format!(
-            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{main_src}\" aria-label=\"Room · main\">"
+            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{main_src}\" \
+             data-annex=\"{}\" view=\"main\" theme=\"beesknees26\" locale=\"en\" \
+             aria-label=\"Room · main\">",
+            main.annex
         )),
         "the bar does not name the main view by its id: {body}"
     );
     assert!(
         body.contains(&format!(
-            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{second_src}\" aria-label=\"Room · second\">"
+            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{second_src}\" \
+             data-annex=\"{}\" view=\"second\" theme=\"beesknees26\" locale=\"en\" \
+             aria-label=\"Room · second\">",
+            second.annex
         )),
         "the bar does not name the second view by its id: {body}"
     );

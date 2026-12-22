@@ -722,6 +722,8 @@ fn bar(known: &Known, path: &str, login: Option<&str>, views: &[PluginView]) -> 
                 origin: p.origin.clone(),
                 version: p.version.clone(),
                 src,
+                annex: p.annex.clone(),
+                view: p.id.clone(),
             }),
         });
     }
