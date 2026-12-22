@@ -162,6 +162,9 @@ impl Rig {
         obeya: Option<&str>,
     ) -> Rig {
         interface_pages::pages::set_version(VERSION);
+        // Industry hands the adapter in beside the version; its sign-in is
+        // GitHub's.
+        interface_pages::pages::set_adapter("GitHub", "github.com");
         let auth = Auth::new(Sites {
             origin: format!("{scheme}://industry.{suffix}"),
         });

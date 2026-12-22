@@ -32,23 +32,23 @@ pub const INDUSTRY_CHAT_BAR_RENDER_JS: &str = "/industry-chat-bar.render.4e4d661
 /// `industry-chat-queue.js` as the pages name it.
 pub const INDUSTRY_CHAT_QUEUE_JS: &str = "/industry-chat-queue.caa3b6fe.js";
 /// `industry-chat-queue.model.js` as the pages name it.
-pub const INDUSTRY_CHAT_QUEUE_MODEL_JS: &str = "/industry-chat-queue.model.da085ee7.js";
+pub const INDUSTRY_CHAT_QUEUE_MODEL_JS: &str = "/industry-chat-queue.model.03dfe565.js";
 /// `industry-chat-queue.render.js` as the pages name it.
-pub const INDUSTRY_CHAT_QUEUE_RENDER_JS: &str = "/industry-chat-queue.render.853a73a2.js";
+pub const INDUSTRY_CHAT_QUEUE_RENDER_JS: &str = "/industry-chat-queue.render.0b8e58c8.js";
 /// `industry-chat-talk.js` as the pages name it.
 pub const INDUSTRY_CHAT_TALK_JS: &str = "/industry-chat-talk.d8b254de.js";
 /// `industry-chat-talk.model.js` as the pages name it.
-pub const INDUSTRY_CHAT_TALK_MODEL_JS: &str = "/industry-chat-talk.model.76ff5e0f.js";
+pub const INDUSTRY_CHAT_TALK_MODEL_JS: &str = "/industry-chat-talk.model.9ec4f04a.js";
 /// `industry-chat-talk.render.js` as the pages name it.
 pub const INDUSTRY_CHAT_TALK_RENDER_JS: &str = "/industry-chat-talk.render.34cb511c.js";
 /// `industry-chat.state.js` as the pages name it.
-pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.253276f8.js";
+pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.c3d17255.js";
 /// `industry-chat.wire.js` as the pages name it.
 pub const INDUSTRY_CHAT_WIRE_JS: &str = "/industry-chat.wire.4afd40d4.js";
 /// `industry-ticket.model.js` as the pages name it.
 pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.5b81d57c.js";
 /// `industry-ticket.render.js` as the pages name it.
-pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.86aa4476.js";
+pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.a83adf40.js";
 /// `industry-ticket.wire.js` as the pages name it.
 pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.559b896f.js";
 /// `island.js` as the pages name it.
@@ -62,7 +62,7 @@ pub const LANDING_JS: &str = "/landing.ad217b42.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.d1d8dd76.js";
 /// `milestones.js` as the pages name it.
-pub const MILESTONES_JS: &str = "/milestones.a060120e.js";
+pub const MILESTONES_JS: &str = "/milestones.b45d89bc.js";
 /// `pages.css` as the pages name it.
 pub const PAGES_CSS: &str = "/pages.f1aa6cca.css";
 /// `parts.js` as the pages name it.
@@ -73,6 +73,8 @@ pub const PLUGIN_VIEW_JS: &str = "/plugin-view.5a78034a.js";
 pub const PRESS_JS: &str = "/press.aa2bb391.js";
 /// `request.js` as the pages name it.
 pub const REQUEST_JS: &str = "/request.1b7f4ba3.js";
+/// `shell-relay.wire.js` as the pages name it.
+pub const SHELL_RELAY_WIRE_JS: &str = "/shell-relay.wire.42f98b74.js";
 /// `solid.js` as the pages name it.
 pub const SOLID_JS: &str = "/solid.02fbb263.js";
 /// `state.js` as the pages name it.
@@ -84,14 +86,14 @@ pub const SWAP_JS: &str = "/swap.cf67970a.js";
 /// `theme-beesknees26.css` as the pages name it.
 pub const THEME_BEESKNEES26_CSS: &str = "/theme-beesknees26.b7015abb.css";
 /// `theme-industry.css` as the pages name it.
-pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.9b64e109.css";
+pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.ef319530.css";
 /// `ticket.css` as the pages name it.
 pub const TICKET_CSS: &str = "/ticket.5ee00acc.css";
 /// `ticket.js` as the pages name it.
 pub const TICKET_JS: &str = "/ticket.747fc55d.js";
 
 /// Every file above, for the server.
-pub const FILES: [Asset; 38] = [
+pub const FILES: [Asset; 39] = [
     Asset {
         path: CHAT_CSS,
         kind: CSS,
@@ -241,6 +243,11 @@ pub const FILES: [Asset; 38] = [
         path: REQUEST_JS,
         kind: JS,
         bytes: include_bytes!("../../../vendor/tehas/host/fun/kit/request.js"),
+    },
+    Asset {
+        path: SHELL_RELAY_WIRE_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/shell-relay.wire.js"),
     },
     Asset {
         path: SOLID_JS,

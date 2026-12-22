@@ -242,6 +242,12 @@ async fn life(
     // from `hello` alone (the design's 2.4 endpoint 1).
     let shown = SHOWN_VERSION.get_or_init(|| hello.industry.clone());
     pages::set_version(shown);
+    // The pages name the adapter by the label industry hands in (industry
+    // calls `set_adapter` from its shipped entry). `hello` names no adapter
+    // yet, and the sign-in the program runs is GitHub's web flow, so the
+    // program names GitHub, as the sign-in page did before the label came
+    // in. With no call the sign-in button would say "the adapter".
+    pages::set_adapter("GitHub", "github.com");
     let listener = tokio::net::TcpListener::bind(&hello.listen)
         .await
         .map_err(Error::Bind)?;

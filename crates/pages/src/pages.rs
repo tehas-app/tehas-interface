@@ -44,6 +44,38 @@ pub fn version() -> &'static str {
     VERSION.get().copied().unwrap_or("")
 }
 
+/// The adapter these pages name, handed in with [`set_adapter`]: the label
+/// of the entry industry's release carries, and the host of the pages a
+/// person reads there. The Interface knows no entry, so the site that
+/// serves these pages names it, as it names its version.
+static ADAPTER: std::sync::OnceLock<(&'static str, &'static str)> = std::sync::OnceLock::new();
+
+/// What a page says for the adapter while nobody has named one: industry's
+/// own word for an entry that does not read.
+const NO_ADAPTER: &str = "the adapter";
+
+/// Name the adapter these pages speak of: `label`, the word a person sees
+/// for it (the sign-in button, the body's `data-adapter` its scripts read,
+/// the queue's, the milestones' and the ticket's words), and `web_host`,
+/// the host whose issue and pull request pages a ticket's links may go to
+/// ([`crate::ticket_parts::item_url`]). Industry calls it beside
+/// [`set_version`] with its shipped entry's label and web host; the first
+/// call holds.
+pub fn set_adapter(label: &'static str, web_host: &'static str) {
+    let _ = ADAPTER.set((label, web_host));
+}
+
+/// The label [`set_adapter`] named, "the adapter" while nobody has.
+pub fn adapter_label() -> &'static str {
+    ADAPTER.get().map_or(NO_ADAPTER, |a| a.0)
+}
+
+/// The web host [`set_adapter`] named, empty while nobody has: then no
+/// address is a ticket's link.
+pub fn adapter_host() -> &'static str {
+    ADAPTER.get().map_or("", |a| a.1)
+}
+
 /// A page as its template writes it. The fields are text and numbers, and
 /// writing those to a String cannot fail.
 fn render(page: &impl Template) -> String {
@@ -68,6 +100,9 @@ pub struct MenuEntry {
 /// `frame-src` names, the version, and the
 /// address the frame loads there, inside that path. The page
 /// gives the element no driver, so every press of the view is refused.
+/// The annex is the one whose embedded plugin it is, which the page's
+/// relay sends the view's calls to (#2586), and the view its id in the
+/// manifest, which the element tells the view on `ready` (#2587).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginFrame {
     pub name: String,
@@ -75,7 +110,16 @@ pub struct PluginFrame {
     /// The version the view site serves the plugin's files under now.
     pub version: String,
     pub src: String,
+    pub annex: String,
+    pub view: String,
 }
+
+/// The theme a framed view is told on `ready`: the pages' own, the name
+/// of [`interface_site::theme::THEME_NAME`] between `theme-` and `.css` (#2587).
+pub const VIEW_THEME: &str = "beesknees26";
+
+/// The locale a framed view is told on `ready`: the pages' `lang`.
+pub const VIEW_LOCALE: &str = "en";
 
 /// The shell's bar as the frame draws it (#2098): the menu the core views
 /// and the parts' kept lists make, and the person, or nothing where the
@@ -218,6 +262,36 @@ struct Room<'a> {
 /// The room's stub page.
 pub fn room(shell: Option<&Shell>) -> String {
     render(&Room { shell })
+}
+
+/// The page of a view an annex's embedded plugin opens as a page (#2587).
+#[derive(Template)]
+#[template(path = "view.html")]
+struct ViewPage<'a> {
+    shell: Option<&'a Shell>,
+    frame: &'a PluginFrame,
+    frame_label: &'a str,
+    part: Option<&'a str>,
+    scripts: bool,
+}
+
+/// The page of `frame`, a view opened as a page, under `label`: one frame
+/// the size of the page, told `part`, the factory it was opened for, when
+/// there is one. The element's script and the relay load here unless the
+/// bar loads them.
+pub fn view_page(
+    frame: &PluginFrame,
+    label: &str,
+    part: Option<&str>,
+    shell: Option<&Shell>,
+) -> String {
+    render(&ViewPage {
+        scripts: !shell.is_some_and(|s| s.framed),
+        shell,
+        frame,
+        frame_label: label,
+        part,
+    })
 }
 
 /// A file the pages load, by its path: its type and its bytes. Scripts and

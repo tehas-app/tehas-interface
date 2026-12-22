@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use interface_model::status::View;
 use interface_model::{Endpoint, Known};
 use serde_json::{Value, json};
-use tehas_interface_pages::pages;
+use tehas_interface_pages::{assets, pages};
 
 use crate::support::line::line_rows;
 
@@ -943,4 +943,246 @@ fn every_page_writes_what_it_is_given_as_text() {
             "{html}"
         );
     }
+}
+
+/// The pages whose scripts say the adapter's name hand it to them on the
+/// body: it is the label industry hands in, its shipped entry's (from
+/// industry's `the_shell_gives_the_scripts_the_label`, over the label
+/// handed in with `set_adapter` in place of the entry industry reads).
+#[test]
+fn the_shell_gives_the_scripts_the_label() {
+    crate::support::adapter();
+    assert_eq!(pages::adapter_label(), crate::support::ADAPTER_LABEL);
+    let body = format!("<body data-adapter=\"{}\">", pages::adapter_label());
+    let host = pages::TicketHome::Host;
+    for (page, html) in [
+        ("chat", pages::chat(None, None)),
+        ("ticket", pages::ticket("acme-web", 7, None, None)),
+        (
+            "ticket_at",
+            pages::ticket_at(host, "acme-web", 7, None, None),
+        ),
+        ("milestones", pages::milestones("acme-web", None, None)),
+        ("releases", pages::releases("acme-web", None, None)),
+    ] {
+        assert!(html.contains(&body), "{page}: {html}");
+    }
+}
+
+/// The sign-in page's button names the adapter by the label handed in, as
+/// the person signs in with it.
+#[test]
+fn the_sign_in_page_names_the_entrys_label() {
+    crate::support::adapter();
+    let html = pages::signin("/auth/signin?back=%2F", None);
+    let button = format!("Sign in with {}</a>", pages::adapter_label());
+    assert!(html.contains(&button), "{html}");
+}
+
+/// The milestones page says it reads the adapter by its label while its
+/// script has not drawn yet.
+#[test]
+fn the_milestones_page_reads_the_adapter_by_its_label() {
+    crate::support::adapter();
+    let html = pages::milestones("acme-web", None, None);
+    let reading = format!(
+        "<div class=\"pad\">Reading {}.</div>",
+        pages::adapter_label()
+    );
+    assert_eq!(html.matches(&reading).count(), 2, "{html}");
+}
+
+/// The texts that name the adapter take its label, and the rest a fixed
+/// word: no line but a comment writes a provider's name in the files that
+/// hold them (industry's list, over the files of it that are here: the
+/// pages' templates and scripts, and the ticket page's parts).
+#[test]
+fn the_labelled_texts_name_no_provider() {
+    let mut named = Vec::new();
+    for (file, text) in [
+        ("ticket_parts.rs", include_str!("../../src/ticket_parts.rs")),
+        ("signin.html", include_str!("../../assets/signin.html")),
+        (
+            "milestones.html",
+            include_str!("../../assets/milestones.html"),
+        ),
+        ("milestones.js", include_str!("../../assets/milestones.js")),
+        (
+            "industry-ticket.render.js",
+            include_str!("../../assets/industry-ticket.render.js"),
+        ),
+        (
+            "industry-chat-queue.model.js",
+            include_str!("../../assets/industry-chat-queue.model.js"),
+        ),
+        (
+            "industry-chat-talk.model.js",
+            include_str!("../../assets/industry-chat-talk.model.js"),
+        ),
+    ] {
+        for (n, line) in text.lines().enumerate() {
+            if line.contains("GitHub") && !line.trim_start().starts_with("//") {
+                named.push(format!("{file}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(named.is_empty(), "{}:\n{}", named.len(), named.join("\n"));
+}
+
+/// The view site the frames below load from, and the version it serves.
+const VIEW_ORIGIN: &str = "http://plant-a-view.tehas";
+const VIEW_VERSION: &str = "0123456789abcdef";
+
+/// The frame of the annex `plant-a`'s plugin `room`, its view `room`.
+fn room_frame() -> pages::PluginFrame {
+    pages::PluginFrame {
+        name: "room".to_owned(),
+        origin: VIEW_ORIGIN.to_owned(),
+        version: VIEW_VERSION.to_owned(),
+        src: format!("{VIEW_ORIGIN}/_v/{VIEW_VERSION}/plugin/room/dist/view/room.html"),
+        annex: "plant-a".to_owned(),
+        view: "room".to_owned(),
+    }
+}
+
+/// A bar for `jules` that frames the room's view.
+fn framing_room() -> pages::Shell {
+    let frame = room_frame();
+    pages::Shell::bar(
+        Some("jules"),
+        vec![pages::MenuEntry {
+            label: "Room".to_owned(),
+            href: frame.src.clone(),
+            current: false,
+            view: Some(frame),
+        }],
+    )
+}
+
+/// The bar tells each framed view the annex its relay names, its view,
+/// the theme and the locale, and no factory, as the bar is no factory's;
+/// it loads the relay with the element, and hands the element nothing of
+/// the person (industry's test of the same name, over a bar built here in
+/// place of the one industry's view lists make).
+#[test]
+fn the_shell_bar_tells_each_framed_view_its_context_and_gives_it_the_relay() {
+    let page = pages::room(Some(&framing_room()));
+    let element = format!(
+        "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" \
+         src=\"{VIEW_ORIGIN}/_v/{VIEW_VERSION}/plugin/room/dist/view/room.html\" \
+         data-annex=\"plant-a\" view=\"room\" theme=\"{}\" locale=\"{}\" \
+         aria-label=\"Room\"></tehas-plugin-view>",
+        pages::VIEW_THEME,
+        pages::VIEW_LOCALE
+    );
+    assert!(page.contains(&element), "{page}");
+    for script in [assets::PLUGIN_VIEW_JS, assets::SHELL_RELAY_WIRE_JS] {
+        let tag = format!("<script type=\"module\" src=\"{script}\"></script>");
+        assert_eq!(page.matches(&tag).count(), 1, "{script}: {page}");
+    }
+    assert!(!page.contains(" part="), "{page}");
+    assert!(!page.contains("driver"), "{page}");
+    let plain = pages::room(Some(&pages::Shell::bar(Some("jules"), Vec::new())));
+    assert!(!plain.contains(assets::SHELL_RELAY_WIRE_JS), "{plain}");
+    assert!(!plain.contains("plugin-view"), "{plain}");
+    // The theme is the one the pages load, by its file's name, and the
+    // locale the pages' own lang.
+    assert_eq!(
+        format!("theme-{}.css", pages::VIEW_THEME),
+        interface_site::theme::THEME_NAME
+    );
+    assert!(
+        page.contains(&format!("<html lang=\"{}\">", pages::VIEW_LOCALE)),
+        "{page}"
+    );
+}
+
+/// A view an annex's plugin opens as a page is one frame the size of the
+/// page, told its annex, its view, the theme, the locale and the factory it
+/// was opened for, under its label; with no factory it is told none (from
+/// industry's view page test, over the page drawn here).
+#[test]
+fn a_view_page_frames_the_view_with_its_context() {
+    let frame = room_frame();
+    let bar = pages::Shell::bar(Some("jules"), Vec::new());
+    let html = pages::view_page(&frame, "Room", Some("acme-web"), Some(&bar));
+    let element = format!(
+        "<tehas-plugin-view class=\"plugin-page-view\" name=\"room\" \
+         src=\"{VIEW_ORIGIN}/_v/{VIEW_VERSION}/plugin/room/dist/view/room.html\" \
+         data-annex=\"plant-a\" view=\"room\" theme=\"{}\" locale=\"{}\" part=\"acme-web\" \
+         aria-label=\"Room\"></tehas-plugin-view>",
+        pages::VIEW_THEME,
+        pages::VIEW_LOCALE
+    );
+    assert_eq!(html.matches(&element).count(), 1, "{html}");
+    assert_eq!(html.matches("plugin-page-view").count(), 1, "{html}");
+    assert!(html.contains("<main class=\"plugin-page\">"), "{html}");
+    assert!(
+        html.contains("<title>Room · tehas industry</title>"),
+        "{html}"
+    );
+    assert!(html.contains("<header class=\"shell-bar\">"), "{html}");
+    // The bar frames nothing, so the page loads the element's script and
+    // the relay itself, once each.
+    for script in [assets::PLUGIN_VIEW_JS, assets::SHELL_RELAY_WIRE_JS] {
+        let tag = format!("<script type=\"module\" src=\"{script}\"></script>");
+        assert_eq!(html.matches(&tag).count(), 1, "{script}: {html}");
+    }
+    // Nothing of the person goes to the element.
+    let at = html.find("<tehas-plugin-view").unwrap();
+    let end = at + html[at..].find("</tehas-plugin-view>").unwrap();
+    assert!(!html[at..end].contains("jules"), "{html}");
+    let html = pages::view_page(&frame, "Room", None, Some(&bar));
+    assert!(html.contains("class=\"plugin-page-view\""), "{html}");
+    assert!(!html.contains(" part="), "{html}");
+    let html = pages::view_page(&frame, "Room", None, None);
+    assert!(!html.contains("shell-bar"), "{html}");
+    assert!(html.contains(assets::SHELL_RELAY_WIRE_JS), "{html}");
+}
+
+/// Where the bar frames a view already, it loads the element's script and
+/// the relay, and the view page does not load them a second time.
+#[test]
+fn a_view_page_under_a_framing_bar_loads_the_scripts_once() {
+    let frame = room_frame();
+    let html = pages::view_page(&frame, "Room", Some("acme-web"), Some(&framing_room()));
+    for script in [assets::PLUGIN_VIEW_JS, assets::SHELL_RELAY_WIRE_JS] {
+        let tag = format!("<script type=\"module\" src=\"{script}\"></script>");
+        assert_eq!(html.matches(&tag).count(), 1, "{script}: {html}");
+    }
+    assert_eq!(html.matches("plugin-page-view").count(), 1, "{html}");
+    assert_eq!(html.matches("shell-nav-view").count(), 1, "{html}");
+}
+
+/// What a view page is given goes on it as text.
+#[test]
+fn a_view_page_writes_what_it_is_given_as_text() {
+    let bad = "\"><b>'&";
+    let text = "&quot;&gt;&lt;b&gt;&#39;&amp;";
+    let frame = pages::PluginFrame {
+        name: bad.to_owned(),
+        origin: bad.to_owned(),
+        version: bad.to_owned(),
+        src: bad.to_owned(),
+        annex: bad.to_owned(),
+        view: bad.to_owned(),
+    };
+    let html = pages::view_page(&frame, bad, Some(bad), None);
+    assert!(html.contains(text), "{html}");
+    assert!(!html.contains(bad), "{html}");
+    assert!(!html.contains("{{") && !html.contains("{%"), "{html}");
+}
+
+/// The relay's script is served by its hashed name, and the theme holds the
+/// rules of a view opened as a page.
+#[test]
+fn the_relay_is_served_and_the_theme_sizes_a_view_page() {
+    let (kind, bytes) = pages::asset(assets::SHELL_RELAY_WIRE_JS).unwrap();
+    assert_eq!(kind, "text/javascript; charset=utf-8");
+    assert_eq!(bytes, include_bytes!("../../assets/shell-relay.wire.js"));
+    assert!(pages::hashed(assets::SHELL_RELAY_WIRE_JS));
+    let (_, css) = pages::asset(assets::THEME_INDUSTRY_CSS).unwrap();
+    let css = std::str::from_utf8(css).unwrap();
+    assert!(css.contains(".plugin-page {"), "{css}");
+    assert!(css.contains(".plugin-page-view {"), "{css}");
 }
