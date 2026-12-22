@@ -5,6 +5,13 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.6] (2026-12-22)
+
+The pages take the last changes industry 2.2 made to them: the adapter named
+by its label, the shell that frames an annex's view and relays its calls,
+and the Milestones page's reason for a refusal. The program starts, and the
+internal API has its client.
+
 - **The internal API has its client: `crates/inside`, with `crates/fake-industry`**
   (N2a, tehas-app/tehas-interface#105): the calls to industry's
   `ui.sock` for endpoints 1 to 8, 30 and 32 — `hello`, the public
@@ -36,6 +43,35 @@ Interface begins with this release; there is nothing before it.
   `ui-program` (docs/plans/2026-12-15-interface-program.md, 5.1). The flag
   machinery stays: the record is empty, the tests hold, and the next
   feature this repository takes writes a spec again.
+- **The pages name the adapter by the label industry hands in**, as
+  industry 2.2's own pages do: the body's `data-adapter` that the scripts
+  read, the sign-in button, the queue's, the milestones' and the ticket
+  page's words. Industry names it once with
+  `pages::set_adapter(label, web_host)`, beside `set_version`, from its
+  shipped entry; until it does, the pages say "the adapter". A ticket's
+  links out are checked by `ticket_parts::item_url` on that web host, by
+  the rule of the ports' item page reader, in place of `github_url` on
+  github.com (`item_url_on` takes the host as an argument).
+- **The shell frames an annex's view and relays its calls**, as industry's
+  workshop does from v2.1.1 (Obeya's room, tehas-app/tehas-industry#2586
+  and tehas-app/tehas-industry#2587). `PluginFrame` gains `annex` and
+  `view`; the bar tells each framed `<tehas-plugin-view>` its annex
+  (`data-annex`), its view, the theme (`VIEW_THEME`) and the locale
+  (`VIEW_LOCALE`), and loads `shell-relay.wire.js`
+  (`assets::SHELL_RELAY_WIRE_JS`), which sends a view's calls to the
+  landing site's `/relay/<annex>/` route as the person. `pages::view_page`
+  draws a view an annex opens as a page, one frame the size of the page,
+  with the theme's new `plugin-page` rules. The program's bar fills the
+  two new fields from the view it frames. The relay, `view.html` and the
+  relay's Node test are new files that the recorded industry commit does
+  not hold yet.
+- **The Milestones page says a refusal's title as its reason**, as
+  industry's does from v2.1.1 (tehas-app/tehas-industry#2952): a read that
+  comes back as a refusal in the one problem shape carries its reason in
+  `title`, and a person whose sign-in ended saw an empty page. The page now
+  says the title, the older `error` text when there is none, and the
+  status when it has neither. Its new Node test loads the page against a
+  stand-in server.
 
 ## [2.3.0-alpha.5] (2026-12-15)
 
