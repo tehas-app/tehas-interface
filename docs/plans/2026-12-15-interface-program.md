@@ -486,10 +486,10 @@ reads anything for the page:
   longer `yes`. The checks are five seconds apart, and a call that is not
   answered in ten seconds counts as `unsure`. For a signed-in person `known` is
   asked after that, with the same limit. So the stream ends 25 seconds at the
-  most after industry stops saying `yes`. It is up to 35 seconds when that
-  happens while the stream begins, since three reads stand between the question
-  of the gate and the beginning and the first check is five seconds after it, or
-  while a slow `yes` is under way. Industry itself may say `yes` for up to five
+  most after industry stops saying `yes`, or 30 when a slow `yes` was under way.
+  When that happens while the stream begins it is up to 65 seconds: ten for the
+  `yes` of the gate, 30 for the three reads behind it, five to the first check,
+  and 20 for what that asks. Industry itself may say `yes` for up to five
   minutes from what it kept. The session is looked at beside these questions and
   waits for none of them.
 - The landing page, `/usage.json` and `/live` are of the whole industry and

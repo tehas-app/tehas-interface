@@ -5,6 +5,180 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.8] (2026-12-23)
+
+The Interface's own program signs people in through its industry, and an annex
+in its frame too. It shows a factory's pages to whoever may read that factory's
+repository, draws the page of a view that an annex opens as a page, and says how
+old its numbers are and what failed since. Every press names the person its page
+was drawn for. It needs an industry that answers the calls named below, and the
+crates' interface changes.
+
+- The client has the calls that sign a person in and out, 25 to 29
+  (tehas-app/tehas-interface#106): the provider's address, the person for a
+  code, whether somebody may read a factory's repository, the sign-out, and
+  the code for an annex's page. The program gets a login and a random handle,
+  never the person's token. Each call goes out once and has a time limit, and
+  no error or log line shows what was sent.
+- A person signs in to the program through industry
+  (tehas-app/tehas-interface#112): it asks industry for the provider's address
+  and hands it the code, and keeps a login and industry's random handle, never
+  a token. When industry refuses or does not answer, a page says so in a
+  sentence, with a link to begin again.
+- A session ends 24 hours after its sign-in at the latest, and earlier when the
+  sign-in ends at the provider or after 12 hours without a request on any of
+  the sites. A restart of the program ends every session. An open live stream
+  ends with its session, and so does a hand-off to another site that is still
+  under way.
+- A sign-out ends the session of the browser's cookie, and every session on the
+  other sites that comes from the same sign-in, whatever industry answers. When
+  a browser that has a session on a site signs in there again, the old session
+  ends in the same way.
+- When industry answers that the provider no longer takes a person's sign-in,
+  the session it was asked about ends, with that person's older ones in all
+  their browsers. One they signed in to later stays until the same is said of
+  it or of a later one, and for 24 hours after its sign-in at the most.
+- The program tells industry once of each handle that has no session left. It
+  does not tell it again when industry does not answer, and a restart tells it
+  nothing.
+- On https the session cookie has the `__Host-` prefix on every site. A sign-in
+  under way is held by the browser, and is good for one way back. Two tabs that
+  sign in at once share its cookie, and the last answer to reach the browser
+  says what is in it: one of the two may have to begin again.
+- A sign-in that is refused leaves one line in the program's log, with the step
+  it came to or the status industry answered. No code, state, handle, login or
+  address is in it.
+- The program does not start when the origins industry names do not agree with
+  one another, or are http under a suffix of more than one label.
+- What the crates offer changes with it.
+  - tehas-interface-auth, gone: `Failed`, `Person::token`, `Auth::names`,
+    `Auth::pending`, `host_names`, `host_site_cookie` and
+    `clear_host_site_cookie`.
+  - tehas-interface-auth, changed: `Person::new` takes the login, industry's
+    handle and the end of the sign-in at the provider. `Auth::start` asks for
+    no link and answers a `Start`. `session_of` takes the site too. `Exchange`
+    has an async `link`, whose state is a `Secret`, and a new `sign_out`, which
+    answers a `Told`. `Given` has a new field, `log`. `SignIn::gate` and
+    `SignIn::person` are called on an `Arc`. `Auth::end_login` takes the
+    `Person` a call was made for. The session's cookie lasts `SESSION_MAX`, not
+    `IDLE`.
+  - tehas-interface-auth, new: `SESSION_MAX`, `Person::handle`,
+    `Auth::dropped`, `Auth::sweep`, `SignIn::end_login`, `SignIn::sweep`,
+    `cookie_names`, `Start`, `Told`, `Log` and the module `names`;
+    `SignIn::session` and `SignIn::alive` are public.
+  - tehas-interface-inside: `Inside::sign_in_link` takes the code host's web
+    host, `SignedIn` has `ends_at`, and `PersonHandle::expose` is public.
+  - tehas-interface-model: `Exchanged` has `ends_at`.
+  - tehas-interface-pages: `signin_failed` is new.
+  - tehas-interface-program: `Refusing` and `refusing` are gone, and `Industry`
+    and `through_industry` stand in their place. `call_for` is new. `Mount` has
+    no `obeya`, and its `exchange` is made from the `hello` of each start.
+- In the program a factory's pages follow its repository, as in industry 2.2
+  (tehas-app/tehas-interface#142). Anyone may read the page of a public
+  repository's factory, its token numbers and its live stream, signed in or not.
+  Of a private one only who may read the repository gets them: another signed-in
+  person reads that their account cannot, and who is not signed in is asked to
+  sign in, as on every other page. When it cannot be found out, no page answers,
+  also for a factory whose repository industry does not know just now.
+  A ticket's data and events, and every press, still want a sign-in.
+- The shell's bar names a signed-in person only the factories they may read, and
+  the page of an annex's view answers for any other as for a factory that does
+  not exist.
+- The program asks industry each time and keeps no answer. An open live stream
+  of a factory ends within seconds once industry no longer says yes. When
+  industry answers slowly or not at all it ends within 30 seconds, or within 65
+  when that happens while the stream begins.
+- In tehas-interface-inside a read ends after ten seconds without its whole
+  answer, as an industry that is not answering. A stream has that limit until it
+  begins. The public family has none.
+- A read of the annexes that fails is in the program's log by its kind, once per
+  change and at most every ten minutes.
+- An answer that the provider no longer takes a person's sign-in counts only
+  while a session of that sign-in is still open. A sign-out in one browser no
+  longer ends that person's older session in another when such an answer is under
+  way. In tehas-interface-auth `Auth::end_login_in` is new, and
+  `SignIn::end_login` ends nothing for a person with no session left.
+- A press names the person its page was drawn for
+  (tehas-app/tehas-interface#149). When somebody else has signed in to the same
+  browser since, in another tab, the press does nothing: the page says who is
+  signed in now and keeps what was typed. It holds for the chat, the ticket page
+  and its logbook box, the milestones, and an annex's view framed in a page. A
+  page that was open during the update works as before.
+- The program's pages say how old the token use is and what failed since, as
+  industry's own page does (tehas-app/tehas-interface#151): that the gate gives
+  no answer any more, that the token use or millwright's activity was not read
+  yet, and that the activity did not read the last time, with the rows of the
+  last good read under it. Industry is no longer named for a failure that is not
+  its own.
+- When a call behind a page fails, neither the page nor its stream nor the log
+  line about it has the error's own text, only a sentence by its kind. It could
+  hold a value of the answer, or the path of the socket. A program that cannot
+  start still logs why.
+- Numbers of which industry does not say how old they are are drawn with no age,
+  and not as read just now.
+- With a gate that works the pages have the graph of the tokens of each second
+  and their mean from the first drawing on, and it stays when the panel is
+  swapped. An open live stream reads the other numbers again every 15 seconds,
+  also while the seconds come.
+- In the internal API the calls 3 and 6 can say when the last try failed and of
+  what kind it was, never its text, and 3 can have the last line of the seconds
+  in `live_line`. An industry that sends none of this is drawn as before. In
+  tehas-interface-model the module `reading`, `usage::Sent` and
+  `usage::sent_line` are new, and in tehas-interface-inside `usage` and
+  `activity` answer a `Reading`, so `UsageRead` has lost `age` and has `live`.
+- An annex signs a person in inside its frame through the program
+  (tehas-app/tehas-interface#112): `/auth/frame` asks industry for the one-use
+  code and posts it to the origin it was asked with, and to no other. Industry
+  says whose origin that is, and its refusal is shown as it says it, but for one
+  that holds the origin or the challenge. Whoever is not signed in signs in first
+  and comes back to the same page. The origin and the challenge each have to be
+  there once and whole.
+- The program passes `/annex/<name>/` on to industry for every annex, not for
+  Obeya alone, and from the landing site alone, where industry answers it. A
+  name of another shape is a path nobody knows.
+- The Room page speaks of any annex, not of Obeya alone.
+- What the crates offer changes with it.
+  - tehas-interface-auth, gone: `Seat`, `Served`, `challenge`,
+    `SignIn::take_frame`, `Given::obeya`, and of `Auth` `frame_code`,
+    `frame_take`, `frame_person`, `frame_alive` and `frame_end`. Industry keeps
+    the codes and sessions of frames.
+  - tehas-interface-auth, new: `Exchange::frame`, which every `Exchange` has to
+    have, and its answer, `Framed`.
+- `hello` can name the addresses the people's proxy connects from, as
+  `proxies` (tehas-interface-model: `Hello` has the new field). It is
+  optional, and read and kept, not used yet.
+- The table of the pages' routes says what industry 2.2 says about who may see
+  a page (tehas-app/tehas-interface#139). A page or file of one factory follows
+  its repository, a new word in the table: anyone may read it while the
+  repository is public, but for a ticket's data and events, which ask for a
+  sign-in, and its readers alone while it is private. The releases follow it
+  too and are no longer open to all. Every press of a person still needs a
+  sign-in. The page of one annex view, `/v/<part>/<view>`, is in the table.
+  This changes what the crates offer: `Audience::FollowsRepository` in
+  tehas-interface-routes and `Handler::ViewPage` in tehas-interface-pages.
+- Two refusals of a sign-in no longer name GitHub or leave the subject open, as
+  in industry 2.2: "the sign-in's answer holds no code" and "the sign-in's
+  answer of who signed in has no login".
+- The program draws the page of a view that an annex's plugin opens as a page,
+  `/v/<annex>/<view>`, as industry 2.2 does (tehas-app/tehas-interface#139).
+  It asks for a sign-in and nobody may frame it. It may frame the files of
+  that plugin and of the views its bar frames, no others. The bar no longer
+  frames such a view: it links to its page, once for each factory the annex is
+  on for. For that the internal API's list of annexes (endpoint 30) says which
+  factories those are, in a field that must be there (`factories` of
+  tehas-interface-model's `Annex`). An answer without it does not read, and then
+  no view is shown.
+- No file of an annex's view over 16 MiB is read or served, and a view list
+  that leaves out many views, or others each time, is reported in a few lines
+  at most every ten minutes, both as in industry 2.2.
+- A site of tehas-interface-server can be told whose factory it is
+  (`Site::of_factory`), so that it serves the table of a factory's own ticket
+  site, whose paths name no factory. `build` of tehas-interface-routes refuses
+  a route that follows its repository on anything but `GET`, and its error is
+  now `BadCore`; such a route of a view is left out, with
+  `Reason::FollowsNotGet`. The views crate's `PluginView` has a new field,
+  `page`, and the crate has `LARGEST` and `serves_version`.
+
 ## [2.3.0-alpha.7] (2026-12-23)
 
 Two parts leave the pages, as 2.3 drops them: the achievements panel and the
