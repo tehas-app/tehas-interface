@@ -38,19 +38,20 @@ use super::{Answer as Line, free_port, hello, hold_problem, wait_for};
 const NOW: i64 = 1_800_000_000;
 /// The landing's host and the annex's view site, as the release's
 /// `hello` names them.
-const LANDING: &str = "industry.example";
+pub(super) const LANDING: &str = "industry.example";
 const VIEW_HOST: &str = "green-view.example";
 /// The annex of the fixture and of the copies: the same one `hello`
 /// names a view site for.
-const ANNEX: &str = "green";
+pub(super) const ANNEX: &str = "green";
 /// The tag the fixture pins the annex at, and the plugin of its copy.
-const PINNED: &str = "v1.1.0-beta.2";
-const PLUGIN: &str = "room";
+pub(super) const PINNED: &str = "v1.1.0-beta.2";
+pub(super) const PLUGIN: &str = "room";
 
 /// The view's page, which loads its script by a relative URL, and its
 /// script, which imports another by a relative URL (the bytes U2a's own
 /// copies are made of, held at the same names).
-const PAGE: &[u8] = b"<!doctype html>\n<script type=\"module\" src=\"./app.js\"></script>\n";
+pub(super) const PAGE: &[u8] =
+    b"<!doctype html>\n<script type=\"module\" src=\"./app.js\"></script>\n";
 const APP: &[u8] = b"import { room } from \"../main.js\";\nimport \"./lib/util.js\";\n";
 const UTIL: &[u8] = b"export {};\n";
 const SCRIPT: &[u8] = b"export const room = 1;\n";
@@ -85,7 +86,7 @@ fn hello_at(port: u16) -> Value {
 
 /// The fixture as the unit keeps it: endpoint 30's answer, one annex,
 /// served and pinned.
-fn fixture(name: &str) -> Value {
+pub(super) fn fixture(name: &str) -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
     let text = std::fs::read_to_string(format!("{path}{name}"))
         .unwrap_or_else(|e| panic!("no fixture {name}: {e}"));
@@ -114,10 +115,10 @@ fn hex(bytes: &[u8]) -> String {
 /// A fresh, empty directory under the temp dir, removed with all it
 /// holds when the value drops (the shape the views crate's tests use,
 /// so a test leaves nothing behind whether it passes or panics).
-struct TestDir(PathBuf);
+pub(super) struct TestDir(PathBuf);
 
 impl TestDir {
-    fn new(prefix: &str) -> TestDir {
+    pub(super) fn new(prefix: &str) -> TestDir {
         static NEXT: AtomicI64 = AtomicI64::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("{prefix}-{}-{n}", std::process::id()));
@@ -126,7 +127,7 @@ impl TestDir {
         TestDir(path)
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -148,7 +149,7 @@ fn copy_in(dir: &Path) -> PathBuf {
 /// The same, with the manifest of the caller's word: the two-view
 /// ordering case lays the same copy with [`MANIFEST_TWO`], and the
 /// bytes it is vouched by move with the manifest they name.
-fn copy_in_manifest(dir: &Path, manifest: &'static [u8]) -> PathBuf {
+pub(super) fn copy_in_manifest(dir: &Path, manifest: &'static [u8]) -> PathBuf {
     let copy = dir.join(ANNEX);
     let room = copy.join("plugin").join(PLUGIN);
     for (p, bytes) in FILES {
@@ -193,7 +194,7 @@ fn set_body(manifest: &[u8]) -> String {
 
 /// The version `room` is served under: the first 16 hex digits of its
 /// package digest in the set beside the copy.
-fn version(manifest: &[u8]) -> String {
+pub(super) fn version(manifest: &[u8]) -> String {
     hex(index_body(manifest).as_bytes())[..16].to_owned()
 }
 
@@ -251,21 +252,29 @@ impl Exchange for Provider {
 /// over a recording fake industry shown its `hello`, the endpoint-30
 /// fixture and the reads the bar's page asks, and over a temp folder
 /// holding the annex's copy with its set beside it.
-struct Seated {
+pub(super) struct Seated {
     port: u16,
-    fake: FakeIndustry,
+    pub(super) fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
 }
 
 impl Seated {
     /// Start against the copies in `copies`.
-    async fn start(copies: &Path) -> Seated {
+    pub(super) async fn start(copies: &Path) -> Seated {
+        Seated::with(copies, &["acme"], Answer::json(&fixture("annexes.json"))).await
+    }
+
+    /// The same, where `hello` names `factories` as the ones with a chat and
+    /// endpoint 30 answers `annexes`.
+    pub(super) async fn with(copies: &Path, factories: &[&str], annexes: Answer) -> Seated {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
-            fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
-            fake.record("GET", "/v1/annexes", Answer::json(&fixture("annexes.json")));
+            let mut hello = hello_at(port);
+            hello["factories"] = json!(factories);
+            fake.record("GET", "/v1/hello", Answer::json(&hello));
+            fake.record("GET", "/v1/annexes", annexes.clone());
             // The reads the bar's pages ask, the same bytes the pages
             // tests seat the fake with.
             fake.record(
@@ -335,7 +344,13 @@ impl Seated {
 
     /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
     /// closed at the answer.
-    async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+    pub(super) async fn ask(
+        &self,
+        host: &str,
+        method: &str,
+        path: &str,
+        with: &[(&str, &str)],
+    ) -> Got {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port))
             .await
             .expect("no people's listener");
@@ -382,7 +397,7 @@ impl Seated {
         }
     }
 
-    async fn get(&self, host: &str, path: &str, with: &[(&str, &str)]) -> Got {
+    pub(super) async fn get(&self, host: &str, path: &str, with: &[(&str, &str)]) -> Got {
         self.ask(host, "GET", path, with).await
     }
 
@@ -392,7 +407,7 @@ impl Seated {
     }
 
     /// Ask it to stop, and hold it to the answer: a clean end.
-    async fn stop(mut self) {
+    pub(super) async fn stop(mut self) {
         let _ = self.stop.take().expect("already stopped").send(());
         let life = self.life.take().expect("already stopped");
         life.await
@@ -402,7 +417,7 @@ impl Seated {
     }
 
     /// A whole sign-in on the landing: the session cookie it set.
-    async fn sign_in(&self, code: &str) -> String {
+    pub(super) async fn sign_in(&self, code: &str) -> String {
         let got = self.get(LANDING, "/auth/signin?back=%2F", &[]).await;
         assert_eq!(got.status, 303, "the button redirects: {}", got.text());
         let location = got.header("location").unwrap_or_default().to_owned();
@@ -462,21 +477,21 @@ fn dechunk(bytes: &[u8]) -> Vec<u8> {
 
 /// One answer of the listener: the status, every header in its order,
 /// and the body as bytes.
-struct Got {
-    status: u16,
-    headers: Vec<(String, String)>,
-    bytes: Vec<u8>,
+pub(super) struct Got {
+    pub(super) status: u16,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) bytes: Vec<u8>,
 }
 
 impl Got {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub(super) fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
     }
 
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         String::from_utf8_lossy(&self.bytes).into_owned()
     }
 

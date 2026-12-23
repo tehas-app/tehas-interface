@@ -1,9 +1,10 @@
 //! The pages of a people's site (N3a, the design's 1: the pages are the
 //! Interface's, the state is industry's). What the gate lets through on a
 //! known site is no longer the 501 of a site without pages: the site's
-//! route table answers it, and the unit's seven handlers answer from
-//! there — the landing page, the room's stub, `usage.json`, the landing's
-//! live stream, a factory's page, its usage file, and its live stream.
+//! route table answers it, and eight handlers answer from there — the
+//! landing page, the room's stub, `usage.json`, the landing's live stream,
+//! a factory's page, its usage file, its live stream, and the page of a
+//! view a plugin opens as a page.
 //!
 //! Every word a person reads here is the pages crate's, copied from
 //! industry: the handlers draw with `pages` and the panels, and the
@@ -18,7 +19,8 @@
 //! The checks a handler keeps are the ones the route table names beside
 //! its [`Handler`]: the factory's page, usage and stream answer 404 for a
 //! name that is no factory of `known`, plain as industry's `not_found`
-//! answers it; and a `GET` path no route of the site takes is what
+//! answers it; the page of a view answers 404 as [`crate::view_page`]
+//! says; and a `GET` path no route of the site takes is what
 //! industry's otherwise answers it — a page's plain "Not found.", a call
 //! path's the same said as a problem (#2093). A method a path does not
 //! name is never a route of it, so it is not found too: 404 and never
@@ -58,6 +60,8 @@ use tehas_interface_views::annex_view;
 use tehas_interface_views::view_lists::PluginView;
 
 use crate::serve::State;
+use crate::view_page::page_links;
+use crate::views::Read;
 
 /// How long a live stream may go without a line of the gate before the
 /// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
@@ -71,9 +75,10 @@ const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; i
 
 /// The pages this unit lands: the landing page, the room's stub,
 /// `usage.json`, the landing's live stream, a factory's page, its usage
-/// file, and its live stream. Every other handler of the table waits for
-/// its unit — N3b's presses and milestone pages, N5's ticket and chat
-/// pages, N6's and N8's sign-in and sender routes — and the 501 says so.
+/// file, its live stream, and the page of a view a plugin opens as a page.
+/// Every other handler of the table waits for its unit — N3b's presses and
+/// milestone pages, N5's ticket and chat pages, N6's and N8's sign-in and
+/// sender routes — and the 501 says so.
 fn landed(handler: Handler) -> bool {
     matches!(
         handler,
@@ -84,6 +89,7 @@ fn landed(handler: Handler) -> bool {
             | Handler::FactoryPage
             | Handler::FactoryUsage
             | Handler::FactoryLive
+            | Handler::ViewPage
     )
 }
 
@@ -174,8 +180,16 @@ pub(crate) async fn dispatch(
         Handler::FactoryPage => factory_page(state, &path, login.as_deref(), binds).await,
         Handler::FactoryUsage => factory_usage(state, binds).await,
         Handler::FactoryLive => factory_live(state, last_event_id, binds).await,
+        Handler::ViewPage => {
+            let [part, view] = binds.as_slice() else {
+                return not_found();
+            };
+            let query = request.uri().query().unwrap_or("");
+            let login = login.as_deref();
+            Ok(crate::view_page::view_page(state, part, view, query, login).await)
+        }
         // `landed` filtered every other handler out above.
-        _ => unreachable!("only the unit's seven handlers reach here"),
+        _ => unreachable!("only the handlers that have landed reach here"),
     };
     match answer {
         Ok(answer) => unless_held(if_none_match.as_ref(), answer),
@@ -581,13 +595,24 @@ fn ticket_links(state: &State, known: &Known) -> TicketLinks {
 /// industry that does not answer the annexes is none too — the page
 /// draws without frames, never stopped by a read that did not come
 /// (the design's 2.6, rule 4). The keeper says each fault once.
-async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView> {
+pub(crate) async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Plugins {
     if login.is_none() {
-        return Vec::new();
+        return Plugins {
+            read: Read::new(Default::default()),
+            views: Vec::new(),
+        };
     }
     let read = crate::views::read(state).await;
     let copies = crate::views::Copies::new(&state.copies, &read);
-    state.views.plugin_views(&read, &copies)
+    let views = state.views.plugin_views(&read, &copies);
+    Plugins { read, views }
+}
+
+/// The plugin views a page's bar is drawn from, and the read of the annexes
+/// they came of, so one page asks one answer of both.
+pub(crate) struct Plugins {
+    pub(crate) read: Read,
+    pub(crate) views: Vec<PluginView>,
 }
 
 /// The shell's bar over the unit's pages (industry's `shell_bar`, over
@@ -603,8 +628,15 @@ async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView
 /// `shell_entries` with the chat pages (N3b): until that table is the
 /// program's, the core's run keeps its own order and the views follow
 /// it, ordered among themselves as industry's sort of them orders them
-/// — order, annex, then the plugin before its view's id.
-fn bar(state: &State, path: &str, login: Option<&str>, views: &[PluginView]) -> pages::Shell {
+/// — order, annex, then the plugin before its view's id. A view its manifest
+/// opens as a page is linked and not framed ([`page_links`]).
+pub(crate) fn bar(
+    state: &State,
+    path: &str,
+    login: Option<&str>,
+    plugins: &Plugins,
+) -> pages::Shell {
+    let views = &plugins.views;
     let mut menu = vec![("Industry".to_owned(), "/".to_owned())];
     if login.is_none() {
         menu.push(("Sign in".to_owned(), "/signin".to_owned()));
@@ -673,7 +705,7 @@ fn bar(state: &State, path: &str, login: Option<&str>, views: &[PluginView]) -> 
             }),
         });
     }
-    pages::Shell::bar(login, entries)
+    pages::Shell::bar(login, page_links(state, entries, plugins, path))
 }
 
 /// A factory the page cannot tell known from unknown because industry
@@ -706,10 +738,17 @@ fn ok<T>(read: Result<T, InsideError>) -> Result<Option<T>, InsideError> {
 /// views crate's own [`annex_view::scope`], the one way that path is
 /// built (N5).
 fn shell_policy(shell: &pages::Shell) -> String {
-    let paths: BTreeSet<String> = shell
-        .entries
-        .iter()
-        .filter_map(|e| e.view.as_ref())
+    framing_policy(shell.entries.iter().filter_map(|e| e.view.as_ref()))
+}
+
+/// [`POLICY`] with a `frame-src` naming the plugin path of each of
+/// `frames`, as [`shell_policy`] says, for a page that frames views beside
+/// its bar's (industry's `framing_policy`).
+pub(crate) fn framing_policy<'f>(
+    frames: impl IntoIterator<Item = &'f pages::PluginFrame>,
+) -> String {
+    let paths: BTreeSet<String> = frames
+        .into_iter()
         .map(|v| annex_view::scope(&v.origin, &v.version, &v.name))
         .collect();
     if paths.is_empty() {
@@ -722,7 +761,7 @@ fn shell_policy(shell: &pages::Shell) -> String {
 /// A page with `policy`: the workshop's headers, the policy, and an
 /// entity tag of its bytes, so `no-cache` costs a 304 and no body while
 /// the page reads the same (industry's `page_under` and `tag_of`).
-fn page_under(policy: &str, body: String) -> Response {
+pub(crate) fn page_under(policy: &str, body: String) -> Response {
     let tag = tag_of(body.as_bytes());
     let policy = HeaderValue::from_str(policy).unwrap_or(HeaderValue::from_static(POLICY));
     let mut answer = answered(StatusCode::OK, "text/html; charset=utf-8", body);
@@ -790,7 +829,7 @@ fn json_answer(v: &serde_json::Value) -> Response {
 
 /// A page's plain 404, as industry's `not_found` answers it: the two
 /// words and nothing else, with the workshop's headers.
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     answered(
         StatusCode::NOT_FOUND,
         "text/plain; charset=utf-8",

@@ -3,7 +3,7 @@
 use tehas_interface_routes::Kind::{AnnexView, Core, Door};
 use tehas_interface_routes::Method::{Get, Head, Post};
 use tehas_interface_routes::{
-    Audience, DoorRule, Methods, Prefix, Reason, Registration, Table, build,
+    Audience, BadCore, DoorRule, Methods, Prefix, Reason, Registration, Table, build,
 };
 
 use crate::{part, route};
@@ -161,6 +161,37 @@ fn a_door_keeps_the_documents_rules() {
     assert_eq!(table(&set).routes(), [good]);
 }
 
+/// Whoever presses is a person, so a route that may be open to anyone is for
+/// `GET` alone: the core's own is a mistake, and a view's is left out.
+#[test]
+fn a_route_that_follows_its_repository_is_for_get_alone() {
+    let follows = |kind, part, methods| Registration {
+        audience: Audience::FollowsRepository,
+        methods,
+        ..route(kind, part, "/f/{factory}", &[])
+    };
+    let get = Methods::from_iter([Get]);
+    for methods in [
+        Methods::Any,
+        Methods::from_iter([Post]),
+        Methods::from_iter([Get, Post]),
+        Methods::from_iter([Get, Head]),
+        Methods::Only([].into()),
+    ] {
+        let core = follows(Core, "industry", methods.clone());
+        let said = build([core.clone()]).unwrap_err();
+        assert_eq!(said, BadCore::FollowsNotGet(Box::new(core)));
+        assert!(said.to_string().contains("not for GET alone"), "{said}");
+        let t = table(&[follows(AnnexView, "obeya", methods)]);
+        assert_eq!(t.routes(), []);
+        assert_eq!(t.dropped()[0].reason, Reason::FollowsNotGet);
+    }
+    for (kind, part) in [(Core, "industry"), (AnnexView, "obeya")] {
+        let good = follows(kind, part, get.clone());
+        assert_eq!(table(std::slice::from_ref(&good)).routes(), [good]);
+    }
+}
+
 #[test]
 fn one_that_is_out_anyway_takes_nobody_with_it() {
     let t = table(&[
@@ -288,7 +319,9 @@ fn a_nested_core_route_that_can_be_missed_may_not_be_stricter() {
         assert!(said.to_string().contains("lets in more people"), "{said}");
         // A word is never missed, and nor is a method the wider has not.
         assert!(set("/files/all", strict, wide, &[Get]).is_ok());
-        assert!(set("/files/{name}", strict, wide, &[Post]).is_ok());
+        if wide != follows {
+            assert!(set("/files/{name}", strict, wide, &[Post]).is_ok());
+        }
     }
     for (nested, wide) in [
         (public, signed_in),

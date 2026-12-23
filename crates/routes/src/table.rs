@@ -7,7 +7,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::prefix::{Shape, is_plain};
-use crate::{DoorRule, Kind, Part, Prefix, Registration};
+use crate::{Audience, DoorRule, Kind, Method, Methods, Part, Prefix, Registration};
 
 /// The routes of one site in order, and what was left out of them. Only
 /// [`build`] makes one, so every table keeps the rule.
@@ -34,6 +34,8 @@ pub enum Reason {
     Outside,
     /// A door that breaks a rule of the door document.
     NotADoor { rule: DoorRule },
+    /// A view's route that follows its repository on more than `GET`.
+    FollowsNotGet,
     /// A core route is there.
     Core { prefix: Prefix },
     /// Another registration of a part is there, and it is dropped too. The
@@ -46,6 +48,16 @@ pub enum Reason {
 /// person, and can be missed for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreClash(pub Box<(Registration, Registration)>);
+
+/// A mistake among the core's own routes, for which [`build`] makes no table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BadCore {
+    /// Two of them may not stand together.
+    Clash(CoreClash),
+    /// This one follows its repository ([`Audience::FollowsRepository`]) and
+    /// is not for `GET` alone, so that a press could come from nobody.
+    FollowsNotGet(Box<Registration>),
+}
 
 /// The route that answers a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,7 +76,7 @@ struct Entry<'a> {
 
 /// The table of a set of registrations of one site, by the rule on the
 /// crate's page. It refuses a set only for a mistake among the core's routes.
-pub fn build(set: impl IntoIterator<Item = Registration>) -> Result<Table, CoreClash> {
+pub fn build(set: impl IntoIterator<Item = Registration>) -> Result<Table, BadCore> {
     // In a set the same registration twice is one, and the order is the
     // table's, not the input's.
     let set: BTreeSet<Registration> = set.into_iter().collect();
@@ -73,9 +85,13 @@ pub fn build(set: impl IntoIterator<Item = Registration>) -> Result<Table, CoreC
         shape: is.prefix.shape(),
     });
     let (core, parts): (Vec<_>, Vec<_>) = entries.partition(|e| e.is.kind == Kind::Core);
+    if let Some(e) = core.iter().find(|e| follows_not_get(e.is)) {
+        return Err(BadCore::FollowsNotGet(Box::new(e.is.clone())));
+    }
     for (i, a) in core.iter().enumerate() {
         if let Some(b) = core[i + 1..].iter().find(|b| core_clash(a, b)) {
-            return Err(CoreClash(Box::new((a.is.clone(), b.is.clone()))));
+            let two = Box::new((a.is.clone(), b.is.clone()));
+            return Err(BadCore::Clash(CoreClash(two)));
         }
     }
 
@@ -123,10 +139,21 @@ fn core_clash(a: &Entry, b: &Entry) -> bool {
     a.is.methods.meet(&b.is.methods) && (a.shape == b.shape || missed())
 }
 
+/// Whether a route follows its repository, which may be open to anyone, and
+/// is not for `GET` alone.
+fn follows_not_get(r: &Registration) -> bool {
+    let get = Methods::from_iter([Method::Get]);
+    r.audience == Audience::FollowsRepository && r.methods != get
+}
+
 /// Why a part's registration is not where, or what, its kind may be.
 fn not_at_home(r: &Registration) -> Option<Reason> {
     if r.kind != Kind::Door {
-        return r.prefix.near_doors().then_some(Reason::Outside);
+        return if r.prefix.near_doors() {
+            Some(Reason::Outside)
+        } else {
+            follows_not_get(r).then_some(Reason::FollowsNotGet)
+        };
     }
     if !r.prefix.at_door_of(&r.part) {
         return Some(Reason::Outside);
@@ -178,6 +205,7 @@ impl fmt::Display for Dropped {
         match &self.reason {
             Reason::Outside => f.write_str("it is not a place of its own"),
             Reason::NotADoor { rule } => write!(f, "it {rule}"),
+            Reason::FollowsNotGet => f.write_str(FOLLOWS_NOT_GET),
             Reason::Core { prefix } => write!(f, "the core has {prefix}"),
             Reason::Part { part, prefix } => {
                 write!(f, "it clashes with {prefix} of {part}, left out too")
@@ -185,6 +213,26 @@ impl fmt::Display for Dropped {
         }
     }
 }
+
+/// What both refusals of such a route say.
+const FOLLOWS_NOT_GET: &str = "it follows its repository, and is not for GET alone";
+
+impl fmt::Display for BadCore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BadCore::Clash(clash) => clash.fmt(f),
+            BadCore::FollowsNotGet(r) => {
+                write!(
+                    f,
+                    "{} of {} is refused: {FOLLOWS_NOT_GET}",
+                    r.prefix, r.part
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for BadCore {}
 
 impl fmt::Display for CoreClash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -9,6 +9,7 @@ mod pass_through;
 mod sessions;
 mod sites;
 mod startup;
+mod view_page;
 mod views;
 
 use std::path::PathBuf;
