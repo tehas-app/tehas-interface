@@ -99,10 +99,19 @@ fn auth_router<E: Exchange>() -> Router<Arc<Here<E>>> {
         .fallback(other)
 }
 
-fn cookie_of(req: &AxumRequest) -> Option<&str> {
-    req.headers()
-        .get(header::COOKIE)
-        .and_then(|c| c.to_str().ok())
+/// The request's cookies, as the one `Cookie` header a browser sends. Each pair
+/// is read by itself: one that is not ASCII is left out, and none is mended
+/// into another.
+fn cookies_in(headers: &HeaderMap) -> Option<String> {
+    let mut pairs = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .flat_map(|line| line.as_bytes().split(|b| *b == b';'))
+        .filter(|pair| pair.is_ascii())
+        .filter_map(|pair| std::str::from_utf8(pair).ok())
+        .peekable();
+    pairs.peek()?;
+    Some(pairs.collect::<Vec<_>>().join(";"))
 }
 
 fn query_of(req: &AxumRequest) -> &str {
@@ -119,9 +128,11 @@ async fn h_take<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
     let Some(here) = on.sign_in.here(&on.site) else {
         return on.gate_after_arms(req).await;
     };
-    let cookie = cookie_of(&req);
+    let cookie = cookies_in(req.headers());
+    let cookie = cookie.as_deref();
     let code = param(query_of(&req), "code").unwrap_or("");
     let auth = on.sign_in.auth();
+    let state = auth.state_of(code);
     match auth.take(&here, code, cookie, on.sign_in.now()) {
         Ok((id, back)) => {
             let spent = if matches!(on.site, Site::Host(_)) {
@@ -142,7 +153,9 @@ async fn h_take<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
                 ("/".to_owned(), auth::clear_nonce(&here))
             };
             let r = sign_in_failed(req.headers(), StatusCode::BAD_REQUEST, &e, &again);
-            Here::<E>::way_back_over(r, &here, cookie, &spent)
+            on.sign_in
+                .refused("the hand-off, taken on the site that asked");
+            on.way_back_over(r, &here, state.as_deref(), cookie, &spent)
         }
     }
 }
@@ -161,7 +174,8 @@ async fn h_signout<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<
     if !auth::same_origin(origin_of(req.headers()), &here) {
         return error(StatusCode::FORBIDDEN, "sign out from the site itself");
     }
-    let cookie = cookie_of(&req);
+    let cookie = cookies_in(req.headers());
+    let cookie = cookie.as_deref();
     let auth = on.sign_in.auth();
     auth.sign_out_at(&here, cookie);
     on.sign_in.tell();
@@ -180,7 +194,8 @@ async fn h_frame<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Ou
     if on.site != Site::Industry {
         return on.gate_after_arms(req).await;
     }
-    on.sign_in.frame(query_of(&req), cookie_of(&req))
+    on.sign_in
+        .frame(query_of(&req), cookies_in(req.headers()).as_deref())
 }
 
 /// `/auth/pass`: the hand-off's state traded for a code, on the landing site
@@ -189,7 +204,8 @@ async fn h_pass<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
     if on.site != Site::Industry {
         return on.gate_after_arms(req).await;
     }
-    let cookie = cookie_of(&req);
+    let cookie = cookies_in(req.headers());
+    let cookie = cookie.as_deref();
     let state = param(query_of(&req), "state").unwrap_or("");
     match on.sign_in.auth().pass(state, cookie, on.sign_in.now()) {
         Ok(Some(to)) => redirect(&to, &[]),
@@ -200,7 +216,11 @@ async fn h_pass<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
                 None,
             ))
         }
-        Err(e) => sign_in_failed(req.headers(), StatusCode::BAD_REQUEST, &e, "/"),
+        Err(e) => {
+            on.sign_in
+                .refused("the hand-off, asked of the landing site");
+            sign_in_failed(req.headers(), StatusCode::BAD_REQUEST, &e, "/")
+        }
     }
 }
 
@@ -226,7 +246,10 @@ async fn h_signin<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<O
     };
     let start = match given.auth.start(&here, &back, on.sign_in.now()) {
         Ok(s) => s,
-        Err(e) => return cannot(&e),
+        Err(e) => {
+            on.sign_in.refused("the start");
+            return cannot(&e);
+        }
     };
     match given.exchange.link(&here, &start.state).await {
         Ok(url) => redirect(&url, &[auth::nonce_cookie(&here, &start.nonce)]),
@@ -244,7 +267,7 @@ async fn h_callback<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response
         return on.gate_after_arms(req).await;
     };
     // Taken out of the request before the wait, which its body may not cross.
-    let cookie = cookie_of(&req).map(str::to_owned);
+    let cookie = cookies_in(req.headers());
     let query = query_of(&req).to_owned();
     let headers = req.headers().clone();
     drop(req);
@@ -262,7 +285,8 @@ async fn h_callback<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response
         Err(e) => {
             let again = "/auth/signin?back=%2F";
             let r = sign_in_failed(&headers, StatusCode::BAD_REQUEST, &e, again);
-            Here::<E>::way_back_over(r, &here, cookie.as_deref(), &auth::clear_nonce(&here))
+            let spent = auth::clear_nonce(&here);
+            on.way_back_over(r, &here, Some(state), cookie.as_deref(), &spent)
         }
     }
 }
@@ -275,15 +299,20 @@ async fn h_auth_other<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Respon
 }
 
 impl<E: Exchange> Here<E> {
-    /// The answer `r` to a way back that failed. The nonce the browser brought
-    /// goes with it, so each is good for one way back, whatever came of it.
+    /// The answer `r` to a way back with `state` that failed. The nonce goes
+    /// with it when it is that state's, so each is good for one way back. One of
+    /// another sign-in stays: the browser holds the latest of those it began in
+    /// all its tabs, and an earlier one that comes back leaves it as it was.
     fn way_back_over(
+        &self,
         r: Response<Out>,
         here: &str,
+        state: Option<&str>,
         cookie: Option<&str>,
         spent: &str,
     ) -> Response<Out> {
-        if Auth::has_nonce(here, cookie) {
+        let auth = self.sign_in.auth();
+        if state.is_some_and(|s| auth.is_nonce_of(here, s, cookie)) {
             setting(r, spent)
         } else {
             r
@@ -323,6 +352,11 @@ impl<E: Exchange> SignIn<E> {
 
     fn now(&self) -> i64 {
         (self.given.clock)()
+    }
+
+    /// Says in the caller's log that a sign-in was refused at `step`.
+    fn refused(&self, step: &'static str) {
+        (self.given.log)(step);
     }
 
     /// Ends every session of `login` on every site, and tells industry of each
@@ -386,7 +420,8 @@ impl<E: Exchange> SignIn<E> {
         headers: &HeaderMap,
     ) -> Option<Response<Out>> {
         let auth = self.auth();
-        let cookie = headers.get(header::COOKIE).and_then(|c| c.to_str().ok());
+        let cookie = cookies_in(headers);
+        let cookie = cookie.as_deref();
         let here = match self.here(site) {
             Some(h) => h,
             None => return Some(not_found()),
@@ -436,7 +471,8 @@ impl<E: Exchange> SignIn<E> {
     /// [`SignIn::person`] with the id of their session, to ask later whether
     /// it lives ([`SignIn::alive`]).
     pub fn session(self: &Arc<Self>, site: &Site, headers: &HeaderMap) -> Option<Session> {
-        let cookie = headers.get(header::COOKIE)?.to_str().ok()?;
+        let cookie = cookies_in(headers)?;
+        let cookie = cookie.as_str();
         let here = self.here(site)?;
         let person = self.auth().person_at(&here, Some(cookie), self.now());
         self.tell();
@@ -477,6 +513,10 @@ impl<E: Exchange> SignIn<E> {
     /// The trade is a task of its own. When the browser goes, the server drops
     /// this call and not the task, and the [`Fresh`] nobody takes gives its
     /// handle back.
+    ///
+    /// The browser gets the new session's cookie in place of the one it
+    /// brought, so the session it brought ends, on every site it was handed to.
+    /// That is last: a sign-in that fails ends nothing.
     async fn finish(
         self: &Arc<Self>,
         here: &str,
@@ -484,7 +524,8 @@ impl<E: Exchange> SignIn<E> {
         state: &str,
         cookie: Option<&str>,
     ) -> Result<(String, String), String> {
-        let finished = self.auth().finish(here, code, state, cookie, self.now())?;
+        let finished = self.auth().finish(here, code, state, cookie, self.now());
+        let finished = finished.inspect_err(|_| self.refused("the way back from the provider"))?;
         let code = Secret::new(finished.code);
         let (me, site) = (Arc::clone(self), here.to_owned());
         let trade = tokio::spawn(async move {
@@ -496,8 +537,11 @@ impl<E: Exchange> SignIn<E> {
         });
         let fresh = trade
             .await
+            .inspect_err(|_| self.refused("the trade of the code, which ended by itself"))
             .map_err(|_| "the sign-in did not come through".to_owned())??;
         let id = fresh.open()?;
+        self.auth().sign_out_at(here, cookie);
+        self.tell();
         Ok((id, finished.path))
     }
 
@@ -587,13 +631,16 @@ impl<E: Exchange> Fresh<E> {
         // The provider's rule for a name is industry's to hold (`Exchange`).
         let odd = |c: char| c.is_whitespace() || c.is_control();
         if person.login.is_empty() || person.login.contains(odd) {
+            self.sign_in.refused("the person, who has no login");
             return Err(nobody());
         }
         let now = self.sign_in.now();
         if person.is_over(now) {
+            self.sign_in.refused("the person, whose sign-in is over");
             return Err("the sign-in is over at the provider already".to_owned());
         }
-        let id = self.sign_in.auth().open_session(person.clone(), now)?;
+        let id = self.sign_in.auth().open_session(person.clone(), now);
+        let id = id.inspect_err(|_| self.sign_in.refused("the session"))?;
         self.person = None;
         self.sign_in.tell();
         Ok(id)

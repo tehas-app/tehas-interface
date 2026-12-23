@@ -33,8 +33,8 @@ pub trait Exchange: Send + Sync + 'static {
     /// handed in once, and whether it was taken is for industry to say.
     ///
     /// Whoever implements this holds the login to the provider's rule for a
-    /// name. This crate refuses only a login that is empty or holds white space or a control
-    /// character.
+    /// name. This crate refuses only a login that is empty or holds white space
+    /// or a control character.
     ///
     /// The person says when their sign-in ends at the provider. Each of their
     /// sessions ends then at the latest, and one that is over is refused. When
@@ -105,6 +105,9 @@ pub enum Reads {
 /// in. It frames nothing: the page's policy lets no frame in.
 pub type Bar = Box<dyn Fn(&str) -> Shell + Send + Sync>;
 
+/// A line of the caller's log, by the step a sign-in was refused at.
+pub type Log = Box<dyn Fn(&'static str) + Send + Sync>;
+
 /// What industry hands in for the sign-in.
 pub struct Given<E> {
     /// The sessions, with the landing site's origin and the factories.
@@ -116,6 +119,10 @@ pub struct Given<E> {
     pub bar: Bar,
     /// The time now, in seconds since 1970.
     pub clock: Clock,
+    /// Where the crate says that it refused a sign-in: once for each, with the
+    /// step it came to. The words are the crate's own and fixed. What
+    /// [`Exchange`] refuses is for the exchange to log.
+    pub log: Log,
 }
 
 impl<E> fmt::Debug for Given<E> {

@@ -264,7 +264,8 @@ async fn a_bad_login_handle_or_code_is_an_error() {
 }
 
 /// The longest login, and the one with every kind of character, is one. A
-/// login that is none leaves its handle with nobody: 28 gives it back.
+/// login that is none leaves its handle with nobody: 28 gives it back, and
+/// the refusal does not wait for its answer.
 #[tokio::test]
 async fn an_answer_with_no_login_gives_its_handle_back() {
     let industry = fake().await;
@@ -279,9 +280,18 @@ async fn an_answer_with_no_login_gives_its_handle_back() {
     ] {
         let who = json!({"login": login, "handle": made_up::HANDLE, "ends_at": null});
         industry.record(EXCHANGE.1, EXCHANGE.2, Answer::json(&who));
+        industry.record(SIGN_OUT.1, SIGN_OUT.2, Answer::never());
         let before = industry.requests().len();
-        let got = inside.exchange(SITE, &code, &Call::none()).await;
-        assert_eq!(got.is_ok(), good, "{login}");
+        let call = Call::none();
+        let asked = inside.exchange(SITE, &code, &call);
+        let got = tokio::time::timeout(Duration::from_secs(5), asked).await;
+        assert_eq!(got.expect("it waits for 28").is_ok(), good, "{login}");
+        for _ in 0..200 {
+            if good || industry.requests().len() > before + 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         let calls = industry.requests().split_off(before + 1);
         let back: Vec<_> = calls
             .iter()

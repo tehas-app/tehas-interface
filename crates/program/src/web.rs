@@ -470,12 +470,15 @@ async fn factory_live(
 /// rather than holding the rest. The numbers are the read the stream holds: the
 /// usage read at the open and again at every keep, and the last line of
 /// the gate that read.
+///
+/// Whether the window or the session has gone is watched beside all of it, so
+/// that a slow answer of industry's holds no stream open.
 async fn live_task(
     state: Arc<State>,
     factory: Option<String>,
-    mut live: Live,
+    live: Live,
     tx: mpsc::Sender<Bytes>,
-    mut numbers: Option<Usage>,
+    numbers: Option<Usage>,
     session: Option<Session>,
 ) {
     // The stream ends with the session it was opened in, and has nothing to
@@ -497,9 +500,40 @@ async fn live_task(
         }
         _ => false,
     };
-    if over() {
-        return;
+    let gone = async {
+        let mut check = tokio::time::interval(STREAM_CHECK);
+        check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // The gate has just asked for the right to read, so the first look is
+        // for the session alone.
+        check.tick().await;
+        if over() {
+            return;
+        }
+        loop {
+            check.tick().await;
+            if over() || shut().await {
+                return;
+            }
+        }
+    };
+    tokio::select! {
+        // Asked first, so that a stream whose session is over says nothing.
+        biased;
+        () = tx.closed() => {}
+        () = gone => {}
+        () = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &over) => {}
     }
+}
+
+/// What [`live_task`] sends.
+async fn live_blocks(
+    state: &State,
+    factory: Option<&str>,
+    mut live: Live,
+    tx: &mpsc::Sender<Bytes>,
+    mut numbers: Option<Usage>,
+    over: &impl Fn() -> bool,
+) {
     let call = Call::none();
     let mut held: Option<LiveLine> = None;
     let send = |tx: &mpsc::Sender<Bytes>, block: Option<(String, String)>| {
@@ -516,57 +550,39 @@ async fn live_task(
             tx.send(b).await.is_ok()
         }
     };
-    if !send(
-        &tx,
-        second_block(&state, factory.as_deref(), &numbers, held.as_ref()),
-    )
-    .await
-    {
+    if !send(tx, second_block(state, factory, &numbers, held.as_ref())).await {
         return;
     }
-    // The gate asked a moment ago, so the first is a whole turn away.
-    let first = tokio::time::Instant::now() + STREAM_CHECK;
-    let mut check = tokio::time::interval_at(first, STREAM_CHECK);
-    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut quiet_until = tokio::time::Instant::now() + STREAM_TICK;
     loop {
-        let block = tokio::select! {
-            () = tx.closed() => return,
-            _ = check.tick() => {
-                if over() || shut().await {
-                    return;
+        let block = match tokio::time::timeout_at(quiet_until, live.next()).await {
+            // A tick with no line: the keep comment, and the numbers
+            // fresh again for the second the next line brings. A
+            // refresh that fails keeps the last read, as the board
+            // always has its last: one lost answer does not empty
+            // the numbers of every following block.
+            Err(_) => {
+                if let Ok(fresh) = state.inside.usage(&call).await {
+                    numbers = Some(fresh.usage);
                 }
-                continue;
+                None
             }
-            r = tokio::time::timeout_at(quiet_until, live.next()) => match r {
-                // A tick with no line: the keep comment, and the numbers
-                // fresh again for the second the next line brings. A
-                // refresh that fails keeps the last read, as the board
-                // always has its last: one lost answer does not empty
-                // the numbers of every following block.
-                Err(_) => {
-                    if let Ok(fresh) = state.inside.usage(&call).await {
-                        numbers = Some(fresh.usage);
-                    }
-                    None
+            // The stream died, or industry ended it: the page keeps
+            // what it was shown, and the body ends with it.
+            Ok(Err(_)) | Ok(Ok(None)) => return,
+            Ok(Ok(Some(line))) => {
+                if let Ok(read) = line.line() {
+                    held = Some(read);
                 }
-                // The stream died, or industry ended it: the page keeps
-                // what it was shown, and the body ends with it.
-                Ok(Err(_)) | Ok(Ok(None)) => return,
-                Ok(Ok(Some(line))) => {
-                    if let Ok(read) = line.line() {
-                        held = Some(read);
-                    }
-                    second_block(&state, factory.as_deref(), &numbers, held.as_ref())
-                }
-            },
+                second_block(state, factory, &numbers, held.as_ref())
+            }
         };
         quiet_until = tokio::time::Instant::now() + STREAM_TICK;
         // A slow page skips a second rather than holding the rest.
         if tx.capacity() == 0 {
             continue;
         }
-        if over() || !send(&tx, block).await {
+        if over() || !send(tx, block).await {
             return;
         }
     }

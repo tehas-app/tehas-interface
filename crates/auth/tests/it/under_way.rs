@@ -2,7 +2,8 @@
 //! vouch for, how long, how often, and what happens when it comes to nothing.
 
 use tehas_interface_auth::{
-    Auth, HOST_COOKIE, HOST_NONCE, NONCE, STATE_TTL, STATES_MAX, Secret, Sites,
+    Auth, HANDOFF_TTL, HOST_COOKIE, HOST_NONCE, NONCE, STATE_TTL, STATES_MAX, Secret, Sites,
+    session_of,
 };
 
 use crate::{HANDLE, Provider, Rig, state_in, title};
@@ -156,8 +157,8 @@ fn the_way_back_is_held_to_a_path_of_the_site_again() {
     }
 }
 
-/// The first way back takes the nonce from the browser, whether it signs in
-/// or not, and industry is asked for its code once. The same state again, by a
+/// The way back of a sign-in takes its nonce from the browser, whether it signs
+/// in or not, and industry is asked for its code once. The same state again, by a
 /// browser that kept the cookie, asks nobody.
 #[tokio::test]
 async fn a_sign_in_has_one_way_back() {
@@ -177,13 +178,121 @@ async fn a_sign_in_has_one_way_back() {
         let asked = s.provider.asked.lock().unwrap().len();
         assert_eq!(asked, usize::from(code != "no%20code"), "{code}");
     }
-    // A hand-off's too.
+    // A hand-off's too, here one that is taken too late.
     let s = Rig::new("http", "tehas");
+    let landing = s.landing("jules");
     let asked = s.get("chat", "/", None).await;
+    let passed = s.get("industry", &asked.path(), Some(&landing)).await;
+    s.pass_time(HANDOFF_TTL + 1);
     let nonce = asked.cookie(NONCE);
-    let got = s.get("chat", "/auth/take?code=x", Some(&nonce)).await;
+    let got = s.get("chat", &passed.path(), Some(&nonce)).await;
     assert_eq!(got.status, 400);
     assert!(spent(&got.set()), "{:?}", got.set());
+}
+
+/// Two tabs of one browser that sign in at once share the cookie, which is the
+/// later one's. The earlier one that comes back first is refused and leaves the
+/// cookie, so the later one gets in, to where that person was going.
+#[tokio::test]
+async fn of_two_tabs_the_later_one_gets_in() {
+    let s = Rig::new("http", "tehas");
+    for host in ["industry", "chat"] {
+        let (first, _) = s.start_sign_in(host).await;
+        let (second, nonce) = s.start_sign_in(host).await;
+        let back = |state: &str| format!("/auth/callback?code=good&state={state}");
+        let got = s.get(host, &back(&first), Some(&nonce)).await;
+        assert_eq!((got.status, title(&got).as_str()), (400, REFUSAL));
+        assert!(got.set().is_empty(), "{host}: {:?}", got.set());
+        let got = s.get(host, &back(&second), Some(&nonce)).await;
+        assert_eq!(got.status, 303, "{host}");
+    }
+    let landing = s.landing("jules");
+    for host in ["chat", "acme-web-host"] {
+        let first = s.get(host, "/ticket/7", None).await;
+        let second = s.get(host, "/ticket/8", None).await;
+        let nonce = second.cookie(NONCE);
+        let mut takes = Vec::new();
+        for asked in [&first, &second] {
+            let passed = s.get("industry", &asked.path(), Some(&landing)).await;
+            takes.push(passed.path());
+        }
+        let got = s.get(host, &takes[0], Some(&nonce)).await;
+        assert_eq!(got.status, 400, "{host}");
+        assert!(got.set().is_empty(), "{host}: {:?}", got.set());
+        let got = s.get(host, &takes[1], Some(&nonce)).await;
+        assert_eq!(got.location(), format!("{}/ticket/8", s.origin(host)));
+    }
+}
+
+/// A name that only looks like ours is another's, whatever stands before it.
+#[test]
+fn a_cookie_s_name_is_ours_to_the_letter() {
+    let id = "a".repeat(64);
+    let site = "https://industry.example.org";
+    for before in ["", " ", "\t", " \t "] {
+        let header = format!("a=1;{before}{HOST_COOKIE}={id}");
+        assert_eq!(session_of(site, &header), Some(id.as_str()), "{before:?}");
+    }
+    for before in [
+        "\u{2000}", "\u{a0}", "\u{3000}", "\u{85}", "\u{b}", "\u{c}", "x",
+    ] {
+        for header in [
+            format!("{before}{HOST_COOKIE}={id}"),
+            format!("a=1; {before}{HOST_COOKIE}={id}"),
+        ] {
+            assert_eq!(session_of(site, &header), None, "{header:?}");
+        }
+        let mine = format!("{HOST_COOKIE}={}", "b".repeat(64));
+        let both = format!("{before}{HOST_COOKIE}={id}; {mine}");
+        assert_eq!(session_of(site, &both), Some("b".repeat(64).as_str()));
+    }
+}
+
+/// Each sign-in this crate refuses is one line of the caller's log: the step,
+/// in fixed words. What the exchange refuses it logs itself, and one that
+/// succeeds has no line.
+#[tokio::test]
+async fn a_refused_sign_in_is_one_line_with_its_step() {
+    let with = |login, ends_at| {
+        let provider = Provider {
+            login,
+            ends_at,
+            ..Provider::default()
+        };
+        Rig::with("http", "tehas", provider, None)
+    };
+    let s = with(None, None);
+    assert_eq!(s.sign_in_on("industry", "good").await.status, 303);
+    assert_eq!(s.sign_in_on("industry", "bad").await.status, 400);
+    assert!(s.log.lock().unwrap().is_empty());
+    for (path, step) in [
+        (
+            "/auth/callback?code=good&state=x",
+            "the way back from the provider",
+        ),
+        (
+            "/auth/pass?state=x",
+            "the hand-off, asked of the landing site",
+        ),
+    ] {
+        assert_eq!(s.get("industry", path, None).await.status, 400);
+        assert_eq!(std::mem::take(&mut *s.log.lock().unwrap()), [step]);
+    }
+    assert_eq!(s.sign_in_on("industry", "no%20code").await.status, 400);
+    let step = "the way back from the provider";
+    assert_eq!(std::mem::take(&mut *s.log.lock().unwrap()), [step]);
+    assert_eq!(s.get("chat", "/auth/take?code=x", None).await.status, 400);
+    let step = "the hand-off, taken on the site that asked";
+    assert_eq!(*s.log.lock().unwrap(), [step]);
+    let s = with(Some("ju les"), None);
+    assert_eq!(s.sign_in_on("industry", "good").await.status, 400);
+    assert_eq!(*s.log.lock().unwrap(), ["the person, who has no login"]);
+    let s = with(None, Some(0));
+    assert_eq!(s.sign_in_on("industry", "good").await.status, 400);
+    assert_eq!(
+        *s.log.lock().unwrap(),
+        ["the person, whose sign-in is over"]
+    );
 }
 
 /// Another run of the program knows no sign-in of the one before: a browser

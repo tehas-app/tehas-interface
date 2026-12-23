@@ -4,7 +4,7 @@
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::Value;
-use tehas_interface_auth::{COOKIE, NONCE, challenge};
+use tehas_interface_auth::{COOKIE, IDLE, NONCE, SESSION_MAX, challenge};
 
 use crate::{Got, OBEYA, Rig, VERIFIER, code_in, frame_path, read, state_in};
 
@@ -30,9 +30,19 @@ fn recorded(name: &str) -> Kept {
     let records: Vec<Value> = serde_json::from_str(text).expect("the route snapshot fixture");
     let one = records.iter().find(|r| r["name"] == name);
     let one = one.unwrap_or_else(|| panic!("no recorded answer for the case {name}"));
+    let mut headers: Vec<(String, String)> =
+        serde_json::from_value(one["headers"].clone()).expect("headers");
+    // Industry's session cookie lives for the idle time, and ours as long as
+    // the session can.
+    for (_, value) in &mut headers {
+        *value = value.replace(
+            &format!("Max-Age={IDLE}"),
+            &format!("Max-Age={SESSION_MAX}"),
+        );
+    }
     Kept {
         status: one["status"].as_u64().expect("a status") as u16,
-        headers: serde_json::from_value(one["headers"].clone()).expect("headers"),
+        headers,
         body: one["body"].as_str().expect("a body").to_owned(),
     }
 }

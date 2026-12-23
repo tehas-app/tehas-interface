@@ -173,7 +173,7 @@ impl Seated {
             let clock = Arc::new(AtomicI64::new(NOW));
             let told = Arc::clone(&clock);
             let mount = Mount {
-                exchange: Provider::default(),
+                exchange: Box::new(|_| Provider::default()),
                 bar: tehas_interface_program::sessions::default_bar(),
                 clock: Arc::new(move || told.load(Ordering::SeqCst)),
             };
