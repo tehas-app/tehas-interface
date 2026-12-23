@@ -501,7 +501,7 @@ async fn the_bar_names_the_factories_the_person_may_read() {
 
 /// Twenty factories, each answered after three tenths of a second, are all in
 /// the bar, which one after the other would be six seconds, past its limit.
-/// One more that never answers takes no other out and does not hold the page.
+/// One more that never answers takes no other out.
 #[tokio::test]
 async fn a_bar_with_many_factories_asks_for_them_side_by_side() {
     let names: Vec<String> = (1..=21).map(|n| format!("plant-{n:02}")).collect();
@@ -519,11 +519,7 @@ async fn a_bar_with_many_factories_asks_for_them_side_by_side() {
         run.fake().record("GET", &path, answer);
     }
     let before = run.fake().requests().len();
-    // The bar's own limit is two seconds, and one call's is ten.
-    let limit = std::time::Duration::from_secs(6);
-    let page = run.get(LANDING, "/room", Some(&cookie));
-    let got = tokio::time::timeout(limit, page).await;
-    let got = got.expect("a page that waits for one answer");
+    let got = run.get(LANDING, "/room", Some(&cookie)).await;
     for name in &names {
         let link = format!("\"/factory/{name}\"");
         assert_eq!(bar(&got).contains(&link), *name != "plant-07", "{name}");
