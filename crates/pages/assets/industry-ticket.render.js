@@ -5,13 +5,15 @@
 // with `Swap.part`. What the page adds is its own state, in one store:
 // which form of the activity is open, the press on its way, what a refusal
 // said, the status box and the switch between activity and logbook; what the
-// person is typing stays in the logbook's own box. A press is an action that
+// person is typing stays in the logbook's own box, and in this tab's storage
+// until it is posted, so a sign-in that ended does not lose it. A press is an action that
 // shows its busy sign at once and draws only the parts the server answers
 // with, never a guess. The server checks every press again, so a greyed
 // button is a courtesy, not the rule.
 //
 // The one part the page makes itself, a failure's line, is drawn here in
-// Solid, its text bound as text. The page renders no Markdown itself.
+// Solid, its text bound as text; so is, by hand, the line over a page that
+// stands though its stream was refused (`stand`). The page renders no Markdown itself.
 import {
   action,
   createEffect,
@@ -26,8 +28,8 @@ import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, HIDE_KEY, PARTS, refusal, took, unfit, when } from "./industry-ticket.model.js";
-import { call, events, pressBody } from "./industry-ticket.wire.js";
+import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
+import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
 
 function readHidden(local) {
   try {
@@ -41,6 +43,33 @@ function writeHidden(local, hidden) {
     if (local) local.setItem(HIDE_KEY, hidden ? "1" : "0");
   } catch (_) {
     // Not kept: the choice holds on this page only.
+  }
+}
+
+// Where this tab keeps what is written in the box of the ticket at `base`.
+const draftKey = (base) => "tehas.ticket.draft:" + base;
+
+// What this tab kept of the box of one ticket, for the person `login`.
+// Another person's is dropped, not only passed over.
+function readDraft(session, key, login) {
+  try {
+    const text = session ? session.getItem(key) : null;
+    const draft = draftOf(stored(text), login);
+    if (text && !draft.text && !draft.tries.length) session.removeItem(key);
+    return draft;
+  } catch (_) {
+    return draftOf(null, login);
+  }
+}
+function writeDraft(session, key, login, text, tries) {
+  try {
+    if (!session) return false;
+    if (text || tries.length) session.setItem(key, JSON.stringify({ login, text, tries }));
+    else session.removeItem(key);
+    return true;
+  } catch (_) {
+    // No storage, or it is full: the text is in the box only.
+    return false;
   }
 }
 
@@ -90,7 +119,9 @@ function page(deps) {
   const base = root.dataset.api || "/api/" + encodeURIComponent(factory) + "/ticket/" + encodeURIComponent(issue);
   // `chat` is the activity part as the server last rendered it, drawn again
   // with the page's state on it; `open` the form the person opened:
-  // "hold"; `said` a refused press's words, `unposted` a refused comment's.
+  // "hold"; `said` a refused press's words, `unposted` those of a comment
+  // not surely posted, `ended` those of a refused stream while the box
+  // holds a text.
   const [s, set] = createStore({
     shown: false,
     chat: /** @type {string | null} */ (null),
@@ -98,6 +129,7 @@ function page(deps) {
     open: /** @type {string | null} */ (null),
     said: "",
     unposted: "",
+    ended: "",
     statusHidden: readHidden(deps.local),
   });
   // One press at a time. While it is on its way the page's buttons grey
@@ -107,6 +139,11 @@ function page(deps) {
   // it, and the page's nodes while a failure stands in their place.
   let following = null;
   let kept = null;
+  // What this tab kept of the logbook's box: the text that waits for its
+  // first box, and each text pressed and not known to be posted, with its
+  // key. One key belongs to one text.
+  const login = root.dataset.login || "";
+  const draft = readDraft(deps.session, draftKey(base), login);
   // The page's clock, in seconds; a test may stand in for it.
   const clock = deps.now || (() => Math.floor(Date.now() / 1000));
   const narrow = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
@@ -129,9 +166,13 @@ function page(deps) {
     if (!parts) return;
     set((d) => {
       d.said = "";
-      d.unposted = "";
     });
     for (const name of PARTS) if (typeof parts[name] === "string") part(name, parts[name]);
+    // The workshop answers again after it refused the stream.
+    if (s.ended) {
+      stand("");
+      follow();
+    }
   }
 
   // A press of the activity: `after` closes the open form when the server took
@@ -154,19 +195,41 @@ function page(deps) {
   });
   const press = (body, label) => go(() => pressing(label, "/act", body, "hold"));
 
-  // The text stays in the box, locked, until the server has it: on a refusal
-  // it is still there to send again.
+  // Keeps what the box holds and the tries in this tab, and answers whether
+  // it could.
+  function keep() {
+    return writeDraft(deps.session, draftKey(base), login, bookBox()?.value ?? draft.text, draft.tries);
+  }
+
+  // The text stays in the box, locked, until the page has its own answer that
+  // it is posted. A refusal is said as it is; after anything else, now or at
+  // an earlier press of the same text, the comment may be there, and the
+  // page says so. A further press of the text has the same key.
   const adding = action(async function* (/** @type {HTMLTextAreaElement} */ box, /** @type {string} */ text) {
     setPending(ADD);
+    let tried = draft.tries.find((t) => t.text === text);
+    if (!tried) draft.tries.push((tried = { text, key: newKey(), unsure: false }));
+    const before = tried.unsure;
+    // Kept as unsure while it is on its way: the page may be left before the
+    // answer.
+    tried.unsure = true;
+    keep();
+    let words = "";
     try {
-      const v = yield post("/act", { kind: "log", text });
-      box.value = "";
-      take(v);
+      const v = yield post("/act", { kind: "log", text, key: tried.key });
+      if (whole(v)) {
+        draft.tries = draft.tries.filter((t) => t !== tried);
+        box.value = "";
+        take(v);
+      } else words = doubt(NOT_OURS);
     } catch (e) {
-      set((d) => {
-        d.unposted = e.message;
-      });
+      if (e.refused) tried.unsure = before;
+      words = tried.unsure ? doubt(e.status ? e.message : NO_ANSWER) : e.message;
     }
+    keep();
+    set((d) => {
+      d.unposted = words;
+    });
   });
 
   // Posts what the box holds as a comment. One that cannot be sent is said
@@ -231,10 +294,10 @@ function page(deps) {
       if (mine) e?.setAttribute("aria-busy", "true");
       else e?.removeAttribute("aria-busy");
     }
-    say(pane, s.unposted);
+    say(pane, [s.unposted, s.ended].filter(Boolean).join(" "));
   }
   createEffect(
-    () => [s.unposted, pending()],
+    () => [s.unposted, s.ended, pending()],
     () => drawBox(),
   );
 
@@ -244,6 +307,7 @@ function page(deps) {
     if (s.chat === null) return;
     const old = root.querySelector(".tk-thread");
     const atEnd = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 8;
+    const typed = s.open ? root.querySelector('.tk-chat [data-form="' + s.open + '"] input') : null;
     const pane = Swap.part(root, "chat", s.chat);
     if (!pane) return;
     retime(pane, clock());
@@ -266,8 +330,12 @@ function page(deps) {
     }
     const thread = pane.querySelector(".tk-thread");
     if (thread && atEnd) thread.scrollTop = thread.scrollHeight;
-    const input = open ? pane.querySelector('[data-form="' + open + '"] input') : null;
-    if (input) /** @type {HTMLInputElement} */ (input).focus();
+    // The open form's own input goes over, with what is typed in it. It takes
+    // the focus, but never from the logbook's box.
+    const fresh = open ? pane.querySelector('[data-form="' + open + '"] input') : null;
+    if (fresh && typed) fresh.replaceWith(typed);
+    const input = typed && fresh ? typed : fresh;
+    if (input && document.activeElement !== bookBox()) /** @type {HTMLInputElement} */ (input).focus();
     busy();
   }
   createEffect(
@@ -323,8 +391,22 @@ function page(deps) {
       // The box itself goes over to the fresh logbook, with what the person
       // was typing and where they were in it.
       if (box) bookBox()?.replaceWith(box);
+      else refill();
       if (writing) box.focus();
       drawBox();
+    }
+  }
+
+  // The first box of the page gets the text this tab kept, and its doubt
+  // where the text may be posted already.
+  function refill() {
+    const box = bookBox();
+    if (!box || !draft.text) return;
+    box.value = draft.text;
+    if (draft.tries.some((t) => t.unsure && t.text === draft.text.trim())) {
+      set((d) => {
+        d.unposted = doubt(NO_ANSWER);
+      });
     }
   }
 
@@ -341,10 +423,28 @@ function page(deps) {
     },
   );
 
+  // The line above a page that stands though its stream was refused, its
+  // words also under the box; "" takes it away.
+  function stand(words) {
+    root.querySelector(".tk-error")?.remove();
+    if (words) {
+      const line = document.createElement("p");
+      line.className = "tk-error";
+      line.setAttribute("role", "alert");
+      line.textContent = words;
+      root.prepend(line);
+    }
+    set((d) => {
+      d.ended = words;
+    });
+  }
+
   // A failure takes the page's place; the page's nodes are kept, and the
-  // next part puts them back.
+  // next part puts them back. While the logbook's box holds a text the page
+  // stands, so the text is never out of reach.
   function fail(message) {
     root.removeAttribute("aria-busy");
+    if (bookBox()?.value.trim()) return stand(parted(message, keep()));
     if (!kept) kept = [...root.childNodes];
     root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${message}</p>`));
   }
@@ -444,6 +544,9 @@ function page(deps) {
     }
     const b = inChat(e, "button");
     if (b && !b.disabled && b.type !== "submit") clicked(b);
+  });
+  root.addEventListener("input", (e) => {
+    if (e.target === bookBox()) keep();
   });
   root.addEventListener("submit", (e) => {
     const form = inChat(e, "form[data-form]");
