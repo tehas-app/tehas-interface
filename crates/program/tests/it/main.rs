@@ -10,6 +10,7 @@ mod sessions;
 mod sites;
 mod startup;
 mod through_industry;
+mod view_page;
 mod views;
 
 use std::path::PathBuf;

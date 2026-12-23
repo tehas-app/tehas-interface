@@ -14,6 +14,7 @@
 //!   following it ([`read_plain`], industry's own reading verbatim), a
 //!   folder must be a folder and the file a regular file, and anything
 //!   else is None;
+//! - no file larger than [`LARGEST`](annex_view::LARGEST) is read whole;
 //! - the pin is read when it is asked — endpoint 30 is read at the
 //!   moment the site answers, never kept from the start (industry reads
 //!   the clone's `industry.toml` at serve time for the same reason,
@@ -41,6 +42,7 @@
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -50,7 +52,8 @@ use axum::response::Response;
 
 use tehas_interface_inside::Call;
 use tehas_interface_model::annexes::{Annex, Annexes};
-use tehas_interface_views::{Registry, Vouched, annex_view};
+use tehas_interface_views::annex_view::{self, LARGEST};
+use tehas_interface_views::{Registry, Vouched};
 
 use crate::serve::State;
 
@@ -119,6 +122,12 @@ impl Read {
         plain_part(annex)
             .then(|| self.annexes.annexes.iter().find(|a| a.name == annex))
             .flatten()
+    }
+
+    /// Whether industry lists `factory` among those `annex` is on for.
+    pub(crate) fn on_for(&self, annex: &str, factory: &str) -> bool {
+        self.annex(annex)
+            .is_some_and(|a| a.factories.iter().any(|f| f == factory))
     }
 }
 
@@ -240,9 +249,10 @@ impl Vouched for Copies<'_> {
 /// The bytes of the regular file `parts` names under `copy`, when no
 /// part of the way, `copy` itself included, is a link: each is looked at
 /// without following it, a folder must be a folder and the file a
-/// regular file. Industry's `read_plain` (its `web/annex_view.rs`, at
-/// the sync commit), whole — the one reading rule the `Vouched` doc
-/// hands to the supplier, and the one the program now holds.
+/// regular file of at most [`LARGEST`](annex_view::LARGEST) bytes.
+/// Industry's `read_plain` (its `web/annex_view.rs`, as 2.2 has it), whole —
+/// the one reading rule the `Vouched` doc hands to the supplier, and the
+/// one the program now holds.
 fn read_plain(copy: &Path, parts: &[&str]) -> Option<Vec<u8>> {
     let (last, folders) = parts.split_last()?;
     let mut at = copy.to_path_buf();
@@ -256,10 +266,36 @@ fn read_plain(copy: &Path, parts: &[&str]) -> Option<Vec<u8>> {
         }
     }
     at.push(last);
-    if !std::fs::symlink_metadata(&at).ok()?.is_file() {
+    let meta = std::fs::symlink_metadata(&at).ok()?;
+    if !meta.is_file() {
         return None;
     }
-    std::fs::read(&at).ok()
+    if meta.len() > LARGEST {
+        too_large(&at);
+        return None;
+    }
+    // Read at most one byte past the limit, so a file that grew after the
+    // look above is still never read whole.
+    let mut bytes = Vec::new();
+    std::fs::File::open(&at)
+        .ok()?
+        .take(LARGEST + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > LARGEST {
+        too_large(&at);
+        return None;
+    }
+    Some(bytes)
+}
+
+/// Says in the program's log that the file at `at` is not served for its
+/// size.
+fn too_large(at: &Path) {
+    eprintln!(
+        "industry-interface: annex view: {} is larger than {LARGEST} bytes, the most the view site reads; not served",
+        at.display()
+    );
 }
 
 /// Endpoint 30, read now: the answer of the moment, or the empty one
@@ -329,6 +365,7 @@ mod tests {
                 "view_origin": view_origin,
                 "served": served,
                 "pinned": pinned,
+                "factories": ["acme"],
             }],
         }))
         .expect("the answer reads")
@@ -449,6 +486,52 @@ mod tests {
         assert_eq!(copies.set(ANNEX), None);
         std::fs::create_dir(d.path().join(format!("{ANNEX}{SET_BESIDE}"))).unwrap();
         assert_eq!(copies.set(ANNEX), None);
+    }
+
+    /// A file, an index or a set is read up to the limit and not one byte
+    /// past it (tehas-app/tehas-industry#2557).
+    #[test]
+    fn a_file_larger_than_the_limit_is_not_read() {
+        let d = TestDir::new("n5-large");
+        let read = Read::new(answer(Some(PINNED), true, None));
+        let copies = Copies::new(d.path(), &read);
+        let copy = copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
+        let whole = usize::try_from(LARGEST).unwrap();
+        let mut bytes = vec![b' '; whole];
+        let (file, set) = (
+            copy.join("plugin/room/x.js"),
+            d.path().join(format!("{ANNEX}{SET_BESIDE}")),
+        );
+        let lengths = || {
+            let file = copies.file(ANNEX, &["plugin", "room", "x.js"]);
+            [file, copies.set(ANNEX)].map(|read| read.map(|b| b.len()))
+        };
+        for at in [&file, &set] {
+            std::fs::write(at, &bytes).unwrap();
+        }
+        assert_eq!(lengths(), [Some(whole); 2], "files at the limit");
+        bytes.push(b' ');
+        for at in [&file, &set] {
+            std::fs::write(at, &bytes).unwrap();
+        }
+        assert_eq!(lengths(), [None; 2], "files one byte over it");
+    }
+
+    /// A file far over the limit is refused by its size before a byte of it
+    /// is read, so a huge one costs no more than a small one: this one is
+    /// sparse and would take a long while to read whole
+    /// (tehas-app/tehas-industry#2557).
+    #[test]
+    fn a_file_far_over_the_limit_is_never_read() {
+        let d = TestDir::new("n5-huge");
+        let copy = copy_with_set(d.path(), b"beside", b"inside", "x.js", b"x");
+        std::fs::File::create(copy.join("plugin/room/huge.js"))
+            .unwrap()
+            .set_len(LARGEST * 1024)
+            .unwrap();
+        assert!(read_plain(&copy, &["plugin", "room", "huge.js"]).is_none());
+        // The one beside it, well under the limit, still reads.
+        assert!(read_plain(&copy, &["plugin", "room", "x.js"]).is_some());
     }
 
     /// No link is followed anywhere on the way: not the folder of the

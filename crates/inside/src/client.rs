@@ -284,7 +284,7 @@ impl Inside {
             .await
     }
 
-    /// Endpoint 30, `GET annexes`: names, origins, served, pins — the
+    /// Endpoint 30, `GET annexes`: names, origins, served, pins, factories — the
     /// words of the design's 2.4, and the asks of the views' seams (the
     /// `Registry` and the `Vouched`).
     pub async fn annexes(&self, call: &Call) -> Result<annexes::Annexes, Error> {

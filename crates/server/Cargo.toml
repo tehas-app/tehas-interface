@@ -54,6 +54,8 @@ tower-service = { workspace = true, optional = true }
 # This crate itself with its items turned on, so the workspace's lints and
 # tests cover them with no flag on the command line.
 tehas-interface-server = { path = ".", features = ["unstable-routes"] }
+# The pages' own route tables, which a site must be able to serve.
+interface-pages = { package = "tehas-interface-pages", path = "../pages", features = ["unstable-routes"] }
 # The tests serve the router on a socket, and hold the clock of a stream.
 axum = { workspace = true, features = ["http1", "tokio"] }
 tokio = { workspace = true, features = ["test-util"] }

@@ -1426,21 +1426,21 @@ industry = "crates/workshop/src/web/view_lists.rs"
 here = "crates/views/src/web/view_lists.rs"
 sha256 = "327112c39e0ba5d50b46db69d23b716e02692ead164eba7fab02938fd27158c9"
 mode = "edited"
-reason = "annexes, plugin_views and the poll loop over the Registry and Vouched traits in place of App, the settings and the disk; the folder listing and the file write handed in; the client over any connector; the struct Vouched named Views; pub and doc links; the two tests of the shell bar stay in industry, one test of the poll loop is new"
+reason = "annexes, plugin_views and the poll loop over the Registry and Vouched traits in place of App, the settings and the disk; the folder listing and the file write handed in; the client over any connector; the struct Vouched named Views; pub and doc links; the two tests of the shell bar stay in industry, those of a view's page and the bar's links to it are the program's (crates/program/tests/it/view_page.rs), one test of the poll loop is new"
 
 [[file]]
 industry = "crates/workshop/src/web/annex_view.rs"
 here = "crates/views/src/web/annex_view.rs"
 sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
 mode = "edited"
-reason = "over the Registry and Vouched traits: FOLDER, SET_BESIDE, served, Pins and read_plain stay in industry, with the tests of the pins, of a linked copy and of the session cookie; site added from web.rs; the two door tests ask site"
+reason = "over the Registry and Vouched traits: FOLDER, SET_BESIDE, served, Pins and read_plain stay in industry, with the tests of the pins, of a linked copy and of the session cookie; the program has a read_plain of its own, with the two tests of the limit LARGEST; site added from web.rs; the two door tests ask site; one test of serves_version is new"
 
 [[file]]
 industry = "crates/workshop/src/web/ask.rs"
 here = "crates/views/src/web/ask.rs"
 sha256 = "aa8256bf82e745049ef8fde6c33038b79937fe2c067964f8bd15ca0eb1f19730"
 mode = "edited"
-reason = "Raw, ask_door and fault_said with their tests, over any connector and with no key; ask_obeya and the key header stay in industry for the fragments"
+reason = "Raw, ask_door and fault_said with their tests, over any connector and with no key; ask_obeya and the key header stay in industry for the fragments, and so does the ask of the relay until tehas-app/tehas-interface#141"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
@@ -1496,7 +1496,7 @@ industry = "crates/workshop/src/web/annex_view.rs"
 here = "crates/views/src/testing.rs"
 sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
 mode = "edited"
-reason = "read_plain for the tests' copies on disk"
+reason = "read_plain for the tests' copies on disk, without the limit, which the program's reader holds"
 
 [[file]]
 industry = "crates/testing/src/schema.rs"
@@ -1745,7 +1745,66 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1; the achievements panel is out (tehas-app/tehas-industry#3128)"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1, and a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); not here yet: who may read a factory's page (tehas-app/tehas-interface#142) and the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
+
+# What else the program holds of industry's code: the reading of the annexes'
+# copies, the page of a view, the rule of a plain path, and the tests of them.
+
+[[file]]
+industry = "crates/workshop/src/web/annex_view.rs"
+here = "crates/program/src/views.rs"
+sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+mode = "edited"
+reason = "read_plain with its limit and too_large, as industry 2.2 has them (tehas-app/tehas-industry#2557), the log line in the program's name, the limit itself from the views crate; with the two tests of the limit, over the program's reader"
+
+[[file]]
+industry = "crates/testing/src/lib.rs"
+here = "crates/program/src/views.rs"
+sha256 = "52638d69447c75c9c528d33d3e7746c7da2cc2a1a1f2c68f4a359496121a8add"
+mode = "edited"
+reason = "TestDir with new, path and drop, for the tests alone"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/program/src/serve.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "plain_path alone; the refusal of a path that is not plain is written here"
+
+[[file]]
+industry = "crates/site/src/lib.rs"
+here = "crates/program/src/view_page.rs"
+sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+mode = "edited"
+reason = "param alone; the rest of the file is from industry's web/view_page.rs, which the recorded commit does not have yet: its row comes when the source moves"
+
+[[file]]
+industry = "crates/workshop/src/web/annex_view.rs"
+here = "crates/program/tests/it/views.rs"
+sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+mode = "edited"
+reason = "the tests of the view site, asked of the program's listener over an annex named green; what holds the crate's own rules is in crates/views"
+
+[[file]]
+industry = "crates/testing/src/lib.rs"
+here = "crates/program/tests/it/views.rs"
+sha256 = "52638d69447c75c9c528d33d3e7746c7da2cc2a1a1f2c68f4a359496121a8add"
+mode = "edited"
+reason = "TestDir with new, path and drop"
+
+[[file]]
+industry = "crates/workshop/src/web/view_lists.rs"
+here = "crates/program/tests/it/view_page.rs"
+sha256 = "327112c39e0ba5d50b46db69d23b716e02692ead164eba7fab02938fd27158c9"
+mode = "edited"
+reason = "industry 2.2's four tests of a view's page and of the bar's links to it (tehas-app/tehas-industry#2587), asked of the program over the made-up industry; the rest is written here"
+
+[[file]]
+industry = "crates/workshop/tests/it/route_snapshots.rs"
+here = "crates/program/tests/it/files.rs"
+sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+mode = "edited"
+reason = "the asset cases with case and the comparison, asked of the program's listener"
 
 # The checks of the pages that industry's gate had and this one had not, taken
 # over when industry's pages came from here (B6, #22).

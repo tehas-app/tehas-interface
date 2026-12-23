@@ -5,7 +5,8 @@
       "origin": "http://green.example",
       "view_origin": "http://green-view.example",
       "served": true,
-      "pinned": "v1.1.0-beta.2"
+      "pinned": "v1.1.0-beta.2",
+      "factories": ["acme"]
     }
   ]
 }

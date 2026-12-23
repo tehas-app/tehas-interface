@@ -6,9 +6,6 @@
   too and are no longer open to all. Every press of a person still needs a
   sign-in. The Interface's program cannot ask about a repository yet, so it
   still asks for a sign-in on each of these pages. The page of one annex view,
-  `/v/<part>/<view>`, is in the table and not drawn by the program yet. This
-  changes what the crates offer: `Audience::FollowsRepository` in
-  tehas-interface-routes and `Handler::ViewPage` in tehas-interface-pages.
-  `Site::serve` of tehas-interface-server does not take the table of a
-  factory's own ticket site yet: three of its routes follow the repository and
-  name no factory in their path.
+  `/v/<part>/<view>`, is in the table. This changes what the crates offer:
+  `Audience::FollowsRepository` in tehas-interface-routes and
+  `Handler::ViewPage` in tehas-interface-pages.

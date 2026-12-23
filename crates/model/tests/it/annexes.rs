@@ -11,6 +11,7 @@ fn annex() -> Annex {
         view_origin: Some("https://obeya-view.example.org".to_owned()),
         served: true,
         pinned: Some("v1.4.2".to_owned()),
+        factories: vec!["acme-web".to_owned(), "acme-api".to_owned()],
     }
 }
 
@@ -25,6 +26,7 @@ fn the_annexes_round_trip_through_their_json() {
                 view_origin: None,
                 served: false,
                 pinned: None,
+                factories: Vec::new(),
             },
         ],
     };
@@ -39,7 +41,7 @@ fn an_annex_that_leaves_its_pin_out_is_not_one() {
     // writer does not know it, so a field left out cannot read as one not
     // known. A writer that drops `pinned` has a bug, not an annex at no pin.
     let no_pin = r#"{"name":"obeya","origin":"https://obeya.example.org",
-        "view_origin":null,"served":true}"#;
+        "view_origin":null,"served":true,"factories":[]}"#;
     let got: Result<Annex, _> = serde_json::from_str(no_pin);
     assert!(
         got.is_err(),
@@ -48,7 +50,7 @@ fn an_annex_that_leaves_its_pin_out_is_not_one() {
     // The way it is written when industry knows of no pin, and the way the
     // writer means it: None, and the document reads.
     let pinned_null = r#"{"name":"obeya","origin":"https://obeya.example.org",
-        "view_origin":null,"served":true,"pinned":null}"#;
+        "view_origin":null,"served":true,"pinned":null,"factories":[]}"#;
     let got: Annex = serde_json::from_str(pinned_null).expect("null reads");
     assert_eq!(got.pinned, None);
 }
@@ -59,14 +61,33 @@ fn an_annex_that_leaves_its_view_origin_out_is_not_one() {
     // a writer that drops view_origin has a bug, not an annex at no
     // separate view.
     let no_view = r#"{"name":"obeya","origin":"https://obeya.example.org",
-        "served":true,"pinned":null}"#;
+        "served":true,"pinned":null,"factories":[]}"#;
     let got: Result<Annex, _> = serde_json::from_str(no_view);
     assert!(
         got.is_err(),
         "a dropped view_origin field must not read: {got:?}"
     );
     let view_null = r#"{"name":"obeya","origin":"https://obeya.example.org",
-        "view_origin":null,"served":true,"pinned":null}"#;
+        "view_origin":null,"served":true,"pinned":null,"factories":[]}"#;
     let got: Annex = serde_json::from_str(view_null).expect("null reads");
     assert_eq!(got.view_origin, None);
+}
+
+/// A writer that forgets the factories has a bug: none is written as an
+/// empty list, and nothing written is not "none known".
+#[test]
+fn an_annex_that_leaves_its_factories_out_is_not_one() {
+    let of = |factories: &str| {
+        let text = format!(
+            r#"{{"annexes":[{{"name":"obeya","origin":"https://obeya.example.org",
+            "view_origin":null,"served":true,"pinned":null{factories}}}]}}"#
+        );
+        serde_json::from_str::<Annexes>(&text)
+    };
+    for bad in ["", r#","factories":null"#] {
+        let got = of(bad);
+        assert!(got.is_err(), "{bad:?} must not read: {got:?}");
+    }
+    let got = of(r#","factories":[]"#).expect("none reads");
+    assert_eq!(got.annexes[0].factories, Vec::<String>::new());
 }

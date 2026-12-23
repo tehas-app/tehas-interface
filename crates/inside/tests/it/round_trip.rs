@@ -365,6 +365,7 @@ async fn the_annexes_round_trip() {
                 view_origin: Some("https://obeya-view.example.org".to_owned()),
                 served: true,
                 pinned: Some("v1.4.2".to_owned()),
+                factories: vec!["acme-web".to_owned(), "acme-api".to_owned()],
             },
             Annex {
                 name: "grizzly".to_owned(),
@@ -372,6 +373,7 @@ async fn the_annexes_round_trip() {
                 view_origin: None,
                 served: false,
                 pinned: None,
+                factories: Vec::new(),
             },
         ],
     };
