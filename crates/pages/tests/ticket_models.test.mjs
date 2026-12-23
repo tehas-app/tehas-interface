@@ -12,7 +12,7 @@ import { doubt, draftOf, parted, PARTS, refusal, took, unfit, when, whole } from
 // empty objects before taking the module in. pressBody itself is pure:
 // the document never reaches it.
 globalThis.document ??= { createTreeWalker: () => ({}), createElement: () => ({}) };
-const { newKey, pressBody } = await import("../assets/industry-ticket.wire.js");
+const { newKey, pressBody, stored } = await import("../assets/industry-ticket.wire.js");
 
 test("a length of time reads in words", () => {
   assert.equal(took(30), "under a minute");
@@ -55,11 +55,11 @@ test("a doubt and a refused stream follow the reason as a sentence of their own"
 test("what the tab kept is read back for its own person only", () => {
   const tries = [{ text: "a", key: "k", unsure: true }];
   const none = { text: "", tries: [] };
-  const stored = JSON.stringify({ login: "person-1", text: "a", tries });
-  assert.deepEqual(draftOf(stored, "person-1"), { text: "a", tries });
-  assert.deepEqual(draftOf(stored, "person-2"), none);
-  for (const bad of [null, "", "{", "null", "[]", '{"login":"person-1"}', '{"login":"person-1","text":1,"tries":[]}']) assert.deepEqual(draftOf(bad, "person-1"), none, String(bad));
-  assert.deepEqual(draftOf('{"login":"person-1","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}', "person-1"), { text: "a", tries: [] });
+  const kept = stored(JSON.stringify({ login: "person-1", text: "a", tries }));
+  assert.deepEqual(draftOf(kept, "person-1"), { text: "a", tries });
+  assert.deepEqual(draftOf(kept, "person-2"), none);
+  for (const bad of [null, "", "{", "null", "[]", '{"login":"person-1"}', '{"login":"person-1","text":1,"tries":[]}']) assert.deepEqual(draftOf(stored(bad), "person-1"), none, String(bad));
+  assert.deepEqual(draftOf(stored('{"login":"person-1","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "person-1"), { text: "a", tries: [] });
 });
 
 test("a key is a new word each time, within the workshop's 200 bytes", () => {

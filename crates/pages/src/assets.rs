@@ -46,11 +46,11 @@ pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.c3d17255.js";
 /// `industry-chat.wire.js` as the pages name it.
 pub const INDUSTRY_CHAT_WIRE_JS: &str = "/industry-chat.wire.4afd40d4.js";
 /// `industry-ticket.model.js` as the pages name it.
-pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.94c15318.js";
+pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.97de0442.js";
 /// `industry-ticket.render.js` as the pages name it.
-pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.e5041cb3.js";
+pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.edcc3737.js";
 /// `industry-ticket.wire.js` as the pages name it.
-pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.711ef0b8.js";
+pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.7c94aec9.js";
 /// `island.js` as the pages name it.
 pub const ISLAND_JS: &str = "/island.d131794e.js";
 /// `kit.css` as the pages name it.

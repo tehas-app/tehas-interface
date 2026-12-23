@@ -752,7 +752,7 @@ industry = "crates/workshop/assets/industry-ticket.wire.js"
 here = "crates/pages/assets/industry-ticket.wire.js"
 sha256 = "559b896f76f6fc7fa6ee229b66e9e6a97cd33c4226091824eef35a3b01f2e9b7"
 mode = "edited"
-reason = "a press that failed says whether the workshop itself refused it, and the key of a comment is made here (tehas-app/tehas-interface#146)"
+reason = "a press that failed says whether the workshop itself refused it, the key of a comment is made here, and the text the tab kept is read here (tehas-app/tehas-interface#146)"
 [[file]]
 industry = "crates/workshop/assets/kit.js"
 here = "crates/pages/assets/kit.js"

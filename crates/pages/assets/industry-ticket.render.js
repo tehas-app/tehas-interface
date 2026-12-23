@@ -28,8 +28,8 @@ import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, doubt, draftKey, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
-import { call, events, newKey, pressBody } from "./industry-ticket.wire.js";
+import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
+import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
 
 function readHidden(local) {
   try {
@@ -46,13 +46,16 @@ function writeHidden(local, hidden) {
   }
 }
 
+// Where this tab keeps what is written in the box of the ticket at `base`.
+const draftKey = (base) => "tehas.ticket.draft:" + base;
+
 // What this tab kept of the box of one ticket, for the person `login`.
 // Another person's is dropped, not only passed over.
 function readDraft(session, key, login) {
   try {
-    const stored = session ? session.getItem(key) : null;
-    const draft = draftOf(stored, login);
-    if (stored && !draft.text && !draft.tries.length) session.removeItem(key);
+    const text = session ? session.getItem(key) : null;
+    const draft = draftOf(stored(text), login);
+    if (text && !draft.text && !draft.tries.length) session.removeItem(key);
     return draft;
   } catch (_) {
     return draftOf(null, login);

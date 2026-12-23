@@ -56,6 +56,16 @@ export function newKey() {
   return "log-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// What the tab's storage held, or null when it is not JSON.
+/** @param {string | null} text @returns {unknown} */
+export function stored(text) {
+  try {
+    return JSON.parse(text || "null");
+  } catch (_) {
+    return null;
+  }
+}
+
 // A refusal ends the stream for good: an answer under 500 that is not 2xx.
 /** @param {number} status */
 const refused = (status) => status < 500 && (status < 200 || status > 299);
