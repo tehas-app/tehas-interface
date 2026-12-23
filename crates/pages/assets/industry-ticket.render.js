@@ -28,7 +28,7 @@ import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, openTries, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
+import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, openTries, parted, PARTS, refusal, sentence, took, unfit, unsure, when, whole } from "./industry-ticket.model.js";
 import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
 import { pageLogin } from "./page-press.wire.js";
 
@@ -140,6 +140,8 @@ function page(deps) {
   // it, and the page's nodes while a failure stands in their place.
   let following = null;
   let kept = null;
+  // The sentence of a 409, until the ticket has come again.
+  let late = "";
   // What this tab kept of the logbook's box: the text that waits for its
   // first box, and the texts pressed and not known to be posted, each with
   // its key (`openTries`). One key belongs to one text. A page with nobody
@@ -179,12 +181,29 @@ function page(deps) {
     }
   }
 
+  // A 409 says that the ticket is no longer what the page showed: the page
+  // follows it anew, which sends every part again. The sentence stays, and
+  // the line of a stream that had ended goes.
+  const changed = (e) => {
+    if (e.status !== 409) return;
+    if (s.ended) stand("");
+    late = e.message;
+    follow();
+  };
+
   // A press of the activity: `after` closes the open form when the server took
-  // it ("hold" closes only the hold form).
+  // it ("hold" closes only the hold form). A refusal is said as it is; after
+  // anything else the press may have been done, and the page says so.
   const pressing = action(async function* (/** @type {string} */ label, /** @type {string} */ path, /** @type {import("./industry-ticket.wire.js").PressBody} */ body, /** @type {true | "hold"} */ after) {
     setPending(label);
     try {
       const v = yield post(path, body);
+      if (!whole(v)) {
+        set((d) => {
+          d.said = unsure(NOT_OURS);
+        });
+        return;
+      }
       if (after === true || (after === "hold" && s.open === "hold")) {
         set((d) => {
           d.open = null;
@@ -193,8 +212,9 @@ function page(deps) {
       take(v);
     } catch (e) {
       set((d) => {
-        d.said = e.message;
+        d.said = e.refused ? e.message : unsure(e.status ? e.message : NO_ANSWER);
       });
+      changed(e);
     }
   });
   const press = (body, label) => go(() => pressing(label, "/act", body, "hold"));
@@ -239,6 +259,7 @@ function page(deps) {
     } catch (e) {
       if (e.refused) tried.unsure = before;
       words = tried.unsure ? doubt(e.status ? e.message : NO_ANSWER) : e.message;
+      changed(e);
     }
     keep();
     set((d) => {
@@ -379,6 +400,7 @@ function page(deps) {
   // (`Swap.part` keeps it).
   function part(name, markup) {
     restore();
+    late = "";
     if (name === "chat") {
       const fresh = Swap.nodes(markup).firstElementChild;
       const old = root.querySelector('[data-part="chat"]');
@@ -455,12 +477,14 @@ function page(deps) {
 
   // A failure takes the page's place; the page's nodes are kept, and the
   // next part puts them back. While the logbook's box holds a text the page
-  // stands, so the text is never out of reach.
+  // stands, so the text is never out of reach. A 409's sentence would go
+  // with the page, so it is said with the failure.
   function fail(message) {
     root.removeAttribute("aria-busy");
     if (bookBox()?.value.trim()) return stand(parted(message, keep()));
     if (!kept) kept = [...root.childNodes];
-    root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${message}</p>`));
+    const words = late ? sentence(late) + " " + message : message;
+    root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${words}</p>`));
   }
   function restore() {
     if (!kept) return;
@@ -471,7 +495,8 @@ function page(deps) {
   // Follows the ticket's stream (kit/stream.js), in a root of its own so a
   // refusal ends it. The server sends each part as HTML in an event of its
   // name, the first view at once, and `failed` when it could not build the
-  // first. The kit connects again when the stream ends or breaks, slower
+  // first, or as its last word (`last`), after which the page does not ask
+  // again. The kit connects again when the stream ends or breaks, slower
   // each time, and ends it on a refusal (industry-ticket.wire.js). A
   // refusal (sign in, no such ticket) is shown in the server's words; a
   // server failure before any view is shown and tried again.
@@ -504,7 +529,14 @@ function page(deps) {
   function onEvent(e) {
     if (PARTS.includes(e.type)) {
       if (typeof e.data === "string") part(e.type, e.data);
-    } else if (e.type === "failed" && !s.shown) fail((e.data && e.data.error) || "The ticket could not be read.");
+    } else if (e.type === "failed") {
+      const words = (e.data && e.data.error) || "The ticket could not be read.";
+      if (e.data && e.data.last === true) {
+        unfollow();
+        if (s.shown) stand(words);
+        else fail(words);
+      } else if (!s.shown) fail(words);
+    }
   }
 
   // What a button of the activity does, from its data attributes.

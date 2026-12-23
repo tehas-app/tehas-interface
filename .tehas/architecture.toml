@@ -506,12 +506,12 @@ why = "0 at the copy, measured here, equal to industry's 0 for the same files. T
 [[check]]
 id = "issue-max"
 rule = "R1"
-what = "the issue number's bound is defined once, in factory-api"
+what = "the issue number's bound is defined once, in crates/model"
 pattern = 'const\s+ISSUE_MAX\b|from 1 to 999999999'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
 comment = "//"
-max = 0
-why = "0 at the copy, measured here, equal to industry's 0 for the same files. The owner the rule names is industry's; the pages hold none of it. The scope is the crates that draw the pages. The aim: it stays so."
+max = 1
+why = "1, the one definition: crates/model holds ISSUE_MAX beside issue_number, since the program itself refuses an address with no ticket's number in it (tehas-app/tehas-interface#108). The refusal's sentence is made from the constant, so no second number is written. The scope is the crates that draw the pages. The aim: it stays 1."
 
 [[check]]
 id = "tag-order"

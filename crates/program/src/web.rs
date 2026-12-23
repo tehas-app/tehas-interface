@@ -31,6 +31,7 @@ mod chat_presses;
 mod data;
 mod front;
 mod plans;
+mod stream;
 mod tickets;
 
 use std::collections::BTreeSet;
@@ -577,15 +578,31 @@ async fn live_task(
     };
     // A right that was taken away, or that nobody can say any more, ends it
     // too.
-    let shut = async || match &factory {
-        Some(factory) if state.seats.is_some() => {
-            may_read(&state, session.as_ref(), factory).await != May::Read
+    let shut = || async {
+        match &factory {
+            Some(factory) if state.seats.is_some() => {
+                may_read(&state, session.as_ref(), factory).await != May::Read
+            }
+            _ => false,
         }
-        _ => false,
     };
-    // Beside each other: the look at the session waits for no answer. The gate
-    // has just asked for the right to read, so the first look is for the session
-    // alone.
+    let blocks = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &over);
+    watched(&tx, &over, shut, blocks).await;
+}
+
+/// Runs `sends`, what a live stream sends into `tx`, until it is done, the
+/// browser has gone, or a look every [`STREAM_CHECK`] finds that the session is
+/// `over` or the right to read is `shut`.
+///
+/// The two looks are beside each other: the one at the session waits for no
+/// answer. The gate has just asked for the right to read, so the first look is
+/// for the session alone.
+pub(crate) async fn watched<F: Future<Output = bool>>(
+    tx: &mpsc::Sender<Bytes>,
+    over: impl Fn() -> bool,
+    shut: impl Fn() -> F,
+    sends: impl Future<Output = ()>,
+) {
     let looks = || {
         let mut check = tokio::time::interval(STREAM_CHECK);
         check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -616,7 +633,7 @@ async fn live_task(
         () = tx.closed() => {}
         () = ended => {}
         () = lost => {}
-        () = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &over) => {}
+        () = sends => {}
     }
 }
 

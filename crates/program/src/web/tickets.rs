@@ -1,10 +1,95 @@
-//! The ticket page on each site, its data, its events and its acts. They wait (tehas-app/tehas-interface#108).
+//! The ticket page on each site, its data and its events. The page is drawn
+//! without a question to industry, so the program itself says which factory
+//! and which number there is no page for. Its acts wait
+//! (tehas-app/tehas-interface#108).
 
+use axum::http::StatusCode;
 use axum::response::Response;
 
-use super::{Asked, InsideError};
-use crate::serve::pages_not_served;
+use tehas_interface_auth::Session;
+use tehas_interface_inside::Call;
+use tehas_interface_model::{ISSUE_MAX, issue_number};
+use tehas_interface_pages::pages::{self, TicketHome};
+use tehas_interface_pages::routes::Handler;
 
-pub(super) async fn answer(_: Asked<'_>, _: Vec<String>) -> Result<Response, InsideError> {
-    Ok(pages_not_served())
+use super::data::as_written;
+use super::front::bar_on;
+use super::stream::handed_on;
+use super::{
+    Asked, InsideError, login_of, not_found_of, page_under, plugin_views, refused, shell_policy,
+};
+use crate::serve::pages_not_served;
+use crate::sessions::call_for;
+use crate::sites::Site;
+
+/// What the page says when industry sends something of the ticket that the
+/// program cannot hand on.
+const CUT: &str = "A part of this ticket is too large to be shown here, \
+     so this page is not kept up to date any more.";
+
+/// The gate has let the request through: who asks may read what is the
+/// factory's, and nobody else learns here whether there is such a ticket.
+pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Response, InsideError> {
+    if asked.handler == Handler::TicketAct {
+        return Ok(pages_not_served());
+    }
+    let path = asked.request.uri().path();
+    let (factory, number) = match (asked.site, binds.as_slice()) {
+        (Site::Host { factory }, [number]) => (factory, number),
+        (_, [factory, number]) => (factory, number),
+        _ => return Ok(not_found_of(path)),
+    };
+    // The factories with a chat have ticket pages, and no other.
+    if !asked.state.factories.contains(factory) {
+        return Ok(not_found_of(path));
+    }
+    let Some(number) = issue_number(number) else {
+        let why = format!("the issue number is not a number from 1 to {ISSUE_MAX}");
+        return Ok(refused(StatusCode::BAD_REQUEST, "bad-request", &why));
+    };
+    match asked.handler {
+        Handler::TicketJson => data(asked, factory, number).await,
+        Handler::TicketEvents => events(asked, factory, number).await,
+        _ => page(asked, factory, number).await,
+    }
+}
+
+/// The call for the person of `session`, or for nobody.
+fn call_of(session: Option<&Session>) -> Call {
+    session.map_or_else(Call::none, |session| call_for(&session.person))
+}
+
+/// The page's skeleton, which its script fills from the stream.
+async fn page(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, InsideError> {
+    let session = asked.session.as_ref();
+    let plugins = plugin_views(asked.state, session, Some(factory)).await?;
+    let (path, login) = (asked.request.uri().path(), login_of(session));
+    let shell = bar_on(asked.state, asked.site, path, login, &plugins);
+    let home = match asked.site {
+        Site::Host { .. } => TicketHome::Host,
+        _ => TicketHome::Chat,
+    };
+    Ok(page_under(
+        &shell_policy(&shell),
+        pages::ticket_at(home, factory, number, login, Some(&shell)),
+    ))
+}
+
+async fn data(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, InsideError> {
+    let call = call_of(asked.session.as_ref());
+    as_written(asked.state.inside.ticket(factory, number, &call).await)
+}
+
+async fn events(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, InsideError> {
+    let call = call_of(asked.session.as_ref());
+    let last = asked.request.headers().get("last-event-id");
+    let last = last.and_then(|id| id.to_str().ok());
+    let inside = &asked.state.inside;
+    match inside.ticket_events(factory, number, last, &call).await {
+        Ok(events) => {
+            let session = asked.session;
+            Ok(handed_on(asked.state, factory, session, events, CUT))
+        }
+        Err(why) => as_written(Err(why)),
+    }
 }

@@ -22,7 +22,7 @@ import { send } from "./page-press.wire.js";
   const note = document.getElementById("ms-note");
   let repo = "";
   // What the note says of the last press while no read may take its place, only
-  // the next press: why it did nothing (a 409), or that it may have been done.
+  // the next press: why it did nothing (a 409, 501 or 503), or that it may have been done.
   let held = "";
   // Whether that press may have been done.
   let unsure = false;
@@ -62,12 +62,12 @@ import { send } from "./page-press.wire.js";
   }
 
   // What an answer that is not the page's own yes says of its press. A refusal,
-  // and a 503 that says why, did nothing. Any other may have been done, or
+  // and a 501 or a 503 that says why, did nothing. Any other may have been done, or
   // began.
   function failed(status, v) {
     const title = typeof v.title === "string" ? v.title : "";
     if (status < 300) return { unsure: true, why: "The answer was not this page's own, as when your sign-in has ended." };
-    return { unsure: status >= 500 && !(status === 503 && title), why: title || "The press failed (" + status + ")." };
+    return { unsure: status >= 500 && !((status === 501 || status === 503) && title), why: title || "The press failed (" + status + ")." };
   }
 
   // A press greys every release button out until the page is read again,
@@ -93,7 +93,7 @@ import { send } from "./page-press.wire.js";
         const f = failed(r.status, v);
         unsure = f.unsure;
         const words = unsure ? doubt(f.why) : f.why;
-        if (unsure || r.status === 409 || r.status === 503) held = words;
+        if (unsure || r.status === 409 || r.status === 501 || r.status === 503) held = words;
         say(words, true);
       }
     } catch (e) {

@@ -46,11 +46,11 @@ pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.c3d17255.js";
 /// `industry-chat.wire.js` as the pages name it.
 pub const INDUSTRY_CHAT_WIRE_JS: &str = "/industry-chat.wire.ba88c22a.js";
 /// `industry-ticket.model.js` as the pages name it.
-pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.64dc3970.js";
+pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.1c64ac37.js";
 /// `industry-ticket.render.js` as the pages name it.
-pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.b054e816.js";
+pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.da2e7a1d.js";
 /// `industry-ticket.wire.js` as the pages name it.
-pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.a2cf834e.js";
+pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.84f2a2ed.js";
 /// `island.js` as the pages name it.
 pub const ISLAND_JS: &str = "/island.d131794e.js";
 /// `kit.css` as the pages name it.
@@ -62,7 +62,7 @@ pub const LANDING_JS: &str = "/landing.508d89cb.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.d1d8dd76.js";
 /// `milestones.js` as the pages name it.
-pub const MILESTONES_JS: &str = "/milestones.9746b03d.js";
+pub const MILESTONES_JS: &str = "/milestones.9ecea2f5.js";
 /// `page-press.wire.js` as the pages name it.
 pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.2287bd3d.js";
 /// `pages.css` as the pages name it.

@@ -527,8 +527,13 @@ fn thread(v: &Value) -> String {
             "<div class=\"tk-question\"><p>{asks}</p><div class=\"tk-choices\">"
         );
         for a in q["answers"].as_array().into_iter().flatten() {
-            let press =
+            let mut press =
                 serde_json::json!({"issue": v["issue"], "choice": a["choice"], "by": v["you"]});
+            // The question the person was shown, so that the answer goes to no
+            // other one.
+            if let Some(id) = q["id"].as_u64() {
+                press["question"] = id.into();
+            }
             let _ = write!(
                 out,
                 "<button class=\"tk-choice\" type=\"button\" data-press=\"{}\"{}>{}</button>",
@@ -591,10 +596,13 @@ fn compose(v: &Value, n: u64) -> String {
             let does = if kind == "hold" {
                 " data-open=\"hold\"".to_owned()
             } else {
-                format!(
-                    " data-press=\"{}\"",
-                    escape(&serde_json::json!({ "kind": kind }).to_string())
-                )
+                let mut press = serde_json::json!({ "kind": kind });
+                if kind == "reply"
+                    && let Some(id) = v["question"]["id"].as_u64()
+                {
+                    press["question"] = id.into();
+                }
+                format!(" data-press=\"{}\"", escape(&press.to_string()))
             };
             let _ = write!(
                 out,

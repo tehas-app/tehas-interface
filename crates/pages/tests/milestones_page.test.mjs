@@ -276,6 +276,7 @@ test("a press that may have been done says so, and to look first", async () => {
     [problem(504, "Industry's answer was lost."), "Industry's answer was lost."],
     [{ status: 502, body: "<p>bad gateway</p>" }, "The press failed (502)."],
     [{ status: 503, body: "" }, "The press failed (503)."],
+    [{ status: 501, body: "" }, "The press failed (501)."],
     [{ status: 200, body: "<p>Sign in</p>" }, "The answer was not this page's own, as when your sign-in has ended."],
     [{ status: 200, body: "null" }, "The answer was not this page's own, as when your sign-in has ended."],
   ]) {
@@ -300,9 +301,13 @@ test("a press that may have been done says so, and to look first", async () => {
 });
 
 test("a press that did nothing says why and no more", async () => {
-  for (const [status, title] of [[400, "Load the page again."], [403, "Not yours."], [429, "Nothing was done."], [503, "Industry could not be reached. Nothing was done."]]) {
+  for (const [status, title] of [[400, "Load the page again."], [403, "Not yours."], [429, "Nothing was done."], [501, "the site's pages are not served yet"], [503, "Industry could not be reached. Nothing was done."]]) {
     const p = await pressing([problem(status, title)]);
     await p.patch();
     assert.equal(p.note.textContent, title);
+    if (status < 500) continue;
+    p.page.shown = { ...p.page.shown, pending: { version: "0.11.0", pull: 7, pressed_by: "person-1" } };
+    await p.read();
+    assert.equal(p.note.textContent, title, "a read took the sentence away");
   }
 });

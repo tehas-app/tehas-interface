@@ -60,16 +60,21 @@ export function whole(v) {
   return Boolean(parts) && PARTS.every((name) => typeof parts?.[name] === "string");
 }
 
-// Why the fate of a comment is not known, when the server did not say.
+// Why the fate of a press is not known, when the server did not say.
 export const NO_ANSWER = "No answer came.";
 export const NOT_OURS = "The answer was not this page's own, as when your sign-in has ended.";
 
 /** `words` as a sentence, so another may follow. @param {string} words */
-const sentence = (words) => (/[.!?]$/.test(words) ? words : words + ".");
+export const sentence = (words) => (/[.!?]$/.test(words) ? words : words + ".");
 
 /** What the box says when the comment may have been posted. @param {string} why */
 export function doubt(why) {
   return sentence(why) + " Your comment may be on the ticket already: look at the logbook before you add it again.";
+}
+
+/** What the page says of a press of the activity that may have been done. @param {string} why */
+export function unsure(why) {
+  return sentence(why) + " It is not known whether this was done: look at the ticket before you press again.";
 }
 
 /**

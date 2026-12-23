@@ -29,8 +29,9 @@ const JSON_TYPE = { "content-type": "application/json" };
 // A press, posted to `url` as JSON; the answer is the page's view, with its
 // parts, or null when it is not JSON. What it throws says whether the
 // workshop refused the press: `refused` is true only for a 4xx in the
-// workshop's own words. A failure of the server, or an answer of something
-// between, leaves open whether the press was done.
+// workshop's own words, and for a 501 or a 503 that says why. Any other failure
+// of the server, or an answer of something between, leaves open whether the
+// press was done.
 /** @param {string} url @param {PressBody} body */
 export async function call(url, body) {
   let r;
@@ -39,7 +40,7 @@ export async function call(url, body) {
   } catch (e) {
     if (!(e instanceof PressError)) throw e;
     const v = e.data;
-    const refused = e.status >= 400 && e.status < 500 && Boolean(v && typeof v.title === "string" && v.title);
+    const refused = ((e.status >= 400 && e.status < 500) || e.status === 501 || e.status === 503) && Boolean(v && typeof v.title === "string" && v.title);
     throw Object.assign(new Error((v && v.title) || "The server answered " + e.status + "."), { status: e.status, refused });
   }
   try {
