@@ -102,8 +102,8 @@ rule = "R12"
 what = "no TypeScript escape: @ts-ignore, @ts-nocheck, @ts-expect-error, any or {*}"
 pattern = "@ts-(?:ignore|nocheck|expect-error)|\\A(?!\\s*//).*(?:\\bany\\b|\\{\\*\\})"
 files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
-max = 72
-why = "72 at the B1 sync from v2.1.0-beta.6, below the 81 the copy measured and industry's 83 for the same files: the word any in plain language and JSDoc of the pages' own scripts and of the property tests that arrived with the sync. The wizard's model went with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2749); the tests industry counts under workshop/tests are the same files. None here is an @ts directive and none is {*}. The check holds no comment key on purpose, the reason sh-escape names. The aim: 0, with a written reason where the word is plain language."
+max = 41
+why = "41 since the ticket's chat left the ticket page's scripts (tehas-app/tehas-industry#3129). Before: 72 at the B1 sync from v2.1.0-beta.6, below the 81 the copy measured and industry's 83 for the same files: the word any in plain language and JSDoc of the pages' own scripts and of the property tests that arrived with the sync. The wizard's model went with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2749); the tests industry counts under workshop/tests are the same files. None here is an @ts directive and none is {*}. The check holds no comment key on purpose, the reason sh-escape names. The aim: 0, with a written reason where the word is plain language."
 
 [[check]]
 id = "rs-escape"
@@ -257,8 +257,8 @@ start = '\bfn\s+\w+'
 end = '[{;]'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
 comment = "//"
-max = 24
-why = "24 at the copy, measured here, all in ticket_parts.rs, which draws a ticket from the JSON its page is sent; equal to industry's 24 for the same file. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, when the ticket has a typed model in crates/model as the panels have."
+max = 19
+why = "19 since the ticket's chat left ticket_parts.rs (tehas-app/tehas-industry#3129). Before: 24 at the copy, measured here, all in ticket_parts.rs, which draws a ticket from the JSON its page is sent; equal to industry's 24 for the same file. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, when the ticket has a typed model in crates/model as the panels have."
 
 [[check]]
 id = "untyped-fields"
@@ -277,8 +277,8 @@ what = "a field read from untyped JSON is required and refused when missing, not
 pattern = '\["[A-Za-z_]+"\].*\.(unwrap_or|unwrap_or_default|unwrap_or_else)\(|\.get\("[a-z_][A-Za-z_]*"\).*\.(unwrap_or|unwrap_or_default|unwrap_or_else)\(|\.pointer\(.*\.(unwrap_or|unwrap_or_default)\('
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
 comment = "//"
-max = 8
-why = "8 at the copy, measured here, all in ticket_parts.rs, equal to industry's 8 for the same file: a part of the ticket's JSON that is missing is drawn as empty. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, with the ticket's typed model."
+max = 6
+why = "6 since the ticket's chat left ticket_parts.rs (tehas-app/tehas-industry#3129). Before: 8 at the copy, measured here, all in ticket_parts.rs, equal to industry's 8 for the same file: a part of the ticket's JSON that is missing is drawn as empty. The scope is the crates that draw the pages; the other crates are not counted here. The aim: 0, with the ticket's typed model."
 
 [[check]]
 id = "github-rest-paths"

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use tehas_interface_pages::assets::CHAT_CSS;
+use tehas_interface_pages::assets::{CHAT_CSS, TICKET_CSS};
 use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::{
@@ -23,6 +23,10 @@ const ANSWERS: &str = include_str!("../fixtures/route-snapshots.json");
 /// (tehas-app/tehas-industry#3128); the sync that brings a recording without
 /// them brings our name, and this goes.
 const RECORDED_CHAT_CSS: &str = "/chat.c4943ef1.css";
+
+/// `ticket.css` as they name it, for the same reason: the rules of the
+/// ticket's chat left it here first (tehas-app/tehas-industry#3129).
+const RECORDED_TICKET_CSS: &str = "/ticket.5ee00acc.css";
 
 /// A method, `*` for any, and a path with `{}` for each name. A path that
 /// ends in `/` is all below it.
@@ -482,6 +486,7 @@ fn cases() -> BTreeMap<&'static str, Case> {
             site,
             path: match path {
                 RECORDED_CHAT_CSS => CHAT_CSS,
+                RECORDED_TICKET_CSS => TICKET_CSS,
                 path => path,
             },
             signed_in: signed_in.iter().any(|word| with.contains(word)),
