@@ -39,6 +39,17 @@ use tokio::net::UnixListener;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 
+/// The made-up person the fake signs in, and what it answers for them.
+pub mod people {
+    pub const LOGIN: &str = "person-1";
+    pub const HANDLE: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    pub const FRAME_CODE: &str = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+    pub const LINK: &str =
+        "https://forge.example.org/sign-in?client_id=made-up&state=made-up-state";
+    /// What the fake never answers unless a test asks for the mistake.
+    pub const TOKEN: &str = "made-up-token";
+}
+
 /// What the fake is when a connection arrives. The three ways of std5 R6,
 /// one per constructor.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -148,6 +159,8 @@ enum End {
     Open,
     /// The connection breaks with the answer unfinished.
     Broken,
+    /// Not even a first byte: the call is recorded and stays unanswered.
+    Never,
 }
 
 impl Answer {
@@ -201,6 +214,22 @@ impl Answer {
     pub fn broken_off(mut self) -> Answer {
         self.end = End::Broken;
         self
+    }
+
+    /// No answer at all: the call is seen and recorded, and nothing comes
+    /// back for as long as the caller waits.
+    pub fn never() -> Answer {
+        Answer {
+            end: End::Never,
+            ..Answer::bytes(200, "application/json", "")
+        }
+    }
+
+    /// The good answer of 26 with the person's token in it, by mistake.
+    pub fn exchanged_with_a_token() -> Answer {
+        Answer::json(&serde_json::json!({
+            "login": people::LOGIN, "handle": people::HANDLE, "token": people::TOKEN,
+        }))
     }
 
     /// One RFC 9457 problem, the shape industry answers errors in
@@ -336,6 +365,23 @@ impl FakeIndustry {
             .expect("the answers are held, not poisoned")
             .prefixes
             .push((prefix.to_owned(), answer));
+    }
+
+    /// Record the good answers of the people's calls, 25 to 29, with 27's
+    /// `yes` for `factory`. A test that wants another answer to one of them
+    /// records it after this.
+    pub fn record_people(&self, factory: &str) {
+        let good = |method: &str, rest: &str, body: serde_json::Value| {
+            self.record(method, &format!("/v1/people/{rest}"), Answer::json(&body));
+        };
+        good("POST", "link", serde_json::json!({"url": people::LINK}));
+        let who = serde_json::json!({"login": people::LOGIN, "handle": people::HANDLE});
+        good("POST", "exchange", who);
+        let reads = format!("reads/{factory}");
+        good("GET", &reads, serde_json::json!({"reads": "yes"}));
+        let code = serde_json::json!({"code": people::FRAME_CODE});
+        good("POST", "frame", code);
+        self.record("DELETE", "/v1/people", Answer::bytes(204, "text/plain", ""));
     }
 
     /// Forget every recorded answer, and keep the calls that were seen.
@@ -570,6 +616,9 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Said>
                 Answer::problem(404, "no-answer", "the fake holds no answer for that call")
             })
     };
+    if answer.end == End::Never {
+        std::future::pending::<()>().await;
+    }
     answer_response(answer)
 }
 
@@ -640,7 +689,7 @@ impl Body for Said {
         }
         match this.end {
             End::Whole => Poll::Ready(None),
-            End::Open => Poll::Pending,
+            End::Open | End::Never => Poll::Pending,
             // hyper writes what it holds when a body has nothing for it, and
             // drops it when a body fails: once through here first.
             End::Broken if !this.flushed => {
@@ -659,7 +708,7 @@ impl Body for Said {
     fn size_hint(&self) -> SizeHint {
         match self.end {
             End::Whole => self.bytes.size_hint(),
-            End::Open | End::Broken => SizeHint::default(),
+            End::Open | End::Broken | End::Never => SizeHint::default(),
         }
     }
 }
