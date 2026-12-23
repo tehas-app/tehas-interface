@@ -17,8 +17,9 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
+use hyper::body::Incoming;
 use hyper::header::{CONTENT_TYPE, HeaderValue};
-use hyper::{Method, Request, StatusCode};
+use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use serde::Serialize;
@@ -28,6 +29,7 @@ use tehas_interface_model::people::{
 };
 
 use crate::call::{self, Call, PersonHandle};
+use crate::calls::listed;
 use crate::client::{Inside, X_REQUEST_ID, carried, is_name, person};
 use crate::connect::UiConnector;
 use crate::error;
@@ -183,6 +185,15 @@ impl Once {
         )
     }
 
+    /// One request as it stands. The presses go this way too.
+    pub(crate) async fn request(
+        &self,
+        request: Request<Full<Bytes>>,
+    ) -> Result<Response<Incoming>, hyper_util::client::legacy::Error> {
+        listed(&request);
+        self.0.request(request).await
+    }
+
     async fn sign_out(&self, call: &Call) -> Result<(), PeopleError> {
         let who = Some(SIGN_OUT.person(call)?);
         let sent = Sent::default();
@@ -223,7 +234,7 @@ impl Once {
         request.headers_mut().extend(with);
 
         let answered = async {
-            let answer = self.0.request(request).await.map_err(|e| {
+            let answer = self.request(request).await.map_err(|e| {
                 endpoint.quiet(if e.is_connect() {
                     "ui.sock took no connection"
                 } else {

@@ -9,8 +9,8 @@
 //! being JSON, and the two streams event by event. They go for a person or
 //! for nobody ([`Call::person`]).
 //!
-//! The people's calls, 25 to 29, are in `people`. The writes and the door's,
-//! 18 to 24 and 31, are not here yet, nor is the number 7, which stays unused.
+//! The people's calls, 25 to 29, are in `people`, and the presses, 18 and 20 to
+//! 24, in `presses`. The door's, 31, is not here yet. 7 and 19 stay unused.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -32,6 +32,7 @@ use tehas_interface_model::usage;
 
 use crate::CallBody;
 use crate::call::{self, Call, PersonHandle};
+use crate::calls::listed;
 use crate::connect::UiConnector;
 use crate::error::{self, Error};
 use crate::live::{Events, Live};
@@ -83,7 +84,7 @@ const READ_LIMIT: Duration = Duration::from_secs(10);
 pub struct Inside {
     path: PathBuf,
     client: Client<UiConnector, CallBody>,
-    /// The way of the people's calls.
+    /// The way of the people's calls and of the presses.
     pub(crate) once: Once,
 }
 
@@ -271,7 +272,7 @@ impl Inside {
             None => String::new(),
         };
         let path = format!("/v1/f/{factory}/events{query}");
-        let window = call.window.as_deref().map(|w| (X_VIEWER, w));
+        let window = call.window.as_deref().map(window);
         let who = person_of(call).into_iter().chain(window);
         let body = self
             .stream(ENDPOINT, &path, last_event_id, who, call, Passes::AsWritten)
@@ -361,6 +362,7 @@ impl Inside {
             endpoint: ENDPOINT,
             why: e.to_string(),
         })?;
+        listed(&request);
         let answer = self
             .client
             .request(request)
@@ -523,6 +525,7 @@ impl Inside {
                 why: e.to_string(),
             })?;
         request.headers_mut().extend(with);
+        listed(&request);
         self.client
             .request(request)
             .await
@@ -572,6 +575,11 @@ pub(crate) fn person(who: &PersonHandle) -> Carried<'_> {
     (X_PERSON, who.expose())
 }
 
+/// The header that names the window `from`.
+pub(crate) fn window(from: &str) -> Carried<'_> {
+    (X_VIEWER, from)
+}
+
 /// The headers `who` names. A value no header can carry stops the call, and
 /// the error does not repeat it: it may be a person's handle.
 pub(crate) fn carried<'a>(
@@ -596,7 +604,7 @@ pub(crate) fn carried<'a>(
 }
 
 /// Whether a call's answers are read into models here or go on as industry
-/// wrote them, its 503 with them.
+/// wrote them, and the refusals of its own among the 5xx with them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Passes {
     Models,
@@ -604,8 +612,8 @@ enum Passes {
 }
 
 /// `answer` when industry gave one, or the refusal it is. Any 5xx is quiet
-/// (the design's 2.6), but the 503 that says why, where answers pass as
-/// written.
+/// (the design's 2.6), but where answers pass as written: there a 503 that is
+/// a JSON object passes, and any other that is a problem with a title.
 async fn unless_refused(
     endpoint: &'static str,
     answer: Response<hyper::body::Incoming>,
@@ -616,13 +624,18 @@ async fn unless_refused(
         return Ok(answer);
     }
     let quiet = || Error::Quiet(format!("industry answered {status}"));
-    let said = status == StatusCode::SERVICE_UNAVAILABLE && passes == Passes::AsWritten;
-    if status.is_server_error() && !said {
+    let server_error = status.is_server_error();
+    if server_error && passes == Passes::Models {
         return Err(quiet());
     }
     let content_type = answer.headers().get(CONTENT_TYPE).cloned();
     let body = collect(endpoint, answer.into_body()).await?;
-    if said && !serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|v| v.is_object()) {
+    let says_why = if status == StatusCode::SERVICE_UNAVAILABLE {
+        serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|v| v.is_object())
+    } else {
+        error::problem_title(content_type.as_ref(), &body).is_some()
+    };
+    if server_error && !says_why {
         return Err(quiet());
     }
     Err(error::from_answer(status, content_type.as_ref(), body))

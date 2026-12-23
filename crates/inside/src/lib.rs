@@ -5,12 +5,14 @@
 //! design's 2.6: what passes to the page as a problem, what ends every
 //! session, and what is the quiet of an industry that is not answering.
 //!
-//! Here are the reads, 1 to 17 (7 is unused), the people's calls, 25 to
-//! 29, the annexes, 30, and the byte-for-byte public family, 32. The writes
-//! and the door's, 18 to 24 and 31, are the rest of N2b (ticket #106).
+//! Here are the reads, 1 to 17 (7 is unused), what a person presses, 18 and 20
+//! to 24 (19 is unused), the people's calls, 25 to 29, the annexes, 30, and the
+//! byte-for-byte public family, 32. [`CALLS`] lists them all. The door's, 31, is
+//! the rest of N2b (ticket #106).
 //!
 //! Every call that is answered once has a time limit here, so that no caller
-//! can forget it: ten seconds, and a hundred for the exchange (26). A stream
+//! can forget it: ten seconds, a hundred for the exchange (26), and a hundred
+//! and fifty for a press (18, 20 to 24). A stream
 //! (4, 13 and 15) has it until its answer begins; the waiting on an open one is
 //! the caller's. The public family (32) has none: its bodies are the sender's
 //! and industry's, of any length, and the program holds the request to the caps
@@ -25,11 +27,13 @@ use std::task::{Context, Poll};
 use bytes::Bytes;
 
 mod call;
+mod calls;
 mod client;
 mod connect;
 mod error;
 mod live;
 mod people;
+mod presses;
 mod public;
 
 /// The error a streamed body may report: the house's box, the one hyper
@@ -83,9 +87,11 @@ impl hyper::body::Body for CallBody {
 }
 
 pub use crate::call::{Call, PersonHandle};
+pub use crate::calls::{CALLS, Endpoint};
 pub use crate::client::{Inside, READ_FAILED, Start, UsageRead};
 pub use crate::connect::UiConnector;
 pub use crate::error::{Error, is_signed_out};
 pub use crate::live::{Event, Events, Live};
 pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
+pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
 pub use crate::public::{LOGIN_HEADER, PublicBody, PublicRequest, PublicResponse};
