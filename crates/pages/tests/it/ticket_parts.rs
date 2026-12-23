@@ -767,11 +767,50 @@ fn a_question_is_answered_by_its_buttons_unless_barred() {
     );
 }
 
-/// An answer names the question the person was shown, and a reply the one it
-/// answers. Without a number in the view there is none to name, and no other
-/// press names one.
+/// The reply to the planner opens a form with the question it is for, which says
+/// its label. No other view has it, and one that may not be sent has its button
+/// shut and says why.
 #[test]
-fn an_answer_and_a_reply_name_their_question() {
+fn a_reply_has_a_form_for_its_words() {
+    let of = |id: Value, enabled: bool, why: Value| {
+        chat_of(&with(json!({
+            "question": {"id": id, "answers": [], "why": null},
+            "actions": [{"kind": "reply", "text": "Reply to the planner", "enabled": enabled, "why": why}],
+        })))
+    };
+    let html = of(json!(31), true, json!(null));
+    let button = "<button type=\"button\" data-kind=\"reply\" data-open=\"reply\">Reply to the planner</button>";
+    assert!(html.contains(button), "{html}");
+    let form = html
+        .split_once("<form data-form=\"reply\"")
+        .expect("a form")
+        .1;
+    let form = form.split_once("</form>").unwrap().0;
+    assert!(form.starts_with(" data-question=\"31\" hidden>"), "{form}");
+    let max = format!("data-max=\"{}\"></textarea>", ticket_parts::REPLY_MAX);
+    assert!(form.contains(&max), "{form}");
+    assert!(
+        form.contains("aria-label=\"What do you reply to the planner?\""),
+        "{form}"
+    );
+    assert!(form.contains("<button type=\"submit\">Send reply</button>"));
+    assert!(form.contains("data-moved hidden>"), "{form}");
+    for id in [json!(null), json!("31"), json!(-1)] {
+        let html = of(id, true, json!(null));
+        assert!(html.contains(" data-question=\"\" hidden>"), "{html}");
+    }
+    let shut = of(json!(31), false, json!("Not <yours>."));
+    assert!(
+        shut.contains("<button type=\"submit\" disabled title=\"Not &lt;yours&gt;.\" data-shut>"),
+        "{shut}"
+    );
+    assert!(!chat_of(&view()).contains("data-form=\"reply\""));
+}
+
+/// An answer names the question the person was shown. Without a number in the
+/// view there is none to name, and no other press names one.
+#[test]
+fn an_answer_names_its_question() {
     let answers = json!([{"label": "Yes", "choice": "option:1"}]);
     let press = |html: &str, says: &str| -> Value {
         let button = html
@@ -785,7 +824,6 @@ fn an_answer_and_a_reply_name_their_question() {
         "question": {"id": 31, "answers": answers, "why": null},
         "stop": {"id": 32, "answers": [{"label": "Leave it parked", "choice": "park"}], "why": null},
         "actions": [
-            {"kind": "reply", "text": "Reply", "enabled": true, "why": null},
             {"kind": "top", "text": "To the top", "enabled": true, "why": null},
         ],
     }));
@@ -795,10 +833,6 @@ fn an_answer_and_a_reply_name_their_question() {
         json!({"issue": v["issue"], "choice": "option:1", "by": v["you"], "question": 31})
     );
     assert_eq!(press(&html, ">Leave it parked<")["question"], 32);
-    assert_eq!(
-        press(&html, "Reply"),
-        json!({"kind": "reply", "question": 31})
-    );
     assert_eq!(press(&html, "To the top"), json!({"kind": "top"}));
     for id in [json!(null), json!("31"), json!(-1), json!(1.5)] {
         let html = chat_of(&with(
@@ -812,6 +846,21 @@ fn an_answer_and_a_reply_name_their_question() {
 fn the_waits_line_links_its_tickets() {
     let html = chat_of(&with(json!({"waits": {"text": "It waits on #423 <b>."}})));
     assert!(html.contains("<b>Waits. </b>It waits on <a href=\"423\">#423</a> &lt;b&gt;. The logbook stays open.</div>"), "{html}");
+}
+
+/// A view with the planner's question `id`, or one it could not read for 0, and
+/// the reply to it.
+fn asks(id: u64, enabled: bool) -> Value {
+    let id = (id > 0).then_some(id);
+    let mut v = with(json!({
+        "title": "The planner asks", "logbook": [],
+        "question": {"id": id, "answers": [], "why": null},
+    }));
+    v["actions"].as_array_mut().unwrap().push(json!({
+        "kind": "reply", "text": "Reply to the planner", "enabled": enabled,
+        "why": (!enabled).then_some("Not just now."),
+    }));
+    v
 }
 
 /// The views the browser test page draws, by the names it uses.
@@ -867,6 +916,10 @@ fn page_views() -> Vec<(&'static str, Value)> {
                 json!({"question": {"answers": [{"label": "Yes", "choice": "option:1"}], "why": "Your account is not one this factory takes work from."}}),
             ),
         ),
+        ("reply", asks(31, true)),
+        ("reply_next", asks(32, true)),
+        ("reply_unread", asks(0, true)),
+        ("reply_barred", asks(31, false)),
         ("old_rows", with_old_rows()),
         ("only_old_rows", with(json!({"chat": old_rows()}))),
         ("labels", with(json!({"managed": false, "actions": []}))),

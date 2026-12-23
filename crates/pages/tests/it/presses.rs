@@ -116,9 +116,9 @@ const SENDS: [&str; 12] = [
 ];
 
 /// The forms that are known, each a piece of its longer line: the sign-out's,
-/// under `/auth/`, where nobody is compared, and the ticket's reason, whose
-/// submit calls `press`.
-const FORMS: [(&str, &str); 2] = [
+/// under `/auth/`, where nobody is compared, and the ticket's reason and its
+/// reply, whose submits call `press`.
+const FORMS: [(&str, &str); 3] = [
     (
         "the sign-out",
         r#"<form class="signout" method="post" action="/auth/signout">"#,
@@ -126,6 +126,10 @@ const FORMS: [(&str, &str); 2] = [
     (
         "the reason's form",
         r#"<form class=\"tk-reason\" data-form=\"hold\" hidden>"#,
+    ),
+    (
+        "the reply's form",
+        r#"<form data-form=\"reply\" data-question=\"{question}\" hidden>"#,
     ),
 ];
 
@@ -192,6 +196,7 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "landing.html: the sign-out",
         "ticket.html: the sign-out",
         "ticket_parts.rs: the reason's form",
+        "ticket_parts.rs: the reply's form",
         // The box of the chat, whose submit calls `post`.
         "industry-chat-talk.render.js: <form class=\"compose\" ref=${(el) => (compose = el)} onSubmit=${onSubmit}>",
         "industry-chat-talk.render.js: compose.requestSubmit();",

@@ -49,6 +49,34 @@ export function unfit(text, max, adapter) {
   return "";
 }
 
+// What the button that sends a reply to the planner says.
+export const REPLY = "Send reply";
+
+// What the form of a reply says when the question that waits is not the one
+// the words were written for, or cannot be told to be, when it changed once more
+// under that warning, and when none waits. Then the words of the warning's
+// button: that the words are for the question, and that the change was seen.
+export const MOVED = "The question that waits now may not be the one you wrote these words for. Read it before you send them.";
+export const MOVED_AGAIN = "The question has changed again. Read the one that waits now before you send your words.";
+export const NONE_WAITS = "No reply can be sent just now. Your words stay here.";
+
+export const FOR_THIS = "My words are for this question";
+export const SEEN = "I have seen that it changed";
+
+// What a refused stream says besides while a reply is written.
+export const REPLY_STAYS = " Your reply is still in its form. Copy it before you leave this page.";
+
+/**
+ * Why `text` cannot be a reply to the planner, or "" when it can, counted as
+ * the server counts it.
+ * @param {string} text @param {number} max
+ */
+export function unfitReply(text, max) {
+  if (!text.trim()) return "There is nothing to reply.";
+  if ([...text.trim()].length > max) return "A reply is at most " + max + " characters.";
+  return "";
+}
+
 /**
  * Whether a press's answer is the page's own: it holds every part. A sign-in
  * page or an empty answer with a good status is not, and says nothing of
