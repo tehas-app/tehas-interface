@@ -5,6 +5,76 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.7] (2026-12-23)
+
+Two parts leave the pages, as 2.3 drops them: the achievements panel and the
+ticket's chat with the assistant. The ticket page has a box for its logbook
+instead, which keeps its text until it is surely posted. The Interface's own
+program follows what its industry says about its sites, its code host and its
+factories. It needs an industry that sends the new fields of `hello`, and the
+crates' interface changes; both stand below.
+
+- The Interface's own program follows more of its industry
+  (tehas-app/tehas-interface#106). It names the code host industry is built
+  for, and links tickets there alone, in place of a fixed GitHub
+  (tehas-app/tehas-interface#137). On each factory's own site it passes
+  `/host/` on and answers nothing else, and an annex's view may be framed by
+  the landing page and the factories' dashboards, no longer by the ticket
+  sites (tehas-app/tehas-interface#140). The menu and the chat links name the
+  factories that have a chat, the menu has Releases for a factory with
+  milestones, whose page links them, and the token panel says how old its
+  numbers are.
+- Ticket links and framing go by the whole origin of the site they name, port
+  and scheme with it; sign-in, its redirects and its cookies go by the
+  landing site's. A `signed-out` in industry's own spelling,
+  `urn:tehas:industry:signed-out`, ends the sessions of its login. An industry
+  of another release stops the program with 78 and names both versions,
+  whatever the rest of its `hello` looks like.
+- What the crates offer changes with it.
+  - tehas-interface-model: `Hello` gains `milestones` and `adapter`, of the
+    new type `Adapter`; `Origin` gains `origin`; `OriginSite` gains `Factory`.
+    `Hello::limits` and the type `Limits` are gone.
+  - tehas-interface-inside: `Inside` has calls 9 to 17, two of them streams
+    (`Events`, and `Start` for where the chat's begins). `Call` has two new
+    public fields, `person` (a `PersonHandle`) and `window`, so a literal of
+    it no longer compiles without them. `usage` answers a `UsageRead`, the
+    document with its age. `Error::SignedOut` is no longer a unit variant: it
+    and `Error::Problem` have the refusal's `body`. On calls 9 to 17 a 503
+    with a JSON object as its body is an `Error::Problem`, not
+    `Error::Quiet`. `is_signed_out` is the one rule for that refusal.
+- The logbook's box keeps its text until the ticket page has its own answer
+  that the comment is posted (tehas-app/tehas-interface#146). When a sign-in
+  ends while a text is in the box, the page stands and says so, and the tab
+  keeps the text, also when the page is loaded again, until it is posted or
+  emptied or another person opens the ticket there. When the answer is lost,
+  or is not the page's own, the page says that the comment may be on the
+  ticket already. The box now sends `{"kind":"log","text":"...","key":"..."}`:
+  one key for one text, so that the industry can post it once. A further press
+  of the same text sends the same key, until the box is emptied, another text
+  is posted, or two later ones are pressed. A reason typed for Hold stays while
+  something is added to the logbook.
+- After the update, load the open ticket pages again: in a tab that was open
+  since before it, the box to write in no longer works.
+- The achievements panel is gone from the landing page and from a factory's
+  page, as 2.3 drops it (tehas-app/tehas-industry#3128). A factory's
+  `usage.json` answers its `panel` alone, and the page's poll reads past an
+  `achievements` key that an older industry still sends. This changes what the
+  crates offer: tehas-interface-model has no `achievements` module,
+  tehas-interface-pages has no `achievements_panel`, `pages::Landing` has no
+  `achievements` field and `pages::factory` no such argument, and
+  tehas-interface-inside does not ask endpoint 7, whose number stays unused.
+  The token fields of the usage model stay as they are.
+- The chat with the assistant is gone from the ticket page, with its attached
+  files, as 2.3 drops it (tehas-app/tehas-industry#3129). The pane it was in is
+  named Activity and keeps the presses, the ticket's history, the question's
+  answers and the quick actions. The logbook has a box in its place: "Add to
+  logbook" posts what is written there as a comment on the ticket, as the
+  person. It sends a press of the kind `log` to the ticket's `act` route, with
+  no `row`, which an older industry refuses. Kept rows of the old chat
+  are not drawn. This changes what the crates offer:
+  `tehas_interface_pages::ticket_parts` has no `ACCEPT`, `FILE_MAX`,
+  `FILES_MAX`, `FILES_TOTAL`, `size` or `SHAPED_NO_LOG`, and has a `LOG_MAX`.
+
 ## [2.3.0-alpha.6] (2026-12-22)
 
 The pages take the last changes industry 2.2 made to them: the adapter named

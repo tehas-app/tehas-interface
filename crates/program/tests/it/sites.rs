@@ -27,6 +27,12 @@ fn each_origin_picks_its_site() {
         })
     );
     assert_eq!(
+        sites::pick(&origins, "acme.example"),
+        Some(&Site::Factory {
+            factory: "acme".to_string()
+        })
+    );
+    assert_eq!(
         sites::pick(&origins, "green-view.example"),
         Some(&Site::AnnexView {
             annex: "green".to_string()

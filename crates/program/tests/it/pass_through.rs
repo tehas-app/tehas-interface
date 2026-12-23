@@ -297,6 +297,76 @@ async fn the_host_bridge_reaches_industry() {
     running.stop().await;
 }
 
+/// A factory's own site has industry's `/host/` and nothing else: what a
+/// `GET` under it asks goes there and comes back as it was written, and any
+/// other request is a 404 that industry does not hear of.
+#[tokio::test]
+async fn a_factory_s_own_site_is_the_host_bridge_alone() {
+    let running = Running::start().await;
+    let site = "acme.example";
+    let to = "http://industry.example/f/acme/t/5";
+    let bridge = "{ \"version\":1,\n \"menu\": [] }";
+    let answer = Answer::bytes(200, "application/json", bridge);
+    let answer = answer.header("cache-control", "no-store");
+    running
+        .fake
+        .record("GET", "/v1/public/host/bridge.json", answer);
+    for path in ["/host/ticket/5", "/host/obeya/ticket/5"] {
+        let answer = Answer::bytes(303, "text/plain", "").header("location", to);
+        running
+            .fake
+            .record("GET", &format!("/v1/public{path}"), answer);
+    }
+    let get = async |path: &str| ask(running.port, site, "GET", path, &[], &[]).await;
+
+    let got = get("/host/bridge.json").await;
+    assert_eq!((got.status, &got.body[..]), (200, bridge.as_bytes()));
+    assert_eq!(got.header("cache-control").as_deref(), Some("no-store"));
+    for path in ["/host/ticket/5", "/host/obeya/ticket/5"] {
+        let got = get(path).await;
+        assert_eq!(got.status, 303, "{path}");
+        assert_eq!(got.header("location").as_deref(), Some(to), "{path}");
+    }
+    let calls = running.public_calls();
+    assert_eq!(calls.len(), 3);
+    assert!(calls.iter().all(|c| c.header("host") == Some(site)));
+
+    for (method, path) in [
+        ("GET", "/"),
+        ("GET", "/host"),
+        ("GET", "/host/"),
+        ("GET", "/health"),
+        ("POST", "/health"),
+        ("OPTIONS", "/health"),
+        ("GET", "/chat.css"),
+        ("GET", "/auth/signin"),
+        ("GET", "/usage.json"),
+        ("GET", "/annex/obeya/board"),
+        ("GET", "/api/acme/messages/7"),
+        ("POST", "/api/acme/messages"),
+        ("POST", "/host/bridge.json"),
+        ("HEAD", "/host/bridge.json"),
+    ] {
+        let got = ask(running.port, site, method, path, &[], &[]).await;
+        assert_eq!(got.status, 404, "{method} {path}");
+        assert_eq!(got.header("set-cookie"), None, "{method} {path}");
+    }
+    assert_eq!(running.public_calls().len(), 3, "no other request went on");
+    // Elsewhere `/health` still names its methods.
+    let got = ask(
+        running.port,
+        "industry.example",
+        "POST",
+        "/health",
+        &[],
+        &[],
+    )
+    .await;
+    assert_eq!(got.status, 405);
+    assert_eq!(got.header("allow").as_deref(), Some("GET,HEAD"));
+    running.stop().await;
+}
+
 /// Obeya's words: method, path, query and body all ride, and a header
 /// the route puts on its answer rides back (the design's 2.5).
 #[tokio::test]

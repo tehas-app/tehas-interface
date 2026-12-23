@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { refusal, took, unfit, when } from "../assets/industry-ticket.model.js";
+import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, when, whole } from "../assets/industry-ticket.model.js";
 
 // A press's data reads in the wire module (industry-ticket.wire.js), the
 // page's one client. That module loads the kit's press; the test answers
@@ -12,7 +12,7 @@ import { refusal, took, unfit, when } from "../assets/industry-ticket.model.js";
 // empty objects before taking the module in. pressBody itself is pure:
 // the document never reaches it.
 globalThis.document ??= { createTreeWalker: () => ({}), createElement: () => ({}) };
-const { pressBody } = await import("../assets/industry-ticket.wire.js");
+const { newKey, pressBody, stored } = await import("../assets/industry-ticket.wire.js");
 
 test("a length of time reads in words", () => {
   assert.equal(took(30), "under a minute");
@@ -36,6 +36,45 @@ test("a comment that is empty or too long is refused before the post", () => {
   assert.equal(unfit("123456", 5, "Forge"), "That is too long for one comment on Forge.");
   // A character is one however many units the browser keeps it in.
   assert.equal(unfit("\u{1f98a}".repeat(5), 5, "Forge"), "");
+});
+
+test("only an answer with every part is the page's own", () => {
+  const parts = Object.fromEntries(PARTS.map((name) => [name, "<p></p>"]));
+  assert.equal(whole({ parts }), true);
+  for (const name of PARTS) assert.equal(whole({ parts: { ...parts, [name]: undefined } }), false, name);
+  for (const v of [null, undefined, "<html>", 1, {}, { parts: null }, { parts: "x" }]) assert.equal(whole(v), false, JSON.stringify(v));
+});
+
+test("a doubt and a refused stream follow the reason as a sentence of their own", () => {
+  assert.ok(doubt("sign in first").startsWith("sign in first. Your comment may be on the ticket already"));
+  assert.ok(doubt("No answer came.").startsWith("No answer came. Your"));
+  assert.match(parted("sign in first", true), /this tab keeps it/);
+  assert.match(parted("sign in first", false), /Copy it before you leave/);
+});
+
+test("what the tab kept is read back for its own person only", () => {
+  const tries = [{ text: "a", key: "k", unsure: true }];
+  const none = { text: "", tries: [] };
+  const kept = stored(JSON.stringify({ login: "person-1", text: "a", tries }));
+  assert.deepEqual(draftOf(kept, "person-1"), { text: "a", tries });
+  assert.deepEqual(draftOf(kept, "person-2"), none);
+  for (const bad of [null, "", "{", "null", "[]", '{"login":"person-1"}', '{"login":"person-1","text":1,"tries":[]}']) assert.deepEqual(draftOf(stored(bad), "person-1"), none, String(bad));
+  assert.deepEqual(draftOf(stored('{"login":"person-1","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "person-1"), { text: "a", tries: [] });
+});
+
+test("a pressed text is kept with at most one other, one in doubt before one refused", () => {
+  const [a, b, c] = [true, false, true].map((unsure, i) => ({ text: "abc"[i], key: "k" + i, unsure }));
+  assert.deepEqual(openTries([], a), [a]);
+  assert.deepEqual(openTries([a], a), [a]);
+  assert.deepEqual(openTries([a, b], c), [a, c]);
+  assert.deepEqual(openTries([a, c], b), [c, b]);
+  assert.deepEqual(openTries([a, c], a), [c, a]);
+});
+
+test("a key is a new word each time, within the workshop's 200 bytes", () => {
+  const some = new Set(Array.from({ length: 100 }, newKey));
+  assert.equal(some.size, 100);
+  for (const key of some) assert.match(key, /^log-[0-9a-f]{32}$/);
 });
 
 test("a press's data reads as its body, and one that does not is refused", () => {

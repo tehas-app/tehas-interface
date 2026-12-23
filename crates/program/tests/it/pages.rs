@@ -80,10 +80,13 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&text).expect("the fixture is JSON")
 }
 
-/// The `hello` of a whole release at `port`, as `hello` must name the
-/// address and the program binds exactly what it says.
-fn hello_at(port: u16) -> Value {
-    hello(&format!("127.0.0.1:{port}"))
+/// The `hello` of a whole release at `port`, whose `factories` have a chat
+/// and milestones.
+fn hello_at(port: u16, factories: &[&str]) -> Value {
+    let mut hello = hello(&format!("127.0.0.1:{port}"));
+    hello["factories"] = json!(factories);
+    hello["milestones"] = json!(factories);
+    hello
 }
 
 /// What the gate's `live --json` writes for the second after the usage
@@ -114,10 +117,16 @@ impl Seated {
     /// the status, the known factories, the gateway's numbers, an empty
     /// activity, and the line's rows.
     async fn start() -> Seated {
+        Seated::with(&[FACTORY]).await
+    }
+
+    /// The same, with `factories` for the ones with a chat and milestones.
+    /// The known ones are always [`FACTORY`] and `acme-api`.
+    async fn with(factories: &[&str]) -> Seated {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
-            fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
+            fake.record("GET", "/v1/hello", Answer::json(&hello_at(port, factories)));
             fake.record("GET", "/v1/status", Answer::json(&fixture("status.json")));
             fake.record(
                 "GET",
@@ -442,10 +451,14 @@ async fn the_person_meets_the_landing() {
         body.contains("Sign out"),
         "a signed-in bar holds Sign out: {body}"
     );
-    assert!(
-        body.contains(&format!("/factory/{FACTORY}")),
-        "the bar names the known factories: {body}"
-    );
+    // A known factory with no chat has no entry and no chat link; `hello`
+    // says which have one.
+    assert!(body.contains(&format!("/#{FACTORY}\"")), "{body}");
+    assert!(!body.contains("/#acme-api\""), "{body}");
+    let entry = |f: &str| format!("class=\"shell-nav-btn\" href=\"/factory/{f}\"");
+    assert!(body.contains(&entry(FACTORY)), "{body}");
+    assert!(!body.contains(&entry("acme-api")), "{body}");
+    assert!(body.contains("Read 0 s ago."), "{body}");
     seated.stop().await;
 }
 
@@ -476,6 +489,61 @@ async fn usage_json_carries_the_answer_and_the_drawn_panel() {
             .is_some_and(|p| p.contains("<h2>Token use</h2>")),
         "the panel is no panel: {body}"
     );
+    seated.stop().await;
+}
+
+/// The age industry names in its `Age` header is the one each drawing of
+/// the numbers says.
+#[tokio::test]
+async fn the_panel_says_the_age_industry_names() {
+    let seated = Seated::start().await;
+    let answer = Answer::json(&fixture("usage.json")).header("age", "20");
+    seated.fake.record("GET", "/v1/usage", answer);
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let body = seated.get(LANDING, "/usage.json", &with).await.json();
+    assert_eq!(body["age_seconds"], 20);
+    let one = format!("/factory/{FACTORY}");
+    let file = format!("{one}/usage.json");
+    for path in ["/", "/usage.json", &one, &file] {
+        let got = seated.get(LANDING, path, &with).await;
+        assert!(got.text().contains("Read 20 s ago."), "{path}");
+    }
+    seated.stop().await;
+}
+
+/// Several factories with milestones are told apart in the menu, in the
+/// words of industry's bar, and nobody signed in reads of none.
+#[tokio::test]
+async fn each_releases_entry_names_its_factory_where_several_have_one() {
+    let seated = Seated::with(&["acme-api", FACTORY]).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let room = seated.get(LANDING, "/room", &with).await.text();
+    let at = |f: &str| room.find(&format!("{f} · Releases"));
+    assert!(
+        at("acme-api").is_some() && at("acme-api") < at(FACTORY),
+        "{room}"
+    );
+    assert!(at(FACTORY) > room.find("href=\"/room\""), "{room}");
+    let nobody = seated.get(LANDING, "/room", &[]).await.text();
+    assert!(!nobody.contains("Releases"), "{nobody}");
+    seated.stop().await;
+}
+
+/// The code host is the one `hello` names: the sign-in's button says it,
+/// and a ticket's text links to it alone.
+#[tokio::test]
+async fn the_code_host_is_the_one_hello_names() {
+    let seated = Seated::start().await;
+    let page = seated.get(LANDING, "/", &[]).await.text();
+    let button = format!("Sign in with {}</a>", super::ADAPTER);
+    assert!(page.contains(&button), "{page}");
+    assert!(!page.contains("GitHub"), "{page}");
+    let item = |host: &str| format!("https://{host}/person-1/acme/issues/5");
+    use tehas_interface_pages::ticket_parts::item_url;
+    assert!(item_url(&item(super::ADAPTER_HOST)));
+    assert!(!item_url(&item("github.com")));
     seated.stop().await;
 }
 
@@ -532,15 +600,8 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
                 current: false,
                 view: None,
             },
-            // The known set is ordered: each factory entry carries its
-            // own name, as industry's bar draws them (its `shell_entries`,
-            // `EachFactory`).
-            tehas_interface_pages::pages::MenuEntry {
-                label: "acme-api".to_owned(),
-                href: "/factory/acme-api".to_owned(),
-                current: false,
-                view: None,
-            },
+            // The factories with a chat alone, as industry's bar draws
+            // them (its `shell_entries`, `EachFactory`).
             tehas_interface_pages::pages::MenuEntry {
                 label: FACTORY.to_owned(),
                 href: format!("/factory/{FACTORY}"),
@@ -551,6 +612,12 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
                 label: "Room".to_owned(),
                 href: "/room".to_owned(),
                 current: true,
+                view: None,
+            },
+            tehas_interface_pages::pages::MenuEntry {
+                label: "Releases".to_owned(),
+                href: format!("/factory/{FACTORY}/releases"),
+                current: false,
                 view: None,
             },
         ],
@@ -666,10 +733,13 @@ async fn the_factory_page_answers_the_person() {
         body.contains(&section),
         "the page does not carry the pages crate's drawing of the narrowed read: {body}"
     );
-    assert!(
-        !body.contains("Milestones"),
-        "the page draws a Milestones link it must not: {body}"
-    );
+    let milestones = |f: &str| format!("<a href=\"/factory/{f}/milestones\">Milestones</a>");
+    assert!(body.contains(&milestones(FACTORY)), "{body}");
+    // Known, but `hello` names no milestones for it.
+    let with = [("cookie", cookie.as_str())];
+    let got = seated.get(LANDING, "/factory/acme-api", &with).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert!(!got.text().contains(&milestones("acme-api")));
     seated.stop().await;
 }
 
@@ -920,7 +990,7 @@ async fn the_gate_answers_nobody_before_the_unit_pages() {
         assert_eq!(got.status, 200, "{path}: {}", got.text());
         assert_eq!(got.header("content-type"), Some("text/html; charset=utf-8"));
         assert!(
-            got.text().contains("Sign in with GitHub"),
+            got.text().contains("Sign in with Example Forge"),
             "{path} does not answer the sign-in: {}",
             got.text()
         );
@@ -958,7 +1028,7 @@ async fn a_signed_out_page_ends_the_login_and_answers_the_sign_in() {
     let page = seated.get(LANDING, "/", &[("cookie", &cookie)]).await;
     assert_eq!(page.status, 200);
     assert!(
-        page.text().contains("Sign in with GitHub"),
+        page.text().contains("Sign in with Example Forge"),
         "the cookie is nobody's again: {}",
         page.text()
     );

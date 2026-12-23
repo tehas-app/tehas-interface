@@ -223,6 +223,60 @@ async fn another_api_version_is_a_broken_install() {
     assert_eq!(exit_code(&error), 78, "EX_CONFIG is the answer");
 }
 
+/// The versions are compared before the rest is read, so an industry of
+/// another release is named as that, whatever its `hello` looks like: in the
+/// shape of an earlier release, or in one yet to come. With the right
+/// versions a rest that does not read is no broken install.
+#[tokio::test]
+async fn another_release_is_told_by_its_versions_whatever_its_shape() {
+    use tehas_interface_program::{API_VERSION, INTERFACE_TAG};
+    // As v2.3.0-alpha.6 had it. The tag is a parameter, since this program
+    // has that very version until the next one is set.
+    let old = |tag: &str| {
+        json!({
+            "industry": "2.3.0-ui.1",
+            "interface": tag,
+            "api": 1,
+            "listen": "127.0.0.1:1",
+            "origins": [
+                {"host": "industry.example", "site": "landing"},
+                {"host": "chat.example", "site": "chat"},
+                {"host": "acme-host.example", "site": "host", "factory": "acme"},
+                {"host": "green-view.example", "site": "annex-view", "annex": "green"},
+            ],
+            "factories": ["acme"],
+            "limits": {"say_body_max": 27_000_000_u64},
+        })
+    };
+    let mut lacking = hello_at(1);
+    lacking.as_object_mut().expect("a hello").remove("adapter");
+    for (document, code, named) in [
+        (old("v2.3.0-alpha.5"), 78, "v2.3.0-alpha.5 with api 1"),
+        (
+            json!({"industry": "x", "interface": "v9.9.9", "api": 2}),
+            78,
+            "v9.9.9 with api 2",
+        ),
+        (old(INTERFACE_TAG), 1, "missing field `origin`"),
+        (lacking, 1, "missing field `adapter`"),
+        (
+            json!({"industry": "x"}),
+            1,
+            "names no interface and api version",
+        ),
+    ] {
+        let industry = FakeIndustry::new(document).await;
+        let error = run_from(&industry.path, std::future::pending())
+            .await
+            .expect_err("no such hello may stand");
+        let words = error.to_string();
+        assert_eq!(exit_code(&error), code, "{words}");
+        assert!(words.contains(named), "{words}");
+        let own = format!("this program is {INTERFACE_TAG} with api {API_VERSION}");
+        assert_eq!(words.contains(&own), code == 78, "{words}");
+    }
+}
+
 /// `ui.sock` that takes no connection is the ordinary answer of an early
 /// boot: the program says so and lets systemd restart it, not 78
 /// (the design's 4.1, 4.2).
@@ -317,4 +371,31 @@ async fn health_gives_the_line_of_a_quiet_industry() {
     life.await
         .expect("the state's listener died")
         .expect("it stopped badly");
+}
+
+/// An origin that is not its host's, or not one a browser writes, stops the
+/// start in the same way.
+#[tokio::test]
+async fn an_origin_that_is_not_its_host_s_is_a_plain_start_failure() {
+    for origin in [
+        "http://other.example",
+        "ftp://chat.example",
+        "chat.example",
+        "http://chat.example/",
+        "http://chat.example:80",
+        "https://chat.example:443",
+        "http://chat.example:0",
+        "http://chat.example:",
+        "http://person-1@chat.example",
+        "http://Chat.example",
+    ] {
+        let mut document = hello_at(1);
+        document["origins"][1]["origin"] = json!(origin);
+        let industry = FakeIndustry::new(document).await;
+        let error = run_from(&industry.path, std::future::pending())
+            .await
+            .expect_err("no such origin may stand");
+        assert!(matches!(error, Error::Hello(_)), "{origin}: {error}");
+        assert_eq!(exit_code(&error), 1, "{origin}");
+    }
 }
