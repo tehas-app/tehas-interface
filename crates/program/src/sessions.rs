@@ -47,13 +47,16 @@ const REFUSED: &str = "industry refused the sign-in";
 #[derive(Clone)]
 pub struct Industry {
     inside: Arc<Inside>,
+    web_host: String,
 }
 
 impl Industry {
-    /// The industry that answers on `ui_sock`.
-    pub fn at(ui_sock: &Path) -> Industry {
+    /// The industry that answers on `ui_sock`, whose `hello` names the code
+    /// host's `web_host`. Nobody is sent to another host to sign in.
+    pub fn at(ui_sock: &Path, web_host: &str) -> Industry {
         Industry {
             inside: Arc::new(Inside::new(ui_sock)),
+            web_host: web_host.to_owned(),
         }
     }
 }
@@ -79,9 +82,7 @@ fn sentence(error: &PeopleError, quiet: &str) -> String {
 impl Exchange for Industry {
     async fn link(&self, site: &str, state: &Secret) -> Result<String, String> {
         let state = Sent::new(state.expose());
-        // Named by the hello this run began with. Before it nobody signs in.
-        let host = crate::SHOWN_ADAPTER.get().map_or("", |a| &a.web_host);
-        let call = Call::none();
+        let (host, call) = (&self.web_host, Call::none());
         let link = self.inside.sign_in_link(host, site, &state, &call).await;
         link.map(|url| url.expose().to_owned())
             .map_err(|e| sentence(&e, NO_INDUSTRY))
@@ -126,8 +127,9 @@ impl Readers for Industry {
 /// The frame half of the auth crate has no place here: frame codes and
 /// sessions are industry's (the design's 3.4).
 pub struct Mount<E> {
-    /// Who signs a person in: [`Industry`] in the binary.
-    pub exchange: E,
+    /// Makes who signs a person in, [`Industry`] in the binary, for the
+    /// `hello` this start has read.
+    pub exchange: Box<dyn FnOnce(&Hello) -> E + Send>,
     /// The shell's bar of the landing site's page at a path, for nobody
     /// signed in.
     pub bar: Bar,
@@ -138,8 +140,9 @@ pub struct Mount<E> {
 /// The parts the binary mounts: the sign-in through the industry of
 /// `ui_sock`, the system's clock, and the bar the pages draw themselves.
 pub fn through_industry(ui_sock: &Path) -> Mount<Industry> {
+    let ui_sock = ui_sock.to_owned();
     Mount {
-        exchange: Industry::at(ui_sock),
+        exchange: Box::new(move |hello| Industry::at(&ui_sock, &hello.adapter.web_host)),
         bar: default_bar(),
         clock: system_clock(),
     }

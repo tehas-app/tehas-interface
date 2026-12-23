@@ -153,10 +153,10 @@ pub async fn run_from(
 /// design's 3.1 and 3.2): the same start as [`run_from`] on the same
 /// socket, and beside it the sign-in family, the gate and the ending of
 /// a login on a `signed-out` answer. What the run hands in is a
-/// [`Mount`]: who signs people in, the bar and the clock. The sessions themselves are made of `hello`, which
-/// names the landing origin and the factories, so nothing but the socket
-/// and the mount's parts is known before `hello` answers (the design's
-/// 4.1: no setting, no secret). The binary and the tests of the sessions
+/// [`Mount`]: who signs people in, the bar and the clock. The sessions
+/// themselves are made of `hello`, which names the landing origin and the
+/// factories, so nothing but the socket and the mount's parts is known before
+/// `hello` answers (the design's 4.1: no setting, no secret). The binary and the tests of the sessions
 /// share this one start; the binary brings [`sessions::through_industry`].
 pub async fn run_with<E: Exchange>(
     ui_sock: &Path,
@@ -186,11 +186,14 @@ pub async fn run_with_copies<E: Exchange>(
         let now = mount.clock.clone();
         let sign_in = SignIn::new(tehas_interface_auth::Given {
             auth,
-            exchange: mount.exchange,
+            exchange: (mount.exchange)(hello),
             // The frame codes and sessions are industry's (the design's 3.4).
             obeya: None,
             bar: mount.bar,
             clock: mount.clock,
+            log: Box::new(|step| {
+                eprintln!("industry-interface: a sign-in was refused at {step}");
+            }),
         });
         tokio::spawn(sweep(std::sync::Arc::downgrade(&sign_in)));
         Ok(serve::router(serve::State::started_signed(

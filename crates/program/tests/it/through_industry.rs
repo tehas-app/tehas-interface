@@ -46,10 +46,16 @@ struct Run {
 
 impl Run {
     async fn start() -> Run {
+        Run::on(super::ADAPTER_HOST).await
+    }
+
+    /// The program over an industry whose code host is `web_host`.
+    async fn on(web_host: &str) -> Run {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
-            let hello = hello(&format!("127.0.0.1:{port}"));
+            let mut hello = hello(&format!("127.0.0.1:{port}"));
+            hello["adapter"]["web_host"] = json!(web_host);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");
             let clock = Arc::new(AtomicI64::new(NOW));
@@ -187,6 +193,25 @@ impl Run {
     async fn ride(&self, cookie: &str, answer: Answer) {
         self.fake().record("GET", "/v1/public/host/x.json", answer);
         self.get(HOST, "/host/x.json", Some(cookie)).await;
+    }
+
+    /// Industry has a live stream that says nothing, and no usage to read.
+    fn is_quiet(&self) {
+        let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
+        self.fake().record("GET", "/v1/live", quiet);
+        let nothing = Answer::problem(500, "internal", "No.");
+        self.fake().record("GET", "/v1/usage", nothing);
+    }
+
+    /// The live stream at `path`, open.
+    async fn stream(&self, cookie: &str, path: &str) -> TcpStream {
+        let mut s = TcpStream::connect(("127.0.0.1", self.port)).await.unwrap();
+        let ask = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\nCookie: {cookie}\r\n\r\n");
+        s.write_all(ask.as_bytes()).await.unwrap();
+        let mut head = [0u8; 15];
+        s.read_exact(&mut head).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
+        s
     }
 
     async fn stop(mut self) {
@@ -414,16 +439,137 @@ async fn a_handle_nobody_waited_for_is_given_back() {
     run.stop().await;
 }
 
+/// Whether the stream ends within eight seconds. The connection stays: a
+/// stream's end is its last chunk.
+async fn ends(s: &mut TcpStream) -> bool {
+    let read = read_until(s, b"0\r\n\r\n");
+    tokio::time::timeout(Duration::from_secs(8), read)
+        .await
+        .is_ok()
+}
+
+/// Reads until what came ends with `end`, or nothing more comes.
+async fn read_until(s: &mut TcpStream, end: &[u8]) {
+    let mut all = Vec::new();
+    while !all.ends_with(end) {
+        let mut some = [0u8; 4096];
+        match s.read(&mut some).await {
+            Ok(n) if n > 0 => all.extend_from_slice(&some[..n]),
+            _ => return,
+        }
+    }
+}
+
+/// A quiet stream says a comment now and then, so that nothing between closes
+/// it, though its session is asked for more often than that.
+#[tokio::test]
+async fn a_quiet_stream_says_that_it_is_there() {
+    let run = Run::start().await;
+    run.is_quiet();
+    let cookie = run.sign_in(LANDING).await;
+    let mut s = run.stream(&cookie, "/live").await;
+    read_until(&mut s, b": keep\n\n\r\n").await;
+    for _ in 0..2 {
+        let from = Instant::now();
+        tokio::time::pause();
+        let next = tokio::time::timeout(
+            Duration::from_secs(40),
+            read_until(&mut s, b": keep\n\n\r\n"),
+        );
+        assert!(next.await.is_ok(), "no comment came");
+        tokio::time::resume();
+        assert!(
+            from.elapsed() >= Duration::from_secs(14),
+            "{:?}",
+            from.elapsed()
+        );
+    }
+    drop(s);
+    run.stop().await;
+}
+
+/// A stream whose read of the numbers is not answered ends with its session all
+/// the same.
+#[tokio::test]
+async fn a_stream_that_waits_for_industry_ends_with_its_session() {
+    let run = Run::start().await;
+    run.is_quiet();
+    let cookie = run.sign_in(LANDING).await;
+    let mut s = run.stream(&cookie, "/live").await;
+    run.fake().record("GET", "/v1/usage", Answer::never());
+    let reads = || {
+        let calls = run.fake().requests().into_iter();
+        calls.filter(|c| c.path == "/v1/usage").count()
+    };
+    let before = reads();
+    tokio::time::pause();
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    tokio::time::resume();
+    assert_eq!(reads(), before + 1, "the stream waits for this one");
+    run.sign_out(LANDING, &cookie).await;
+    assert!(ends(&mut s).await);
+    run.stop().await;
+}
+
+/// One cookie of the browser's that does not read takes none of ours with it: a
+/// sign-in, a session and a sign-out go as without it. A name that is ours but
+/// for a space of another alphabet before it is not ours.
+#[tokio::test]
+async fn a_cookie_that_does_not_read_is_left_out_alone() {
+    let run = Run::start().await;
+    run.signs_in("person-2", &handle('b'));
+    let theirs = run.sign_in(LANDING).await;
+    run.signs_in("person-1", &handle('a'));
+    for odd in ["a=\u{e9}", "\u{e9}=1", &format!("\u{2000}{theirs}")] {
+        let (state, nonce) = run.begin(LANDING).await;
+        let begun = (state, format!("{odd}; {nonce}"));
+        let got = run.come_back(LANDING, "made-up-code", &begun).await;
+        assert_eq!(got.status, 303, "{odd}: {}", got.body);
+        let mine = got.cookie(COOKIE);
+        assert!(!run.is_in(LANDING, odd).await, "{odd}");
+        for with in [format!("{odd}; {mine}"), format!("{mine}; {odd}")] {
+            let page = run.get(LANDING, "/", Some(&with)).await;
+            assert!(page.body.contains("person-1"), "{with}");
+        }
+        run.sign_out(LANDING, &format!("{mine}; {odd}")).await;
+        assert!(!run.is_in(LANDING, &mine).await, "{odd}");
+    }
+    assert!(run.is_in(LANDING, &theirs).await);
+    run.hears_of(&[handle('a'), handle('a'), handle('a')]).await;
+    run.stop().await;
+}
+
+/// A start after one that failed goes by the `hello` it read itself: people are
+/// sent to the code host that one names.
+#[tokio::test]
+async fn a_later_start_goes_by_its_own_code_host() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = taken.local_addr().expect("an address").to_string();
+    let fake = FakeIndustry::start().await.expect("no fake ui.sock");
+    fake.record("GET", "/v1/hello", Answer::json(&hello(&at)));
+    let mount = through_industry(fake.path());
+    let first = run_with(fake.path(), std::future::pending(), mount).await;
+    assert!(matches!(first, Err(Error::Bind(_))), "{first:?}");
+
+    let run = Run::on("other.example.org").await;
+    let link = "https://other.example.org/sign-in";
+    let link = json!({ "url": link });
+    run.fake()
+        .record("POST", "/v1/people/link", Answer::json(&link));
+    let got = run.get(LANDING, "/auth/signin", None).await;
+    assert_eq!(got.header("location"), link["url"].as_str(), "{}", got.body);
+    run.stop().await;
+}
+
 /// Each live stream ends with the session it was opened in: at a sign-out, at
 /// the end of the login, at the end of the sign-in at the provider, and a day
 /// after the sign-in. Another's goes on.
 #[tokio::test]
 async fn a_live_stream_ends_with_its_session() {
     let run = Run::start().await;
-    let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
-    run.fake().record("GET", "/v1/live", quiet);
-    let nothing = Answer::problem(500, "internal", "No.");
-    run.fake().record("GET", "/v1/usage", nothing);
+    run.is_quiet();
     let known = json!({"factories": ["acme"], "repos": {}, "endpoints": []});
     run.fake().record("GET", "/v1/known", Answer::json(&known));
     let day = NOW + SESSION_MAX + 1;
@@ -432,29 +578,8 @@ async fn a_live_stream_ends_with_its_session() {
         let end = (d == 'f').then_some(day + 60);
         run.signs_in_until(login, &handle(d), end);
         let cookie = run.sign_in(LANDING).await;
-        let mut s = TcpStream::connect(("127.0.0.1", run.port)).await.unwrap();
-        let ask = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\nCookie: {cookie}\r\n\r\n");
-        s.write_all(ask.as_bytes()).await.unwrap();
-        let mut head = [0u8; 15];
-        s.read_exact(&mut head).await.unwrap();
-        assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
+        let s = run.stream(&cookie, path).await;
         (cookie, s)
-    };
-    let ends = async |s: &mut TcpStream| {
-        let mut all = Vec::new();
-        let read = async {
-            // The connection stays: a stream's end is its last chunk.
-            while !all.ends_with(b"0\r\n\r\n") {
-                let mut some = [0u8; 4096];
-                match s.read(&mut some).await {
-                    Ok(n) if n > 0 => all.extend_from_slice(&some[..n]),
-                    _ => return,
-                }
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(8), read)
-            .await
-            .is_ok()
     };
     // The day is over for these two, and not for who signs in later.
     let (_, mut old) = open("person-3", 'c', "/live").await;
@@ -541,13 +666,14 @@ async fn the_program_mounts_no_frame_sign_in() {
 async fn who_may_read_is_asked_each_time_for_one_person_and_factory() {
     let fake = FakeIndustry::start().await.expect("no fake ui.sock");
     fake.record_people("acme");
-    let industry = Industry::at(fake.path());
+    let industry = Industry::at(fake.path(), super::ADAPTER_HOST);
     let origin = "http://industry.example".to_owned();
     let sign_in = SignIn::new(Given {
         auth: Arc::new(Auth::new(Sites {
             origin: origin.clone(),
         })),
         exchange: industry.clone(),
+        log: Box::new(|_| {}),
         obeya: None,
         bar: default_bar(),
         clock: Arc::new(|| NOW),

@@ -117,7 +117,10 @@ impl Seated {
             let clock = Arc::new(AtomicI64::new(NOW));
             let told = Arc::clone(&clock);
             let mount = Mount {
-                exchange: provider.clone(),
+                exchange: {
+                    let provider = provider.clone();
+                    Box::new(move |_| provider)
+                },
                 bar: tehas_interface_program::sessions::default_bar(),
                 clock: Arc::new(move || told.load(Ordering::SeqCst)),
             };
@@ -434,7 +437,7 @@ async fn a_good_state_and_code_open_the_session_and_the_person_is_read_by_name()
 
 /// A bad state or a bad code opens nothing: 400, no cookie to call a
 /// session, and the reason of the failure carried in the answer for the
-/// person to read (the crate's `Failed`, shown as it is).
+/// person to read (the crate's own sentence, or the provider's).
 #[tokio::test]
 async fn a_bad_state_or_code_opens_no_session_and_carries_the_reason() {
     let seated = Seated::start().await;

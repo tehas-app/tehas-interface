@@ -2,7 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
-Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -204,6 +204,17 @@ window as well.
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
 
+On 25 to 29:
+
+- The program waits 10 seconds for an answer, and on 26 it waits 100. It sends
+  at most 8 KiB and reads at most 16 KiB.
+- A 200 is `application/json` on 25, 26, 27 and 29, or it is no answer.
+- The address of 25 begins with `https://` and the web host of `hello`, with no
+  user part and no port, goes on with `/` or `?`, and is printable ASCII with no
+  space. It has the state as the program sent it, and sends the browser back to
+  `<site>/auth/callback` with the code and that state, `<site>` being the whole
+  origin the program named.
+
 **32 endpoints.** 4 answer what is public already: 2, 3, 4 and the family
 at 32. 28 are new: 13 reads (2 of them streams, 13 and 15), 7 writes, 5 for
 people, 2 for annexes and the door, and 1 to start. Obeya's 28 routes are not
@@ -231,7 +242,8 @@ a new setting); industry keeping a TCP listener of its own (a port).
     provider no longer takes the person's credential. The program ends **every** session of that login on
     every site, as industry's `end_login` does today (`web.rs` lines 2985,
     4479, 5362 and 5815), and industry drops the handle. 27 and 29 answer
-    this for a handle industry does not know, too.
+    this for a handle industry does not know, too. On 28 it does the same: the
+    login ends. For a handle industry does not know 28 answers 204.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
@@ -269,20 +281,31 @@ regular check, every five seconds.
 A sign-in under way is held by the browser, for ten minutes: the state and a
 short-lived cookie carry the site, the browser's nonce, the path to go back to
 and the time, under a mark made with a key that the program makes in memory at
-each start. The program keeps only which states were used. The first way back,
-good or bad, drops the cookie. After a restart a sign-in under way fails with a
-sentence and a link to begin again.
+each start. The program keeps only which states were used. The first way back
+with a state, good or bad, drops that state's cookie. A browser has one such
+cookie on a site, that of the sign-in it began last: when an earlier one comes
+back, it is refused and the cookie stays, so the later one still gets in. After
+a restart a sign-in under way fails with a sentence and a link to begin again.
 
-On https the names of both cookies have the `__Host-` prefix, on every site.
+A sign-in that succeeds ends the session whose cookie the browser brought with
+it, and what was handed from that session to other sites, as a sign-out does. It
+does so once the new session stands, so a sign-in that fails ends nothing. The
+browser keeps the session's cookie for 24 hours, as long as a session can live.
+
+On https the names of both cookies have the `__Host-` prefix, on every site. A
+cookie that is not ASCII is left out, and the others count. Two session cookies
+with one name and different values sign nobody in; a sign-out then ends the
+session of each.
 
 ### 3.2 The person handle
 
 - At sign-in industry makes the person (endpoint 26). It answers the login,
-  a random handle, 64 lower-case hex digits, as every id of its random
-  source, and when the sign-in ends at the provider, or `null`. The program
-  refuses an answer with any other field, one that is not `application/json`,
-  and a login that is none: letters, digits and single hyphens inside, 39 at
-  most. An end that has passed is a failed sign-in.
+  a new random handle for each sign-in, also of a login that has one already,
+  64 lower-case hex digits, as every id of its random source, and when the
+  sign-in ends at the provider, or `null`. The program refuses an answer with
+  any other field, one that is not `application/json`, and a login that is
+  none: letters, digits and single hyphens inside, 39 at most. An end that has
+  passed is a failed sign-in.
 - The program sends each of 25 to 29 once. An answer that was lost is a failed
   sign-in. A refusal is a 4xx, or a 503 with a title. Its title is a sentence
   for the person: the program shows it in the page and writes only the status
@@ -298,8 +321,12 @@ On https the names of both cookies have the `__Host-` prefix, on every site.
   it ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
   sessions past their time every minute. It sends 28 too for a handle that got
   no session, because the program refused the person or the browser had gone.
-  Nobody waits for the answer, and it changes nothing here. A 28 that is lost
-  is not sent again, and a program that stops sends none.
+  Nobody waits for the answer. Only `signed-out` changes anything here: it ends
+  the login (2.6). A 28 that is lost is not sent again, and a program that stops
+  sends none.
+- So industry ends by itself a handle that nobody gives back: that of a 26 whose
+  answer was lost, of a 28 that was lost, and of a program that stopped. No
+  session of the program's lives longer than 24 hours after its 26.
 
 **What a program gone wrong could do:** act only for people signed in now,
 through calls industry checks as theirs. It holds no token and no key. The

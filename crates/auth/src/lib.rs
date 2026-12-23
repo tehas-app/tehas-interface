@@ -37,8 +37,8 @@
 //! is told ([`Exchange::sign_out`]), and nobody waits for it. This needs the
 //! tokio runtime the routes run on, and [`SignIn::sweep`] called now and then.
 //!
-//! The crate reads no setting, file or environment variable and writes no
-//! log.
+//! The crate reads no setting, file or environment variable, and writes to no
+//! log but [`Given::log`].
 //!
 //! # Who gets in
 //!
@@ -65,6 +65,10 @@
 //! On https they are [`HOST_COOKIE`] and [`HOST_NONCE`], with the `__Host-`
 //! prefix, on every site. Over http, where a browser refuses the prefix, they
 //! are [`COOKIE`] and [`NONCE`].
+//!
+//! A pair of the `Cookie` header that is not ASCII is none of ours and is left
+//! out; the others count. Of two with the name of one of ours and different
+//! values neither counts.
 
 #![cfg(feature = "unstable-routes")]
 
@@ -80,7 +84,7 @@ mod sessions;
 mod sign_in;
 
 pub use auth::*;
-pub use seams::{Bar, Exchange, Given, Readers, Reads, Told};
+pub use seams::{Bar, Exchange, Given, Log, Readers, Reads, Told};
 pub use secret::Secret;
 pub use sessions::{OtherOrigin, Session, SiteSessions};
 pub use sign_in::{SignIn, Site, auth_routes};

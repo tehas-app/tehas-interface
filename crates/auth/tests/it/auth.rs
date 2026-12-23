@@ -1,6 +1,6 @@
 use tehas_interface_auth::{
-    COOKIE, IDLE, NONCE, STATE_TTL, Sites, back_of, callback, clear_cookie, clear_nonce, form,
-    nonce_cookie, same_origin, session_of, set_cookie, unform, wants_data,
+    COOKIE, IDLE, NONCE, SESSION_MAX, STATE_TTL, Sites, back_of, callback, clear_cookie,
+    clear_nonce, form, nonce_cookie, same_origin, session_of, set_cookie, unform, wants_data,
 };
 
 const SITE: &str = "http://industry.tehas";
@@ -36,7 +36,7 @@ fn the_cookie_is_host_only_and_http_only() {
     assert!(c.starts_with(&format!("{COOKIE}={id}; ")), "{c}");
     assert!(c.contains("HttpOnly") && c.contains("SameSite=Lax") && c.contains("Path=/"));
     assert!(!c.contains("Domain"), "{c}");
-    assert!(c.contains(&format!("Max-Age={IDLE}")));
+    assert!(c.contains(&format!("Max-Age={SESSION_MAX}")));
     assert!(!c.contains("Secure"), "http has no Secure cookie");
     assert!(set_cookie("https://industry.example.org:8443", &id).contains("Secure"));
     assert!(!set_cookie("https://industry.example.org", &id).contains("Domain"));

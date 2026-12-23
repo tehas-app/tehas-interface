@@ -139,10 +139,12 @@ impl Marks {
         lock(&self.used).contains_key(state)
     }
 
-    /// Uses `state` up, one that is ours. False when it was used before. Only
-    /// a browser with the state's cookie, or a person signed in, gets here. Of
-    /// more than [`STATES_MAX`] the oldest is forgotten: its browser could
-    /// come back with it, and the provider's code is still good once only.
+    /// Uses `state` up, one that is ours. False when it was used before. It
+    /// takes the state's cookie or a signed-in person, and whoever starts a
+    /// sign-in has its state and cookie. So anybody can use up more than
+    /// [`STATES_MAX`], and the oldest is then forgotten: with its cookie and
+    /// within its time it is good again. The provider's code and the hand-off's
+    /// are good once whatever is forgotten here.
     pub(crate) fn use_up(&self, state: &str, now: i64) -> bool {
         let mut used = lock(&self.used);
         used.retain(|_, at| now - *at <= STATE_TTL);

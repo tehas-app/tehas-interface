@@ -170,6 +170,7 @@ impl std::error::Error for PeopleError {}
 /// The way these calls go: a connection for each, and no second try. The
 /// pooled client of the other calls sends a call again when a kept connection
 /// turns out to be closed.
+#[derive(Clone)]
 pub(crate) struct Once(Client<UiConnector, Full<Bytes>>);
 
 impl Once {
@@ -180,6 +181,79 @@ impl Once {
                 .retry_canceled_requests(false)
                 .build(UiConnector::new(ui_sock)),
         )
+    }
+
+    async fn sign_out(&self, call: &Call) -> Result<(), PeopleError> {
+        let who = Some(SIGN_OUT.person(call)?);
+        let sent = Sent::default();
+        let answer = self
+            .send(&SIGN_OUT, Method::DELETE, "", who, sent, call)
+            .await?;
+        if answer.status == StatusCode::NO_CONTENT {
+            Ok(())
+        } else {
+            Err(SIGN_OUT.answered("the status is not 204"))
+        }
+    }
+
+    /// Sends one call, once, and reads its answer within the call's time
+    /// limit. A refusal is an error. `who` is the person it names, if any.
+    async fn send(
+        &self,
+        endpoint: &Endpoint,
+        method: Method,
+        rest: &str,
+        who: Option<&PersonHandle>,
+        sent: Sent<'_>,
+        call: &Call,
+    ) -> Result<Answer, PeopleError> {
+        let slash = if rest.is_empty() { "" } else { "/" };
+        let mut request = Request::builder()
+            .method(method)
+            .uri(format!("http://ui.sock/v1/people{slash}{rest}"))
+            .header(X_REQUEST_ID, call::request_id(call));
+        if sent.body.is_some() {
+            request = request.header(CONTENT_TYPE, "application/json");
+        }
+        let mut request = request
+            .body(Full::new(sent.body.unwrap_or_default()))
+            .map_err(|_| endpoint.unsent("the request id is none a header can carry"))?;
+        let with = carried(endpoint.name, who.map(person))
+            .map_err(|_| endpoint.unsent("the handle is none a header can carry"))?;
+        request.headers_mut().extend(with);
+
+        let answered = async {
+            let answer = self.0.request(request).await.map_err(|e| {
+                endpoint.quiet(if e.is_connect() {
+                    "ui.sock took no connection"
+                } else {
+                    "the connection ended with no answer"
+                })
+            })?;
+            let (head, body) = answer.into_parts();
+            let body = Limited::new(body, ANSWER_MAX).collect().await;
+            let body = body.map_err(|e| {
+                if e.is::<LengthLimitError>() {
+                    endpoint.answered("the answer is too long")
+                } else {
+                    endpoint.quiet("the answer broke off")
+                }
+            })?;
+            Ok((head, body.to_bytes()))
+        };
+        let (head, body) = tokio::time::timeout(endpoint.limit, answered)
+            .await
+            .map_err(|_| endpoint.quiet("the time limit passed"))??;
+        let answer = Answer {
+            status: head.status,
+            content_type: head.headers.get(CONTENT_TYPE).cloned(),
+            body,
+        };
+        let hush = [sent.hush.map(Secret::expose), who.map(PersonHandle::expose)];
+        match endpoint.refusal(&answer, who.is_some(), &hush) {
+            Some(refusal) => Err(refusal),
+            None => Ok(answer),
+        }
     }
 }
 
@@ -209,7 +283,7 @@ impl Inside {
     /// Endpoint 26, `POST people/exchange`: the person, for the code the
     /// provider sent to `site`. Whatever goes wrong, the code is spent and the
     /// sign-in has failed. The handle of an answer whose login is none is given
-    /// back (28) before this returns.
+    /// back (28) beside this, which does not wait for it.
     pub async fn exchange(
         &self,
         site: &str,
@@ -228,7 +302,8 @@ impl Inside {
         }
         let handle = PersonHandle::new(who.handle.expose());
         if !is_login(&who.login) {
-            let _ = self.sign_out(&Call::none().person(handle)).await;
+            let once = self.once.clone();
+            tokio::spawn(async move { once.sign_out(&Call::none().person(handle)).await });
             return Err(EXCHANGE.answered("the login is none"));
         }
         Ok(SignedIn {
@@ -248,7 +323,10 @@ impl Inside {
         let path = format!("reads/{factory}");
         let who = call.person.as_ref();
         let sent = Sent::default();
-        let answer = self.send(&READS, Method::GET, &path, who, sent, call).await;
+        let answer = self
+            .once
+            .send(&READS, Method::GET, &path, who, sent, call)
+            .await;
         let answer = answer.and_then(|answer| READS.read::<ReadsAnswer>(&answer));
         match answer {
             Ok(ReadsAnswer { reads }) => match reads {
@@ -264,16 +342,7 @@ impl Inside {
     /// Endpoint 28, `DELETE people`: industry drops the handle of `call` and
     /// what it holds under it. A handle it no longer has is no error.
     pub async fn sign_out(&self, call: &Call) -> Result<(), PeopleError> {
-        let who = Some(SIGN_OUT.person(call)?);
-        let sent = Sent::default();
-        let answer = self
-            .send(&SIGN_OUT, Method::DELETE, "", who, sent, call)
-            .await?;
-        if answer.status == StatusCode::NO_CONTENT {
-            Ok(())
-        } else {
-            Err(SIGN_OUT.answered("the status is not 204"))
-        }
+        self.once.sign_out(call).await
     }
 
     /// Endpoint 29, `POST people/frame`: a one-use code for the person of
@@ -319,69 +388,10 @@ impl Inside {
             hush: Some(hush),
         };
         let answer = self
+            .once
             .send(endpoint, Method::POST, rest, who, sent, call)
             .await?;
         endpoint.read(&answer)
-    }
-
-    /// Sends one call, once, and reads its answer within the call's time
-    /// limit. A refusal is an error. `who` is the person it names, if any.
-    async fn send(
-        &self,
-        endpoint: &Endpoint,
-        method: Method,
-        rest: &str,
-        who: Option<&PersonHandle>,
-        sent: Sent<'_>,
-        call: &Call,
-    ) -> Result<Answer, PeopleError> {
-        let slash = if rest.is_empty() { "" } else { "/" };
-        let mut request = Request::builder()
-            .method(method)
-            .uri(format!("http://ui.sock/v1/people{slash}{rest}"))
-            .header(X_REQUEST_ID, call::request_id(call));
-        if sent.body.is_some() {
-            request = request.header(CONTENT_TYPE, "application/json");
-        }
-        let mut request = request
-            .body(Full::new(sent.body.unwrap_or_default()))
-            .map_err(|_| endpoint.unsent("the request id is none a header can carry"))?;
-        let with = carried(endpoint.name, who.map(person))
-            .map_err(|_| endpoint.unsent("the handle is none a header can carry"))?;
-        request.headers_mut().extend(with);
-
-        let answered = async {
-            let answer = self.once.0.request(request).await.map_err(|e| {
-                endpoint.quiet(if e.is_connect() {
-                    "ui.sock took no connection"
-                } else {
-                    "the connection ended with no answer"
-                })
-            })?;
-            let (head, body) = answer.into_parts();
-            let body = Limited::new(body, ANSWER_MAX).collect().await;
-            let body = body.map_err(|e| {
-                if e.is::<LengthLimitError>() {
-                    endpoint.answered("the answer is too long")
-                } else {
-                    endpoint.quiet("the answer broke off")
-                }
-            })?;
-            Ok((head, body.to_bytes()))
-        };
-        let (head, body) = tokio::time::timeout(endpoint.limit, answered)
-            .await
-            .map_err(|_| endpoint.quiet("the time limit passed"))??;
-        let answer = Answer {
-            status: head.status,
-            content_type: head.headers.get(CONTENT_TYPE).cloned(),
-            body,
-        };
-        let hush = [sent.hush.map(Secret::expose), who.map(PersonHandle::expose)];
-        match endpoint.refusal(&answer, who.is_some(), &hush) {
-            Some(refusal) => Err(refusal),
-            None => Ok(answer),
-        }
     }
 }
 

@@ -77,18 +77,18 @@ pub const HANDOFF_TTL: i64 = 60;
 /// How long a session lives without a request, in seconds.
 pub const IDLE: i64 = 12 * 3600;
 /// How long a session lives after its sign-in at the most, whatever is asked
-/// of it, in seconds. It ends before when the sign-in does at the provider. One handed to another site counts from the same sign-in. A
-/// browser drops each cookie [`IDLE`] seconds after it was set, so a session
-/// and one handed from it on its last second are both within this.
+/// of it, in seconds. It ends before when the sign-in does at the provider.
+/// One handed to another site counts from the same sign-in. A browser keeps the
+/// session's cookie as long, so it does not lose the cookie of a session that
+/// lives.
 pub const SESSION_MAX: i64 = 2 * IDLE;
 /// The most codes kept at once, and the most used states.
 pub const STATES_MAX: usize = 1024;
 
 /// A signed-in person: their login, the random handle industry knows them by,
 /// which every call for them names, and when their sign-in ends at the
-/// provider. Industry keeps their token at the
-/// provider; there is no place for one here. `Debug` shows the handle as
-/// `Secret(..)`.
+/// provider. Industry keeps their token at the provider; there is no place for
+/// one here. `Debug` shows the handle as `Secret(..)`.
 #[derive(Clone, Debug)]
 pub struct Person {
     pub login: String,
@@ -637,22 +637,24 @@ impl Auth {
         self.sign_out_at(&self.sites.site(false), cookie_header);
     }
 
-    /// [`Auth::sign_out`] on `site`, by its session cookie's name.
+    /// [`Auth::sign_out`] on `site`, by its session cookie's name. Of two
+    /// cookies with that name, which sign nobody in, each one's session ends:
+    /// whoever is told that they are signed out is.
     pub fn sign_out_at(&self, site: &str, cookie_header: Option<&str>) {
-        let Some(id) = cookie_header.and_then(|h| session_of(site, h)) else {
-            return;
-        };
-        let mut sessions = lock(&self.sessions);
-        let Some((family, login)) = sessions
-            .get(id)
-            .map(|k| (k.family.clone(), k.person.login.clone()))
-        else {
-            return;
-        };
-        self.end(&mut sessions, |k| k.family == family);
-        lock(&self.handoffs).retain(|_, h| h.family != family);
-        drop(sessions);
-        self.end_frames(&login);
+        let name = cookie_names(site).0;
+        for id in cookie_header.iter().flat_map(|h| cookies_of(h, name)) {
+            let mut sessions = lock(&self.sessions);
+            let Some((family, login)) = sessions
+                .get(id)
+                .map(|k| (k.family.clone(), k.person.login.clone()))
+            else {
+                continue;
+            };
+            self.end(&mut sessions, |k| k.family == family);
+            lock(&self.handoffs).retain(|_, h| h.family != family);
+            drop(sessions);
+            self.end_frames(&login);
+        }
     }
 
     /// Ends every session of `login`, the hand-offs of those sessions and its
@@ -781,9 +783,15 @@ impl Auth {
         self.end(&mut lock(&self.sessions), |k| !k.live(now));
     }
 
-    /// Whether the request holds a nonce of `site`, of whatever sign-in.
-    pub(crate) fn has_nonce(site: &str, cookie_header: Option<&str>) -> bool {
-        cookie_header.is_some_and(|h| cookies_of(h, cookie_names(site).1).next().is_some())
+    /// Whether the nonce the request brings to `site` is the one made with
+    /// `state`, and not another sign-in's of the same browser.
+    pub(crate) fn is_nonce_of(&self, site: &str, state: &str, cookie_header: Option<&str>) -> bool {
+        self.path_back(site, state, cookie_header).is_some()
+    }
+
+    /// The state of the hand-off that `code` is for, if one waits for it.
+    pub(crate) fn state_of(&self, code: &str) -> Option<String> {
+        lock(&self.handoffs).get(code).map(|h| h.state.clone())
     }
 
     /// Ends one frame session of `seat`, as its program signs the person
@@ -834,11 +842,13 @@ fn cookie_of<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     ours.all(|v| v == first).then_some(first)
 }
 
-/// The value of each cookie `name` in a `Cookie` header.
+/// The value of each cookie `name` in a `Cookie` header. Around a pair only a
+/// space and a tab are left out, as a browser does when it sets one: with
+/// anything else before it a name is another name.
 fn cookies_of<'a>(header: &'a str, name: &str) -> impl Iterator<Item = &'a str> {
     header
         .split(';')
-        .filter_map(|p| p.trim().split_once('='))
+        .filter_map(|p| p.trim_matches([' ', '\t']).split_once('='))
         .filter(move |(k, _)| *k == name)
         .map(|(_, v)| v)
 }
@@ -867,9 +877,11 @@ pub fn cookie_names(site: &str) -> (&'static str, &'static str) {
 }
 
 /// The `Set-Cookie` value of a new session on `site`: host-only, so it goes
-/// to that site alone; `Secure` when the site is https.
+/// to that site alone; `Secure` when the site is https. The browser keeps it as
+/// long as a session can live.
 pub fn set_cookie(site: &str, id: &str) -> String {
-    cookie(site, &format!("{}={id}", cookie_names(site).0), "/", IDLE)
+    let pair = format!("{}={id}", cookie_names(site).0);
+    cookie(site, &pair, "/", SESSION_MAX)
 }
 
 /// The `Set-Cookie` value that forgets the session in the browser.

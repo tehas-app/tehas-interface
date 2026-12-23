@@ -1584,7 +1584,7 @@ industry = "crates/workshop-auth/src/auth.rs"
 here = "crates/auth/src/auth.rs"
 sha256 = "0b283ccfc396ae17e2189efe844c63141bd924f2b6b724d9272a9300e7666b34"
 mode = "edited"
-reason = "names to crate::names, crate::secret and crate::secrets, and callback is here, which industry has in crates/site; Person is a login, industry's handle and the end of the sign-in at the provider, with no account, token or key, and there is no person_by_key; a session ends at that end or SESSION_MAX after the sign-in, a handed-on one and a frame's too; a sign-in under way is in its state and its cookie (marks.rs), so there is no table of them; each cookie has the __Host- name on every https site, and of two with one name neither counts; take opens a session only while one of the family lives, and sign_out and end_login end the family's hand-offs; end, dropped, sweep and alive say which handles are used no more"
+reason = "names to crate::names, crate::secret and crate::secrets, and callback is here, which industry has in crates/site; Person is a login, industry's handle and the end of the sign-in at the provider, with no account, token or key, and there is no person_by_key; a session ends at that end or SESSION_MAX after the sign-in, a handed-on one and a frame's too; a sign-in under way is in its state and its cookie (marks.rs), so there is no table of them; each cookie has the __Host- name on every https site, and of two with one name neither counts, while a sign-out ends the session of each; the session's cookie lasts SESSION_MAX; only a space and a tab are left out around a pair; take opens a session only while one of the family lives, and sign_out and end_login end the family's hand-offs; end, dropped, sweep and alive say which handles are used no more"
 
 [[file]]
 industry = "crates/workshop-auth/src/presence.rs"
@@ -1645,14 +1645,14 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back; a failed sign-in is a page with a sentence and a link for a browser, and is not logged; the trade goes on when the browser has gone; and industry is told of each handle that is used no more"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"
 here = "crates/auth/tests/it/auth.rs"
 sha256 = "a33b8a3d7e9dd5fa3eb0e60452cc24b8435c98ca51cb1beb4948c7b450fd16c8"
 mode = "edited"
-reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all; the states are read from the marks, not a table, and the https cookies have their __Host- names"
+reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all; the states are read from the marks, not a table, the https cookies have their __Host- names, and the session's cookie lasts SESSION_MAX"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/presence.rs"
@@ -1680,7 +1680,7 @@ industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/auth/tests/it/snapshots.rs"
 sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
 mode = "edited"
-reason = "the /auth cases, four of the gate, the host site's first ask and the two of a frame's code, over the fake provider whose link is read as the recorded one; every other route's case stays in industry"
+reason = "the /auth cases, four of the gate, the host site's first ask and the two of a frame's code, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX; every other route's case stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/serve.rs"

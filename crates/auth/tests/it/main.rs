@@ -138,6 +138,8 @@ struct Rig {
     sign_in: Arc<SignIn<Provider>>,
     provider: Provider,
     clock: Arc<AtomicI64>,
+    /// The steps at which the crate said it refused a sign-in.
+    log: Arc<Mutex<Vec<&'static str>>>,
 }
 
 struct Got {
@@ -198,12 +200,15 @@ impl Rig {
             .with_host_sites(true);
         let clock = Arc::new(AtomicI64::new(NOW));
         let told = Arc::clone(&clock);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let written = Arc::clone(&log);
         let sign_in = SignIn::new(Given {
             auth: Arc::new(auth),
             exchange: provider.clone(),
             obeya: obeya.map(str::to_owned),
             bar: Box::new(bar),
             clock: Arc::new(move || told.load(Ordering::SeqCst)),
+            log: Box::new(move |step| written.lock().unwrap().push(step)),
         });
         Rig {
             scheme,
@@ -211,6 +216,7 @@ impl Rig {
             sign_in,
             provider,
             clock,
+            log,
         }
     }
 

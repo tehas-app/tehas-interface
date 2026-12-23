@@ -153,7 +153,7 @@ async fn an_end_that_has_passed_is_a_failed_sign_in() {
     assert!(!is_in(&s, "industry", &cookie).await);
 }
 
-/// And with the session it comes from/// And with the session it comes from, when that is past its time.
+/// And with the session it comes from, when that is past its time.
 #[tokio::test]
 async fn a_hand_off_ends_with_its_session_s_time() {
     let s = rig();
@@ -238,6 +238,111 @@ async fn industry_hears_of_a_sign_out_once() {
     // The cookie of a session that is over signs nobody out.
     sign_out(&s, "chat", &chat).await;
     assert_eq!(s.told().await, ["h-1"]);
+}
+
+/// Industry hears of a handle when the last session under it has ended, and not
+/// when one of them has: the chat's, not used for a while, leaves the landing
+/// site's as it was.
+#[tokio::test]
+async fn a_handle_is_given_back_with_its_last_session() {
+    let s = rig();
+    let landing = s.landing("jules");
+    let chat = session_on(&s, "chat", &landing).await;
+    s.pass_time(IDLE / 2);
+    assert!(is_in(&s, "industry", &landing).await);
+    s.pass_time(IDLE / 2 + 1);
+    s.sign_in.sweep();
+    assert!(!is_in(&s, "chat", &chat).await);
+    assert!(is_in(&s, "industry", &landing).await);
+    assert!(
+        s.told().await.is_empty(),
+        "the landing session has it still"
+    );
+    s.pass_time(IDLE + 1);
+    s.sign_in.sweep();
+    assert_eq!(s.told().await, [HANDLE]);
+}
+
+/// A sign-in that succeeds ends the session the same browser brought, with
+/// what was handed from it: on every site, in open streams, in hand-offs, and
+/// industry hears of the handle. So a sign-out after it leaves nothing behind.
+/// Another browser of the login stays, and a sign-in that fails ends nothing.
+#[tokio::test]
+async fn a_new_sign_in_ends_the_one_the_browser_brought() {
+    for host in ["industry", "chat"] {
+        let s = rig();
+        let (old, other) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
+        let chat = session_on(&s, "chat", &old).await;
+        let ticket = session_on(&s, HOST, &old).await;
+        let (take, held) = handed(&s, "chat", &old).await;
+        let brought = if host == "chat" { &chat } else { &old };
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("cookie", old.parse().unwrap());
+        let site = tehas_interface_auth::Site::Industry;
+        let open = s.sign_in.session(&site, &headers).unwrap();
+        let again = async |code: &str| {
+            let (state, nonce) = s.start_sign_in(host).await;
+            let path = format!("/auth/callback?code={code}&state={state}");
+            s.get(host, &path, Some(&format!("{brought}; {nonce}")))
+                .await
+        };
+        assert_eq!(again("bad").await.status, 400);
+        assert!(is_in(&s, "industry", &old).await && is_in(&s, "chat", &chat).await);
+        assert!(s.told().await.is_empty());
+
+        let got = again("good").await;
+        assert_eq!(got.status, 303, "{}", got.body);
+        let new = got.cookie(COOKIE);
+        assert!(!is_in(&s, "industry", &old).await, "{host}");
+        assert!(!is_in(&s, "chat", &chat).await, "{host}");
+        assert!(!is_in(&s, HOST, &ticket).await, "{host}");
+        assert!(!s.sign_in.alive(&open), "{host}");
+        assert_eq!(s.get("chat", &take, Some(&held)).await.status, 400);
+        assert_eq!(s.told().await, ["h-1"], "{host}");
+        assert!(is_in(&s, host, &new).await && is_in(&s, "industry", &other).await);
+        sign_out(&s, host, &new).await;
+        assert!(!is_in(&s, host, &new).await);
+        assert!(is_in(&s, "industry", &other).await);
+    }
+}
+
+/// The browser keeps the session's cookie as long as the session can live.
+#[tokio::test]
+async fn the_cookie_lasts_as_long_as_the_session_can() {
+    let s = rig();
+    let landing = s.sign_in_on("industry", "good").await;
+    let cookie = landing.cookie(COOKIE);
+    let (take, nonce) = handed(&s, "chat", &cookie).await;
+    let chat = s.get("chat", &take, Some(&nonce)).await;
+    for got in [landing, chat] {
+        let set = got.set();
+        let ours = set.iter().find(|c| c.starts_with(COOKIE)).unwrap();
+        assert!(
+            ours.ends_with(&format!("; Max-Age={SESSION_MAX}")),
+            "{ours}"
+        );
+    }
+}
+
+/// Two cookies with the session's name sign nobody in, and the sign-out ends
+/// the session of each.
+#[tokio::test]
+async fn a_sign_out_ends_the_session_of_each_cookie() {
+    for turned in [false, true] {
+        let s = rig();
+        let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("mate", "h-2"));
+        let mut both = [one.as_str(), two.as_str()];
+        if turned {
+            both.reverse();
+        }
+        let both = both.join("; ");
+        assert!(!is_in(&s, "industry", &both).await);
+        sign_out(&s, "industry", &both).await;
+        assert!(!is_in(&s, "industry", &one).await && !is_in(&s, "industry", &two).await);
+        let mut told = s.told().await;
+        told.sort();
+        assert_eq!(told, ["h-1", "h-2"]);
+    }
 }
 
 /// The end of a login tells industry of every handle the login had.
