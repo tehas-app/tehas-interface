@@ -25,6 +25,13 @@ if (typeof document !== "undefined") {
           return null;
         }
       })(),
+      session: (() => {
+        try {
+          return window.sessionStorage;
+        } catch (_) {
+          return null;
+        }
+      })(),
     });
   }
 }

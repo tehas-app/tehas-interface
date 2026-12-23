@@ -102,6 +102,7 @@ async fn a_problem_passes_to_the_page_with_its_shape() {
                 kind,
                 title,
                 detail,
+                body: _,
             } = &e
             else {
                 unreachable!("matched above")
@@ -132,8 +133,55 @@ async fn the_signed_out_answer_ends_the_sessions() {
         ),
     );
     match caller(&fake).activity(&Call::none()).await {
-        Err(Error::SignedOut) => {}
+        Err(Error::SignedOut { body }) => {
+            let body = String::from_utf8_lossy(&body);
+            assert!(body.contains("no longer takes"), "industry's words: {body}");
+        }
         other => panic!("signed-out is its own answer, not {other:?}"),
+    }
+}
+
+/// The one rule for `signed-out`: the kind after the last `/` or `:`, on a
+/// 401 that is a JSON problem, and nothing that only comes near it.
+#[tokio::test]
+async fn signed_out_is_one_exact_kind_on_a_401_problem() {
+    const PROBLEM: &str = "application/problem+json";
+    let urn = r#"{"type":"urn:tehas:industry:signed-out","title":"t"}"#;
+    let url = r#"{"type":"https://interface.tehas/problems/signed-out"}"#;
+    for (status, content_type, body, ends) in [
+        (401, PROBLEM, urn, true),
+        (401, "application/problem+json; charset=utf-8", url, true),
+        (
+            401,
+            PROBLEM,
+            r#"{"type":"urn:tehas:industry:x-signed-out"}"#,
+            false,
+        ),
+        (
+            401,
+            PROBLEM,
+            r#"{"type":"https://x/signed-out/more"}"#,
+            false,
+        ),
+        (401, PROBLEM, r#"{"type":"urn:x:signed-out/more"}"#, false),
+        (
+            401,
+            PROBLEM,
+            r#"{"type":"urn:x:gone","title":"signed-out"}"#,
+            false,
+        ),
+        (401, PROBLEM, r#"{"title":"signed-out"}"#, false),
+        (401, PROBLEM, "urn:tehas:industry:signed-out", false),
+        (401, "application/json", urn, false),
+        (403, PROBLEM, urn, false),
+    ] {
+        let fake = FakeIndustry::start().await.expect("the fake binds");
+        fake.record("GET", "/v1/line", Answer::bytes(status, content_type, body));
+        match caller(&fake).line(&Call::none()).await {
+            Err(Error::SignedOut { .. }) => assert!(ends, "{status} {body}"),
+            Err(Error::Problem { .. }) => assert!(!ends, "{status} {body}"),
+            other => panic!("{status} {body}: {other:?}"),
+        }
     }
 }
 

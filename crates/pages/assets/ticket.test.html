@@ -43,7 +43,7 @@ function fakeServer(routes) {
     const answer = routes[method + " " + url];
     if (!answer) return new Response(JSON.stringify({ status: 404, title: "no route" }), { status: 404 });
     const [status, body] = typeof answer === "function" ? await answer() : answer;
-    return new Response(JSON.stringify(body), { status });
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   };
   return { fetch, calls, posts: (path) => calls.filter((c) => c.method === "POST" && c.url === path) };
 }
@@ -122,7 +122,7 @@ const BASE = "/api/acme-web/ticket/398";
 // A browser's storage that keeps what is set, for one test.
 function memoryStorage() {
   const m = new Map();
-  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
 }
 
 // The page, opened: its stream's first events are the view `name`, none
@@ -130,11 +130,12 @@ function memoryStorage() {
 // `stream` answers the stream's request instead, when given: a
 // [status, body] of a refusal (a string body is sent as it is), or a
 // function called on each request that returns one, an Error to fail as
-// the network fails, or null to answer with the stream.
-async function page(name, routes, local, stream) {
+// the network fails, or null to answer with the stream. `session` is the
+// tab's storage, a new one unless given, and `login` the person.
+async function page(name, routes, local, stream, session = memoryStorage(), login = "jules") {
   const stage = document.getElementById("stage");
   stage.replaceChildren();
-  const root = main({ factory: "acme-web", issue: "398", login: "jules" });
+  const root = main({ factory: "acme-web", issue: "398", login });
   stage.append(root);
   const same = name ? answer(name) : [500, { status: 500, title: "no view" }];
   const server = fakeServer(Object.assign({ ["POST " + BASE + "/act"]: same }, routes || {}));
@@ -150,7 +151,7 @@ async function page(name, routes, local, stream) {
     if (name) s.view(name);
     return Promise.resolve(response);
   };
-  const t = open(fetch, { root, now: () => NOW, local: local || memoryStorage() });
+  const t = open(fetch, { root, now: () => NOW, local: local || memoryStorage(), session });
   await settle();
   return { root, server, streams, t };
 }
@@ -270,7 +271,9 @@ check("the_box_posts_its_text_once_and_is_locked_on_the_way", async () => {
   assert(!shown(after.said), "words of a refusal with none");
   const posts = server.calls.filter((c) => c.method === "POST");
   assert(posts.length === 1 && posts[0].url === BASE + "/act", "posts: " + posts.map((c) => c.url).join(" "));
-  assert(posts[0].body === '{"kind":"log","text":"First line, see #423\\n\\n<b>second</b>"}', posts[0].body);
+  const { key } = JSON.parse(posts[0].body);
+  assert(/^log-[0-9a-f]{32}$/.test(key), "the key: " + key);
+  assert(posts[0].body === '{"kind":"log","text":"First line, see #423\\n\\n<b>second</b>","key":"' + key + '"}', posts[0].body);
 });
 
 check("a_refused_text_stays_in_the_box_with_the_reason", async () => {
@@ -285,12 +288,184 @@ check("a_refused_text_stays_in_the_box_with_the_reason", async () => {
   assert(!root.querySelector(".tk-chat .tk-said").textContent, "the refusal is said at the presses too");
 });
 
-check("a_text_that_no_answer_came_to_stays", async () => {
-  const { root } = await page("base", { ["POST " + BASE + "/act"]: () => { throw new TypeError("Failed to fetch"); } });
-  adding(root).box.value = "Try this";
+// What the box says when the comment may be there already.
+const DOUBT = " Your comment may be on the ticket already: look at the logbook before you add it again.";
+
+// Writes in the box as a person does.
+function write(root, text) {
+  const { box } = adding(root);
+  box.value = text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+// Presses Add to logbook and waits until the box is open again.
+async function add(root) {
   adding(root).button.click();
-  assert(await eventually(() => adding(root).said.textContent !== ""), "no word why");
-  assert(!adding(root).box.readOnly && adding(root).box.value === "Try this", "the text is gone or locked");
+  assert(adding(root).box.readOnly, "nothing was pressed");
+  assert(await eventually(() => !adding(root).box.readOnly), "the box stayed locked");
+}
+const lost = () => { throw new TypeError("Failed to fetch"); };
+const keys = (server) => server.posts(BASE + "/act").map((c) => JSON.parse(c.body).key);
+
+check("a_lost_answer_says_the_comment_may_be_there_and_the_next_press_has_its_key", async () => {
+  let reply = lost;
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: () => reply() });
+  write(root, "Try this");
+  await add(root);
+  assert(adding(root).said.textContent === "No answer came." + DOUBT && !adding(root).said.hidden, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this", "the text is gone");
+  // Another press that went through says nothing of the comment.
+  reply = () => answer("base");
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  assert(adding(root).said.textContent.endsWith(DOUBT), "another press took the warning away");
+  // A refusal now says nothing of the first press either.
+  reply = () => [401, { status: 401, title: "sign in first" }];
+  await add(root);
+  assert(adding(root).said.textContent === "sign in first." + DOUBT, adding(root).said.textContent);
+  write(root, "Try thiz");
+  await add(root);
+  assert(adding(root).said.textContent === "sign in first", adding(root).said.textContent);
+  // The first text again, then once more after it was posted.
+  write(root, "Try this");
+  reply = () => answer("base");
+  await add(root);
+  assert(adding(root).box.value === "" && adding(root).said.hidden, "the posted text or its warning stands");
+  write(root, "Try this");
+  await add(root);
+  const [first, , second, other, third, fresh] = keys(server);
+  assert(first && first === second && first === third, "one text had two keys: " + keys(server));
+  assert(other && other !== first, "a changed text kept the key");
+  assert(fresh && fresh !== first && fresh !== other, "a posted text's key was used again");
+});
+
+check("a_refused_text_keeps_its_key", async () => {
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  write(root, "Try this");
+  await add(root);
+  await add(root);
+  assert(adding(root).said.textContent === "A cycle runs on it.", adding(root).said.textContent);
+  assert(keys(server).length === 2 && keys(server)[0] === keys(server)[1], "keys: " + keys(server));
+});
+
+check("an_answer_that_is_not_the_page_s_own_empties_nothing", async () => {
+  const some = { ...PARTS.base };
+  delete some.logbook;
+  const not = "The answer was not this page's own, as when your sign-in has ended.";
+  for (const [reply, why] of [
+    [[200, "<!doctype html><title>Sign in</title>"], not],
+    [[200, ""], not],
+    [[200, {}], not],
+    [[200, { parts: some }], not],
+    [[502, { status: 502, title: "GitHub did not answer" }], "GitHub did not answer."],
+    [[504, "<h1>Gateway timeout</h1>"], "The server answered 504."],
+    [[403, "<h1>Forbidden</h1>"], "The server answered 403."],
+  ]) {
+    const { root } = await page("base", { ["POST " + BASE + "/act"]: reply });
+    write(root, "Try this");
+    await add(root);
+    assert(adding(root).box.value === "Try this", "the text is gone after " + JSON.stringify(reply));
+    assert(adding(root).said.textContent === why + DOUBT, adding(root).said.textContent);
+  }
+});
+
+// The sign-in ends while a person writes: the stream, asked again after it
+// ended, is refused.
+check("a_refused_stream_leaves_the_text_and_a_new_sign_in_finds_it", async () => {
+  const clock = fastClock();
+  try {
+    const session = memoryStorage();
+    let n = 0;
+    const refusedLater = () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]);
+    const { root, streams } = await page("base", {}, null, refusedLater, session);
+    write(root, "half a thought");
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    const says = "sign in first. Your text is still in the logbook's box, and this tab keeps it for when you have loaded the page again.";
+    assert(root.querySelector(".tk-error").textContent === says, root.querySelector(".tk-error").textContent);
+    assert(root.contains(adding(root).box) && adding(root).box.value === "half a thought" && !adding(root).box.readOnly, "the text is gone");
+    assert(adding(root).said.textContent === says && !adding(root).said.hidden, "the box does not say why");
+    const again = await page("base", {}, null, null, session);
+    assert(adding(again.root).box.value === "half a thought", "the text is gone after the sign-in");
+    assert(adding(again.root).said.hidden, "a text never pressed is said to be posted");
+    await add(again.root);
+    assert(!session.m.size, "a posted text is still kept");
+  } finally {
+    clock.restore();
+  }
+});
+
+check("a_refused_stream_with_no_text_in_the_box_takes_the_page", async () => {
+  const clock = fastClock();
+  try {
+    let n = 0;
+    const { root, streams } = await page("base", {}, null, () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]));
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    assert(root.textContent === "sign in first", root.textContent);
+  } finally {
+    clock.restore();
+  }
+});
+
+check("without_storage_a_refused_stream_says_to_copy_the_text", async () => {
+  const clock = fastClock();
+  try {
+    const blocked = () => { throw new Error("blocked"); };
+    let n = 0;
+    const { root, streams } = await page("base", {}, null, () => (n++ === 1 ? [401, { status: 401, title: "sign in first" }] : null), { getItem: blocked, setItem: blocked, removeItem: blocked });
+    write(root, "half a thought");
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    assert(root.querySelector(".tk-error").textContent === "sign in first. Your text is still in the logbook's box. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    // Signed in elsewhere, the next press goes through: the page follows again.
+    await add(root);
+    assert(!root.querySelector(".tk-error") && adding(root).said.hidden, "the refusal stands after an answer");
+    assert(await eventually(() => streams.all.length === 2), "the stream was not asked again");
+  } finally {
+    clock.restore();
+  }
+});
+
+check("a_page_left_before_the_answer_keeps_the_text_its_key_and_the_warning", async () => {
+  const session = memoryStorage();
+  const first = await page("base", { ["POST " + BASE + "/act"]: () => new Promise(() => {}) }, null, null, session);
+  write(first.root, "Try this");
+  adding(first.root).button.click();
+  await settle();
+  const again = await page("base", {}, null, null, session);
+  assert(adding(again.root).box.value === "Try this", "the text is gone");
+  assert(adding(again.root).said.textContent === "No answer came." + DOUBT, adding(again.root).said.textContent);
+  await add(again.root);
+  assert(keys(first.server)[0] === keys(again.server)[0], "another key after a reload");
+});
+
+check("another_person_does_not_get_the_text", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session);
+  write(first.root, "half a thought");
+  assert(session.m.size === 1, "the text is not kept");
+  const other = await page("base", {}, null, null, session, "robin");
+  assert(adding(other.root).box.value === "" && !session.m.size, "another person's text");
+});
+
+check("adding_and_a_redraw_keep_a_hold_reason_and_the_place_in_the_box", async () => {
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  await settle();
+  root.querySelector('[data-form="hold"] input').value = "waits for the spec";
+  if (!shown(adding(root).box)) root.querySelectorAll(".tk-switch button")[1].click();
+  write(root, "Try this");
+  await add(root);
+  const reason = () => root.querySelector('[data-form="hold"] input');
+  assert(!root.querySelector('[data-form="hold"]').hidden && reason().value === "waits for the spec", "Add took the reason");
+  adding(root).box.focus();
+  streams.all[0].send("chat", PARTS.locked.chat);
+  assert(await eventually(() => root.querySelector(".tk-banner.lock")), "the activity did not come");
+  assert(reason().value === "waits for the spec", "a redraw took the reason");
+  assert(document.activeElement === adding(root).box, "the reason took the focus from the box");
+  root.querySelector('[data-form="hold"] [data-close]').click();
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  assert(reason().value === "", "Not now kept the reason");
 });
 
 check("an_empty_or_too_long_text_posts_nothing", async () => {

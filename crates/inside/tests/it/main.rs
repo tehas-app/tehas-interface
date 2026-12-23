@@ -5,6 +5,7 @@
 
 mod laws;
 mod peer;
+mod reads;
 mod round_trip;
 
 use tehas_interface_fake_industry::FakeIndustry;

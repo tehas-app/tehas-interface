@@ -2,6 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` is read.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -170,9 +171,9 @@ window as well.
 
 | # | Endpoint | Carries | For | New? |
 | --- | --- | --- | --- | --- |
-| 1 | `GET hello` | | the start: versions, origins, factories, limits | new |
+| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host | new |
 | 2 | `GET status` | | landing, factory page, panels | public |
-| 3 | `GET usage` | | landing, `usage.json` | public |
+| 3 | `GET usage` | | landing, `usage.json`; its age in the `Age` header | public |
 | 4 | `GET live` (stream, `?factory=`) | | `/live`, `factory/{f}/live` | public |
 | 5 | `GET known` | | every page's bar; ticket setups | new |
 | 6 | `GET activity` | | landing | new |
@@ -180,11 +181,11 @@ window as well.
 | 8 | `GET line` | | landing's line panel | new |
 | 9 | `GET factories` | P | chat's `factories` | new |
 | 10 | `GET f/{f}/milestones` | P | milestones page and JSON | new |
-| 11 | `GET f/{f}/releases` | | releases page and JSON | new |
+| 11 | `GET f/{f}/releases` | P | releases page and JSON | new |
 | 12 | `GET f/{f}/ticket/{n}` | P | `ticket_json` | new |
 | 13 | `GET f/{f}/ticket/{n}/events` (stream) | P | `ticket_events` | new |
 | 14 | `GET f/{f}/lines?since=` | P | chat's `lines` | new |
-| 15 | `GET f/{f}/events` (stream) | P, W | chat's `events`, presence | new |
+| 15 | `GET f/{f}/events` (stream, `?after=` or `?tail=`) | P, W | chat's `events`, presence | new |
 | 16 | `GET f/{f}/queue` | P | chat's `queue` | new |
 | 17 | `GET f/{f}/waits` | P | chat's `waits` | new |
 | 18 | `POST f/{f}/milestones` | P | a milestone press | new |
@@ -226,7 +227,7 @@ a new setting); industry keeping a TCP listener of its own (a port).
 ### 2.6 Errors and versions
 
 - Errors are RFC 9457 problems, the one shape industry uses (#2093).
-  - 401 with the type `signed-out`: the provider no longer takes the
+  - 401 with a type whose last part, after `/` or `:`, is `signed-out`: the provider no longer takes the
     person's credential. The program ends **every** session of that login on
     every site, as industry's `end_login` does today (`web.rs` lines 2985,
     4479, 5362 and 5815), and industry drops the handle.

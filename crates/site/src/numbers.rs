@@ -49,3 +49,16 @@ pub fn ago(seconds: i64) -> String {
         _ => format!("{} days ago", s / 86_400),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+
+    /// An hour is still said in minutes until there are two, and a day in
+    /// hours until there are two.
+    #[test]
+    fn one_hour_is_minutes_and_one_day_is_hours() {
+        assert_eq!(ago(3_600), "60 min ago");
+        assert_eq!(ago(97_200), "27 h ago");
+    }
+}
