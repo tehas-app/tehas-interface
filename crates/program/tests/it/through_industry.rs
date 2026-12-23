@@ -38,6 +38,9 @@ pub(super) fn handle(d: char) -> String {
 pub(super) struct Run {
     pub(super) port: u16,
     clock: Arc<AtomicI64>,
+    /// At the reading of the clock with this number, from now on, the longest
+    /// life of a session has gone by. 0 is never.
+    pub(super) jump: Arc<AtomicI64>,
     /// None once industry has gone.
     pub(super) fake: Option<FakeIndustry>,
     stop: Option<oneshot::Sender<()>>,
@@ -79,7 +82,15 @@ impl Run {
             let told = Arc::clone(&clock);
             let path = fake.path().to_owned();
             let mut mount = through_industry(&path);
-            mount.clock = Arc::new(move || told.load(Ordering::SeqCst));
+            let jump = Arc::new(AtomicI64::new(0));
+            let left = Arc::clone(&jump);
+            mount.clock = Arc::new(move || {
+                let one_less = |n| (n > 0).then(|| n - 1);
+                if left.try_update(Ordering::SeqCst, Ordering::SeqCst, one_less) == Ok(1) {
+                    told.fetch_add(SESSION_MAX + 1, Ordering::SeqCst);
+                }
+                told.load(Ordering::SeqCst)
+            });
             let (stop, stopped) = oneshot::channel();
             let stopped = async move {
                 let _ = stopped.await;
@@ -89,6 +100,7 @@ impl Run {
                 return Run {
                     port,
                     clock,
+                    jump,
                     fake: Some(fake),
                     stop: Some(stop),
                     life: Some(life),

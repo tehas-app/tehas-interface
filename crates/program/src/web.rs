@@ -316,7 +316,6 @@ pub(crate) async fn dispatch(
         | Handler::AuthOther => return not_found_of(&path),
     };
     match answer {
-        Ok(answer) => unless_held(if_none_match.as_ref(), answer),
         // The provider no longer takes this person's credential: the
         // login's sessions up to this sign-in end everywhere at once (the
         // design's 2.6), and what the person meets is what the site answers
@@ -324,8 +323,16 @@ pub(crate) async fn dispatch(
         Err(InsideError::SignedOut { .. }) => {
             crate::serve::ended(state, site, person.as_ref(), &request)
         }
-        // A read that has no other word to say is the one quiet line.
-        Err(_) => crate::serve::quiet_line(),
+        answer => {
+            // Industry may have been slow, and the person signed out meanwhile.
+            let over = person.and_then(|_| crate::serve::signed_out_since(state, site, &request));
+            match (over, answer) {
+                (Some(nobodys), _) => nobodys,
+                (None, Ok(answer)) => unless_held(if_none_match.as_ref(), answer),
+                // A read that has no other word to say is the one quiet line.
+                (None, Err(_)) => crate::serve::quiet_line(),
+            }
+        }
     }
 }
 
