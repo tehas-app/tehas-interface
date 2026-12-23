@@ -2,7 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
-Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -73,7 +73,7 @@ What this changes in today's text:
 - the gateway, and the factory dashboard's bridge `/host/*` until 3.0 (the
   implementation plan, line 638);
 - its public routes on the people's sites: the senders' messages,
-  `/annex/obeya/*` and `/host/*` (industry `docs/contract.md` lines 205 to
+  `/annex/<name>/*` and `/host/*` (industry `docs/contract.md` lines 205 to
   215). The program passes them on unchanged (2.5).
 
 This follows the owner's line: what people meet is the program's; every
@@ -134,7 +134,8 @@ new secret, and a port).
   shapes and event streams as on the web.
 - Where industry publishes a document, the API answers it as it is:
   `industry status --json` (`"api": 2`), the gateway's `usage --json` and
-  `live --json`.
+  `live --json`. Beside the fields of `usage --json` stands one more, the
+  last line of `live --json` (2.4).
 - Everything else is a type of `crates/model`, `Serialize` and
   `Deserialize`. Industry depends on the Interface and fills them, as `ui.rs`
   does today: `status` (line 46), `line_rows` (65), `known` (97),
@@ -190,12 +191,12 @@ window as well.
 
 | # | Endpoint | Carries | For | New? |
 | --- | --- | --- | --- | --- |
-| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host | new |
+| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host; optional, as `proxies`: the addresses the people's proxy connects from, read and kept, not used yet | new |
 | 2 | `GET status` | | landing, factory page, panels | public |
-| 3 | `GET usage` | | landing, `usage.json`; its age in the `Age` header | public |
+| 3 | `GET usage` | | landing, `usage.json`; how old it is and what failed since, as below; the last line of 4 in `live_line` | public |
 | 4 | `GET live` (stream, `?factory=`) | | `/live`, `factory/{f}/live` | public |
-| 5 | `GET known` | | every page's bar; ticket setups | new |
-| 6 | `GET activity` | | landing | new |
+| 5 | `GET known` | | every page's bar; ticket setups; every factory in `factories`, and in `repos` those whose repository is known (3.3) | new |
+| 6 | `GET activity` | | landing; how old it is and what failed since, as below | new |
 | 7 | `GET achievements` | | landing, factory page | new |
 | 8 | `GET line` | | landing's line panel | new |
 | 9 | `GET factories` | P | chat's `factories` | new |
@@ -223,6 +224,46 @@ window as well.
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
 
+On 3 and 6, what industry reads on its own clock and keeps (#151). Both say it
+in one way, in the headers and the refusal, so the bodies stay what they were
+and either side works with an older other one. The words and the types are in
+`crates/model/src/reading.rs`, the header's name is `READ_FAILED` of
+`crates/inside`.
+
+| Industry has | It answers | The page says |
+| --- | --- | --- |
+| a good read, and the last try went well | 200, `Age` | the numbers and their age |
+| a good read, and the last try failed | 200, `Age`, `x-industry-read-failed` | the same, and that the last try failed: the memory at once, the token use once its numbers are more than two minutes old |
+| no good read, and it did not ask yet | 503 `not-read-yet` | not read yet |
+| no good read, and the last try failed | 503 `not-read-yet`, `x-industry-read-failed` | the token use is not available; the memory did not read, and why |
+
+- `Age` is the seconds since the last good read, and the one place that says
+  it. Without it, or with one that is no age, the token use is drawn with no
+  age, and a failed last try is said at once.
+- `x-industry-read-failed` is there only while the last try is a failed one. It
+  is a JSON object, `{"kind":"no-answer","at":1793534437}`: the kind is
+  `no-answer`, `unreadable`, `locked` or `other`, and `at` is when, in seconds
+  since 1970. An unknown kind is `other`, and a value that does not read is a
+  failure of which no more is known. The text of the error is never sent: it
+  can name a path or hold a line of the records. The page says the kind in the
+  words of `activity_panel::why`. No page shows `at` yet, as industry's shows
+  none.
+- "Not read yet" and "asked, no answer" are one refusal, told apart by that
+  header, and not two: the header then means the same beside a 200 and a 503,
+  and there is one place for the kind and the time.
+- `live_line`, in the body of 3, is the last line of `live --json` that industry
+  still draws: it leaves out one that is too old. With it a page has its graph
+  and its count in flight when it is first drawn and each time the panel is
+  swapped, and not from the next second of 4 on.
+
+What a call behind a page ends in when it gives no answer reaches the page or
+the log as a sentence of the program's own, by its kind, with the status at the
+most. The error's text can hold a value of the answer or the socket's path. A
+program that cannot start logs why, that text included.
+
+4 sends each line of `live --json` as the data of one event, as it comes. The
+program draws from it and from 3, which it reads again every 15 seconds.
+
 On 25 to 29:
 
 - The program waits 10 seconds for an answer, and on 26 it waits 100. It sends
@@ -242,11 +283,15 @@ here: they stay industry's and go to the annex API (R5).
 ### 2.5 Industry's public routes on the people's sites
 
 The program owns the listener, so it stands in front of the senders'
-messages, `/host/*` and `/annex/obeya/*`. It passes each to endpoint 32 byte
+messages, `/host/*` and `/annex/<name>/*`. It passes each to endpoint 32 byte
 for byte, with `Host`, method, path, body and headers, and strips only its
-own headers (2.3). Each leaves with its route: `/annex/obeya/*` at R7,
-`/host/*` at 3.0. These routes are public and keep their addresses, so this
-is no address kept for its own sake (the implementation plan, section 8.1).
+own headers (2.3). `/annex/<name>/*` it passes on from the landing site alone, as
+industry answers it there alone. It takes every name of the right shape, 1 to 63
+of `a-z`, `0-9` and `-` with no `-` at either end, and keeps no list: which
+annexes there are, and whose key a call brings, industry says. A name of another
+shape is a path nobody knows, and so is every one on another site. Each leaves with its route: `/annex/obeya/*` at R7, `/host/*` at 3.0.
+These routes are public and keep their addresses, so this is no address kept for
+its own sake (the implementation plan, section 8.1).
 
 `/health` is not passed: the program answers `ok` itself, and only while
 `hello` answers.
@@ -285,6 +330,8 @@ a new setting); industry keeping a TCP listener of its own (a port).
     has no limit of its own, nor has 32.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
+  - On 3 and 6 a 503 of the type `not-read-yet` is an answer: industry is there
+    and has no good read yet (2.4). Any other 503 on them is the quiet above.
   - On 9 to 17 a 503 with a JSON object as its body is a refusal, and passes
     to the page as the ones above do.
   - On 25 and 26 a 503 with a title is a refusal like a 4xx (3.2).
@@ -350,8 +397,9 @@ session of each.
   sign-in. A refusal is a 4xx, or a 503 with a title. Its title is a sentence
   for the person: the program shows it in the page and writes only the status
   to its log. A title over 200 characters, with a control character, or with
-  the state, the code or the handle in it is not shown; a sentence of the
-  program's own stands there. Any other 5xx is industry not answering.
+  the state, the code, the challenge, the handle or the origin of 29 in it is
+  not shown; a sentence of the program's own stands there. Any other 5xx is
+  industry not answering.
 - The program keeps the handle in the session and sends it on every call
   for the person (2.3).
 - Industry keeps the person's provider token under the handle, as
@@ -378,12 +426,13 @@ session of each.
   The program makes 27 now: for a factory's page, its numbers and its live
   stream, there at each check, so every five seconds; and for the bar of every
   page, the landing page, the room and the page of an annex's view too, once for
-  each factory with a chat (3.3). Industry may answer for five minutes from what
-  it kept: so about five minutes for whoever uses one of these. A page
-  whose bar is answered so meets the sign-in. The landing
-  page's numbers and its live stream ask nothing for a person, and 32 carries no
-  handle. Whoever uses these alone is signed in for the whole time, and so is
-  whoever uses the landing page or the room where no factory has a chat.
+  each factory with a chat (3.3). It makes 29 for `/auth/frame` (3.4). To 27
+  industry may answer for five minutes from what it kept: so about five minutes
+  for whoever uses one of these. A page whose bar is answered so meets the
+  sign-in. The landing page's numbers and its live stream ask nothing for a
+  person, and 32 carries no handle. Whoever uses these alone is signed in for
+  the whole time, and so is whoever uses the landing page or the room where no
+  factory has a chat.
 - So industry ends by itself a handle that nobody gives back: that of a 26 whose
   answer was lost, of a 28 that was lost, and of a program that stopped. No
   session of the program's lives longer than 24 hours after its 26.
@@ -400,7 +449,7 @@ naming the login, trusted on the uid alone (it could name any login).
 ### 3.3 The exchange
 
 The program implements `Exchange` and `Readers` (`crates/auth/src/seams.rs`)
-over endpoints 25 to 28. Industry does the exchange behind
+over endpoints 25 to 29. Industry does the exchange behind
 them: today with the App's client secret; in 2.2 through the gateway's
 exchange (RipHub units I-P15a and I-P15b; DS1; the owner's key placement
 "A", RipHub plan section 12). The program holds no App credential. Industry
@@ -428,9 +477,11 @@ reads anything for the page:
   private factory from an unknown name, by its status, its words or its headers.
   A host name may tell it.
 - For a name industry knows no repository of, 27 answers `unsure`, to anybody.
-  The program then reads `known` (5) for a signed-in person, and where its
-  `repos` have no such name the page itself answers, as in industry: 404 for a
-  name that is no factory.
+  The program then reads `known` (5) for a signed-in person. A name in its
+  `factories` and not in its `repos` is a factory whose repository is not known
+  just now: that is in doubt, as any `unsure`, so the page is the 502 and an open
+  stream ends. Only for a name in neither does the page itself answer: 404 for
+  one that is no factory.
 - An open stream of a factory ends at its next check when the answer is no
   longer `yes`. The checks are five seconds apart, and a call that is not
   answered in ten seconds counts as `unsure`. For a signed-in person `known` is
@@ -452,17 +503,34 @@ reads anything for the page:
 
 ### 3.4 Frame sessions stay industry's
 
-- `/auth/frame` is answered by the program, which has the person's session.
-  It asks industry for the one-use code (endpoint 29), with the handle, the
-  origin and the challenge, and posts it to Obeya's page as today.
-- Obeya trades the code at `POST /annex/obeya/take` with its key. Every
+- `GET /auth/frame?origin=<origin>&challenge=<challenge>` is answered by the
+  program, which has the person's session, on the landing site alone. It holds
+  the shape of the two: one whole http or https origin as a browser writes it,
+  with no path, and a challenge of 43 characters (2.4), each once in the query.
+  Anything else is 400, signed in or not.
+- The program keeps no list of annexes and makes no check of its own on whose
+  origin it is. It asks industry for the one-use code (endpoint 29), with the
+  handle, the origin and the challenge. Industry finds the annex whose door is
+  open by the whole origin. It answers a code, or a refusal whose sentence the
+  program shows. The sentence goes by the annex's name, or by none where the
+  origin is no annex's.
+- With a code the program answers a page whose one script posts it to exactly the
+  origin that was asked with. No other page may frame it, and no cache keeps it.
+  A code whose person's session has ended while industry made it is not handed
+  over.
+- Whoever is not signed in gets the sign-in, whose way back leads here with the
+  same two values. So a stranger's origin gets the sign-in first and the refusal
+  after it, and no code in either; industry's own server refuses it before it
+  looks at a session. `signed-out` (2.6) ends the login's sessions and leads to
+  the sign-in too.
+- The annex trades the code at `POST /annex/<name>/take` with its key. Every
   later call carries `x-industry-session`. All of it passes to industry
   unchanged (2.5). Industry keeps the frame codes and sessions, resolves
   them as `obeya_route` does (`web.rs` line 2957), and ends them with the
   person's handle.
 - So the frame trade sits where R5 puts it: in the annex API's `people`, on
   industry (the implementation plan, section 10.4). #47, #48 and #49 do not
-  change. The program does not mount the frame half of `crates/auth`.
+  change. `crates/auth` keeps no frame code and no frame session.
 - Today the frame codes and sessions live in the `workshop-auth` crate
   (`Auth::frame_code`, `frame_person`, `frame_end`, industry
   `crates/workshop-auth/src/auth.rs` lines 613 to 695), which N10 deletes.
@@ -620,7 +688,7 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N6a | Interface, M. Sessions and the gate in the program, with a fake `Exchange`: cookies, hand-offs, `end_login` on `signed-out`. After N1 | U3a's session tests pass through the program |
 | N6b | Interface, M. `Exchange` and `Readers` over endpoints 25 to 28; `/auth/frame` over 29. After N2b, N6a | a fake provider signs a person in and out through the fake industry |
 | N7 | Interface, M. The door: `Plants` over endpoint 30, signed by endpoint 31, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
-| N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the senders', `/host/*` and `/annex/obeya/*` cases pass through to the fake |
+| N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the senders', `/host/*` and `/annex/<name>/*` cases pass through to the fake |
 | N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
 | N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, unit and the two `.socket` units in `workshop create`, the unit removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
 | N11 | industry, M. The hops from 2.1 and 2.2 start the program on the old state. After N10 | both hops pass; the units and cookie names are as the implementation plan's section 6 asks |

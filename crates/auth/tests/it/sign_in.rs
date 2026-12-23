@@ -237,7 +237,7 @@ async fn with_no_sign_in_site_a_sign_in_answers_503() {
         closed: Some("no one signs in here"),
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let got = s.get("industry", "/auth/signin?back=%2F", None).await;
     assert_eq!(got.status, 503, "{}", got.body);
     assert_eq!(title(&got), "no one signs in here");

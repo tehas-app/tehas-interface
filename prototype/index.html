@@ -1762,14 +1762,14 @@ ${frame ? `<h1 class="factory-name">${e} · Releases</h1>
 }
 
 // ---- The room's stub ----
-// The room is Obeya's (one owner). Where an industry page leads into it,
-// this names the room and links to Obeya's prototype. No room here.
+// The room is an annex's. Where an industry page leads into it, this names
+// the room and links to a prototype of one, Obeya's. No room here.
 function drawRoom(root) {
   document.title = "Room · tehas industry";
   root.innerHTML = `<main class="landing">
-<section class="panel room-stub"><div class="panel-head"><h2>Obeya's room</h2></div>
-<p class="lede pad">The room is kept in Obeya. It is not available here yet.</p>
-<p class="lede pad"><a href="${OBEYA_PROTOTYPE}" target="_blank" rel="noopener">Open Obeya's prototype ↗</a></p></section>
+<section class="panel room-stub"><div class="panel-head"><h2>Room</h2></div>
+<p class="lede pad">An annex keeps the room. It is not available here yet.</p>
+<p class="lede pad"><a href="${OBEYA_PROTOTYPE}" target="_blank" rel="noopener">Open a prototype ↗</a></p></section>
 </main>`;
 }
 // What the server answers for an address it does not know.

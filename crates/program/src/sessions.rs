@@ -7,7 +7,7 @@
 //! site's listener reads one table of sessions and a `signed-out` answer ends
 //! a login everywhere at once (the design's 2.6).
 //!
-//! [`Industry`] is who signs a person in: the calls 25 to 28 on `ui.sock`.
+//! [`Industry`] is who signs a person in: the calls 25 to 29 on `ui.sock`.
 //! It holds no provider's address, request, answer or credential, and no
 //! token. A test may mount an exchange of its own through
 //! [`crate::run_with`].
@@ -18,13 +18,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::MethodRouter;
 
 use tehas_interface_auth::{
-    Auth, Bar, Exchange, Person, Readers, Reads, Secret, Session, SignIn, Site as People, Sites,
-    Told,
+    Auth, Bar, Exchange, Framed, Person, Readers, Reads, Secret, Session, SignIn, Site as People,
+    Sites, Told,
 };
 use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads as Answered};
 use tehas_interface_model::hello::{Hello, OriginSite};
@@ -41,7 +41,7 @@ const LOST: &str = "industry did not answer, so the sign-in did not come through
 /// What a person reads of a refusal that says nothing itself.
 const REFUSED: &str = "industry refused the sign-in";
 
-/// The sign-in through industry, over the calls 25 to 28 of the internal API.
+/// The sign-in through industry, over the calls 25 to 29 of the internal API.
 /// Each question is one call. Nothing of an answer is kept here: industry
 /// keeps what a person may read for as long as it may be kept.
 #[derive(Clone)]
@@ -118,6 +118,23 @@ impl Exchange for Industry {
             }
         }
     }
+
+    /// Call 29. Industry's refusal keeps its status, and an industry that does
+    /// not answer in the call's time is the 503 of a sign-in that cannot start.
+    async fn frame(&self, person: &Person, origin: &str, challenge: &str) -> Framed {
+        let (challenge, call) = (Sent::new(challenge), call_for(person));
+        let e = match self.inside.frame_code(origin, &challenge, &call).await {
+            Ok(code) => return Framed::Code(Secret::new(code.expose())),
+            Err(PeopleError::SignedOut { .. }) => return Framed::SignedOut,
+            Err(e) => e,
+        };
+        let status = match &e {
+            PeopleError::Refused(refusal) => refusal.status(),
+            _ => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        let why = sentence(&e, NO_INDUSTRY);
+        Framed::Refused { status, why }
+    }
 }
 
 impl Readers for Industry {
@@ -130,9 +147,6 @@ impl Readers for Industry {
 /// the stop: who signs people in, the landing site's bar and the clock. The
 /// sessions themselves are made from `hello`, which is the only source of the
 /// origins and the factories (the design's 4.1: no setting names anything).
-///
-/// The frame half of the auth crate has no place here: frame codes and
-/// sessions are industry's (the design's 3.4).
 pub struct Mount<E> {
     /// Makes who signs a person in, [`Industry`] in the binary, for the
     /// `hello` this start has read.

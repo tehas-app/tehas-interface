@@ -1,9 +1,9 @@
 //! What the copied tests do not ask: where the provider's sign-in is, how
 //! long a hand-off is good, what ends with a login, and who may be signed in.
 
-use tehas_interface_auth::{COOKIE, HANDOFF_TTL, NONCE, Person, Seat, Secret, challenge};
+use tehas_interface_auth::{COOKIE, HANDOFF_TTL, NONCE};
 
-use crate::{HANDLE, Provider, Rig, VERIFIER, title};
+use crate::{Provider, Rig, title};
 
 const HOST: &str = "acme-web-host";
 
@@ -52,44 +52,6 @@ async fn a_hand_off_is_good_for_a_minute() {
     }
 }
 
-/// A login that ends takes its frame sessions and the codes for new ones with
-/// it, however the name is cased, and nobody else's.
-#[test]
-fn the_end_of_a_login_ends_its_frames_and_their_codes() {
-    let s = rig();
-    let auth = s.sign_in.auth();
-    let code = |login: &str| {
-        let person = Person::new(login.into(), Secret::new(HANDLE), None);
-        let made = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
-        made.unwrap()
-    };
-    let take = |code: &str| auth.frame_take(Seat::Obeya, code, VERIFIER, s.now());
-    let alive = |id: &str| auth.frame_alive(Seat::Obeya, id, s.now());
-    let (jules, mate) = (take(&code("jules")), take(&code("mate")));
-    let (jules, mate) = (jules.unwrap(), mate.unwrap());
-    let (hers, his) = (code("jules"), code("mate"));
-    assert!(alive(&jules) && alive(&mate));
-    auth.end_login(&Person::new("Jules".into(), Secret::new(HANDLE), None));
-    assert!(!alive(&jules));
-    assert_eq!(take(&hers), None);
-    assert!(alive(&mate));
-    assert!(take(&his).is_some());
-}
-
-/// Signing out ends the codes too, which no frame has taken yet.
-#[test]
-fn a_sign_out_ends_the_codes_of_its_person_s_frames() {
-    let s = rig();
-    let auth = s.sign_in.auth();
-    let cookie = s.landing("jules");
-    let person = auth.person(Some(&cookie), s.now()).unwrap();
-    let code = auth
-        .frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now())
-        .unwrap();
-    auth.sign_out(Some(&cookie));
-    assert_eq!(auth.frame_take(Seat::Obeya, &code, VERIFIER, s.now()), None);
-}
-
 #[tokio::test]
 async fn an_answer_without_a_login_opens_no_session() {
     for login in ["", " ", "ju les", "jules\n", "ju\u{0}les", "jules\u{a0}"] {
@@ -97,7 +59,7 @@ async fn an_answer_without_a_login_opens_no_session() {
             login: Some(login),
             ..Provider::default()
         };
-        let s = Rig::with("http", "tehas", provider, None);
+        let s = Rig::with("http", "tehas", provider);
         let got = s.sign_in_on("industry", "good").await;
         assert_eq!(got.status, 400, "{login:?}");
         let why = "the sign-in's answer of who signed in has no login";
@@ -109,34 +71,9 @@ async fn an_answer_without_a_login_opens_no_session() {
         login: Some("a-mate"),
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let got = s.sign_in_on("industry", "good").await;
     let cookie = got.cookie(COOKIE);
     let page = s.get("industry", "/", Some(&cookie)).await;
     assert_eq!(page.body, "a-mate");
-}
-
-/// A frame of a later sign-in than the one asked about stays, and so does a code
-/// for one.
-#[test]
-fn a_frame_of_a_later_sign_in_outlives_the_answer() {
-    let s = rig();
-    let auth = s.sign_in.auth();
-    let code = |handle: &str| {
-        let person = Person::new("jules".into(), Secret::new(handle), None);
-        let id = auth.session_for(person, s.now()).unwrap();
-        let cookie = format!("{COOKIE}={id}");
-        let person = auth.person(Some(&cookie), s.now()).unwrap();
-        let made = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
-        (made.unwrap(), person)
-    };
-    let take = |code: &str| auth.frame_take(Seat::Obeya, code, VERIFIER, s.now());
-    let old = take(&code("h-1").0).unwrap();
-    let (old_code, asked) = code("h-2");
-    let (new, new_code) = (take(&code("h-3").0).unwrap(), code("h-4").0);
-    auth.end_login(&asked);
-    assert!(!auth.frame_alive(Seat::Obeya, &old, s.now()));
-    assert_eq!(take(&old_code), None);
-    assert!(auth.frame_alive(Seat::Obeya, &new, s.now()));
-    assert!(take(&new_code).is_some());
 }

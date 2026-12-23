@@ -4,6 +4,7 @@ use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 
+use axum::http::StatusCode;
 use interface_pages::pages::Shell;
 use tehas_interface_server::Clock;
 
@@ -13,7 +14,7 @@ use crate::{Auth, Person, Secret};
 /// keeps the person's token there. What comes from here is a login and a
 /// random handle ([`Person`]), and never a token.
 ///
-/// A refusal of the first two calls is a sentence for the person, shown as it
+/// A refusal of a call is a sentence for the person, shown as it
 /// is. It holds no code, state, handle or other credential, and nothing the
 /// provider said in its own words. When industry does not answer, the refusal
 /// says so.
@@ -56,6 +57,31 @@ pub trait Exchange: Send + Sync + 'static {
     /// Tells industry that the person's handle is used no more. Every session
     /// under it has ended here before, and nobody waits for the answer.
     fn sign_out(&self, person: &Person) -> impl Future<Output = Told> + Send;
+
+    /// A one-use code for the page of the annex at `origin`, for this person,
+    /// bound to `challenge`. Both have the right shape and nothing more is
+    /// known of them: whether `origin` is an annex's is for industry to say,
+    /// which keeps the code and what the annex gets for it. An answer comes
+    /// within a time of the implementer's: a page waits for it.
+    fn frame(
+        &self,
+        person: &Person,
+        origin: &str,
+        challenge: &str,
+    ) -> impl Future<Output = Framed> + Send;
+}
+
+/// The answer of [`Exchange::frame`].
+#[derive(Clone, Debug)]
+pub enum Framed {
+    /// The code, for the asked origin alone.
+    Code(Secret),
+    /// None, and the sentence for the person, as [`Exchange`] says of one. The
+    /// page has this status.
+    Refused { status: StatusCode, why: String },
+    /// The provider no longer takes the person's credential. The sessions of
+    /// their login end up to the sign-in of this handle.
+    SignedOut,
 }
 
 /// What became of [`Exchange::sign_out`].
@@ -115,9 +141,6 @@ pub struct Given<E> {
     /// The sessions, with the landing site's origin and the factories.
     pub auth: Arc<Auth>,
     pub exchange: E,
-    /// Obeya's origin, as a browser writes it. Without it nothing signs in
-    /// inside a frame.
-    pub obeya: Option<String>,
     pub bar: Bar,
     /// The time now, in seconds since 1970.
     pub clock: Clock,
@@ -131,7 +154,6 @@ impl<E> fmt::Debug for Given<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Given")
             .field("auth", &self.auth)
-            .field("obeya", &self.obeya)
             .finish_non_exhaustive()
     }
 }

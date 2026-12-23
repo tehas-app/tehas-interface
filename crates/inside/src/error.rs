@@ -99,11 +99,15 @@ fn kind_of(problem_type: &str) -> &str {
 /// problem of the kind `signed-out` (the design's 2.6). The one rule for it,
 /// for the client's own calls and for the family it passes on.
 pub fn is_signed_out(status: StatusCode, content_type: Option<&HeaderValue>, body: &[u8]) -> bool {
-    status == StatusCode::UNAUTHORIZED
-        && is_problem(content_type)
+    status == StatusCode::UNAUTHORIZED && is_problem_of("signed-out", content_type, body)
+}
+
+/// Whether an answer is a JSON problem whose type names `kind`.
+pub(crate) fn is_problem_of(kind: &str, content_type: Option<&HeaderValue>, body: &[u8]) -> bool {
+    is_problem(content_type)
         && serde_json::from_slice::<serde_json::Value>(body)
             .ok()
-            .and_then(|v| Some(kind_of(v.get("type")?.as_str()?) == "signed-out"))
+            .and_then(|v| Some(kind_of(v.get("type")?.as_str()?) == kind))
             .unwrap_or(false)
 }
 

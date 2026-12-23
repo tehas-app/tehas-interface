@@ -191,8 +191,6 @@ pub async fn run_with_copies<E: Exchange>(
         let sign_in = SignIn::new(tehas_interface_auth::Given {
             auth,
             exchange: (mount.exchange)(hello),
-            // The frame codes and sessions are industry's (the design's 3.4).
-            obeya: None,
             bar: mount.bar,
             clock: mount.clock,
             log: Box::new(|step| {

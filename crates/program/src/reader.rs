@@ -50,12 +50,12 @@ pub(crate) enum May {
 /// landing page, `/usage.json` and `/live` name every factory to whoever is
 /// signed in.
 ///
-/// A name industry knows no repository of has no rule to follow, so it is open
-/// to who is signed in and to nobody else, as in industry; what stands behind
-/// it answers for a name that is no factory. No answer within the limit of its
-/// call is unsure too. When the provider no longer takes
-/// the person's credential, their sessions up to this sign-in have ended by the
-/// time this returns.
+/// A name industry does not know at all has no rule to follow, so it is open to
+/// who is signed in and to nobody else; what stands behind it answers for a
+/// name that is no factory. A factory whose repository industry does not know
+/// just now is unsure, and so is no answer within the limit of its call. When
+/// the provider no longer takes the person's credential, their sessions up to
+/// this sign-in have ended by the time this returns.
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
     let reads = sessions::may_read(&state.inside, session.map(|s| &s.person), factory).await;
     match (reads, session) {
@@ -69,7 +69,11 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
         (_, None) => May::SignIn,
         (Reads::No, Some(_)) => May::NotReader,
         (Reads::Unsure, Some(_)) => match state.inside.known(&Call::none()).await {
-            Ok(known) if !known.repos.contains_key(factory) => May::Read,
+            Ok(known)
+                if !known.factories.contains(factory) && !known.repos.contains_key(factory) =>
+            {
+                May::Read
+            }
             _ => May::Unsure,
         },
     }

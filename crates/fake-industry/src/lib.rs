@@ -165,6 +165,8 @@ enum End {
     Broken,
     /// Not even a first byte: the call is recorded and stays unanswered.
     Never,
+    /// The same bytes again after each of these, for ever.
+    Again(Duration),
 }
 
 impl Answer {
@@ -215,6 +217,13 @@ impl Answer {
         self
     }
 
+    /// The same answer, its bytes said again `every` so long: the live stream
+    /// of a gate that works.
+    pub fn again(mut self, every: Duration) -> Answer {
+        self.end = End::Again(every);
+        self
+    }
+
     /// The same answer, broken off after its bytes: the connection goes
     /// while more was to come.
     pub fn broken_off(mut self) -> Answer {
@@ -226,6 +235,19 @@ impl Answer {
     pub fn after(mut self, late: Duration) -> Answer {
         self.late = late;
         self
+    }
+
+    /// The same answer of a read industry repeats (3 and 6), whose last try
+    /// failed at `at`: the kind is one of the model's words, or any other.
+    pub fn failed_since(self, kind: &str, at: i64) -> Answer {
+        let said = serde_json::json!({"kind": kind, "at": at});
+        self.header("x-industry-read-failed", said.to_string())
+    }
+
+    /// What a read industry repeats (3 and 6) answers before the first good
+    /// one.
+    pub fn not_read_yet() -> Answer {
+        Answer::problem(503, "not-read-yet", "This has not been read yet.")
     }
 
     /// No answer at all: the call is seen and recorded, and nothing comes
@@ -673,6 +695,8 @@ fn answer_response(answer: Answer) -> Response<Said> {
     }
     builder
         .body(Said {
+            again: answer.body.clone(),
+            wait: None,
             bytes: Full::new(answer.body),
             end: answer.end,
             flushed: false,
@@ -686,11 +710,16 @@ struct Said {
     end: End,
     /// Whether a broken answer gave the bytes time to leave.
     flushed: bool,
+    /// What [`End::Again`] says again, and the wait until then.
+    again: Bytes,
+    wait: Option<Pin<Box<tokio::time::Sleep>>>,
 }
 
 impl Said {
     fn whole(bytes: impl Into<Bytes>) -> Said {
         Said {
+            again: Bytes::new(),
+            wait: None,
             bytes: Full::new(bytes.into()),
             end: End::Whole,
             flushed: false,
@@ -716,6 +745,14 @@ impl Body for Said {
         match this.end {
             End::Whole => Poll::Ready(None),
             End::Open | End::Never => Poll::Pending,
+            End::Again(every) => {
+                let wait = this
+                    .wait
+                    .get_or_insert_with(|| Box::pin(tokio::time::sleep(every)));
+                std::task::ready!(wait.as_mut().poll(cx));
+                this.wait = None;
+                Poll::Ready(Some(Ok(BodyFrame::data(this.again.clone()))))
+            }
             // hyper writes what it holds when a body has nothing for it, and
             // drops it when a body fails: once through here first.
             End::Broken if !this.flushed => {
@@ -734,7 +771,7 @@ impl Body for Said {
     fn size_hint(&self) -> SizeHint {
         match self.end {
             End::Whole => self.bytes.size_hint(),
-            End::Open | End::Broken | End::Never => SizeHint::default(),
+            End::Open | End::Broken | End::Never | End::Again(_) => SizeHint::default(),
         }
     }
 }

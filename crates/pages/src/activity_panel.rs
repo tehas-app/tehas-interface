@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 
 use crate::pages::{self, escape};
 use interface_model::activity::{Act, Kept, latest};
+use interface_model::reading::FailureKind;
 
 /// How long a row's why may run before it is cut, in characters. Every row
 /// reads as one short line; the whole text stays in the row's title.
@@ -71,6 +72,17 @@ fn tab(name: &str, key: &str, acts: &[&Act], links: &pages::TicketLinks, now: i6
         escape(key),
         escape(name)
     )
+}
+
+/// Why millwright's memory did not read, for [`Kept::failed`], where only the
+/// kind of the failure is known. The error's text is in the workshop's log.
+pub fn why(kind: FailureKind) -> &'static str {
+    match kind {
+        FailureKind::NoAnswer => "it gave no answer",
+        FailureKind::Unreadable => "what is in it does not read",
+        FailureKind::Locked => "it is locked",
+        FailureKind::Other => "the workshop's log says why",
+    }
 }
 
 /// The activity panel: a view of the whole industry and one of each of

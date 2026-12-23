@@ -6,7 +6,7 @@
 //! that uses it ships (the plan's M5).
 //!
 //! - [`Auth`] holds the sessions, in memory, with the hand-offs between the
-//!   sites and the frame sessions. A sign-in under way is held by its browser:
+//!   sites. A sign-in under way is held by its browser:
 //!   the state and the nonce cookie carry a mark of this run, made with a key
 //!   that is random and in memory alone. The rest is industry's, copied.
 //! - [`SignIn`] gives the answers under `/auth` on each [`Site`]
@@ -20,7 +20,8 @@
 //!
 //! [`Exchange`] is the sign-in through industry: the address that signs a
 //! person in, the person for the code the provider sends back, as a login and
-//! a random handle, and the word that a handle is used no more. The crate holds
+//! a random handle, a one-use code for an annex's page, and the word that a
+//! handle is used no more. The crate holds
 //! no provider's address, request, answer or credential. [`Readers`] says
 //! whether a person may read a factory's repository. [`Given`] has the rest,
 //! the clock among it.
@@ -56,7 +57,6 @@
 //!   [`SignIn::check_origin`] before every request that changes something: the
 //!   session's cookie is `SameSite=Lax`, which a form on a sibling site still
 //!   brings.
-//! - It checks an annex's key before [`SignIn::take_frame`].
 //! - It holds the landing site's address to the settings' rule: over http only
 //!   under a suffix of one label.
 //! - It hands the server crate the origin of the [`Site`] its sessions are of,
@@ -86,7 +86,7 @@ mod sessions;
 mod sign_in;
 
 pub use auth::*;
-pub use seams::{Bar, Exchange, Given, Log, Readers, Reads, Told};
+pub use seams::{Bar, Exchange, Framed, Given, Log, Readers, Reads, Told};
 pub use secret::Secret;
 pub use sessions::{OtherOrigin, Session, SiteSessions};
 pub use sign_in::{SignIn, Site, auth_routes};

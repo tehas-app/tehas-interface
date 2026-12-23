@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tehas_interface_auth::{
     Auth, COOKIE, Given, NONCE, Person, Reads, SESSION_MAX, Secret, SignIn, Site, SiteSessions,
-    Sites, form,
+    Sites,
 };
 use tehas_interface_fake_industry::{Answer, FakeIndustry, people};
 use tehas_interface_program::sessions::{Industry, default_bar, through_industry};
@@ -27,7 +27,7 @@ const NOW: i64 = 1_800_000_000;
 pub(super) const LANDING: &str = "industry.example";
 pub(super) const CHAT: &str = "chat.example";
 pub(super) const HOST: &str = "acme-host.example";
-const QUIET: &str = "industry is not answering, so nobody can sign in just now";
+pub(super) const QUIET: &str = "industry is not answering, so nobody can sign in just now";
 const LOST: &str = "industry did not answer, so the sign-in did not come through";
 
 /// A handle industry might give, all of the digit `d`.
@@ -109,7 +109,7 @@ impl Run {
     }
 
     /// The same, for a sign-in that ends at the provider at `ends_at`.
-    fn signs_in_until(&self, login: &str, handle: &str, ends_at: Option<i64>) {
+    pub(super) fn signs_in_until(&self, login: &str, handle: &str, ends_at: Option<i64>) {
         let who = json!({"login": login, "handle": handle, "ends_at": ends_at});
         self.fake()
             .record("POST", "/v1/people/exchange", Answer::json(&who));
@@ -117,7 +117,7 @@ impl Run {
 
     /// The button on `host`. The provider sends the browser back with the
     /// state the program gave industry.
-    async fn begin(&self, host: &str) -> (String, String) {
+    pub(super) async fn begin(&self, host: &str) -> (String, String) {
         let got = self.get(host, "/auth/signin?back=%2F", None).await;
         assert_eq!(got.status, 303, "{}", got.body);
         assert_eq!(got.header("location"), Some(people::LINK));
@@ -126,7 +126,7 @@ impl Run {
         (state, got.cookie(NONCE))
     }
 
-    async fn come_back(&self, host: &str, code: &str, begun: &(String, String)) -> Got {
+    pub(super) async fn come_back(&self, host: &str, code: &str, begun: &(String, String)) -> Got {
         let path = format!("/auth/callback?code={code}&state={}", begun.0);
         self.get(host, &path, Some(&begun.1)).await
     }
@@ -166,14 +166,14 @@ impl Run {
     }
 
     /// The bodies of the calls to `path`.
-    fn asked(&self, path: &str) -> Vec<Value> {
+    pub(super) fn asked(&self, path: &str) -> Vec<Value> {
         let calls = self.fake().requests().into_iter();
         let ours = calls.filter(|c| c.path == path);
         ours.map(|c| serde_json::from_slice(&c.body).expect("JSON"))
             .collect()
     }
 
-    fn last(&self, path: &str) -> Value {
+    pub(super) fn last(&self, path: &str) -> Value {
         self.asked(path).pop().expect("no such call")
     }
 
@@ -835,18 +835,6 @@ async fn industry_hears_of_a_session_nobody_comes_back_with() {
     run.stop().await;
 }
 
-/// The program gives no code for a frame: that is industry's.
-#[tokio::test]
-async fn the_program_mounts_no_frame_sign_in() {
-    let run = Run::start().await;
-    let landing = run.sign_in(LANDING).await;
-    let origin = form("http://obeya.example");
-    let path = format!("/auth/frame?origin={origin}&challenge={}", "a".repeat(43));
-    let got = run.get(LANDING, &path, Some(&landing)).await;
-    assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
-    run.stop().await;
-}
-
 /// 27 over the seam: asked anew each time, for the person's own handle and the
 /// one factory. What is not known refuses, and `signed-out` ends the login.
 #[tokio::test]
@@ -861,7 +849,6 @@ async fn who_may_read_is_asked_each_time_for_one_person_and_factory() {
         })),
         exchange: industry.clone(),
         log: Box::new(|_| {}),
-        obeya: None,
         bar: default_bar(),
         clock: Arc::new(|| NOW),
     });

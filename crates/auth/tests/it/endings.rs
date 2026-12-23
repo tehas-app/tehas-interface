@@ -4,12 +4,11 @@
 use std::sync::Arc;
 
 use tehas_interface_auth::{
-    COOKIE, IDLE, NONCE, Person, Readers, Reads, SESSION_MAX, Seat, Secret, Session, SiteSessions,
-    challenge,
+    COOKIE, IDLE, NONCE, Person, Readers, Reads, SESSION_MAX, Secret, Session, SiteSessions,
 };
 use tokio::sync::Semaphore;
 
-use crate::{HANDLE, Provider, Rig, VERIFIER, title};
+use crate::{HANDLE, Provider, Rig, title};
 
 const HOST: &str = "acme-web-host";
 
@@ -97,7 +96,7 @@ async fn a_hand_off_ends_with_the_login() {
 }
 
 /// The end of the sign-in at the provider ends every session of it, a
-/// handed-on one and a frame's too, when it comes before the day is over. A
+/// handed-on one too, when it comes before the day is over. A
 /// hand-off under way opens nothing after it.
 #[tokio::test]
 async fn a_session_ends_with_the_sign_in_at_the_provider() {
@@ -106,7 +105,7 @@ async fn a_session_ends_with_the_sign_in_at_the_provider() {
         ends_at: Some(start + hour),
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let landing = s.sign_in_on("industry", "good").await.cookie(COOKIE);
     let chat = session_on(&s, "chat", &landing).await;
     let host = session_on(&s, HOST, &landing).await;
@@ -116,19 +115,14 @@ async fn a_session_ends_with_the_sign_in_at_the_provider() {
         .sign_in
         .session(&tehas_interface_auth::Site::Chat, &headers);
     let open = open.unwrap();
-    let auth = s.sign_in.auth();
-    let person = auth.person(Some(&landing), s.now()).unwrap();
-    let code = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
-    let frame = auth.frame_take(Seat::Obeya, &code.unwrap(), VERIFIER, s.now());
-    let frame = frame.unwrap();
     s.pass_time(hour - 1);
     let (take, nonce) = handed(&s, "chat", &landing).await;
     for (site, cookie) in [("industry", &landing), ("chat", &chat), (HOST, &host)] {
         assert!(is_in(&s, site, cookie).await, "{site}");
     }
-    assert!(s.sign_in.alive(&open) && auth.frame_alive(Seat::Obeya, &frame, s.now()));
+    assert!(s.sign_in.alive(&open));
     s.pass_time(1);
-    assert!(!s.sign_in.alive(&open) && !auth.frame_alive(Seat::Obeya, &frame, s.now()));
+    assert!(!s.sign_in.alive(&open));
     assert_eq!(s.get("chat", &take, Some(&nonce)).await.status, 400);
     for (site, cookie) in [("industry", &landing), ("chat", &chat), (HOST, &host)] {
         assert!(!is_in(&s, site, cookie).await, "{site}");
@@ -146,7 +140,7 @@ async fn an_end_that_has_passed_is_a_failed_sign_in() {
             ends_at: Some(end),
             ..Provider::default()
         };
-        Rig::with("http", "tehas", provider, None)
+        Rig::with("http", "tehas", provider)
     };
     for end in [start, start - 1, 0, i64::MIN] {
         let s = with(end);
@@ -198,24 +192,6 @@ async fn a_session_ends_a_day_after_its_sign_in() {
     assert!(!is_in(&s, "chat", &chat).await);
     assert!(!is_in(&s, "industry", &landing).await);
     assert_eq!(s.told().await, [HANDLE], "industry hears of it once");
-}
-
-/// A frame's session ends with the sign-in it came from.
-#[test]
-fn a_frame_session_ends_a_day_after_the_sign_in() {
-    let s = rig();
-    let auth = s.sign_in.auth();
-    let cookie = s.landing("jules");
-    s.pass_time(IDLE);
-    let person = auth.person(Some(&cookie), s.now()).unwrap();
-    let code = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
-    let id = auth.frame_take(Seat::Obeya, &code.unwrap(), VERIFIER, s.now());
-    let id = id.unwrap();
-    s.pass_time(IDLE);
-    assert!(auth.frame_person(Seat::Obeya, &id, s.now()).is_some());
-    s.pass_time(1);
-    assert!(!auth.frame_alive(Seat::Obeya, &id, s.now()));
-    assert!(auth.frame_person(Seat::Obeya, &id, s.now()).is_none());
 }
 
 /// An open stream that asks learns that the day is over, and industry too.
@@ -479,7 +455,7 @@ async fn a_new_sign_in_outlives_what_is_said_of_the_old_handle() {
             gone: true,
             ..Provider::default()
         };
-        let s = Rig::with("http", "tehas", provider, None);
+        let s = Rig::with("http", "tehas", provider);
         let (other, old) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
         let (state, nonce) = s.start_sign_in("industry").await;
         s.pass_time(clock);
@@ -511,7 +487,7 @@ async fn an_old_handle_s_end_in_one_browser_is_not_the_other_s() {
         gone: true,
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let old = s.landing_as("jules", "h-1");
     s.pass_time(3600);
     let new = s.landing_as("jules", "h-2");
@@ -549,7 +525,7 @@ async fn the_newest_handle_s_end_is_the_end_of_all() {
             ends_at: (by == "no session").then_some(0),
             ..Provider::default()
         };
-        let s = Rig::with("http", "tehas", provider, None);
+        let s = Rig::with("http", "tehas", provider);
         let mate = s.landing_as("mate", "h-0");
         let all = ["h-1", "h-2", "h-3"].map(|h| s.landing_as("jules", h));
         match by {
@@ -749,7 +725,7 @@ async fn a_sign_out_may_learn_that_the_login_is_over() {
         gone: true,
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
     let mate = s.landing_as("mate", "h-3");
     sign_out(&s, "industry", &two).await;
@@ -779,7 +755,7 @@ async fn a_refused_person_s_handle_is_given_back() {
         login: Some("ju les"),
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let got = s.sign_in_on("industry", "good").await;
     assert_eq!(got.status, 400);
     let why = "the sign-in's answer of who signed in has no login";
@@ -801,7 +777,7 @@ async fn a_browser_that_goes_leaves_no_handle_behind() {
         held: Some(Arc::clone(&held)),
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let (state, nonce) = s.start_sign_in("industry").await;
     let path = format!("/auth/callback?code=good&state={state}");
     {

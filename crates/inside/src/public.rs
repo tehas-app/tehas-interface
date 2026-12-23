@@ -1,6 +1,6 @@
 //! Endpoint 32, the public family: industry's public routes carried to
 //! `ui.sock` and back byte for byte (the design's 2.5). The senders'
-//! messages, `/host/*` and `/annex/obeya/*` keep their addresses on the
+//! messages, `/host/*` and `/annex/<name>/*` keep their addresses on the
 //! people's sites, so the words that leave must be the words that came:
 //! the method, the `Host`, the path, the headers and the body go as they
 //! stand, of which only the program's own three headers are stripped (the

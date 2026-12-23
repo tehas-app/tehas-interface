@@ -1,12 +1,10 @@
-//! tehas-industry's route snapshots of the sign-in: its `/auth` cases, the
-//! trade of a frame's code and the gate's own answers, asked of the copy.
+//! tehas-industry's route snapshots of the sign-in: its `/auth` cases and the
+//! gate's own answers, asked of the copy.
 
-use axum::body::Body;
-use axum::http::Request;
 use serde_json::Value;
-use tehas_interface_auth::{COOKIE, IDLE, NONCE, SESSION_MAX, challenge};
+use tehas_interface_auth::{COOKIE, IDLE, NONCE, SESSION_MAX};
 
-use crate::{Got, OBEYA, Rig, VERIFIER, code_in, frame_path, read, state_in};
+use crate::{CHALLENGE, Got, OBEYA, Rig, frame_path, state_in};
 
 const HOST_SITE: &str = "acme-web-host";
 
@@ -91,11 +89,6 @@ fn kept(got: &Got) -> Kept {
     }
     let text = &got.body;
     let body = match got.headers["content-type"].to_str().unwrap() {
-        "application/json" => {
-            let mut v: Value = serde_json::from_str(text).unwrap();
-            v["session"] = "<id>".into();
-            v.to_string()
-        }
         "text/html; charset=utf-8" => {
             let title = text
                 .split_once("<title>")
@@ -125,8 +118,8 @@ async fn hand_off(r: &Rig, host: &str, path: &str) -> (String, String) {
 async fn every_route_of_the_sign_in_answers_as_recorded() {
     let r = Rig::new("http", "example.org");
     let landing = r.landing("snap-person");
-    let frame = frame_path(OBEYA, &challenge(VERIFIER));
-    let elsewhere = frame_path("http://elsewhere.example", &challenge(VERIFIER));
+    let frame = frame_path(OBEYA, CHALLENGE);
+    let elsewhere = frame_path("http://elsewhere.example", CHALLENGE);
     let bad_challenge = frame_path(OBEYA, "zz");
 
     let (chat_nonce, chat_code) = hand_off(&r, "chat", "/nonsense").await;
@@ -323,19 +316,6 @@ async fn every_route_of_the_sign_in_answers_as_recorded() {
         let mut with = vec![("origin", from)];
         with.extend(cookie.as_deref().map(|c| ("cookie", c)));
         let got = r.on(host, "POST", "/auth/signout", &with).await;
-        assert_eq!(kept(&got), recorded(name), "the case {name}");
-    }
-
-    // The trade of a frame's code, behind the annex's key.
-    let landing = r.landing("snap-person");
-    let page = r.get("industry", &frame, Some(&landing)).await;
-    for (name, code) in [
-        ("obeya take bad body", "short".to_owned()),
-        ("obeya take", code_in(&page.body)),
-    ] {
-        let body = serde_json::json!({"code": code, "verifier": VERIFIER}).to_string();
-        let req = Request::builder().method("POST").body(Body::from(body));
-        let got = read(r.sign_in.take_frame(req.unwrap()).await).await;
         assert_eq!(kept(&got), recorded(name), "the case {name}");
     }
 }

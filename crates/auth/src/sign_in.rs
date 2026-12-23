@@ -10,18 +10,17 @@ use axum::http::header::{self, HeaderMap};
 use axum::http::{Response, StatusCode};
 use axum::routing::{MethodRouter, any, get, post};
 use interface_pages::pages;
-use serde_json::{Value, json};
 use tehas_interface_routes::{Audience, Kind, Methods, Part, Prefix, Registration};
 use tokio::runtime::Handle;
 use tower_service::Service;
 
 use crate::answers::{
-    Out, error, frame_page, json_answer, not_found, page, param, read_body, redirect, setting,
-    sign_in_failed,
+    Out, error, frame_page, not_found, only, page, param, redirect, setting, sign_in_failed,
 };
 use crate::auth;
+use crate::names;
 use crate::sessions::Session;
-use crate::{Auth, Exchange, Given, Person, Seat, Secret, Told};
+use crate::{Auth, Exchange, Framed, Given, Person, Secret, Told};
 
 /// Which of our sites a request is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,14 +187,15 @@ async fn h_signout<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<
     redirect(&format!("{here}/"), &[auth::clear_cookie(&here)])
 }
 
-/// `/auth/frame`: the landing site's one-use code for Obeya's page, on the
-/// landing site alone; the tail answers another site.
+/// `/auth/frame`: the one-use code for an annex's page, on the landing site
+/// alone; the tail answers another site. This arm waits on industry.
 async fn h_frame<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out> {
     if on.site != Site::Industry {
         return on.gate_after_arms(req).await;
     }
-    on.sign_in
-        .frame(query_of(&req), cookies_in(req.headers()).as_deref())
+    let (query, headers) = (query_of(&req).to_owned(), req.headers().clone());
+    drop(req);
+    on.sign_in.frame(&query, &headers).await
 }
 
 /// `/auth/pass`: the hand-off's state traded for a code, on the landing site
@@ -548,73 +548,44 @@ impl<E: Exchange> SignIn<E> {
         Ok((id, finished.path))
     }
 
-    /// The program whose origin `origin` is, of those this run serves.
-    fn seat_of(&self, origin: &str) -> Option<(Seat, &str)> {
-        self.given
-            .obeya
-            .as_deref()
-            .filter(|o| *o == origin)
-            .map(|o| (Seat::Obeya, o))
-    }
-
-    /// The landing site's `/auth/frame`: a one-use code for Obeya's page,
-    /// posted to that program's origin alone.
-    /// Anything but one of those origins and a challenge is refused before a
-    /// session is looked at.
-    fn frame(&self, query: &str, cookie: Option<&str>) -> Response<Out> {
-        if self.given.obeya.is_none() {
-            return not_found();
-        }
-        let origin = param(query, "origin").and_then(auth::unform);
-        let Some((seat, origin)) = origin.as_deref().and_then(|o| self.seat_of(o)) else {
-            return error(StatusCode::BAD_REQUEST, "the origin is not Obeya's");
+    /// The landing site's `/auth/frame`: a one-use code for the page of an
+    /// annex, which industry gives, posted to the origin it was asked for and
+    /// to no other. Whose origin that is, industry says. Here only its shape
+    /// and the challenge's are looked at, before the session is.
+    ///
+    /// Nobody signed in, or no more when industry has answered, meets the
+    /// sign-in, whose way back leads here with the same two values. So nobody
+    /// gets a code whose session has ended meanwhile.
+    async fn frame(self: &Arc<Self>, query: &str, headers: &HeaderMap) -> Response<Out> {
+        let odd = |why| sign_in_failed(headers, StatusCode::BAD_REQUEST, why, "/");
+        let origin = only(query, "origin").and_then(auth::unform);
+        let Some(origin) = origin.filter(|o| names::is_origin(o)) else {
+            return odd("the origin is not one");
         };
-        let challenge = param(query, "challenge").unwrap_or("");
-        if !auth::is_challenge(challenge) {
-            return error(StatusCode::BAD_REQUEST, "the challenge is not one");
-        }
-        let at = self.now();
-        let Some(person) = self.auth().person(cookie, at) else {
-            let back = format!(
-                "/auth/frame?origin={}&challenge={challenge}",
-                auth::form(origin)
-            );
-            return page(pages::signin(
-                &format!("/auth/signin?back={}", auth::form(&back)),
-                None,
-            ));
+        let challenge = only(query, "challenge").filter(|c| auth::is_challenge(c));
+        let Some(challenge) = challenge else {
+            return odd("the challenge is not one");
         };
-        match self.auth().frame_code(seat, &person, challenge, at) {
-            Ok(code) => frame_page(origin, &code),
-            Err(e) => error(StatusCode::SERVICE_UNAVAILABLE, &e),
-        }
-    }
-
-    /// `POST /annex/obeya/take`: Obeya trades a frame's code and its verifier
-    /// for a frame session. The caller has checked Obeya's key.
-    pub async fn take_frame(&self, req: AxumRequest) -> Response<Out> {
-        let body = match read_body(req).await {
-            Ok(b) => b,
-            Err(r) => return *r,
+        let here = format!(
+            "/auth/frame?origin={}&challenge={challenge}",
+            auth::form(&origin)
+        );
+        let sign_in = || {
+            let href = format!("/auth/signin?back={}", auth::form(&here));
+            page(pages::signin(&href, None))
         };
-        let Ok(v) = serde_json::from_slice::<Value>(&body) else {
-            return error(StatusCode::BAD_REQUEST, "the body is not JSON");
+        let Some(session) = self.session(&Site::Industry, headers) else {
+            return sign_in();
         };
-        let (Some(code), Some(verifier)) = (v["code"].as_str(), v["verifier"].as_str()) else {
-            return error(
-                StatusCode::BAD_REQUEST,
-                "the body needs a code and a verifier",
-            );
-        };
-        match self
-            .auth()
-            .frame_take(Seat::Obeya, code, verifier, self.now())
-        {
-            Some(id) => json_answer(StatusCode::OK, &json!({ "session": id })),
-            None => error(
-                StatusCode::UNAUTHORIZED,
-                "the code is not one the workshop gave for this verifier, or it took too long",
-            ),
+        let exchange = &self.given.exchange;
+        match exchange.frame(&session.person, &origin, challenge).await {
+            Framed::Code(code) if self.alive(&session) => frame_page(&origin, code.expose()),
+            Framed::Code(_) => sign_in(),
+            Framed::Refused { status, why } => sign_in_failed(headers, status, &why, &here),
+            Framed::SignedOut => {
+                self.end_login(&session.person);
+                sign_in()
+            }
         }
     }
 }

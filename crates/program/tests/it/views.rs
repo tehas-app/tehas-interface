@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde_json::{Value, json};
 use sha2::Digest as _;
-use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, Told, callback, form};
+use tehas_interface_auth::{COOKIE, Exchange, Framed, NONCE, Person, Secret, Told, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::views::{Copies, Read};
@@ -251,6 +251,11 @@ impl Exchange for Provider {
 
     async fn sign_out(&self, _: &Person) -> Told {
         Told::Done
+    }
+
+    /// Nobody asks this one for a code: tests/it/frame.rs asks industry.
+    async fn frame(&self, _: &Person, _: &str, _: &str) -> Framed {
+        Framed::SignedOut
     }
 }
 

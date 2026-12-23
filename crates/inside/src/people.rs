@@ -249,7 +249,8 @@ impl Once {
             content_type: head.headers.get(CONTENT_TYPE).cloned(),
             body,
         };
-        let hush = [sent.hush.map(Secret::expose), who.map(PersonHandle::expose)];
+        let mut hush = sent.hush.to_vec();
+        hush.extend(who.map(PersonHandle::expose));
         match endpoint.refusal(&answer, who.is_some(), &hush) {
             Some(refusal) => Err(refusal),
             None => Ok(answer),
@@ -273,7 +274,9 @@ impl Inside {
             site: site.to_owned(),
             state: state.clone(),
         };
-        let link: Link = self.post(&LINK, "link", None, &ask, state, call).await?;
+        let link: Link = self
+            .post(&LINK, "link", None, &ask, &[state.expose()], call)
+            .await?;
         if !is_on(link.url.expose(), web_host) {
             return Err(LINK.answered("the address is none of the code host"));
         }
@@ -295,7 +298,7 @@ impl Inside {
             code: code.clone(),
         };
         let who: Exchanged = self
-            .post(&EXCHANGE, "exchange", None, &ask, code, call)
+            .post(&EXCHANGE, "exchange", None, &ask, &[code.expose()], call)
             .await?;
         if !is_random_id(&who.handle) {
             return Err(EXCHANGE.answered("the handle is none"));
@@ -359,24 +362,23 @@ impl Inside {
             origin: origin.to_owned(),
             challenge: challenge.clone(),
         };
-        let answer: FrameCode = self
-            .post(&FRAME, "frame", who, &ask, challenge, call)
-            .await?;
+        let hush = [challenge.expose(), origin];
+        let answer: FrameCode = self.post(&FRAME, "frame", who, &ask, &hush, call).await?;
         if !is_random_id(&answer.code) {
             return Err(FRAME.answered("the code is none"));
         }
         Ok(answer.code)
     }
 
-    /// One `POST` of JSON that a 200 of JSON answers. `hush` is the secret
-    /// that `ask` holds.
+    /// One `POST` of JSON that a 200 of JSON answers. `hush` is
+    /// what `ask` holds that no sentence may repeat.
     async fn post<T: DeserializeOwned>(
         &self,
         endpoint: &Endpoint,
         rest: &str,
         who: Option<&PersonHandle>,
         ask: &impl Serialize,
-        hush: &Secret,
+        hush: &[&str],
         call: &Call,
     ) -> Result<T, PeopleError> {
         let body = serde_json::to_vec(ask).map_err(|_| endpoint.unsent("the body is no JSON"))?;
@@ -385,7 +387,7 @@ impl Inside {
         }
         let sent = Sent {
             body: Some(Bytes::from(body)),
-            hush: Some(hush),
+            hush,
         };
         let answer = self
             .once
@@ -395,12 +397,12 @@ impl Inside {
     }
 }
 
-/// What a call sends: its body, and the secret in it, which no sentence of
-/// the answer may repeat.
+/// What a call sends: its body, and what in it no sentence of the answer may
+/// repeat: a secret, and an origin that anybody may have written.
 #[derive(Default)]
 struct Sent<'a> {
     body: Option<Bytes>,
-    hush: Option<&'a Secret>,
+    hush: &'a [&'a str],
 }
 
 /// An answer as it came.
@@ -436,7 +438,7 @@ impl Endpoint {
     /// The refusal an answer is: any 4xx, and a 503 that has a sentence for
     /// the person. Every other 5xx is industry not answering. `hush` is what
     /// the sentence may not hold.
-    fn refusal(&self, answer: &Answer, named: bool, hush: &[Option<&str>]) -> Option<PeopleError> {
+    fn refusal(&self, answer: &Answer, named: bool, hush: &[&str]) -> Option<PeopleError> {
         let status = answer.status;
         let content_type = answer.content_type.as_ref();
         if !status.is_client_error() && !status.is_server_error() {
@@ -477,11 +479,11 @@ impl Endpoint {
 
 /// Whether a refusal's title is a sentence to show: short, with no control
 /// character, and with none of `hush` in it.
-fn is_shown(title: &str, hush: &[Option<&str>]) -> bool {
-    let mut hush = hush.iter().flatten().filter(|h| !h.is_empty());
+fn is_shown(title: &str, hush: &[&str]) -> bool {
+    let mut hush = hush.iter().filter(|h| !h.is_empty());
     title.chars().count() <= TITLE_MAX
         && !title.contains(char::is_control)
-        && !hush.any(|h| title.contains(h))
+        && !hush.any(|h| title.contains(*h))
 }
 
 /// Whether `url` is an https address of `host` itself, with no user part and

@@ -69,9 +69,9 @@
 //! - A path that is not plain answers 400. Industry lets `//` through, to a
 //!   404 or the sign-in.
 //! - A path under `/annex/` that no route takes answers 401 to who is not
-//!   signed in and 404 to the rest. So until R7 deletes `/annex/obeya/*`,
-//!   industry routes those paths ahead of this table (R4), or Obeya's program
-//!   loses them.
+//!   signed in and 404 to the rest. So until R7 deletes `/annex/<name>/*`,
+//!   industry routes those paths ahead of this table (R4), or an annex's
+//!   program loses them.
 //!
 //! Any other request no route takes goes to the `otherwise` of
 //! `tehas_interface_server::Handlers`, **before any check**. In industry the
@@ -92,7 +92,7 @@
 //!   `asset_routes` and `ticket_asset_routes` of `tehas_interface_server`
 //!   register them (U1a): the first for the landing and chat sites, the
 //!   second for a host site.
-//! - **`/annex/obeya/*`** on the landing site. A program asks them with the
+//! - **`/annex/<name>/*`** on the landing site. A program asks them with the
 //!   annex's key, no page does, and the annex API takes their place and
 //!   deletes them (R5, R7).
 //! - **The factory site**, `<factory>.<domain>`: `/host/bridge.json`,
@@ -268,8 +268,8 @@ pub enum Handler {
     /// `h_take`: the handed session taken. Keeps: the one-use code, by its
     /// cookie.
     AuthTake,
-    /// `h_frame`: a one-use code for Obeya's page. Keeps: Obeya's origin
-    /// alone, the challenge, and the session, without which it answers a
+    /// `h_frame`: a one-use code for an annex's page. Keeps: the origin of an
+    /// annex alone, the challenge, and the session, without which it answers a
     /// sign-in page.
     AuthFrame,
     /// `h_auth_other`: every other path and method under `/auth`. Keeps the

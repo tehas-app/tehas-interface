@@ -1,20 +1,15 @@
 //! The answers of tehas-industry's workshop the sign-in gives, copied: a
-//! page with its policy, the frame's page, a redirect, a refusal in the one
-//! error shape, and the read of a small body.
+//! page with its policy, the frame's page, a redirect, and a refusal in
+//! the one error shape.
 
 use axum::body::Body;
-use axum::extract::Request;
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{Response, StatusCode};
 use bytes::Bytes;
-use http_body_util::{BodyExt, LengthLimitError, Limited};
 use interface_pages::pages;
 use serde_json::{Value, json};
 
 pub(crate) type Out = Body;
-
-/// The most of a body [`read_body`] takes.
-pub(crate) const BODY_MAX: usize = 64 << 10;
 
 /// The head of a problem's `type`. It names industry on purpose: the problem
 /// types are industry's public names, which the 2.x contract keeps.
@@ -73,7 +68,7 @@ fn js_string(s: &str) -> String {
         .replace('&', "\\u0026")
 }
 
-/// The pop-up's page that hands a program's frame its code: one inline
+/// The pop-up's page that hands an annex's page its code: one inline
 /// script, allowed by its hash alone, that posts the code to `origin` and
 /// nowhere else. Never framed and never kept, since the code is in it.
 pub(crate) fn frame_page(origin: &str, code: &str) -> Response<Out> {
@@ -103,11 +98,6 @@ pub(crate) fn frame_page(origin: &str, code: &str) -> Response<Out> {
     r.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
-}
-
-/// `v` as a JSON reply.
-pub(crate) fn json_answer(status: StatusCode, v: &Value) -> Response<Out> {
-    full(status, "application/json", v.to_string())
 }
 
 /// A refusal in the one error shape, RFC 9457: `why` is its title, and its
@@ -189,6 +179,14 @@ pub(crate) fn not_found() -> Response<Out> {
     )
 }
 
+/// The value of `name` in a query string that has it once. Of two, one could be
+/// what was looked at and the other what is used.
+pub(crate) fn only<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+    let named = |kv: &&str| kv.split('=').next() == Some(name);
+    let once = query.split('&').filter(named).count() == 1;
+    param(query, name).filter(|_| once)
+}
+
 /// The value of `name` in a query string: the first `k=v` pair whose key is
 /// `name`, as written. Nothing is decoded here: values are mostly ids and
 /// numbers, and a caller that wants an encoded value decodes it on its own.
@@ -198,26 +196,4 @@ pub(crate) fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
         .filter_map(|kv| kv.split_once('='))
         .find(|(k, _)| *k == name)
         .map(|(_, v)| v)
-}
-
-/// The request's body, or the refusal of one over [`BODY_MAX`] or broken off.
-pub(crate) async fn read_body(req: Request) -> Result<Bytes, Box<Response<Out>>> {
-    let refuse = |status, why| Box::new(error(status, why));
-    let too_big = || refuse(StatusCode::PAYLOAD_TOO_LARGE, "the request is too big");
-    let declared = req
-        .headers()
-        .get(header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<usize>().ok());
-    if declared.is_some_and(|n| n > BODY_MAX) {
-        return Err(too_big());
-    }
-    match Limited::new(req.into_body(), BODY_MAX).collect().await {
-        Ok(b) => Ok(b.to_bytes()),
-        Err(e) if e.is::<LengthLimitError>() => Err(too_big()),
-        Err(_) => Err(refuse(
-            StatusCode::BAD_REQUEST,
-            "the request could not be read",
-        )),
-    }
 }

@@ -83,7 +83,7 @@ impl hyper::body::Body for CallBody {
 }
 
 pub use crate::call::{Call, PersonHandle};
-pub use crate::client::{Inside, Start, UsageRead};
+pub use crate::client::{Inside, READ_FAILED, Start, UsageRead};
 pub use crate::connect::UiConnector;
 pub use crate::error::{Error, is_signed_out};
 pub use crate::live::{Event, Events, Live};

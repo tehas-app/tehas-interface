@@ -9,12 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame};
+use tehas_interface_inside::Error;
 use tehas_interface_model::Endpoint;
 use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
 use tehas_interface_model::activity::Act;
 use tehas_interface_model::annexes::{Annex, Annexes};
 use tehas_interface_model::hello::{Adapter, Hello, Origin, OriginSite};
+use tehas_interface_model::reading::{Failure, FailureKind, Reading};
 use tehas_interface_model::status;
 use tehas_interface_model::usage::{self, Usage};
 
@@ -70,6 +72,7 @@ fn hello_value() -> Hello {
             label: "Example Forge".to_owned(),
             web_host: "forge.example.org".to_owned(),
         },
+        proxies: vec!["192.0.2.1".parse().expect("an address")],
     }
 }
 
@@ -226,9 +229,11 @@ async fn the_usage_answer_round_trips_through_its_reader() {
         .usage(&tehas_interface_inside::Call::none())
         .await;
     let got = got.expect("the usage reads");
-    assert_eq!(got.usage.at, wanted.at);
-    assert_eq!(got.usage.answer(), wanted.answer());
-    assert_eq!(got.age, None, "no Age header, no age");
+    assert_eq!((got.age, got.failed), (None, None), "no header, no word");
+    let last = got.last.expect("a good read");
+    assert_eq!(last.usage.at, wanted.at);
+    assert_eq!(last.usage.answer(), wanted.answer());
+    assert_eq!(last.live, None);
     for (header, want) in [
         ("20", Some(20)),
         ("0", Some(0)),
@@ -333,7 +338,81 @@ async fn the_activity_round_trips() {
     let got = caller(&fake)
         .activity(&tehas_interface_inside::Call::none())
         .await;
-    assert_eq!(got.expect("the acts read"), wanted);
+    let got = got.expect("the acts read");
+    let before = Reading {
+        last: Some(wanted),
+        age: None,
+        failed: None,
+    };
+    assert_eq!(got, before, "no header, no word");
+}
+
+/// What industry says of a read it repeats, for both calls alike.
+#[tokio::test]
+async fn how_old_a_read_is_and_what_failed_since_reach_the_caller() {
+    let failed = |kind, at| Some(Failure { kind, at });
+    let good = |body: &serde_json::Value| Answer::json(body).header("age", "600");
+    type Said = Option<(bool, Option<u64>, Option<Failure>)>;
+    type Case = (&'static str, fn(Answer) -> Answer, Said);
+    let cases: [Case; 9] = [
+        ("just read", |good| good, Some((true, Some(600), None))),
+        (
+            "failed since",
+            |good| good.failed_since("no-answer", 7),
+            Some((true, Some(600), failed(FailureKind::NoAnswer, Some(7)))),
+        ),
+        (
+            "a kind of a later version",
+            |good| good.failed_since("on-strike", 7),
+            Some((true, Some(600), failed(FailureKind::Other, Some(7)))),
+        ),
+        (
+            "a failure that does not read",
+            |good| good.header("x-industry-read-failed", &b"\xff"[..]),
+            Some((true, Some(600), failed(FailureKind::Other, None))),
+        ),
+        (
+            "not read yet",
+            |_| Answer::not_read_yet(),
+            Some((false, None, None)),
+        ),
+        (
+            "asked, no answer",
+            |_| Answer::not_read_yet().failed_since("locked", 7),
+            Some((false, None, failed(FailureKind::Locked, Some(7)))),
+        ),
+        (
+            "an older industry's refusal",
+            |_| Answer::problem(503, "unavailable", "It has not been read yet."),
+            None,
+        ),
+        (
+            "a refusal that is no problem",
+            |_| Answer::bytes(503, "text/plain", "not-read-yet"),
+            None,
+        ),
+        (
+            "broken",
+            |_| Answer::problem(500, "not-read-yet", "No."),
+            None,
+        ),
+    ];
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let call = tehas_interface_inside::Call::none();
+    for (name, says, want) in cases {
+        let usage = serde_json::json!(usage_answer());
+        fake.record("GET", "/v1/usage", says(good(&usage)));
+        fake.record("GET", "/v1/activity", says(good(&serde_json::json!([]))));
+        let usage = caller(&fake).usage(&call).await;
+        let activity = caller(&fake).activity(&call).await;
+        if want.is_none() {
+            assert!(matches!(usage, Err(Error::Quiet(_))), "{name}: {usage:?}");
+            assert!(matches!(activity, Err(Error::Quiet(_))), "{name}");
+        }
+        let usage = usage.ok().map(|r| (r.last.is_some(), r.age, r.failed));
+        let activity = activity.ok().map(|r| (r.last.is_some(), r.age, r.failed));
+        assert_eq!((usage, activity), (want, want), "{name}");
+    }
 }
 
 #[tokio::test]
