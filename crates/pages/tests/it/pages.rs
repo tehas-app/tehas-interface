@@ -1,8 +1,8 @@
 //! The pages as plain data in and markup out, from the workshop's
 //! `tests/it/pages.rs`: the tests that call the `pages::` functions directly,
 //! the landing page and its panels among them. The tests that answer through
-//! the router (`workshop::web::App`), and those of the usage, activity and
-//! achievements panels, stay in industry with that code.
+//! the router (`workshop::web::App`), and those of the usage and activity
+//! panels, stay in industry with that code.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,7 +46,6 @@ fn landing_value(
         domain: opts.domain.clone(),
         usage: opts.usage.clone(),
         activity: opts.activity.clone(),
-        achievements: opts.achievements.clone(),
         shell: opts.shell.clone(),
     };
     pages::landing(status.as_ref(), known, chat, &opts)
@@ -117,7 +116,6 @@ fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
             domain: Some("example.org".to_owned()),
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -140,7 +138,6 @@ fn the_landing_page_links_obeya_where_it_is_on() {
         domain: Some("example.org".to_owned()),
         usage: String::new(),
         activity: String::new(),
-        achievements: String::new(),
         shell: None,
     };
     let html = landing_value(
@@ -189,7 +186,6 @@ fn a_reported_tag_is_escaped() {
             domain: Some("example.org".to_owned()),
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -216,7 +212,6 @@ fn landing_without_a_domain_has_no_links() {
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -277,7 +272,6 @@ fn the_landing_page_shows_pools_tokens_line_and_liveness_activity_endpoints_feat
             domain: None,
             usage: "<section id=\"usage-mark\"></section>".to_owned(),
             activity: "<section id=\"activity-mark\"></section>".to_owned(),
-            achievements: "<section id=\"achievements-mark\"></section>".to_owned(),
             shell: None,
         },
     );
@@ -290,8 +284,7 @@ fn the_landing_page_shows_pools_tokens_line_and_liveness_activity_endpoints_feat
     assert!(at("usage-mark") < at("id=\"line\""), "{html}");
     assert!(at("id=\"line\"") < at("id=\"liveness\""), "{html}");
     assert!(at("id=\"liveness\"") < at("activity-mark"), "{html}");
-    assert!(at("activity-mark") < at("achievements-mark"), "{html}");
-    assert!(at("achievements-mark") < at("id=\"endpoints\""), "{html}");
+    assert!(at("activity-mark") < at("id=\"endpoints\""), "{html}");
     assert!(at("id=\"endpoints\"") < at("id=\"features\""), "{html}");
     assert!(at("id=\"features\"") < at("id=\"disk\""), "{html}");
 }
@@ -313,7 +306,6 @@ fn the_line_and_the_liveness_share_a_row() {
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -365,7 +357,6 @@ fn one_of_line_and_liveness_is_no_row() {
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -396,9 +387,6 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
             activity:
                 "<section class=\"panel\" id=\"activity\"><h2>Millwright activity</h2></section>"
                     .to_owned(),
-            achievements:
-                "<section class=\"panel\" id=\"achievements\"><h2>Achievements</h2></section>"
-                    .to_owned(),
             shell: None,
         },
     );
@@ -421,7 +409,6 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
             "line",
             "liveness",
             "activity",
-            "achievements",
             "endpoints",
             "features",
             "disk"
@@ -433,6 +420,21 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
     }
     assert!(nav.contains(">Token use</a>"), "{nav}");
     assert!(nav.contains(">Endpoints</a>"), "{nav}");
+}
+
+/// The achievements panel went with 2.3 (tehas-app/tehas-industry#3128): the
+/// landing page ends its panels as before, and a factory's page holds its
+/// token panel alone.
+#[test]
+fn no_page_draws_an_achievements_panel() {
+    let usage = "<section class=\"panel\" id=\"usage\"><h2>Token use</h2></section>";
+    let factory = pages::factory("acme-web", usage, true, None);
+    assert!(factory.contains(usage), "{factory}");
+    assert_eq!(factory.matches("<section").count(), 1, "{factory}");
+    for html in [factory, landing_drawn(&with_liveness_and_line())] {
+        assert!(!html.to_lowercase().contains("achievement"), "{html}");
+        assert!(!html.contains("ach-"), "{html}");
+    }
 }
 
 #[test]
@@ -450,7 +452,6 @@ fn no_endpoints_draw_nothing() {
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -470,7 +471,6 @@ fn landing_drawn(status: &Value) -> String {
             domain: None,
             usage: String::new(),
             activity: "<section id=\"activity-mark\"></section>".to_owned(),
-            achievements: String::new(),
             shell: None,
         },
     )
@@ -524,7 +524,6 @@ fn landing_has_a_sign_out_button_that_posts() {
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     );
@@ -564,7 +563,6 @@ fn landing_says_who_is_signed_in_before_sign_out() {
         domain: None,
         usage: String::new(),
         activity: String::new(),
-        achievements: String::new(),
         shell: None,
     };
     let html = landing_value(
@@ -601,7 +599,6 @@ fn landing_of(s: &Value) -> String {
             domain: Some("example.org".to_owned()),
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     )
@@ -674,7 +671,6 @@ fn landing_with_disk(disk: serde_json::Value) -> String {
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     )
@@ -922,7 +918,6 @@ fn every_page_writes_what_it_is_given_as_text() {
         domain: Some(bad.to_owned()),
         usage: String::new(),
         activity: String::new(),
-        achievements: String::new(),
         shell: None,
     };
     let pages = [
@@ -930,7 +925,7 @@ fn every_page_writes_what_it_is_given_as_text() {
         pages::signin(bad, None),
         pages::ticket(bad, 7, Some(bad), None),
         pages::ticket_at(pages::TicketHome::Host, bad, 7, Some(bad), None),
-        pages::factory(bad, "", "", true, None),
+        pages::factory(bad, "", true, None),
         pages::milestones(bad, Some(bad), None),
         landing_value(Some(&status()), &known(), &[FACTORY.to_owned()], &opts),
     ];

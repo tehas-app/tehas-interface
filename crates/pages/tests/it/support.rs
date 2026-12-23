@@ -6,11 +6,8 @@
 //! `crates/xtask/tests/it/support.rs` carries that crate's `TestDir` and
 //! `write_exe`. The files stay separate so each reads as that crate's one
 //! file: `crates/testing/src/node.rs` and `crates/testing/src/browser.rs`.
-//! `support/line.rs` is what industry computes for the line panel, and
-//! `support/achievements.rs` what it computes for the Achievements panel.
+//! `support/line.rs` is what industry computes for the line panel.
 
-#[path = "support/achievements.rs"]
-pub mod achievements;
 #[path = "support/browser.rs"]
 pub mod browser;
 #[path = "support/line.rs"]

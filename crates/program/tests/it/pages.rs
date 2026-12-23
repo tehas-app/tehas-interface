@@ -112,7 +112,7 @@ struct Seated {
 impl Seated {
     /// Start with every read the unit makes answered from the fixtures:
     /// the status, the known factories, the gateway's numbers, an empty
-    /// activity, empty cards, and the line's rows.
+    /// activity, and the line's rows.
     async fn start() -> Seated {
         for _ in 0..3 {
             let port = free_port();
@@ -130,11 +130,6 @@ impl Seated {
             );
             fake.record("GET", "/v1/usage", Answer::json(&fixture("usage.json")));
             fake.record("GET", "/v1/activity", Answer::json(&json!([])));
-            fake.record(
-                "GET",
-                "/v1/achievements",
-                Answer::json(&json!({"epics": [], "tickets": [], "heads": []})),
-            );
             fake.record(
                 "GET",
                 "/v1/line",
@@ -678,8 +673,8 @@ async fn the_factory_page_answers_the_person() {
     seated.stop().await;
 }
 
-/// A factory's `usage.json`, asked signed in: the panel and the
-/// achievements bodies and no rows — and the panel is the pages crate's
+/// A factory's `usage.json`, asked signed in: the panel's body alone
+/// and no rows — and the panel is the pages crate's
 /// own drawing of the read narrowed to the one factory, held byte for
 /// byte, not merely present.
 #[tokio::test]
@@ -713,10 +708,8 @@ async fn the_factory_usage_file_carries_the_narrowed_panel() {
         ),
         "the panel is not the pages crate's drawing of the narrowed read"
     );
-    assert!(
-        body["achievements"].as_str().is_some(),
-        "the achievements body does not ride: {body}"
-    );
+    let keys: Vec<&String> = body.as_object().expect("an object").keys().collect();
+    assert_eq!(keys, ["panel"], "{body}");
     seated.stop().await;
 }
 

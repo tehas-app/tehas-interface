@@ -14,7 +14,7 @@ const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 
 /// `chat.css` as the pages name it.
-pub const CHAT_CSS: &str = "/chat.c4943ef1.css";
+pub const CHAT_CSS: &str = "/chat.5701ec18.css";
 /// `chat.js` as the pages name it.
 pub const CHAT_JS: &str = "/chat.3b3c3b72.js";
 /// `features.pure.js` as the pages name it.
@@ -58,7 +58,7 @@ pub const KIT_CSS: &str = "/kit.2c23133c.css";
 /// `kit.js` as the pages name it.
 pub const KIT_JS: &str = "/kit.444b2e6b.js";
 /// `landing.js` as the pages name it.
-pub const LANDING_JS: &str = "/landing.ad217b42.js";
+pub const LANDING_JS: &str = "/landing.508d89cb.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.d1d8dd76.js";
 /// `milestones.js` as the pages name it.

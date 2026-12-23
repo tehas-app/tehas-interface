@@ -48,7 +48,7 @@ use tehas_interface_model::activity::Kept as ActivityKept;
 use tehas_interface_model::usage::{Book, LiveLine, Usage};
 use tehas_interface_model::{Known, TicketLinks};
 use tehas_interface_pages::routes::{Handler, Route, Site as PagesSite, core_routes};
-use tehas_interface_pages::{achievements_panel, activity_panel, pages, usage};
+use tehas_interface_pages::{activity_panel, pages, usage};
 use tehas_interface_routes::{Table, build};
 // N5: the views, in the program. The bar frames the plugin views the
 // views crate reads of the vouched copies, and the view site's own
@@ -190,7 +190,7 @@ pub(crate) async fn dispatch(
 
 /// The landing page, drawn from the calls as industry draws it from its
 /// board (its `App::landing`): the status, the known factories, the token
-/// panel, millwright's activity, the achievements, and the line's record.
+/// panel, millwright's activity, and the line's record.
 async fn landing(
     state: &Arc<State>,
     path: &str,
@@ -199,12 +199,11 @@ async fn landing(
 ) -> Result<Response, InsideError> {
     let call = Call::none();
     let now = (state.now)();
-    let (status, known, use_read, activity, achievements, line) = tokio::join!(
+    let (status, known, use_read, activity, line) = tokio::join!(
         state.inside.status(&call),
         state.inside.known(&call),
         state.inside.usage(&call),
         state.inside.activity(&call),
-        state.inside.achievements(&call),
         state.inside.line(&call),
     );
     let status = ok(status)?;
@@ -223,15 +222,6 @@ async fn landing(
     };
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
     let line = ok(line)?;
-    let achievements = achievements_section(
-        &known,
-        known.factories.iter().cloned().collect(),
-        achievements,
-        now,
-        &links,
-        true,
-        achievements_panel::section,
-    )?;
     let plugins = plugin_views(state, login).await;
     let shell = bar(&known, path, login, &plugins);
     let policy = shell_policy(&shell);
@@ -240,7 +230,6 @@ async fn landing(
         domain: domain_of(host),
         usage: usage_body,
         activity: activity_panel::section(&activity, &known.factories, &links, now),
-        achievements,
         login: login.map(str::to_owned),
         line,
         // Obeya's links belong to the frame half the program does not
@@ -302,8 +291,7 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
 
 /// A factory's page (industry's `factory_page`): 404 for a name the
 /// settings have no factory for, and else its own page — the usage
-/// narrowed to it, the achievements of that one factory, and no
-/// Milestones section: the milestone setups are not among the endpoints
+/// narrowed to it, and no Milestones section: the milestone setups are not among the endpoints
 /// the internal API answers yet, so the page draws as one whose factory
 /// has none (the scope call, in the report).
 async fn factory_page(
@@ -319,17 +307,6 @@ async fn factory_page(
     if !known.factories.contains(&name) {
         return Ok(not_found());
     }
-    let now = (state.now)();
-    let links = ticket_links(state, &known);
-    let achievements = achievements_section(
-        &known,
-        vec![name.clone()],
-        state.inside.achievements(&Call::none()).await,
-        now,
-        &links,
-        false,
-        achievements_panel::section,
-    )?;
     let section = factory_draw(
         state,
         &name,
@@ -340,13 +317,13 @@ async fn factory_page(
     let shell = bar(&known, path, login, &plugins);
     Ok(page_under(
         &shell_policy(&shell),
-        pages::factory(&name, &section, &achievements, false, Some(&shell)),
+        pages::factory(&name, &section, false, Some(&shell)),
     ))
 }
 
-/// What a factory's page polls (industry's `factory_usage`): the panel
-/// and the achievements bodies, and no rows — the page already holds the
-/// sections, and its script swaps the blocks inside them.
+/// What a factory's page polls (industry's `factory_usage`): the panel's
+/// body, and no rows — the page already holds the section, and its script
+/// swaps the block inside it.
 async fn factory_usage(state: &Arc<State>, binds: Vec<String>) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found());
@@ -355,27 +332,13 @@ async fn factory_usage(state: &Arc<State>, binds: Vec<String>) -> Result<Respons
     if !known.factories.contains(&name) {
         return Ok(not_found());
     }
-    let now = (state.now)();
-    let links = ticket_links(state, &known);
-    let achievements = achievements_section(
-        &known,
-        vec![name.clone()],
-        state.inside.achievements(&Call::none()).await,
-        now,
-        &links,
-        false,
-        achievements_panel::body,
-    )?;
     let body = factory_draw(
         state,
         &name,
         state.inside.usage(&Call::none()).await,
         usage::body,
     )?;
-    Ok(json_answer(&serde_json::json!({
-        "panel": body,
-        "achievements": achievements,
-    })))
+    Ok(json_answer(&serde_json::json!({ "panel": body })))
 }
 
 /// The landing's live stream, and a factory's (industry's `live_stream`):
@@ -587,46 +550,6 @@ fn factory_draw<T>(
         Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
         Err(_) => Ok(then(&usage::Panel::Unavailable)),
     }
-}
-
-/// The achievements panel, of the factories the page shows (industry's
-/// `achievements_panel`): all of them with tabs on the landing page, one
-/// name and no tabs on a factory's page. The cards are industry's own,
-/// worked out by its `workshop_sync::cards` and answered by endpoint 7; a
-/// read that did not answer, and a page with no factory to show, leave
-/// the panel in its not-read state.
-fn achievements_section<T>(
-    known: &Known,
-    factories: Vec<String>,
-    read: Result<tehas_interface_model::achievements::Cards, InsideError>,
-    now: i64,
-    links: &TicketLinks,
-    tabs: bool,
-    then: fn(&achievements_panel::Panel<'_>) -> T,
-) -> Result<T, InsideError> {
-    let factories: Vec<String> = factories
-        .into_iter()
-        .filter(|f| known.factories.contains(f))
-        .collect();
-    let cards = match read {
-        Ok(cards) => cards,
-        Err(InsideError::SignedOut) => return Err(InsideError::SignedOut),
-        Err(_) => return Ok(then(&achievements_panel::Panel::Unread)),
-    };
-    if factories.is_empty() {
-        return Ok(then(&achievements_panel::Panel::Unread));
-    }
-    Ok(then(&achievements_panel::Panel::Read {
-        cards: &cards,
-        // When each factory was last read is what the endpoint would
-        // carry beside the cards; until it does, the panel says nothing
-        // of a read's age — the cards themselves are industry's own.
-        kept: &tehas_interface_model::achievements::Kept::default(),
-        links,
-        factories: &factories,
-        tabs,
-        now,
-    }))
 }
 
 /// Where a page's tickets link: the shell's ticket page on the landing

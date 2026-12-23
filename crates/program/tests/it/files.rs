@@ -10,6 +10,7 @@
 use std::io::Read;
 
 use serde_json::Value;
+use tehas_interface_pages::assets::CHAT_CSS;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -148,7 +149,7 @@ async fn get(port: u16, host: &str, path: &str, with: &[(&str, &str)]) -> Raw {
 /// entity tag held to its being set and not to its value (a hash of the
 /// bytes), and a gzip answer decoded to the plain text it serves: the
 /// same bytes the plain case pins.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Got {
     status: u16,
     headers: Vec<(String, String)>,
@@ -223,11 +224,11 @@ fn case(
 fn cases() -> Vec<Case> {
     vec![
         case("asset kit.js", "chat.example", "/kit.js", &[]),
-        case("asset css", "chat.example", "/chat.c4943ef1.css", &[]),
+        case("asset css", "chat.example", CHAT_CSS, &[]),
         case(
             "asset css gzip",
             "chat.example",
-            "/chat.c4943ef1.css",
+            CHAT_CSS,
             &[("accept-encoding", "gzip")],
         ),
         case(
@@ -262,6 +263,30 @@ fn recorded() -> Vec<(String, Got)> {
     records.iter().map(one).collect()
 }
 
+/// `chat.css` as industry recorded it, less the rules of the achievements
+/// panel: they left this repository first (tehas-app/tehas-industry#3128), and
+/// the recorded answers are industry's file, not edited here. This is the one
+/// difference allowed. It goes at the sync that brings a recording without the
+/// panel: then a cut finds nothing and fails.
+fn without_achievements(css: &str) -> String {
+    let (head, rest) = css
+        .split_once("/* The achievements panel.")
+        .expect("the recorded sheet has no achievements panel: drop this difference");
+    let (_, tail) = rest
+        .split_once("@media (max-width: 900px)")
+        .expect("the narrow page's rules follow the panel's");
+    let tail = format!("@media (max-width: 900px){tail}");
+    let (gone, kept): (Vec<&str>, Vec<&str>) = tail
+        .split_inclusive('\n')
+        .partition(|line| line.starts_with("  .ach-"));
+    assert_eq!(
+        gone.len(),
+        3,
+        "the panel's rules on a narrow page: {gone:?}"
+    );
+    format!("{head}{}", kept.concat())
+}
+
 #[tokio::test]
 async fn every_file_answers_as_industry_recorded() {
     let started = Started::against(hello_at).await;
@@ -285,7 +310,11 @@ async fn every_file_answers_as_industry_recorded() {
             .iter()
             .find(|(name, _)| name == c.name)
             .unwrap_or_else(|| panic!("no recorded case {}", c.name));
-        assert_eq!(&answer, want, "the case {}", c.name);
+        let mut want = want.clone();
+        if c.path == CHAT_CSS {
+            want.body = without_achievements(&want.body);
+        }
+        assert_eq!(answer, want, "the case {}", c.name);
     }
     // No recorded answer that is a file is left out.
     for (name, want) in &records {

@@ -53,7 +53,6 @@ fn landing(s: &View) -> String {
             domain: Some("example.org".to_owned()),
             usage: String::new(),
             activity: String::new(),
-            achievements: String::new(),
             shell: None,
         },
     )

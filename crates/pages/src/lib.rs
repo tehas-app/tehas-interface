@@ -4,8 +4,8 @@
 //! under `assets/`, in [`ticket_parts`] the ticket page's parts drawn from
 //! its JSON, and in [`assets`] the pages' scripts and styles by names that
 //! hold a hash of their bytes. The landing page's panels are in [`pages`],
-//! [`alerts`], [`liveness_panel`] and [`record`] (P1), [`activity_panel`] and
-//! [`achievements_panel`] (P2) and [`usage`] (P3), drawn from the models of
+//! [`alerts`], [`liveness_panel`] and [`record`] (P1), [`activity_panel`]
+//! (P2) and [`usage`] (P3), drawn from the models of
 //! `interface_model` (from tehas-industry at df6bec32). The axum server and
 //! its routes stay in industry; this crate only draws pages, from plain data
 //! in and markup out (the plan's section 4.1). The features this repository
@@ -14,7 +14,6 @@
 //! routes these pages are asked on, is in `routes`, behind the cargo feature
 //! `unstable-routes` (R3, the plan's section 10).
 
-pub mod achievements_panel;
 pub mod activity_panel;
 pub mod alerts;
 // Generated whole by `cargo xtask web`, with a preload list for every
