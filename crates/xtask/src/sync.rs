@@ -17,8 +17,8 @@
 //! clone is another session's checkout, and its tree is whatever those
 //! sessions left in it. It prints one line per file whose bytes differ
 //! from the record — the industry side moved under us (a moved tag, a
-//! newer tag), our verbatim copy drifted, or an industry file is gone —
-//! and nothing when all match. A given tag that is not the recorded tag
+//! newer tag), our verbatim copy drifted, an industry file is gone, or a
+//! copy here is gone, `edited` ones too — and nothing when all match. A given tag that is not the recorded tag
 //! is reported too. `check` exits 1 when it printed anything, so the gate
 //! fails on drift.
 //!
@@ -29,9 +29,9 @@
 //! when every recorded file exists at the new tag, so a run that fails
 //! half way changes nothing.
 //!
-//! The `here` bytes of an `edited` file are not checked against anything:
-//! the record holds only its industry sha, and what the hand port looks
-//! like is between the file and its tests.
+//! An `edited` file must be here, but its bytes are not checked against
+//! anything: the record holds only its industry sha, and what the hand port
+//! looks like is between the file and its tests.
 //!
 //! Values hand-copied out of files that stay in industry are the
 //! exception: the `[[const]]` entries hold them to their originals. Each
@@ -358,21 +358,23 @@ fn check_lines(sync: &Sync, given: Option<&str>, checkout: &Path, root: &Path) -
                         file.here, file.industry, file.sha256
                     ));
                 }
-                if file.mode == VERBATIM {
-                    match fs::read(root.join(&file.here)) {
-                        Ok(here) => {
-                            let found = sha_hex(&here);
-                            if found != file.sha256 {
-                                lines.push(format!(
-                                    "{}: this copy is {found}, recorded {}",
-                                    file.here, file.sha256
-                                ));
-                            }
-                        }
-                        Err(_) => {
-                            lines.push(format!("{}: this copy is missing", file.here));
+                // An edited copy is held to its tests, not to its bytes, but
+                // it must be there: a row of a file that is gone is stale.
+                match fs::read(root.join(&file.here)) {
+                    Ok(here) if file.mode == VERBATIM => {
+                        let found = sha_hex(&here);
+                        if found != file.sha256 {
+                            lines.push(format!(
+                                "{}: this copy is {found}, recorded {}",
+                                file.here, file.sha256
+                            ));
                         }
                     }
+                    Ok(_) => {}
+                    Err(_) => lines.push(format!(
+                        "{} ({}): this copy is missing",
+                        file.here, file.industry
+                    )),
                 }
             }
             Ok(None) => lines.push(format!(
@@ -726,6 +728,36 @@ mod tests {
         let lines = check_lines(&sync, None, &checkout, &here);
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("this copy"), "{}", lines[0]);
+
+        let _ = fs::remove_dir_all(&checkout);
+        let _ = fs::remove_dir_all(&here);
+    }
+
+    #[test]
+    fn check_reports_a_missing_copy_of_either_mode() {
+        let checkout = scratch("checkout");
+        let here = scratch("here");
+        scratch_git(&checkout, &["init", "-q", "-b", "main"]);
+        fs::write(checkout.join("a.txt"), "one\n").unwrap();
+        fs::write(checkout.join("b.txt"), "two\n").unwrap();
+        scratch_git(&checkout, &["add", "-A"]);
+        scratch_git(&checkout, &["commit", "-q", "-m", "v1"]);
+        scratch_git(&checkout, &["tag", "v1"]);
+        let sync = load(&record(&checkout, &sha_hex(b"one\n"), &sha_hex(b"two\n"))).unwrap();
+
+        // The edited file is gone, the verbatim one is here.
+        fs::write(here.join("a.txt"), "one\n").unwrap();
+        assert_eq!(
+            check_lines(&sync, None, &checkout, &here),
+            ["b.txt (b.txt): this copy is missing"]
+        );
+        // And the other way round.
+        fs::write(here.join("b.txt"), "two, ported\n").unwrap();
+        fs::remove_file(here.join("a.txt")).unwrap();
+        assert_eq!(
+            check_lines(&sync, None, &checkout, &here),
+            ["a.txt (a.txt): this copy is missing"]
+        );
 
         let _ = fs::remove_dir_all(&checkout);
         let _ = fs::remove_dir_all(&here);
