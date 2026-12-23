@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { refusal, size, takeFiles, took, when } from "../assets/industry-ticket.model.js";
+import { refusal, took, unfit, when } from "../assets/industry-ticket.model.js";
 
 // A press's data reads in the wire module (industry-ticket.wire.js), the
 // page's one client. That module loads the kit's press; the test answers
@@ -13,12 +13,6 @@ import { refusal, size, takeFiles, took, when } from "../assets/industry-ticket.
 // the document never reaches it.
 globalThis.document ??= { createTreeWalker: () => ({}), createElement: () => ({}) };
 const { pressBody } = await import("../assets/industry-ticket.wire.js");
-
-test("a size reads in plain units", () => {
-  assert.equal(size(5), "5 B");
-  assert.equal(size(1025), "2 KB");
-  assert.equal(size(3 * 1024 * 1024 + 1), "3.0 MB");
-});
 
 test("a length of time reads in words", () => {
   assert.equal(took(30), "under a minute");
@@ -35,17 +29,13 @@ test("a moment names its day only before today", () => {
   assert.equal(when("soon", 0), "");
 });
 
-test("files are taken as the server will take them", () => {
-  const rules = { accept: [".md", ".png"], max: 10, count: 2, total: 15 };
-  const f = (name, size) => ({ name, size });
-  const one = takeFiles([], [f("a.md", 5), f("b.exe", 1), f("c.png", 11)], rules);
-  assert.deepEqual(one.taken.map((x) => x.name), ["a.md"]);
-  assert.equal(one.said, "b.exe: this kind of file is not taken. c.png: a file is at most 10 B.");
-  const two = takeFiles(one.taken, [f("d.MD", 9), f("e.md", 1)], rules);
-  assert.deepEqual(two.taken.map((x) => x.name), ["a.md", "d.MD"]);
-  assert.equal(two.said, "At most 2 files on one message.");
-  assert.equal(takeFiles([f("a.md", 10)], [f("b.md", 6)], rules).said, "The files of one message are at most 15 B.");
-  assert.equal(takeFiles([], [f("a.md", 1)], rules).said, "");
+test("a comment that is empty or too long is refused before the post", () => {
+  assert.equal(unfit("", 5, "Forge"), "There is nothing to add to the logbook.");
+  assert.equal(unfit(" \n ", 5, "Forge"), "There is nothing to add to the logbook.");
+  assert.equal(unfit("12345", 5, "Forge"), "");
+  assert.equal(unfit("123456", 5, "Forge"), "That is too long for one comment on Forge.");
+  // A character is one however many units the browser keeps it in.
+  assert.equal(unfit("\u{1f98a}".repeat(5), 5, "Forge"), "");
 });
 
 test("a press's data reads as its body, and one that does not is refused", () => {

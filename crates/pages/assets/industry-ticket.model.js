@@ -1,10 +1,11 @@
-// The ticket page's model: how its times and file sizes read, and which
-// chosen files a message may carry. Pure: no DOM and no library.
+// The ticket page's model: how its times read, and which text the logbook's
+// box may send. Pure: no DOM and no library.
 
 // The parts the server renders, each sent as an event of its name.
 export const PARTS = ["head", "progress", "chat", "logbook"];
 
-export const SEND = "Send";
+// What the button that adds to the logbook says.
+export const ADD = "Add to logbook";
 
 // What the page says when the workshop refuses its stream: the server's
 // own words, the title of the answer's problem (#2093; the kit's
@@ -14,14 +15,6 @@ export function refusal(status, data) {
   const said = data && typeof data === "object" ? /** @type {{ title?: unknown }} */ (data).title : undefined;
   if (typeof said === "string") return said;
   return "The server answered " + status + ".";
-}
-
-// A file's size in plain units, as the server writes it on a chip.
-/** @param {number} bytes */
-export function size(bytes) {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1024 * 1024) return Math.ceil(bytes / 1024) + " KB";
-  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
 
 // A moment: the time today, the day too before today, against `nowMs`.
@@ -45,29 +38,15 @@ export function took(seconds) {
 }
 
 /**
- * Files chosen, dropped or pasted, each checked as the server will check
- * it, so a refusal comes before the upload. `held` are the files already
- * chosen; `rules` is what the file input says it takes.
- * @template {{ name: string, size: number }} F
- * @param {F[]} held
- * @param {F[]} chosen
- * @param {{ accept: string[], max: number, count: number, total: number }} rules
- * @returns {{ taken: F[], said: string }}
+ * Why `text` cannot be a comment of the logbook on `adapter`, or "" when it
+ * can: it is empty, or longer than `max` characters, counted as the server
+ * counts them, so a refusal comes before the post.
+ * @param {string} text @param {number} max @param {string} adapter
  */
-export function takeFiles(held, chosen, rules) {
-  const taken = [...held];
-  const refused = [];
-  for (const f of chosen) {
-    const dot = f.name.lastIndexOf(".");
-    const ext = dot >= 0 ? f.name.slice(dot).toLowerCase() : "";
-    const sum = taken.reduce((n, g) => n + g.size, 0) + f.size;
-    if (!rules.accept.includes(ext)) refused.push(f.name + ": this kind of file is not taken.");
-    else if (f.size > rules.max) refused.push(f.name + ": a file is at most " + size(rules.max) + ".");
-    else if (taken.length >= rules.count) refused.push("At most " + rules.count + " files on one message.");
-    else if (sum > rules.total) refused.push("The files of one message are at most " + size(rules.total) + ".");
-    else taken.push(f);
-  }
-  return { taken, said: refused.join(" ") };
+export function unfit(text, max, adapter) {
+  if (!text.trim()) return "There is nothing to add to the logbook.";
+  if ([...text].length > max) return "That is too long for one comment on " + adapter + ".";
+  return "";
 }
 
 // Whether the box under the status is hidden, kept in the browser across

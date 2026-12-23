@@ -10,11 +10,14 @@
 use std::io::Read;
 
 use serde_json::Value;
-use tehas_interface_pages::assets::CHAT_CSS;
+use tehas_interface_pages::assets::{CHAT_CSS, TICKET_CSS};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use super::{Answer, Started, hello, hold_problem};
+
+#[path = "../../../pages/tests/recorded/ticket_css.rs"]
+mod ticket_css;
 
 /// The `hello` of a whole release at `port`, as `hello` must name the
 /// address and the program binds exactly what it says.
@@ -237,12 +240,7 @@ fn cases() -> Vec<Case> {
             "/industry-chat-bar.js",
             &[("if-none-match", "%ETAG:/industry-chat-bar.js")],
         ),
-        case(
-            "host ticket css",
-            "acme-host.example",
-            "/ticket.5ee00acc.css",
-            &[],
-        ),
+        case("host ticket css", "acme-host.example", TICKET_CSS, &[]),
     ]
 }
 
@@ -313,6 +311,9 @@ async fn every_file_answers_as_industry_recorded() {
         let mut want = want.clone();
         if c.path == CHAT_CSS {
             want.body = without_achievements(&want.body);
+        }
+        if c.path == TICKET_CSS {
+            want.body = ticket_css::without_the_chat(&want.body);
         }
         assert_eq!(answer, want, "the case {}", c.name);
     }

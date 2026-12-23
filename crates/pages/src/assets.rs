@@ -46,9 +46,9 @@ pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.c3d17255.js";
 /// `industry-chat.wire.js` as the pages name it.
 pub const INDUSTRY_CHAT_WIRE_JS: &str = "/industry-chat.wire.4afd40d4.js";
 /// `industry-ticket.model.js` as the pages name it.
-pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.5b81d57c.js";
+pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.a47bda5f.js";
 /// `industry-ticket.render.js` as the pages name it.
-pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.a83adf40.js";
+pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.ced50760.js";
 /// `industry-ticket.wire.js` as the pages name it.
 pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.559b896f.js";
 /// `island.js` as the pages name it.
@@ -88,9 +88,9 @@ pub const THEME_BEESKNEES26_CSS: &str = "/theme-beesknees26.b7015abb.css";
 /// `theme-industry.css` as the pages name it.
 pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.ef319530.css";
 /// `ticket.css` as the pages name it.
-pub const TICKET_CSS: &str = "/ticket.5ee00acc.css";
+pub const TICKET_CSS: &str = "/ticket.3d2592f2.css";
 /// `ticket.js` as the pages name it.
-pub const TICKET_JS: &str = "/ticket.747fc55d.js";
+pub const TICKET_JS: &str = "/ticket.d8fe78fc.js";
 
 /// Every file above, for the server.
 pub const FILES: [Asset; 39] = [

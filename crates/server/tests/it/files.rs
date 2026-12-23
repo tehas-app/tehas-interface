@@ -16,7 +16,7 @@ use http_body_util::BodyExt;
 use hyper_util::client::legacy::connect::HttpConnector;
 use interface_pages::assets::{
     CHAT_CSS, CHAT_JS, FILES, INDUSTRY_CHAT_TALK_RENDER_JS, KIT_JS, LANDING_JS, PAGES_CSS, PLAIN,
-    SOLID_JS, THEME_BEESKNEES26_CSS, THEME_INDUSTRY_CSS, TICKET_JS,
+    SOLID_JS, THEME_BEESKNEES26_CSS, THEME_INDUSTRY_CSS, TICKET_CSS, TICKET_JS,
 };
 use interface_pages::pages;
 use interface_site::theme;
@@ -29,6 +29,9 @@ use tehas_interface_server::{
 use tower_service::Service;
 
 use crate::{People, Registered, given, limits, part, refused, text};
+
+#[path = "../../../pages/tests/recorded/ticket_css.rs"]
+mod ticket_css;
 
 /// The answer of the site's own pages to what is no file.
 const ELSEWHERE: &str = "the rest of the site";
@@ -157,7 +160,7 @@ fn cases() -> Vec<Case> {
             "/industry-chat-bar.js",
             &[("if-none-match", "%ETAG:/industry-chat-bar.js")],
         ),
-        case("host ticket css", host, "/ticket.5ee00acc.css", &[]),
+        case("host ticket css", host, TICKET_CSS, &[]),
     ]
 }
 
@@ -271,6 +274,9 @@ async fn every_file_answers_as_industry_recorded() {
         let mut want = want.clone();
         if c.path == CHAT_CSS {
             want.body = without_achievements(&want.body);
+        }
+        if c.path == TICKET_CSS {
+            want.body = ticket_css::without_the_chat(&want.body);
         }
         assert_eq!(got, want, "the case {}", c.name);
     }
