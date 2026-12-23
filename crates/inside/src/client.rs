@@ -4,17 +4,20 @@
 //! drift beside the types themselves — the drift risk is the fake's, and
 //! the design's N9 holds it to the real server's recordings.
 //!
-//! Endpoints 9 to 29 and 31 come with N2b: the person, the window, the
-//! streamed bodies and the second of the two replayed streams. What is
-//! here is the family the reads of RipHub leave alone (ticket #105): the
-//! start, the public documents, the reads the pages are drawn from, the
-//! annexes, and the byte-for-byte public family.
+//! The reads 9 to 17 are the exception: a page's own script reads their
+//! answers, so the client hands on the JSON industry wrote, unread but for
+//! being JSON, and the two streams event by event. They go for a person or
+//! for nobody ([`Call::person`]).
+//!
+//! The writes, the people's calls and the door's, 18 to 29 and 31, are not
+//! here yet, nor is the number 7, which stays unused.
 
 use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty};
-use hyper::header::{ACCEPT, CONTENT_TYPE};
+use hyper::header::{ACCEPT, AGE, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
+use hyper::{Response, StatusCode};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use tehas_interface_model::Known;
@@ -29,7 +32,7 @@ use crate::CallBody;
 use crate::call::{self, Call};
 use crate::connect::UiConnector;
 use crate::error::{self, Error};
-use crate::live::Live;
+use crate::live::{Events, Live};
 use crate::public::{PublicBody, PublicRequest, PublicResponse};
 
 /// `x-request-id`, "made when absent" (the design's 2.3).
@@ -38,6 +41,30 @@ const X_REQUEST_ID: hyper::header::HeaderName =
 /// `last-event-id`, passed on so industry replays from it (the design's 2.2).
 const LAST_EVENT_ID: hyper::header::HeaderName =
     hyper::header::HeaderName::from_static("last-event-id");
+/// The person a call is for (the design's 2.3).
+const X_PERSON: HeaderName = HeaderName::from_static("x-industry-person");
+/// The window a call comes from (the design's 2.3).
+const X_VIEWER: HeaderName = HeaderName::from_static("x-industry-viewer");
+
+/// The gate's answer with the time industry has held it.
+#[derive(Clone, Debug)]
+pub struct UsageRead {
+    /// The gate's `usage --json`.
+    pub usage: usage::Usage,
+    /// How long ago industry read it, in whole seconds, from the answer's
+    /// `Age` header. None when the answer has none that reads.
+    pub age: Option<u64>,
+}
+
+/// Where a factory's event stream starts for a page that has no last event
+/// yet. A `last-event-id` wins over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// With the line after this one.
+    After(u64),
+    /// With this many of the last lines.
+    Tail(u32),
+}
 
 /// The client of the internal API, over one `ui.sock`. Cheap to clone? It
 /// is not built to be: one per program, its hyper pool inside, holding the
@@ -65,7 +92,7 @@ impl Inside {
     }
 
     /// Endpoint 1, `GET hello`: the versions, the origins, the factories,
-    /// the limits (the design's 2.4). The start of the program checks the
+    /// the code host (the design's 2.4). The start of the program checks the
     /// versions itself (N1); this call is the API's own, and it checks
     /// nothing of what it reads.
     pub async fn hello(&self, call: &Call) -> Result<Hello, Error> {
@@ -80,9 +107,17 @@ impl Inside {
 
     /// Endpoint 3, `GET usage`: the gateway's `usage --json` as it is,
     /// read into the model, which is also where an answer whose times do
-    /// not read is refused.
-    pub async fn usage(&self, call: &Call) -> Result<usage::Usage, Error> {
-        read("3 usage", self.ask("3 usage", "/v1/usage", call).await?)
+    /// not read is refused. The document goes over as it is, so how old it
+    /// is stands beside it, in the answer's `Age` header.
+    pub async fn usage(&self, call: &Call) -> Result<UsageRead, Error> {
+        const ENDPOINT: &str = "3 usage";
+        let answer = self
+            .get(ENDPOINT, "/v1/usage", HeaderMap::new(), call)
+            .await?;
+        let answer = unless_refused(ENDPOINT, answer, Passes::Models).await?;
+        let age = answer.headers().get(AGE).and_then(whole_seconds);
+        let usage = read(ENDPOINT, collect(ENDPOINT, answer.into_body()).await?)?;
+        Ok(UsageRead { usage, age })
     }
 
     /// Endpoint 4, `GET live` (the stream, `?factory=`): the lines of the
@@ -98,57 +133,14 @@ impl Inside {
         call: &Call,
     ) -> Result<Live, Error> {
         const ENDPOINT: &str = "4 live";
-        let mut uri = String::from("http://ui.sock/v1/live");
+        let mut path = "/v1/live".to_owned();
         if let Some(factory) = factory {
-            if !is_name(factory) {
-                return Err(Error::Answer {
-                    endpoint: ENDPOINT,
-                    why: format!("the factory {factory:?} is no name a query can carry"),
-                });
-            }
-            uri.push_str(&format!("?factory={factory}"));
+            path.push_str(&format!("?factory={}", plain_name(ENDPOINT, factory)?));
         }
-        let uri = uri.parse::<hyper::Uri>().map_err(|e| Error::Answer {
-            endpoint: ENDPOINT,
-            why: e.to_string(),
-        })?;
-        let mut request = hyper::Request::get(uri)
-            .header(ACCEPT, "text/event-stream")
-            .header(X_REQUEST_ID, call::request_id(call));
-        if let Some(id) = last_event_id {
-            request = request.header(LAST_EVENT_ID, id);
-        }
-        let request = request.body(empty()).map_err(|e| Error::Answer {
-            endpoint: ENDPOINT,
-            why: e.to_string(),
-        })?;
-        let answer = self
-            .client
-            .request(request)
-            .await
-            .map_err(|e| self.quiet(e))?;
-        let status = answer.status();
-        if status.is_server_error() {
-            return Err(Error::Quiet(format!("industry answered {status}")));
-        }
-        if !status.is_success() {
-            let body = collect(ENDPOINT, answer.into_body()).await?;
-            return Err(error::from_answer(status, &body));
-        }
-        if !answer
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.starts_with("text/event-stream"))
-        {
-            // A 200 that is not a stream is industry answering an
-            // endpoint with the wrong thing: a bug to name, not quiet.
-            return Err(Error::Answer {
-                endpoint: ENDPOINT,
-                why: "the live answer is not a text/event-stream".to_owned(),
-            });
-        }
-        Ok(Live::new(answer.into_body()))
+        let body = self
+            .stream(ENDPOINT, &path, last_event_id, None, call, Passes::Models)
+            .await?;
+        Ok(Live::new(body))
     }
 
     /// Endpoint 5, `GET known`: the factories, the repositories, the pools
@@ -172,6 +164,113 @@ impl Inside {
     /// industry from the status's records.
     pub async fn line(&self, call: &Call) -> Result<LineRows, Error> {
         read("8 line", self.ask("8 line", "/v1/line", call).await?)
+    }
+
+    /// Endpoint 9, `GET factories`: the chat's tabs.
+    pub async fn factories(&self, call: &Call) -> Result<Bytes, Error> {
+        self.json("9 factories", "/v1/factories", person(call), call)
+            .await
+    }
+
+    /// Endpoint 10, `GET f/{f}/milestones`: a factory's Milestones view.
+    pub async fn milestones(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
+        self.of_factory("10 milestones", factory, "milestones", person(call), call)
+            .await
+    }
+
+    /// Endpoint 11, `GET f/{f}/releases`: a factory's Releases view. It is
+    /// the public part of the milestones and carries no person.
+    pub async fn releases(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
+        self.of_factory("11 releases", factory, "releases", None, call)
+            .await
+    }
+
+    /// Endpoint 12, `GET f/{f}/ticket/{n}`: a ticket's page as JSON.
+    pub async fn ticket(&self, factory: &str, number: u64, call: &Call) -> Result<Bytes, Error> {
+        const ENDPOINT: &str = "12 ticket";
+        let rest = format!("ticket/{}", plain_number(ENDPOINT, number)?);
+        self.of_factory(ENDPOINT, factory, &rest, person(call), call)
+            .await
+    }
+
+    /// Endpoint 13, `GET f/{f}/ticket/{n}/events` (stream): the parts of a
+    /// ticket's page as they change.
+    pub async fn ticket_events(
+        &self,
+        factory: &str,
+        number: u64,
+        last_event_id: Option<&str>,
+        call: &Call,
+    ) -> Result<Events, Error> {
+        const ENDPOINT: &str = "13 ticket events";
+        let factory = plain_name(ENDPOINT, factory)?;
+        let number = plain_number(ENDPOINT, number)?;
+        let path = format!("/v1/f/{factory}/ticket/{number}/events");
+        let body = self
+            .stream(
+                ENDPOINT,
+                &path,
+                last_event_id,
+                person(call),
+                call,
+                Passes::AsWritten,
+            )
+            .await?;
+        Ok(Events::new(body, last_event_id))
+    }
+
+    /// Endpoint 14, `GET f/{f}/lines?since=`: the chat's lines after the
+    /// one numbered `since`, or from the first.
+    pub async fn lines(
+        &self,
+        factory: &str,
+        since: Option<u64>,
+        call: &Call,
+    ) -> Result<Bytes, Error> {
+        let rest = match since {
+            Some(since) => format!("lines?since={since}"),
+            None => "lines".to_owned(),
+        };
+        self.of_factory("14 lines", factory, &rest, person(call), call)
+            .await
+    }
+
+    /// Endpoint 15, `GET f/{f}/events` (stream): the chat's lines as they
+    /// come, with the queue, the waits and who is here. The window of
+    /// `call` is present for as long as the stream is held.
+    pub async fn events(
+        &self,
+        factory: &str,
+        start: Option<Start>,
+        last_event_id: Option<&str>,
+        call: &Call,
+    ) -> Result<Events, Error> {
+        const ENDPOINT: &str = "15 events";
+        let factory = plain_name(ENDPOINT, factory)?;
+        let query = match start {
+            Some(Start::After(line)) => format!("?after={line}"),
+            Some(Start::Tail(lines)) => format!("?tail={lines}"),
+            None => String::new(),
+        };
+        let path = format!("/v1/f/{factory}/events{query}");
+        let window = call.window.as_deref().map(|w| (X_VIEWER, w));
+        let who = person(call).into_iter().chain(window);
+        let body = self
+            .stream(ENDPOINT, &path, last_event_id, who, call, Passes::AsWritten)
+            .await?;
+        Ok(Events::new(body, last_event_id))
+    }
+
+    /// Endpoint 16, `GET f/{f}/queue`: the queue as the chat draws it.
+    pub async fn queue(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
+        self.of_factory("16 queue", factory, "queue", person(call), call)
+            .await
+    }
+
+    /// Endpoint 17, `GET f/{f}/waits`: what waits for a person.
+    pub async fn waits(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
+        self.of_factory("17 waits", factory, "waits", person(call), call)
+            .await
     }
 
     /// Endpoint 30, `GET annexes`: names, origins, served, pins — the
@@ -270,33 +369,98 @@ impl Inside {
     /// or no answer, is quiet, and nothing on these endpoints is a person's
     /// doing (the design's 2.6).
     async fn ask(&self, endpoint: &'static str, path: &str, call: &Call) -> Result<Bytes, Error> {
-        let uri = format!("http://ui.sock{path}")
-            .parse::<hyper::Uri>()
-            .map_err(|e| Error::Answer {
+        let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
+        let answer = unless_refused(endpoint, answer, Passes::Models).await?;
+        collect(endpoint, answer.into_body()).await
+    }
+
+    /// [`json`](Inside::json) of what `rest` names of `factory`.
+    async fn of_factory(
+        &self,
+        endpoint: &'static str,
+        factory: &str,
+        rest: &str,
+        who: Option<Carried<'_>>,
+        call: &Call,
+    ) -> Result<Bytes, Error> {
+        let path = format!("/v1/f/{}/{rest}", plain_name(endpoint, factory)?);
+        self.json(endpoint, &path, who, call).await
+    }
+
+    /// One `GET` whose answer goes on as industry wrote it. It is read only
+    /// as far as to know that it is JSON.
+    async fn json(
+        &self,
+        endpoint: &'static str,
+        path: &str,
+        who: Option<Carried<'_>>,
+        call: &Call,
+    ) -> Result<Bytes, Error> {
+        let with = carried(endpoint, who)?;
+        let answer = self.get(endpoint, path, with, call).await?;
+        let answer = unless_refused(endpoint, answer, Passes::AsWritten).await?;
+        let body = collect(endpoint, answer.into_body()).await?;
+        serde_json::from_slice::<serde::de::IgnoredAny>(&body).map_err(|e| Error::Answer {
+            endpoint,
+            why: format!("the answer is no JSON: {e}"),
+        })?;
+        Ok(body)
+    }
+
+    /// One `GET` of a stream: its body once industry opened it, with the
+    /// browser's `last-event-id` on the way there.
+    async fn stream<'a>(
+        &self,
+        endpoint: &'static str,
+        path: &str,
+        last_event_id: Option<&'a str>,
+        who: impl IntoIterator<Item = Carried<'a>>,
+        call: &Call,
+        passes: Passes,
+    ) -> Result<hyper::body::Incoming, Error> {
+        let last = last_event_id
+            .filter(|id| !id.is_empty())
+            .map(|id| (LAST_EVENT_ID, id));
+        let mut with = carried(endpoint, who.into_iter().chain(last))?;
+        with.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
+        let answer = self.get(endpoint, path, with, call).await?;
+        let answer = unless_refused(endpoint, answer, passes).await?;
+        if !answer
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/event-stream"))
+        {
+            // A 200 that is not a stream is industry answering an
+            // endpoint with the wrong thing: a bug to name, not quiet.
+            return Err(Error::Answer {
                 endpoint,
-                why: e.to_string(),
-            })?;
-        let request = hyper::Request::get(uri)
+                why: "the answer is not a text/event-stream".to_owned(),
+            });
+        }
+        Ok(answer.into_body())
+    }
+
+    /// One `GET` on the socket, with the headers `with` and the request id.
+    async fn get(
+        &self,
+        endpoint: &'static str,
+        path: &str,
+        with: HeaderMap,
+        call: &Call,
+    ) -> Result<Response<hyper::body::Incoming>, Error> {
+        let mut request = hyper::Request::get(format!("http://ui.sock{path}"))
             .header(X_REQUEST_ID, call::request_id(call))
             .body(empty())
             .map_err(|e| Error::Answer {
                 endpoint,
                 why: e.to_string(),
             })?;
-        let answer = self
-            .client
+        request.headers_mut().extend(with);
+        self.client
             .request(request)
             .await
-            .map_err(|e| self.quiet(e))?;
-        let status = answer.status();
-        if status.is_server_error() {
-            return Err(Error::Quiet(format!("industry answered {status}")));
-        }
-        let body = collect(endpoint, answer.into_body()).await?;
-        if status.is_success() {
-            return Ok(body);
-        }
-        Err(error::from_answer(status, &body))
+            .map_err(|e| self.quiet(e))
     }
 
     /// The quiet of a call that reached no answer: the socket that took no
@@ -313,6 +477,76 @@ impl Inside {
 /// mapping that never runs.
 pub(crate) fn empty() -> CallBody {
     CallBody::new(Empty::<Bytes>::new().map_err(|never| match never {}))
+}
+
+/// One header of a call and its value.
+type Carried<'a> = (HeaderName, &'a str);
+
+/// The header that names the person of `call`, when it is for one.
+fn person(call: &Call) -> Option<Carried<'_>> {
+    call.person.as_ref().map(|p| (X_PERSON, p.expose()))
+}
+
+/// The headers `who` names. A value no header can carry stops the call, and
+/// the error does not repeat it: it may be a person's handle.
+fn carried<'a>(
+    endpoint: &'static str,
+    who: impl IntoIterator<Item = Carried<'a>>,
+) -> Result<HeaderMap, Error> {
+    let mut with = HeaderMap::new();
+    for (name, value) in who {
+        let mut value = match HeaderValue::from_str(value) {
+            Ok(v) if !v.is_empty() => v,
+            _ => {
+                return Err(Error::Answer {
+                    endpoint,
+                    why: format!("the value for {name} is none a header can carry"),
+                });
+            }
+        };
+        value.set_sensitive(name == X_PERSON);
+        with.insert(name, value);
+    }
+    Ok(with)
+}
+
+/// Whether a call's answers are read into models here or go on as industry
+/// wrote them, its 503 with them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Passes {
+    Models,
+    AsWritten,
+}
+
+/// `answer` when industry gave one, or the refusal it is. Any 5xx is quiet
+/// (the design's 2.6), but the 503 that says why, where answers pass as
+/// written.
+async fn unless_refused(
+    endpoint: &'static str,
+    answer: Response<hyper::body::Incoming>,
+    passes: Passes,
+) -> Result<Response<hyper::body::Incoming>, Error> {
+    let status = answer.status();
+    if status.is_success() {
+        return Ok(answer);
+    }
+    let quiet = || Error::Quiet(format!("industry answered {status}"));
+    let said = status == StatusCode::SERVICE_UNAVAILABLE && passes == Passes::AsWritten;
+    if status.is_server_error() && !said {
+        return Err(quiet());
+    }
+    let body = collect(endpoint, answer.into_body()).await?;
+    if said && !serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|v| v.is_object()) {
+        return Err(quiet());
+    }
+    Err(error::from_answer(status, body))
+}
+
+/// An `Age` header's value: whole seconds, digits alone.
+fn whole_seconds(value: &HeaderValue) -> Option<u64> {
+    let text = value.to_str().ok()?;
+    text.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
+    text.parse().ok()
 }
 
 /// The whole of an answer's body. Typed calls answer documents; the
@@ -334,8 +568,30 @@ fn read<T: serde::de::DeserializeOwned>(endpoint: &'static str, body: Bytes) -> 
     })
 }
 
-/// A name a query can carry: the shape of a factory's name, so a caller
-/// cannot push a second query field or a path through one.
+/// `name` when a path or a query can carry it, so a caller cannot push a
+/// second segment or field through one.
+fn plain_name<'a>(endpoint: &'static str, name: &'a str) -> Result<&'a str, Error> {
+    if is_name(name) {
+        return Ok(name);
+    }
+    Err(Error::Answer {
+        endpoint,
+        why: format!("the factory {name:?} is no name a path or a query can carry"),
+    })
+}
+
+/// `number` when it can be a ticket's: from 1, as the pages' links read one.
+fn plain_number(endpoint: &'static str, number: u64) -> Result<u64, Error> {
+    if number > 0 {
+        return Ok(number);
+    }
+    Err(Error::Answer {
+        endpoint,
+        why: "a ticket's number starts from 1".to_owned(),
+    })
+}
+
+/// The shape of a factory's name.
 fn is_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 63

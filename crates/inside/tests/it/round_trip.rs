@@ -14,7 +14,7 @@ use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
 use tehas_interface_model::activity::Act;
 use tehas_interface_model::annexes::{Annex, Annexes};
-use tehas_interface_model::hello::{Hello, Limits, Origin, OriginSite};
+use tehas_interface_model::hello::{Adapter, Hello, Origin, OriginSite};
 use tehas_interface_model::status;
 use tehas_interface_model::usage::{self, Usage};
 
@@ -47,6 +47,12 @@ fn hello_value() -> Hello {
                 },
             },
             Origin {
+                host: "acme.example.org".to_owned(),
+                site: OriginSite::Factory {
+                    factory: "acme".to_owned(),
+                },
+            },
+            Origin {
                 host: "obeya-view.example.org".to_owned(),
                 site: OriginSite::AnnexView {
                     annex: "obeya".to_owned(),
@@ -54,8 +60,10 @@ fn hello_value() -> Hello {
             },
         ],
         factories: vec!["acme".to_owned()],
-        limits: Limits {
-            say_body_max: 27_962_976,
+        milestones: vec!["acme".to_owned()],
+        adapter: Adapter {
+            label: "Example Forge".to_owned(),
+            web_host: "forge.example.org".to_owned(),
         },
     }
 }
@@ -213,8 +221,22 @@ async fn the_usage_answer_round_trips_through_its_reader() {
         .usage(&tehas_interface_inside::Call::none())
         .await;
     let got = got.expect("the usage reads");
-    assert_eq!(got.at, wanted.at);
-    assert_eq!(got.answer(), wanted.answer());
+    assert_eq!(got.usage.at, wanted.at);
+    assert_eq!(got.usage.answer(), wanted.answer());
+    assert_eq!(got.age, None, "no Age header, no age");
+    for (header, want) in [
+        ("20", Some(20)),
+        ("0", Some(0)),
+        ("-3", None),
+        ("soon", None),
+    ] {
+        let answer = Answer::json(&on_the_wire(&wanted)).header("age", header);
+        fake.record("GET", "/v1/usage", answer);
+        let got = caller(&fake)
+            .usage(&tehas_interface_inside::Call::none())
+            .await;
+        assert_eq!(got.expect("the usage reads").age, want, "Age: {header}");
+    }
 }
 
 #[tokio::test]

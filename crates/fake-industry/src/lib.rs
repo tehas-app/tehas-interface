@@ -22,14 +22,16 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use hyper::body::{Body, Frame as BodyFrame, Incoming, SizeHint};
 use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
@@ -134,6 +136,18 @@ pub struct Answer {
     content_type: String,
     body: Bytes,
     headers: Vec<(String, Bytes)>,
+    end: End,
+}
+
+/// What comes after the bytes of an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// The end, as of any answer.
+    Whole,
+    /// Nothing, and the answer stays open.
+    Open,
+    /// The connection breaks with the answer unfinished.
+    Broken,
 }
 
 impl Answer {
@@ -144,6 +158,7 @@ impl Answer {
             content_type: "application/json".to_owned(),
             body: Bytes::from(value.to_string()),
             headers: Vec::new(),
+            end: End::Whole,
         }
     }
 
@@ -154,6 +169,7 @@ impl Answer {
             content_type: content_type.to_owned(),
             body: body.into(),
             headers: Vec::new(),
+            end: End::Whole,
         }
     }
 
@@ -163,6 +179,27 @@ impl Answer {
     /// reach the client unchanged.
     pub fn header(mut self, name: &str, value: impl Into<Bytes>) -> Answer {
         self.headers.push((name.to_owned(), value.into()));
+        self
+    }
+
+    /// The same answer with more bytes after its own, such as the half of
+    /// an event a stream breaks off in.
+    pub fn and_then_bytes(mut self, more: &str) -> Answer {
+        self.body = [&self.body[..], more.as_bytes()].concat().into();
+        self
+    }
+
+    /// The same answer, left open after its bytes: a stream with nothing
+    /// more to say for now.
+    pub fn left_open(mut self) -> Answer {
+        self.end = End::Open;
+        self
+    }
+
+    /// The same answer, broken off after its bytes: the connection goes
+    /// while more was to come.
+    pub fn broken_off(mut self) -> Answer {
+        self.end = End::Broken;
         self
     }
 
@@ -180,6 +217,7 @@ impl Answer {
             content_type: "application/problem+json".to_owned(),
             body: Bytes::from(body.to_string()),
             headers: Vec::new(),
+            end: End::Whole,
         }
     }
 
@@ -220,6 +258,7 @@ impl Answer {
             content_type: "text/event-stream".to_owned(),
             body: Bytes::from(body),
             headers: Vec::new(),
+            end: End::Whole,
         }
     }
 }
@@ -297,6 +336,17 @@ impl FakeIndustry {
             .expect("the answers are held, not poisoned")
             .prefixes
             .push((prefix.to_owned(), answer));
+    }
+
+    /// Forget every recorded answer, and keep the calls that were seen.
+    pub fn forget(&self) {
+        let mut answers = self
+            .state
+            .answers
+            .lock()
+            .expect("the answers are held, not poisoned");
+        answers.exact.clear();
+        answers.prefixes.clear();
     }
 
     /// The calls the fake saw, in their order.
@@ -465,7 +515,7 @@ async fn serve(stream: UnixStream, state: Arc<State>, mode: Mode) {
 /// the test did not record fails as a wrong call and not as silence. A
 /// body that breaks off on the way in is answered where it stands, and
 /// the service has no error of its own to carry.
-async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Full<Bytes>> {
+async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Said> {
     let method = request.method().as_str().to_owned();
     let path = request.uri().path().to_owned();
     let query = request.uri().query().map(str::to_owned);
@@ -528,7 +578,7 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Full<
 /// as a 500 rather than a panic in the middle of the connection — a
 /// panicking task would leave the caller waiting for an answer that can
 /// no longer come, which reads as the quiet and not as the bug.
-fn answer_response(answer: Answer) -> Response<Full<Bytes>> {
+fn answer_response(answer: Answer) -> Response<Said> {
     let mut builder = Response::builder()
         .status(answer.status)
         .header(CONTENT_TYPE, answer.content_type);
@@ -547,22 +597,85 @@ fn answer_response(answer: Answer) -> Response<Full<Bytes>> {
         builder = builder.header(name, value);
     }
     builder
-        .body(Full::new(answer.body))
+        .body(Said {
+            bytes: Full::new(answer.body),
+            end: answer.end,
+            flushed: false,
+        })
         .unwrap_or_else(|e| unbuildable(&format!("the answer as a whole: {e}")))
+}
+
+/// The body of an answer: its bytes, and then its [`End`].
+struct Said {
+    bytes: Full<Bytes>,
+    end: End,
+    /// Whether a broken answer gave the bytes time to leave.
+    flushed: bool,
+}
+
+impl Said {
+    fn whole(bytes: impl Into<Bytes>) -> Said {
+        Said {
+            bytes: Full::new(bytes.into()),
+            end: End::Whole,
+            flushed: false,
+        }
+    }
+}
+
+impl Body for Said {
+    type Data = Bytes;
+    type Error = io::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<BodyFrame<Bytes>, io::Error>>> {
+        let this = self.get_mut();
+        match Pin::new(&mut this.bytes).poll_frame(cx) {
+            Poll::Ready(None) => {}
+            Poll::Ready(Some(Ok(frame))) => return Poll::Ready(Some(Ok(frame))),
+            Poll::Ready(Some(Err(never))) => match never {},
+            Poll::Pending => return Poll::Pending,
+        }
+        match this.end {
+            End::Whole => Poll::Ready(None),
+            End::Open => Poll::Pending,
+            // hyper writes what it holds when a body has nothing for it, and
+            // drops it when a body fails: once through here first.
+            End::Broken if !this.flushed => {
+                this.flushed = true;
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+            End::Broken => Poll::Ready(Some(Err(io::Error::other("broken off")))),
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.end == End::Whole && self.bytes.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        match self.end {
+            End::Whole => self.bytes.size_hint(),
+            End::Open | End::Broken => SizeHint::default(),
+        }
+    }
 }
 
 /// The 500 of a recording the fake cannot write. A panicking task would
 /// leave the caller waiting for an answer that can no longer come, which
 /// reads as the quiet and not as the bug.
-fn unbuildable(why: &str) -> Response<Full<Bytes>> {
+fn unbuildable(why: &str) -> Response<Said> {
     let body = format!("the fake was shown an answer it cannot write: {why}");
     Response::builder()
         .status(500)
-        .body(Full::new(Bytes::from(body)))
+        .body(Said::whole(body))
         .unwrap_or_else(|_| {
             // 500 with no body is always writable; this arm is
             // unreachable, and says so if it ever is not.
-            Response::new(Full::new(Bytes::new()))
+            Response::new(Said::whole(""))
         })
 }
 

@@ -21,6 +21,7 @@
 //! The words of the sign-in and the gate are the auth crate's, copied
 //! from industry: the program adds none.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -99,9 +100,14 @@ pub struct State {
     /// endpoints (`Registry::door`, the design's 2.4 with N2b).
     pub(crate) views: tehas_interface_views::view_lists::Kept,
     /// The origins that may frame a view (N5, the views crate's
-    /// `ancestors`): the landing site and the factories' sites, from
+    /// `ancestors`): the landing site and the factories' own sites, from
     /// `hello` alone (the design's 1).
     pub(crate) view_ancestors: Vec<String>,
+    /// The factories with a chat, in `hello`'s order: the ones the menu and
+    /// the chat links name.
+    pub(crate) factories: Vec<String>,
+    /// The factories with a Milestones view.
+    pub(crate) milestones: BTreeSet<String>,
 }
 
 impl State {
@@ -154,13 +160,13 @@ impl State {
             .map(|origin| landing_origin(&origin.host));
         // The origins that may frame a view (N5, the views crate's
         // `ancestors`): the landing site first, then the factories'
-        // sites, each the origin its host name makes under the one
-        // scheme rule (the design's 1) — as industry's workshop holds
-        // the landing site and the factories' dashboards.
+        // dashboards, each the origin its host name makes under the one
+        // scheme rule (the design's 1) — the ones industry's workshop
+        // names.
         let mut view_ancestors: Vec<String> = Vec::new();
         for origin in &hello.origins {
             let at = match &origin.site {
-                OriginSite::Landing | OriginSite::Host { .. } => landing_origin(&origin.host),
+                OriginSite::Landing | OriginSite::Factory { .. } => landing_origin(&origin.host),
                 _ => continue,
             };
             if !view_ancestors.contains(&at) {
@@ -179,6 +185,8 @@ impl State {
             copies,
             views: tehas_interface_views::view_lists::Kept::default(),
             view_ancestors,
+            factories: hello.factories.clone(),
+            milestones: hello.milestones.iter().cloned().collect(),
         })
     }
 
@@ -213,10 +221,14 @@ pub fn router(state: Arc<State>) -> Router {
     Router::new()
         .route(
             "/health",
-            get(move || {
+            get(move |request: Request| {
                 let state = Arc::clone(&health_state);
                 async move {
-                    if state.healthy() {
+                    // A factory's own site has `/host/` and nothing else.
+                    let site = sites::pick(&state.origins, &host_of(&request));
+                    if matches!(site, Some(Site::Factory { .. })) {
+                        answer(&state, request).await
+                    } else if state.healthy() {
                         (
                             StatusCode::OK,
                             [(CONTENT_TYPE, "text/plain; charset=utf-8")],
@@ -242,17 +254,19 @@ pub fn router(state: Arc<State>) -> Router {
         })
 }
 
+/// The `Host` of `request`, empty when it has none that reads.
+fn host_of(request: &Request) -> String {
+    let host = request.headers().get(HOST);
+    let host = host.and_then(|value| value.to_str().ok());
+    host.unwrap_or("").to_owned()
+}
+
 /// One request of a people's site. Its `Host` names the site, or nobody's;
 /// a public route of industry is carried to endpoint 32; a file the site
 /// serves answers from U1a's arms; and the rest of the site's paths wait
 /// for its pages.
 async fn answer(state: &Arc<State>, request: Request) -> Response {
-    let host = request
-        .headers()
-        .get(HOST)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_owned();
+    let host = host_of(&request);
     match sites::pick(&state.origins, &host) {
         Some(site) => {
             // The site's own first word, before any route of it: a path
@@ -267,6 +281,17 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
                     "bad-request",
                     "the path is not a plain one",
                 );
+            }
+            // A factory's own site is asked before everything that reads a
+            // session or a table: `GET` of `/host/` is industry's, for
+            // nobody, and nothing else is there.
+            if matches!(site, Site::Factory { .. }) {
+                let bridge = request.method() == Method::GET && under_host(request.uri().path());
+                return if bridge {
+                    through(state, &host, None, request).await
+                } else {
+                    web::not_found_of(request.uri().path())
+                };
             }
             // Industry keeps its public routes on the people's sites, and
             // the program owns the listener: the senders' messages, what
@@ -391,15 +416,16 @@ pub(crate) fn ended(
         .unwrap_or_else(quiet_line)
 }
 
-/// The site as the auth crate names it. The listener has no factory
-/// sites (the design's 1: their names are not its origins), and an annex
-/// view holds no session: the gate's own 404 answers it, which is the
-/// crate's word, not the program's.
+/// The site as the auth crate names it. A factory's own site is answered
+/// before any session is asked for, and an annex view holds no session:
+/// the gate's own 404 answers it, which is the crate's word, not the
+/// program's.
 fn auth_site(site: &Site) -> tehas_interface_auth::Site {
     match site {
         Site::Landing => tehas_interface_auth::Site::Industry,
         Site::Chat => tehas_interface_auth::Site::Chat,
         Site::Host { factory } => tehas_interface_auth::Site::Host(factory.clone()),
+        Site::Factory { factory } => tehas_interface_auth::Site::Factory(factory.clone()),
         Site::AnnexView { annex } => tehas_interface_auth::Site::AnnexView(annex.clone()),
     }
 }
@@ -440,7 +466,7 @@ fn held_file(site: &Site, request: &Request) -> Option<Hand> {
         // An annex view's files are the views' own, and answered ahead
         // of here since N5 ([`crate::views`]): the copy holds them, not
         // the pages crate.
-        Site::AnnexView { .. } => None,
+        Site::Factory { .. } | Site::AnnexView { .. } => None,
     }
 }
 
@@ -462,9 +488,7 @@ enum Hand {
 /// them is passed, and what is not stands with the site's pages.
 fn public_route(request: &Request) -> bool {
     let path = request.uri().path();
-    if path
-        .strip_prefix("/host/")
-        .is_some_and(|rest| !rest.is_empty())
+    if under_host(path)
         || path
             .strip_prefix("/annex/obeya/")
             .is_some_and(|rest| !rest.is_empty())
@@ -481,6 +505,12 @@ fn public_route(request: &Request) -> bool {
         (&Method::GET, ["api", factory, "messages", id]) => !factory.is_empty() && !id.is_empty(),
         _ => false,
     }
+}
+
+/// Whether `path` is one under `/host/`.
+fn under_host(path: &str) -> bool {
+    path.strip_prefix("/host/")
+        .is_some_and(|rest| !rest.is_empty())
 }
 
 /// Whether this path is a plain one: no hidden slash, dot or percent,

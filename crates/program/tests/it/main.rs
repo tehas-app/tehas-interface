@@ -23,8 +23,13 @@ use tokio::sync::{mpsc, oneshot};
 
 use tehas_interface_program::{Error, exit_code, run_from};
 
+/// The code host of every `hello` here. It is not the first one shipped, so
+/// a page that names that one has a fixed word in it.
+pub const ADAPTER: &str = "Example Forge";
+pub const ADAPTER_HOST: &str = "forge.example.org";
+
 /// The `hello` a whole release answers: a site of each kind, a factory and
-/// an annex view, the caps of the design's 2.2.
+/// an annex view.
 pub fn hello(listen: &str) -> Value {
     json!({
         "industry": "2.3.0-ui.1",
@@ -35,10 +40,12 @@ pub fn hello(listen: &str) -> Value {
             {"host": "industry.example", "site": "landing"},
             {"host": "chat.example", "site": "chat"},
             {"host": "acme-host.example", "site": "host", "factory": "acme"},
+            {"host": "acme.example", "site": "factory", "factory": "acme"},
             {"host": "green-view.example", "site": "annex-view", "annex": "green"},
         ],
         "factories": ["acme"],
-        "limits": {"say_body_max": 27_000_000_u64},
+        "milestones": ["acme"],
+        "adapter": {"label": ADAPTER, "web_host": ADAPTER_HOST},
     })
 }
 

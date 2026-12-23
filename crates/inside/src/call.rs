@@ -1,9 +1,9 @@
-//! What the program sends with a call, as far as these endpoints take it
-//! (the design's 2.3). Endpoints 1 to 8, 30 and 32 carry no person and no
-//! window (the design's 2.4): those arrive with the calls of N2b, which
-//! grow this bag. What every call carries is the request id, "made when
-//! absent".
+//! What the program sends with a call (the design's 2.3): the request id
+//! with every call, "made when absent", and the person and the window with
+//! the calls the design's 2.4 names them for. A person or a window in the
+//! bag of any other call is not sent.
 
+use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -16,6 +16,14 @@ pub struct Call {
     /// 2.3). A call that came in through the people's listener brings the
     /// id its log knows it by, so the two logs name one request.
     pub request_id: Option<String>,
+    /// Who the call is for, sent as `x-industry-person`. None, nobody is
+    /// signed in: a read goes with no such header, since the pages of a
+    /// public repository are open to all.
+    pub person: Option<PersonHandle>,
+    /// The window that asks, sent as `x-industry-viewer`: the id a page
+    /// makes for itself. It names a window, never a person, and industry
+    /// checks its shape.
+    pub window: Option<String>,
 }
 
 impl Call {
@@ -28,7 +36,44 @@ impl Call {
     pub fn with_request_id(request_id: impl Into<String>) -> Call {
         Call {
             request_id: Some(request_id.into()),
+            ..Call::default()
         }
+    }
+
+    /// The same call, for `person`.
+    pub fn person(mut self, person: PersonHandle) -> Call {
+        self.person = Some(person);
+        self
+    }
+
+    /// The same call, from `window`.
+    pub fn window(mut self, window: impl Into<String>) -> Call {
+        self.window = Some(window.into());
+        self
+    }
+}
+
+/// The random handle industry gave for a person at sign-in (the design's
+/// 3.2). Whoever sends it acts as that person, so it is never printed:
+/// `Debug` shows `PersonHandle(..)`, and there is no `Display`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PersonHandle(String);
+
+impl PersonHandle {
+    /// Holds `handle`.
+    pub fn new(handle: impl Into<String>) -> PersonHandle {
+        PersonHandle(handle.into())
+    }
+
+    /// The handle, for the one place that sends it.
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for PersonHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PersonHandle(..)")
     }
 }
 

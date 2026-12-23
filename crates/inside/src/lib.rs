@@ -5,11 +5,9 @@
 //! design's 2.6: what passes to the page as a problem, what ends every
 //! session, and what is the quiet of an industry that is not answering.
 //!
-//! Here are the endpoints ticket #105 takes: 1 to 8, 30 and 32 — the
-//! start, the public documents, the reads the pages are drawn from, the
-//! annexes, and the byte-for-byte public family. Endpoints 9 to 29 and 31,
-//! with the person, the window, the streamed bodies and the second of the
-//! replayed streams, come with N2b.
+//! Here are the reads, 1 to 17 (7 is unused), with the annexes, 30, and
+//! the byte-for-byte public family, 32. The writes, the people's calls and
+//! the door's, 18 to 29 and 31, are the rest of N2b (ticket #106).
 //!
 //! The client holds no clock: the waiting on a call, as on a stream, is
 //! the caller's — the program holds the request to the caps and the
@@ -81,9 +79,9 @@ impl hyper::body::Body for CallBody {
     }
 }
 
-pub use crate::call::Call;
-pub use crate::client::Inside;
+pub use crate::call::{Call, PersonHandle};
+pub use crate::client::{Inside, Start, UsageRead};
 pub use crate::connect::UiConnector;
 pub use crate::error::Error;
-pub use crate::live::{Event, Live};
+pub use crate::live::{Event, Events, Live};
 pub use crate::public::{PublicBody, PublicRequest, PublicResponse};

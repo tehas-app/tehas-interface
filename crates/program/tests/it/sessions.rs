@@ -311,7 +311,7 @@ async fn a_personless_page_on_the_landing_answers_the_sign_in_page() {
     assert_eq!(got.status, 200, "{}", got.body);
     assert_eq!(got.header("content-type"), Some("text/html; charset=utf-8"));
     assert!(
-        got.body.contains("Sign in with GitHub"),
+        got.body.contains("Sign in with Example Forge"),
         "the page says how to sign in: {}",
         got.body
     );
@@ -529,7 +529,7 @@ async fn sign_out_ends_the_session_and_the_same_cookie_meets_the_gate_again() {
         .get("industry.example", "/", &[("cookie", &landing)])
         .await;
     assert!(
-        got.body.contains("Sign in with GitHub"),
+        got.body.contains("Sign in with Example Forge"),
         "the landing cookie is nobody again: {}",
         got.body
     );
@@ -629,6 +629,16 @@ async fn a_signed_out_answer_ends_every_session_of_that_login() {
         "the second person's sessions stand too: {}",
         got.body
     );
+    // A factory's own site reads no session, whatever cookie comes: the
+    // same answer there ends nothing.
+    let got = seated
+        .get("acme.example", "/host/quiet.json", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 401, "the route's own 401: {}", got.body);
+    let got = seated
+        .get("industry.example", "/", &[("cookie", &one)])
+        .await;
+    assert_eq!(got.status, 200, "nobody rode there: {}", got.body);
     // The person's own call: they rode on it, the provider let go, and
     // the answer still carries back as industry wrote it.
     let got = seated
@@ -643,7 +653,7 @@ async fn a_signed_out_answer_ends_every_session_of_that_login() {
         .get("industry.example", "/", &[("cookie", &one)])
         .await;
     assert!(
-        got.body.contains("Sign in with GitHub"),
+        got.body.contains("Sign in with Example Forge"),
         "the landing cookie ended with the login: {}",
         got.body
     );

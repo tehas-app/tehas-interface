@@ -43,7 +43,7 @@ use bytes::Bytes;
 use hyper::body::Frame;
 use tokio::sync::mpsc;
 
-use tehas_interface_inside::{Call, Error as InsideError, Live};
+use tehas_interface_inside::{Call, Error as InsideError, Live, UsageRead};
 use tehas_interface_model::activity::Kept as ActivityKept;
 use tehas_interface_model::usage::{Book, LiveLine, Usage};
 use tehas_interface_model::{Known, TicketLinks};
@@ -182,7 +182,9 @@ pub(crate) async fn dispatch(
         // The provider no longer takes this person's credential: the
         // login ends everywhere at once (the design's 2.6), and what the
         // person meets is what the site answers for nobody now.
-        Err(InsideError::SignedOut) => crate::serve::ended(state, site, login.as_deref(), &request),
+        Err(InsideError::SignedOut { .. }) => {
+            crate::serve::ended(state, site, login.as_deref(), &request)
+        }
         // A read that has no other word to say is the one quiet line.
         Err(_) => crate::serve::quiet_line(),
     }
@@ -214,7 +216,7 @@ async fn landing(
             acts: Some(acts),
             failed: None,
         },
-        Err(InsideError::SignedOut) => return Err(InsideError::SignedOut),
+        Err(out @ InsideError::SignedOut { .. }) => return Err(out),
         Err(why) => ActivityKept {
             acts: None,
             failed: Some(why.to_string()),
@@ -223,7 +225,7 @@ async fn landing(
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
     let line = ok(line)?;
     let plugins = plugin_views(state, login).await;
-    let shell = bar(&known, path, login, &plugins);
+    let shell = bar(state, path, login, &plugins);
     let policy = shell_policy(&shell);
     let opts = pages::Landing {
         now,
@@ -237,53 +239,49 @@ async fn landing(
         obeya: None,
         shell: Some(shell),
     };
-    // The chat tabs are the factories, as industry's board's tabs are:
-    // the names ride as they are, whether or not `hello` names a chat
-    // site (the board passes its tabs as it holds them).
-    let chat: Vec<String> = known.factories.iter().cloned().collect();
     Ok(page_under(
         &policy,
-        pages::landing(status.as_ref(), &known, &chat, &opts),
+        // The chat links are the factories with a chat, as industry's
+        // board's tabs are, not every known one.
+        pages::landing(status.as_ref(), &known, &state.factories, &opts),
     ))
 }
 
 /// The room's stub (industry's `h_room`): the shell over the pages
 /// crate's stub page, which is plain and not available until the view of
-/// #2103 replaces it. The bar's factory entries ride on `known`.
+/// #2103 replaces it.
 async fn room(
     state: &Arc<State>,
     path: &str,
     login: Option<&str>,
 ) -> Result<Response, InsideError> {
-    let known = ok(state.inside.known(&Call::none()).await)?.unwrap_or_default();
     let plugins = plugin_views(state, login).await;
-    let shell = bar(&known, path, login, &plugins);
+    let shell = bar(state, path, login, &plugins);
     Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
 }
 
 /// What `/usage.json` answers (industry's `usage_json`): when the gate's
 /// answer was made and how long ago it was read, and the panel drawn from
-/// it, which the page swaps in. The program has just read the answer, so
-/// its age is nil; and none of the answer's rows ride, as none may
+/// it, which the page swaps in. The age is the one industry's answer names,
+/// nil where it names none; and none of the answer's rows ride, as none may
 /// (#1132).
 async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
     let (read, body) = usage_draw(state, state.inside.usage(&Call::none()).await, |panel| {
         usage::body(panel)
     })?;
     let mut out = serde_json::Map::new();
-    if let Some(u) = read.as_ref() {
-        let a = u.answer();
+    if let Some(read) = read.as_ref() {
+        let a = read.usage.answer();
         out.insert("at".to_owned(), serde_json::json!(a.at));
         out.insert("live_at".to_owned(), serde_json::json!(a.live_at));
         out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
         out.insert("unreadable".to_owned(), serde_json::json!(a.unreadable));
     }
-    // The age of the read the file answers with: nil for one just read,
-    // and nothing at all where there is no read, as industry's file
-    // gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.
+    // The age of the read the file answers with, and nothing at all where
+    // there is no read, as industry's file gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.
     out.insert(
         "age_seconds".to_owned(),
-        serde_json::json!(read.as_ref().map(|_| 0)),
+        serde_json::json!(read.as_ref().map(age)),
     );
     out.insert("panel".to_owned(), serde_json::json!(body));
     Ok(json_answer(&serde_json::Value::Object(out)))
@@ -291,9 +289,8 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
 
 /// A factory's page (industry's `factory_page`): 404 for a name the
 /// settings have no factory for, and else its own page — the usage
-/// narrowed to it, and no Milestones section: the milestone setups are not among the endpoints
-/// the internal API answers yet, so the page draws as one whose factory
-/// has none (the scope call, in the report).
+/// narrowed to it, and the link to its milestones when `hello` names it
+/// among the factories that have them.
 async fn factory_page(
     state: &Arc<State>,
     path: &str,
@@ -314,10 +311,15 @@ async fn factory_page(
         usage::section,
     )?;
     let plugins = plugin_views(state, login).await;
-    let shell = bar(&known, path, login, &plugins);
+    let shell = bar(state, path, login, &plugins);
     Ok(page_under(
         &shell_policy(&shell),
-        pages::factory(&name, &section, false, Some(&shell)),
+        pages::factory(
+            &name,
+            &section,
+            state.milestones.contains(&name),
+            Some(&shell),
+        ),
     ))
 }
 
@@ -357,7 +359,9 @@ async fn live_stream(
         .inside
         .live(factory.as_deref(), last_event_id.as_deref(), &call)
         .await?;
-    let numbers = ok(state.inside.usage(&call).await)?;
+    // The blocks of a second say no age, so the stream keeps the numbers
+    // alone.
+    let numbers = ok(state.inside.usage(&call).await)?.map(|read| read.usage);
     let (tx, rx) = mpsc::channel(4);
     tokio::spawn(live_task(Arc::clone(state), factory, live, tx, numbers));
     let mut answer = Response::new(Body::new(Sse(rx)));
@@ -433,7 +437,7 @@ async fn live_task(
                 // the numbers of every following block.
                 Err(_) => {
                     if let Ok(fresh) = state.inside.usage(&call).await {
-                        numbers = Some(fresh);
+                        numbers = Some(fresh.usage);
                     }
                     None
                 }
@@ -500,22 +504,22 @@ fn second_block(
 /// got no answer. A read that says the credential is gone says so.
 fn usage_draw<T>(
     state: &State,
-    read: Result<Usage, InsideError>,
+    read: Result<UsageRead, InsideError>,
     then: impl FnOnce(&usage::Panel<'_>) -> T,
-) -> Result<(Option<Usage>, T), InsideError> {
+) -> Result<(Option<UsageRead>, T), InsideError> {
     match read {
         Ok(read) => {
-            let book = state.keep_colours(&read);
+            let book = state.keep_colours(&read.usage);
             let drawn = then(&usage::Panel::Read {
-                usage: &read,
+                usage: &read.usage,
                 book: &book,
-                age: 0,
+                age: age(&read),
                 failed: false,
                 live: None,
             });
             Ok((Some(read), drawn))
         }
-        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(out @ InsideError::SignedOut { .. }) => Err(out),
         Err(_) => Ok((None, then(&usage::Panel::Unavailable))),
     }
 }
@@ -528,7 +532,7 @@ fn usage_draw<T>(
 fn factory_draw<T>(
     state: &State,
     factory: &str,
-    read: Result<Usage, InsideError>,
+    read: Result<UsageRead, InsideError>,
     then: impl FnOnce(&usage::Panel<'_>) -> T,
 ) -> Result<T, InsideError> {
     match read {
@@ -537,19 +541,25 @@ fn factory_draw<T>(
             // and no more: what a factory's page shows never writes
             // back, as industry's `factory_view` keeps nothing.
             let mut book = state.colours();
-            let narrowed = read.narrow(factory);
+            let narrowed = read.usage.narrow(factory);
             usage::keep_colours(&mut book, &narrowed);
             Ok(then(&usage::Panel::Read {
                 usage: &narrowed,
                 book: &book,
-                age: 0,
+                age: age(&read),
                 failed: false,
                 live: None,
             }))
         }
-        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(out @ InsideError::SignedOut { .. }) => Err(out),
         Err(_) => Ok(then(&usage::Panel::Unavailable)),
     }
+}
+
+/// How long ago industry read the answer, in seconds: what the panel says of
+/// it. An answer that does not say is one just read.
+fn age(read: &UsageRead) -> i64 {
+    read.age.map_or(0, |s| i64::try_from(s).unwrap_or(i64::MAX))
 }
 
 /// Where a page's tickets link: the shell's ticket page on the landing
@@ -583,9 +593,10 @@ async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView
 /// The shell's bar over the unit's pages (industry's `shell_bar`, over
 /// its `shell_entries`, in this unit's slice of the core menu and its
 /// order): Industry, Sign in while no one is signed in, Chat always, one
-/// entry per factory once someone is signed in and labelled by the
-/// factory's own name, and Room. Then the plugin views the bar may frame
-/// (N5), each by its own number, labelled by its plugin — the id follows
+/// entry per factory with a chat once someone is signed in and labelled by
+/// the factory's own name, Room, and then Releases for each of those
+/// factories that has milestones, by the factory's name too where several
+/// have them. Then the plugin views the bar may frame (N5), each by its own number, labelled by its plugin — the id follows
 /// where a plugin has several views — and framing on its annex's view
 /// site. The Releases claims of the kept lists draw nothing yet: they
 /// are N3b's. The core menu's own numbers belong to the full port of
@@ -593,22 +604,34 @@ async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView
 /// program's, the core's run keeps its own order and the views follow
 /// it, ordered among themselves as industry's sort of them orders them
 /// — order, annex, then the plugin before its view's id.
-fn bar(known: &Known, path: &str, login: Option<&str>, views: &[PluginView]) -> pages::Shell {
-    let mut menu: Vec<(&str, String)> = vec![("Industry", "/".to_owned())];
+fn bar(state: &State, path: &str, login: Option<&str>, views: &[PluginView]) -> pages::Shell {
+    let mut menu = vec![("Industry".to_owned(), "/".to_owned())];
     if login.is_none() {
-        menu.push(("Sign in", "/signin".to_owned()));
+        menu.push(("Sign in".to_owned(), "/signin".to_owned()));
     }
-    menu.push(("Chat", "/chat".to_owned()));
+    menu.push(("Chat".to_owned(), "/chat".to_owned()));
     if login.is_some() {
-        for factory in &known.factories {
-            menu.push((factory.as_str(), format!("/factory/{factory}")));
+        for factory in &state.factories {
+            menu.push((factory.clone(), format!("/factory/{factory}")));
         }
     }
-    menu.push(("Room", "/room".to_owned()));
+    menu.push(("Room".to_owned(), "/room".to_owned()));
+    if login.is_some() {
+        let having = |f: &&String| state.milestones.contains(*f);
+        let several = state.factories.iter().filter(having).count() > 1;
+        for factory in state.factories.iter().filter(having) {
+            let label = if several {
+                format!("{factory} · Releases")
+            } else {
+                "Releases".to_owned()
+            };
+            menu.push((label, format!("/factory/{factory}/releases")));
+        }
+    }
     let mut entries: Vec<pages::MenuEntry> = menu
         .into_iter()
         .map(|(label, href)| pages::MenuEntry {
-            label: label.to_owned(),
+            label,
             current: path == href,
             href,
             view: None,
@@ -660,7 +683,7 @@ fn bar(known: &Known, path: &str, login: Option<&str>, views: &[PluginView]) -> 
 async fn known_or_quiet(state: &Arc<State>) -> Result<Known, InsideError> {
     match state.inside.known(&Call::none()).await {
         Ok(known) => Ok(known),
-        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(out @ InsideError::SignedOut { .. }) => Err(out),
         Err(_) => Err(InsideError::Quiet("5 known".to_owned())),
     }
 }
@@ -671,7 +694,7 @@ async fn known_or_quiet(state: &Arc<State>) -> Result<Known, InsideError> {
 fn ok<T>(read: Result<T, InsideError>) -> Result<Option<T>, InsideError> {
     match read {
         Ok(value) => Ok(Some(value)),
-        Err(InsideError::SignedOut) => Err(InsideError::SignedOut),
+        Err(out @ InsideError::SignedOut { .. }) => Err(out),
         Err(_) => Ok(None),
     }
 }
@@ -803,7 +826,7 @@ fn call_path(path: &str) -> bool {
 /// What the site answers for a path no route of it takes: a call path's
 /// plain 404 said as a problem, and a page's plain one (industry's
 /// `fallback` over its `dispatch`).
-fn not_found_of(path: &str) -> Response {
+pub(crate) fn not_found_of(path: &str) -> Response {
     if call_path(path) {
         not_found_problem()
     } else {

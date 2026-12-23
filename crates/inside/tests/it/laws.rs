@@ -102,6 +102,7 @@ async fn a_problem_passes_to_the_page_with_its_shape() {
                 kind,
                 title,
                 detail,
+                body: _,
             } = &e
             else {
                 unreachable!("matched above")
@@ -132,7 +133,10 @@ async fn the_signed_out_answer_ends_the_sessions() {
         ),
     );
     match caller(&fake).activity(&Call::none()).await {
-        Err(Error::SignedOut) => {}
+        Err(Error::SignedOut { body }) => {
+            let body = String::from_utf8_lossy(&body);
+            assert!(body.contains("no longer takes"), "industry's words: {body}");
+        }
         other => panic!("signed-out is its own answer, not {other:?}"),
     }
 }

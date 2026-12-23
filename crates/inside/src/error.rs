@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+use bytes::Bytes;
 use hyper::StatusCode;
 
 /// Why a call did not answer with its model.
@@ -14,12 +15,18 @@ pub enum Error {
     /// the call died before an answer, or industry answered 5xx — 503
     /// among them (the design's 2.6). The page is then drawn plain, with
     /// this line, and sign-in is never blocked by it (UI layer rule 4).
+    /// One 503 is told apart: on the reads whose answers go through as
+    /// industry wrote them (9 to 17), a 503 that says why in JSON is a
+    /// [`Problem`](Error::Problem), since a page's script reads it.
     Quiet(String),
     /// A 401 of the type `signed-out`: the provider no longer takes the
     /// person's credential. The program ends every session of that login
     /// on every site, as industry's `end_login` does today, and industry
     /// drops the handle (the design's 2.6).
-    SignedOut,
+    SignedOut {
+        /// The refusal as industry wrote it.
+        body: Bytes,
+    },
     /// An answer to pass to the page as it came: 403, 404, 409, 423 (the
     /// control lock) and 429 above all (the design's 2.6). The fields are
     /// the problem's, as read when they read; `kind` is the last word of
@@ -29,6 +36,8 @@ pub enum Error {
         kind: Option<String>,
         title: Option<String>,
         detail: Option<String>,
+        /// The refusal as industry wrote it, for a caller that passes it on.
+        body: Bytes,
     },
     /// Industry answered, but not with what the endpoint answers: a body
     /// that does not read as the model, or a stream that is not a stream.
@@ -48,12 +57,13 @@ impl fmt::Display for Error {
             // The line the plain page says beside its empty panels; the
             // tests hold the reason of each quiet answer apart.
             Error::Quiet(why) => write!(f, "industry is not answering: {why}"),
-            Error::SignedOut => write!(f, "the provider no longer takes this credential"),
+            Error::SignedOut { .. } => write!(f, "the provider no longer takes this credential"),
             Error::Problem {
                 status,
                 kind,
                 title,
                 detail,
+                body: _,
             } => {
                 write!(f, "industry answered {status}")?;
                 if let Some(kind) = kind {
@@ -79,8 +89,8 @@ impl std::error::Error for Error {}
 /// design's 2.6). A body that is not a problem still passes as a Problem
 /// with only its status: an answer from a stranger is passed to the page
 /// as it came, never dropped.
-pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> Error {
-    let value: Option<serde_json::Value> = serde_json::from_slice(body).ok();
+pub(crate) fn from_answer(status: StatusCode, body: Bytes) -> Error {
+    let value: Option<serde_json::Value> = serde_json::from_slice(&body).ok();
     let field = |name: &str| {
         value
             .as_ref()
@@ -93,12 +103,14 @@ pub(crate) fn from_answer(status: StatusCode, body: &[u8]) -> Error {
         None => t,
     });
     if status == StatusCode::UNAUTHORIZED && kind.as_deref() == Some("signed-out") {
-        return Error::SignedOut;
+        return Error::SignedOut { body };
     }
+    let (title, detail) = (field("title"), field("detail"));
     Error::Problem {
         status,
         kind,
-        title: field("title"),
-        detail: field("detail"),
+        title,
+        detail,
+        body,
     }
 }

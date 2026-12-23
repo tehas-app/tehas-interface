@@ -18,6 +18,12 @@ pub enum Site {
         /// The factory the host names.
         factory: String,
     },
+    /// `<factory>.<domain>`: one factory's own site, its dashboard. Only
+    /// `/host/` of it is this listener's, and it holds no session.
+    Factory {
+        /// The factory.
+        factory: String,
+    },
     /// `<annex>-view.<domain>`: one annex's own view site (N5).
     AnnexView {
         /// The annex.
@@ -66,6 +72,9 @@ fn site_of(site: &OriginSite) -> Site {
         OriginSite::Landing => Site::Landing,
         OriginSite::Chat => Site::Chat,
         OriginSite::Host { factory } => Site::Host {
+            factory: factory.clone(),
+        },
+        OriginSite::Factory { factory } => Site::Factory {
             factory: factory.clone(),
         },
         OriginSite::AnnexView { annex } => Site::AnnexView {

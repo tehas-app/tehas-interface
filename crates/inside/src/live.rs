@@ -52,6 +52,9 @@ pub struct Live {
     /// The events framed and not yet taken.
     ready: VecDeque<Event>,
     ended: bool,
+    /// Whether an event with no blank line after it is dropped at the end
+    /// of the stream.
+    whole_only: bool,
 }
 
 impl Live {
@@ -68,6 +71,7 @@ impl Live {
             lines: Vec::new(),
             ready: VecDeque::new(),
             ended: false,
+            whole_only: false,
         }
     }
 
@@ -78,6 +82,9 @@ impl Live {
         loop {
             if let Some(event) = self.ready.pop_front() {
                 return Ok(Some(event));
+            }
+            if self.ended && self.whole_only {
+                return Ok(None);
             }
             if self.ended {
                 // A final event with no blank line after it — the stream
@@ -186,6 +193,48 @@ impl Live {
             event: event.unwrap_or_else(|| "message".to_owned()),
             data: data.join("\n"),
         })
+    }
+}
+
+/// A stream of the chat's or of a ticket's, event by event (endpoints 13
+/// and 15). What the events say is for the page's script, so they go on as
+/// they came. Two things differ from [`Live`], since the next stream starts
+/// from the last id:
+///
+/// - an event the stream broke off in is not handed on. Its id would tell
+///   industry that the page has it, and the rest of it would never come;
+/// - the last id is kept.
+#[derive(Debug)]
+pub struct Events {
+    live: Live,
+    last_id: Option<String>,
+}
+
+impl Events {
+    pub(crate) fn new(body: Incoming, last_event_id: Option<&str>) -> Events {
+        Events {
+            live: Live {
+                whole_only: true,
+                ..Live::new(body)
+            },
+            last_id: last_event_id.filter(|id| !id.is_empty()).map(str::to_owned),
+        }
+    }
+
+    /// The next event, None when the stream ended, or quiet when it broke.
+    pub async fn next(&mut self) -> Result<Option<Event>, Error> {
+        let event = self.live.next().await?;
+        if let Some(id) = event.as_ref().and_then(|e| e.id.as_ref()) {
+            self.last_id = Some(id.clone());
+        }
+        Ok(event)
+    }
+
+    /// The id of the last event handed on that had one, or the one the
+    /// stream was opened with: the `last-event-id` the next stream goes on
+    /// from.
+    pub fn last_id(&self) -> Option<&str> {
+        self.last_id.as_deref()
     }
 }
 
