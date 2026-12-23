@@ -28,6 +28,7 @@
 
 mod chat;
 mod chat_presses;
+mod data;
 mod front;
 mod plans;
 mod tickets;
@@ -1060,13 +1061,13 @@ fn unless_held(if_none_match: Option<&HeaderValue>, answer: Response) -> Respons
 
 /// An answer with the workshop's headers (industry's `kit`): checked
 /// before each use, never sniffed.
-fn answered(status: StatusCode, kind: &str, body: String) -> Response {
+fn answered(status: StatusCode, kind: &str, body: impl Into<Body>) -> Response {
     Response::builder()
         .status(status)
         .header(CONTENT_TYPE, kind)
         .header(CACHE_CONTROL, "no-cache")
         .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Body::from(body))
+        .body(body.into())
         .unwrap_or_else(|_| crate::serve::quiet_line())
 }
 

@@ -1,10 +1,84 @@
-//! A factory's milestones and releases: the pages, their data and the presses. They wait (tehas-app/tehas-interface#108).
+//! A factory's milestones and releases: the two pages and their data. The
+//! presses wait (tehas-app/tehas-interface#108).
+//!
+//! The gate has asked who may read the factory's repository. A name that is no
+//! factory with milestones, by `hello`, is 404 on each path, and industry is not
+//! asked about it.
+
+use std::sync::Arc;
 
 use axum::response::Response;
 
-use super::{Asked, InsideError};
-use crate::serve::pages_not_served;
+use tehas_interface_auth::Session;
+use tehas_interface_inside::Call;
+use tehas_interface_pages::pages;
+use tehas_interface_pages::routes::Handler;
 
-pub(super) async fn answer(_: Asked<'_>, _: Vec<String>) -> Result<Response, InsideError> {
-    Ok(pages_not_served())
+use super::data::as_written;
+use super::{
+    Asked, InsideError, POLICY, bar, login_of, not_found_of, ok, page_under, plugin_views,
+    shell_policy, ticket_links,
+};
+use crate::serve::{State, pages_not_served};
+use crate::sessions::call_for;
+use crate::sites::{Site, address_of};
+
+pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Response, InsideError> {
+    let state = asked.state;
+    let path = asked.request.uri().path();
+    let factory = binds.first().filter(|f| state.milestones.contains(*f));
+    let Some(factory) = factory else {
+        return Ok(not_found_of(path));
+    };
+    let person = asked.session.as_ref().map(|s| &s.person);
+    let call = person.map_or_else(Call::none, call_for);
+    match asked.handler {
+        Handler::MilestonesPage => milestones(state, path, asked.session.as_ref(), factory).await,
+        Handler::ReleasesPage => releases(state, path, factory).await,
+        Handler::MilestonesJson => as_written(state.inside.milestones(factory, &call).await),
+        Handler::ReleasesJson => as_written(state.inside.releases(factory, &call).await),
+        _ => Ok(pages_not_served()),
+    }
+}
+
+/// The Milestones view. Its script draws it from the data beside it.
+async fn milestones(
+    state: &Arc<State>,
+    path: &str,
+    session: Option<&Session>,
+    factory: &str,
+) -> Result<Response, InsideError> {
+    let tickets = tickets_of(state, factory).await?;
+    // The gate found out just now that this person may read this one.
+    let plugins = plugin_views(state, session, Some(factory)).await?;
+    let shell = bar(state, path, login_of(session), &plugins);
+    Ok(page_under(
+        &shell_policy(&shell),
+        pages::milestones(factory, tickets.as_deref(), Some(&shell)),
+    ))
+}
+
+/// The Releases view, which the factory's dashboard frames and nobody else may.
+/// The dashboard has a bar of its own, so this has none, and it names nobody.
+async fn releases(state: &Arc<State>, path: &str, factory: &str) -> Result<Response, InsideError> {
+    let dashboard = Site::Factory {
+        factory: factory.to_owned(),
+    };
+    let Some(dashboard) = address_of(&state.origins, &dashboard) else {
+        return Ok(not_found_of(path));
+    };
+    let framed = format!("frame-ancestors {dashboard}");
+    let policy = POLICY.replace("frame-ancestors 'none'", &framed);
+    let tickets = tickets_of(state, factory).await?;
+    Ok(page_under(
+        &policy,
+        pages::releases(factory, tickets.as_deref(), None),
+    ))
+}
+
+/// Where the factory's tickets open. Without an answer of which repositories
+/// there are, the page is drawn and has no such address.
+async fn tickets_of(state: &Arc<State>, factory: &str) -> Result<Option<String>, InsideError> {
+    let known = ok(state.inside.known(&Call::none()).await)?.unwrap_or_default();
+    Ok(ticket_links(state, &known).base(factory))
 }
