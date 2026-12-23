@@ -162,7 +162,26 @@ new secret, and a port).
 
 The program strips every `x-industry-*` header a browser sends before it
 adds its own. On industry's public routes (2.5) it strips only
-`x-industry-person` and `x-industry-viewer`; the rest belong to the callers.
+`x-industry-person`, `x-industry-viewer` and `x-industry-login`; the rest belong
+to the callers.
+
+**The page's person** goes no further than the program. A press goes with the
+session the browser has at that moment, which is another person's after a
+change in another tab. So each press of a page names in `x-industry-login` whom
+the page was drawn for (tehas-app/tehas-interface#149). The program compares it
+with the session's login, whatever the letters' case, once, for every request
+that is no read, before anything is done for it:
+
+- When they differ it answers 409, in the words of industry's own check, which
+  the page shows. Nothing is asked of industry.
+- A press without the header is taken as before, and so is one with no session,
+  which the gate answers. The header is no sign-in and gives no right.
+- `/auth/` is left alone, and `/annex/`, where the person is in the annex's
+  session. Under `/relay/` the 409 carries `x-industry-relay: refused`, so a
+  framed view hears that its press was refused and no more; the page around it
+  shows the sentence.
+- It is passed on to nobody: not with a call, not on a public route, to no
+  annex, and it is in no log.
 
 ### 2.4 The endpoints
 
