@@ -35,6 +35,8 @@
 //! - a plugin's view is framed with a `sandbox` of `allow-scripts` alone, so
 //!   that its origin is opaque: no `allow-same-origin`, no forms, no pop-ups
 //!   and no navigation of the page around it;
+//! - a view whose [`view_lists::PluginView::page`] is set is linked to its
+//!   own page, `/v/<annex>/<view>`, and never framed in the bar;
 //! - a page that frames a [`view_lists::PluginView`] names
 //!   [`annex_view::scope`] of it in its `frame-src`, and no more than that;
 //! - the origins given to [`annex_view::site`] are origins and nothing more.

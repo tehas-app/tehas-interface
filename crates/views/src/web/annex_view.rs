@@ -32,8 +32,8 @@
 //! annex this industry does not serve, one off or removed when the
 //! workshop started, a copy of a release the clone's pin moved away from,
 //! a clone that cannot be read, a path that is not plain, a path not in the index, a digest that does not match, a
-//! link, a type not listed: 404, with the one body every other unknown
-//! path has.
+//! link, a type not listed, a file larger than [`LARGEST`]: 404, with the
+//! one body every other unknown path has.
 //!
 //! Each file is served at `/plugin/<name>/<path>` and under its version,
 //! `/_v/<version>/plugin/<name>/<path>` (#2582), the scheme the factory's
@@ -103,6 +103,13 @@ const KEPT: &str = "public, max-age=31536000, immutable";
 /// A page, a plain path and a redirect: never kept (#2582).
 const NOT_KEPT: &str = "no-store";
 
+/// The most bytes the site reads of one file of a copy, its set or an
+/// index (#2557). Every serve reads and hashes the file it answers with,
+/// so this bounds the cost of one; a larger file is refused, with its
+/// reason in the log, and never read whole. The reading is the
+/// supplier's, behind [`Vouched`], and so is this limit.
+pub const LARGEST: u64 = 16 * 1024 * 1024;
+
 /// The annex of the registry whose view site `first`, a host's first
 /// label, names: `<annex>-view` (`VIEW_LABEL`).
 pub fn annex_of(registry: &dyn Registry, first: &str) -> Option<String> {
@@ -148,12 +155,28 @@ pub(crate) fn version(
     plugin: &str,
 ) -> Option<String> {
     let set = set_of(views, annex, pinned)?;
-    let digest = set.digest(plugin)?;
+    versioned(set.digest(plugin)?).map(str::to_owned)
+}
+
+/// Whether some plugin of `annex`'s copy in `views` is served under
+/// `version` while the set beside it names `pinned`: what a page framed
+/// from that version may still call (#2586).
+pub fn serves_version(views: &dyn Vouched, pinned: &str, annex: &str, version: &str) -> bool {
+    set_of(views, annex, pinned).is_some_and(|set| {
+        set.plugins
+            .iter()
+            .any(|p| versioned(&p.package_sha256) == Some(version))
+    })
+}
+
+/// The version a plugin whose package digest is `digest` is served
+/// under: its first 16 hex digits, or None when the digest is not one.
+fn versioned(digest: &str) -> Option<&str> {
     let hex = digest.len() == 64
         && digest
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    hex.then(|| digest[..16].to_owned())
+    hex.then(|| &digest[..16])
 }
 
 /// What the site is asked: the method, the raw path and query as they
@@ -960,6 +983,29 @@ mod tests {
         assert_eq!(header(&r, header::CACHE_CONTROL), Some("no-store"));
         assert!(r.headers().get(header::ETAG).is_none());
         assert_eq!(body(r).await, SCRIPT);
+    }
+
+    /// The version a view was framed at is one the annex still serves only
+    /// while the set beside the copy names the pin and a plugin of that
+    /// digest (#2586).
+    #[test]
+    fn a_version_is_served_only_as_the_set_and_the_pin_name_it() {
+        let d = testing::TestDir::new("workshop-annex-view-serves");
+        let copy = copy_in(d.path());
+        let views = d.path().to_path_buf();
+        let v = version_of(&copy);
+        let serves = |pinned: &str, annex: &str, v: &str| serves_version(&views, pinned, annex, v);
+        assert!(serves(PINNED, ANNEX, &v));
+        for other in ["", "_", &v[..15], &v.to_ascii_uppercase(), "0000000000000000"] {
+            assert!(!serves(PINNED, ANNEX, other), "{other:?}");
+        }
+        assert!(!serves("v0.0.1", ANNEX, &v), "another pin");
+        assert!(!serves(PINNED, "other", &v), "another annex");
+        // A digest that is none serves no version, whatever it begins with.
+        let set = std::fs::read_to_string(beside(&copy)).unwrap();
+        let digest = set.split(&v).nth(1).unwrap()[..48].to_owned();
+        std::fs::write(beside(&copy), set.replace(&digest, "")).unwrap();
+        assert!(!serves(PINNED, ANNEX, &v), "a digest cut short");
     }
 
     /// A version that is not the set's for the plugin is the one refusal,

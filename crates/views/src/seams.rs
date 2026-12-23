@@ -46,6 +46,9 @@ pub trait Registry: Send + Sync {
 ///   not a folder on the way nor the file. Each is looked at without
 ///   following it, a folder must be a folder and the file a regular file,
 ///   and anything else is None;
+/// - no file larger than [`LARGEST`](crate::annex_view::LARGEST) is read
+///   whole: it is None, also when it grows while it is read, and the log
+///   says why;
 /// - the pin is read when it is asked, not kept from the start, and is None
 ///   whenever it cannot be read.
 ///
