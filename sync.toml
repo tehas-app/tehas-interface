@@ -485,7 +485,8 @@ reason = "written here: the wiring of the four pieces; industry's lib.rs holds t
 industry = "crates/site/src/markdown.rs"
 here = "crates/site/src/markdown.rs"
 sha256 = "530d359f5e10c6dac28dbb075d4fee4a626c0eef94bb725a0308dfac13c936ca"
-mode = "verbatim"
+mode = "edited"
+reason = "the module's comment no longer names the assistant's answers, nothing else (tehas-app/tehas-industry#3129)"
 
 [[file]]
 industry = "crates/workshop/src/usage.rs"
@@ -527,7 +528,7 @@ industry = "prototype/index.html"
 here = "prototype/index.html"
 sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
 mode = "edited"
-reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
+reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129); the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
 
 [[file]]
 industry = "prototype/oracle/kit.sha256"
@@ -631,7 +632,7 @@ industry = "prototype/oracle/scenarios.js"
 here = "prototype/oracle/scenarios.js"
 sha256 = "642a6e1caa09e4b17300ba8172dbc5c6d2be83f30da44c420cec915e2cc60ff3"
 mode = "edited"
-reason = "the checks of the achievements panel left out of three scenarios, nothing else (tehas-app/tehas-industry#3128)"
+reason = "the checks of the achievements panel left out of three scenarios (tehas-app/tehas-industry#3128), and a ticket's activity and logbook box checked in place of its chat (tehas-app/tehas-industry#3129), nothing else"
 
 # The pages crate (A5): the moving half of industry's workshop pages code.
 [[file]]
@@ -738,13 +739,14 @@ mode = "verbatim"
 industry = "crates/workshop/assets/industry-ticket.model.js"
 here = "crates/pages/assets/industry-ticket.model.js"
 sha256 = "5b81d57cadff3aec75fd860c0674d44ca9f9725cca548bf493ac5b22837d2f80"
-mode = "verbatim"
+mode = "edited"
+reason = "the file rules, a file's size and the Send word of the ticket's chat are out, and what the logbook's box may send is in (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.render.js"
 here = "crates/pages/assets/industry-ticket.render.js"
 sha256 = "86aa4476519fb31070ff09de6e362a4d2f2f05afe925f8bda79dc695392fe6c1"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.wire.js"
 here = "crates/pages/assets/industry-ticket.wire.js"
@@ -821,29 +823,32 @@ reason = "industry v2.1.1's rules of a view opened as a page, ported ahead of th
 industry = "crates/workshop/assets/ticket.css"
 here = "crates/pages/assets/ticket.css"
 sha256 = "5ee00acc3796607cf2a540c8e76447c382ea249f2f7636dccdf20da3a42ede83"
-mode = "verbatim"
+mode = "edited"
+reason = "the rules of the ticket's chat are out, and the logbook's box has its layout (tehas-app/tehas-industry#3129); crates/pages/tests/recorded/ticket_css.rs names each line"
 [[file]]
 industry = "crates/workshop/assets/ticket.html"
 here = "crates/pages/assets/ticket.html"
 sha256 = "c4463378fd85e1890d0092b072008f816930cee33875bb57944f46f44e8ba169"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the label is handed in with pages::set_adapter where industry reads port_site::entry::label()"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the label is handed in with pages::set_adapter where industry reads port_site::entry::label(); the pane that was the chat is named Activity (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/assets/ticket.js"
 here = "crates/pages/assets/ticket.js"
 sha256 = "747fc55db49781113932f5fcd1cc227bd1c1020afb48f1b092c247eccf6a3b26"
-mode = "verbatim"
+mode = "edited"
+reason = "its first comment names the activity in place of the chat, nothing else (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/assets/ticket.parts.test.js"
 here = "crates/pages/assets/ticket.parts.test.js"
 sha256 = "9eb63eeeb43c3104dc8a4a656b4f39e7058eb21698690c588d233d9b32f4a141"
-mode = "verbatim"
+mode = "edited"
+reason = "written by tests/it/ticket_parts.rs from the renderer here, without the ticket's chat (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/assets/ticket.test.html"
 here = "crates/pages/assets/ticket.test.html"
 sha256 = "600db9bdddb6d4aa8d5aaa58fd5cddb1848810320402ebfce84e77e6448e045c"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/src/assets.rs"
 here = "crates/pages/src/assets.rs"
@@ -861,33 +866,20 @@ industry = "crates/workshop/src/pages.rs"
 here = "crates/pages/src/pages.rs"
 sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
 mode = "edited"
-reason = "interface_site and interface_model paths, ObeyaLinks and TicketLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock, landing_page, and Shell::handed with Shell::handing (F2); set_adapter, adapter_label and adapter_host over a OnceLock, the label and web host industry 2.2 reads from port_site::entry; PluginFrame's annex and view, VIEW_THEME, VIEW_LOCALE and view_page of industry v2.1.1; the achievements panel is out (tehas-app/tehas-industry#3128)"
+reason = "interface_site and interface_model paths, ObeyaLinks and TicketLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock, landing_page, and Shell::handed with Shell::handing (F2); set_adapter, adapter_label and adapter_host over a OnceLock, the label and web host industry 2.2 reads from port_site::entry; PluginFrame's annex and view, VIEW_THEME, VIEW_LOCALE and view_page of industry v2.1.1; the achievements panel is out (tehas-app/tehas-industry#3128); a comment no longer names the ticket's chat (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
 sha256 = "4c28eb1941afbc53c16b50d253cf0083354d906b514d2ff083c125c06e22fd21"
 mode = "edited"
-reason = "use paths and the module doc to the site crate, and the four constants of workshop's attach.rs (ACCEPT, FILE_MAX, FILES_MAX, FILES_TOTAL) copied byte-identical per decision 200 with their four call sites reading the local copies; the [[const]] law holds them to it; industry 2.2's item_url (v2.2.0-beta.2) in place of github_url, on the web host handed in with set_adapter by the ports' item_link rule (item_url_on), and the adapter's label in its texts"
+reason = "use paths and the module doc to the site crate; industry 2.2's item_url (v2.2.0-beta.2) in place of github_url, on the web host handed in with set_adapter by the ports' item_link rule (item_url_on), and the adapter's label in its texts; the ticket's chat is out, its message box, files and the rows of the assistant, and the logbook has a box that posts a comment, of at most LOG_MAX characters, which the [[const]] law holds to web.rs (tehas-app/tehas-industry#3129)"
 
-# The four attach limits ticket_parts.rs carries by hand (decision 200):
-# the law of the check compares each block, docs and definition, against
-# industry at the tag.
+# The logbook's limit ticket_parts.rs carries by hand: the law of the check
+# compares the block, docs and definition, against industry at the tag.
 [[const]]
-industry = "crates/workshop/src/attach.rs"
+industry = "crates/workshop/src/web.rs"
 here = "crates/pages/src/ticket_parts.rs"
-name = "ACCEPT"
-[[const]]
-industry = "crates/workshop/src/attach.rs"
-here = "crates/pages/src/ticket_parts.rs"
-name = "FILE_MAX"
-[[const]]
-industry = "crates/workshop/src/attach.rs"
-here = "crates/pages/src/ticket_parts.rs"
-name = "FILES_MAX"
-[[const]]
-industry = "crates/workshop/src/attach.rs"
-here = "crates/pages/src/ticket_parts.rs"
-name = "FILES_TOTAL"
+name = "LOG_MAX"
 
 [[file]]
 industry = "crates/workshop/tests/ask_page.js"
@@ -921,7 +913,7 @@ industry = "crates/workshop/tests/ticket_models.test.mjs"
 here = "crates/pages/tests/ticket_models.test.mjs"
 sha256 = "816b91cf3b0c990f161e243403911180cfd8c8aae75f190c5314039139914ede"
 mode = "edited"
-reason = "the run-instruction comment, crates/workshop to crates/pages"
+reason = "the run-instruction comment, crates/workshop to crates/pages; the tests of a file's size and of the file rules are out, and one of what the logbook's box may send is in (tehas-app/tehas-industry#3129)"
 
 [[file]]
 industry = "crates/workshop/tests/it/browser.rs"
@@ -990,7 +982,7 @@ industry = "crates/workshop/tests/it/ticket_parts.rs"
 here = "crates/pages/tests/it/ticket_parts.rs"
 sha256 = "78edb7d92bdebe563aa07f428a0a2a9504ac9051508d0bb8d43399aaf9eb4169"
 mode = "edited"
-reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte; industry 2.2's item_url tests (v2.2.0-beta.2) and one of the host handed in"
+reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte; industry 2.2's item_url tests (v2.2.0-beta.2) and one of the host handed in; the tests of the ticket's chat are out, and those of the logbook's box and of the rows that are gone are in (tehas-app/tehas-industry#3129)"
 
 # The property suites, their runner and their vendored libraries (decision
 # 205, arriving with B1 from v2.1.0-beta.3; plan 1.5).
@@ -1041,7 +1033,7 @@ industry = "crates/workshop/tests/ticket_props.test.mjs"
 here = "crates/pages/tests/ticket_props.test.mjs"
 sha256 = "ba1e95a31a2637a49659f26ef6f580c00b7915e1ea6870db1d7f2882dcf55492"
 mode = "edited"
-reason = "the run-instruction comment, crates/workshop to crates/pages"
+reason = "the run-instruction comment, crates/workshop to crates/pages; the properties of a file's size and of the file rules are out, and one of what the logbook's box may send is in (tehas-app/tehas-industry#3129)"
 
 [[file]]
 industry = "crates/workshop/tests/vendor/VERSIONS"
@@ -1570,7 +1562,7 @@ industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/server/tests/it/files.rs"
 sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
 mode = "edited"
-reason = "the five asset cases with case, read_answer and the comparison, over this crate's router; the JSON, HTML and stream arms and the other routes' cases stay in industry; chat.css is compared with the recorded one less the achievements panel's rules, which left here first (tehas-app/tehas-industry#3128)"
+reason = "the five asset cases with case, read_answer and the comparison, over this crate's router; the JSON, HTML and stream arms and the other routes' cases stay in industry; chat.css is compared with the recorded one less the achievements panel's rules, which left here first (tehas-app/tehas-industry#3128); ticket.css is compared with the recorded one less the rules of the ticket's chat (tehas-app/tehas-industry#3129)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"

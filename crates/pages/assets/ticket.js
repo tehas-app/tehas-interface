@@ -1,5 +1,5 @@
-// The ticket page: one person's chat about one ticket on the left, the
-// ticket's logbook on GitHub on the right, its head and its progress line
+// The ticket page: one ticket's activity, its presses and history, on the
+// left, its logbook on GitHub on the right, its head and its progress line
 // above. The server renders every part of it (src/ticket_parts.rs) and the
 // page's skeleton (ticket.html), and the page's behaviour is drawn in Solid
 // (industry-ticket.render.js) on what the server rendered.

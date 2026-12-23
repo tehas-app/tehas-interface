@@ -118,9 +118,6 @@ function main(data) {
 const settle = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)));
 const BASE = "/api/acme-web/ticket/398";
 
-const LONG = "A very long word: " + "x".repeat(300) + " and a long line of words that goes on and on past the edge of any phone.";
-// The person's message in the chat of the view "base".
-const SAID = "Should this wait for #423? " + LONG;
 
 // A browser's storage that keeps what is set, for one test.
 function memoryStorage() {
@@ -140,7 +137,7 @@ async function page(name, routes, local, stream) {
   const root = main({ factory: "acme-web", issue: "398", login: "jules" });
   stage.append(root);
   const same = name ? answer(name) : [500, { status: 500, title: "no view" }];
-  const server = fakeServer(Object.assign({ ["POST " + BASE + "/act"]: same, ["POST " + BASE + "/say"]: same }, routes || {}));
+  const server = fakeServer(Object.assign({ ["POST " + BASE + "/act"]: same }, routes || {}));
   const streams = fakeStreams();
   const fetch = (url, opts = {}) => {
     if (url !== BASE + "/events") return server.fetch(url, opts);
@@ -209,12 +206,17 @@ check("text_is_not_html", async () => {
   assert(!window.pwned, "markup ran");
 });
 
-check("the_logbook_has_no_box_and_no_buttons", async () => {
+check("the_logbook_has_one_box_and_one_button", async () => {
   const { root } = await page("base");
   const book = root.querySelector(".tk-logbook");
   assert(book, "no logbook");
-  assert(book.querySelectorAll("button, textarea, input, form, select").length === 0, "the logbook has a control");
   assert(book.querySelectorAll("li").length === 3, "not every entry is listed");
+  assert(book.querySelectorAll("textarea").length === 1, "not one box");
+  const buttons = book.querySelectorAll("button");
+  assert(buttons.length === 1 && buttons[0].textContent === "Add to logbook", "not one Add to logbook");
+  assert(!root.querySelector(".tk-chat textarea"), "a box beside the logbook's");
+  const says = book.querySelector(".tk-hint").textContent;
+  assert(says === "It posts a comment to #398 on GitHub as you.", says);
 });
 
 // The server renders the logbook, its Markdown by the one renderer
@@ -234,222 +236,120 @@ check("the_logbook_shows_the_markdown_the_server_rendered", async () => {
   assert(entry.textContent.includes("<img"), "the markup is not shown as text");
 });
 
-// The open "Add to logbook" dialog, or null.
-const dialog = () => document.querySelector("dialog.tk-dlg");
-
-check("add_to_logbook_posts_the_row", async () => {
-  const { root, server } = await page("base");
-  const log = root.querySelector(".tk-log");
-  assert(log && !log.disabled, "no Add to logbook on the message");
-  log.click();
-  await settle();
-  assert(server.posts(BASE + "/act").length === 0, "posted before the dialog");
-  const d = dialog();
-  assert(d && d.open, "no dialog");
-  const text = d.querySelector("textarea");
-  assert(text.value === SAID, "the dialog does not hold the message");
-  assert(d.querySelector(".tk-hint").textContent === "It posts to #398 on Forge as you.", d.querySelector(".tk-hint").textContent);
-  d.querySelector("button[type=submit]").click();
-  await settle();
-  const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1, "posted " + posts.length);
-  assert(posts[0].body === JSON.stringify({ kind: "log", row: 7, text: SAID }), posts[0].body);
-  assert(!dialog(), "the dialog stayed open");
-  const pressed = root.querySelectorAll(".tk-filed");
-  assert(pressed.length === 1 && pressed[0].textContent === "In the logbook as jules", "the logged bubble does not say so");
+// The logbook's box, its button and what a refusal said, as they are now.
+const adding = (root) => ({
+  box: root.querySelector(".tk-logbook textarea"),
+  button: root.querySelector(".tk-logbook [data-add]"),
+  said: root.querySelector(".tk-logbook .tk-said"),
 });
 
-check("an_answer_is_edited_in_the_dialog_before_it_posts", async () => {
-  const MD = "Four things are **missing**.";
-  const { root, server, streams } = await page("answers", { ["POST " + BASE + "/act"]: answer("answers_posted") });
-  const buttons = root.querySelectorAll(".tk-msg.them .tk-log");
-  assert(buttons.length === 1, "a log button on " + buttons.length + " answers, not only the one that may go");
-  assert(root.querySelector(".tk-msg.them strong"), "the answer's Markdown is not as the server rendered it");
-  buttons[0].click();
+check("the_box_posts_its_text_once_and_is_locked_on_the_way", async () => {
+  let release = null;
+  const gate = new Promise((r) => (release = r));
+  const { root, server, streams } = await page("base", { ["POST " + BASE + "/act"]: async () => { await gate; return answer("base"); } });
+  const { box, button } = adding(root);
+  box.value = "  First line, see #423\n\n<b>second</b>\n";
+  button.click();
+  button.click();
   await settle();
-  const d = dialog();
-  assert(d && d.open, "no dialog");
-  const text = d.querySelector("textarea");
-  assert(text.value === MD, "the dialog does not hold the answer as Markdown");
-  assert(text.selectionStart === 0 && document.activeElement === text, "the caret is not at the top");
-  assert(d.textContent.includes("assistant's words"), "the dialog does not say whose words these are");
-  assert(d.textContent.includes(" on Forge as you."), "the dialog does not say where it posts");
-  // A fresh view from the stream does not wipe what the person writes.
-  text.value = "Asked what is missing:\n\n" + text.value;
-  streams.all[0].view("answers_running");
-  await settle();
-  assert(dialog() === d && text.value.startsWith("Asked what is missing:"), "a fresh view wiped the dialog");
-  d.querySelector("button[type=submit]").click();
-  await settle();
-  const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1, "posted " + posts.length);
-  assert(posts[0].body === JSON.stringify({ kind: "log", row: 9, text: "Asked what is missing:\n\n" + MD }), posts[0].body);
-  assert(!dialog(), "the dialog stayed open");
-  const filed = root.querySelector(".tk-msg.them .tk-filed");
-  assert(filed && filed.textContent === "In the logbook as jules", "the posted answer does not say so");
+  const now = adding(root);
+  assert(now.box.readOnly && now.box.getAttribute("aria-busy") === "true", "the box is open while the text goes");
+  assert(now.box.value.includes("First line"), "the text left the box before the server had it");
+  assert(now.button.disabled && now.button.getAttribute("aria-busy") === "true", "the button does not turn");
+  assert([...root.querySelectorAll(".tk-chat button")].every((b) => b.disabled), "a press is open while the text goes");
+  now.button.click();
+  // A fresh logbook on the way changes nothing of it.
+  streams.all[0].view("markdown");
+  assert(await eventually(() => root.querySelectorAll(".tk-logbook .tk-book > li").length === 1), "no fresh logbook came");
+  assert(adding(root).box.readOnly && adding(root).button.disabled, "a fresh logbook unlocked the box");
+  assert(adding(root).box.value.includes("First line"), "a fresh logbook wiped the box");
+  release();
+  assert(await eventually(() => !adding(root).box.readOnly), "the box stayed locked");
+  const after = adding(root);
+  assert(after.box.value === "" && !after.box.hasAttribute("aria-busy") && !after.button.disabled, "the posted text is still there, or the box is shut");
+  assert(!shown(after.said), "words of a refusal with none");
+  const posts = server.calls.filter((c) => c.method === "POST");
+  assert(posts.length === 1 && posts[0].url === BASE + "/act", "posts: " + posts.map((c) => c.url).join(" "));
+  assert(posts[0].body === '{"kind":"log","text":"First line, see #423\\n\\n<b>second</b>"}', posts[0].body);
 });
 
-check("a_cancelled_dialog_posts_nothing", async () => {
-  const { root, server } = await page("base");
-  root.querySelector(".tk-log").click();
+check("a_refused_text_stays_in_the_box_with_the_reason", async () => {
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  adding(root).box.value = "Try this";
+  adding(root).button.click();
   await settle();
-  const d = dialog();
-  [...d.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click();
-  await settle();
-  assert(!dialog(), "the dialog stayed");
-  assert(server.posts(BASE + "/act").length === 0, "Cancel posted");
-});
-
-check("a_refused_post_keeps_the_dialog_and_its_text", async () => {
-  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "That message is in the logbook already." }] });
-  root.querySelector(".tk-log").click();
-  await settle();
-  const d = dialog();
-  d.querySelector("textarea").value = "edited";
-  d.querySelector("button[type=submit]").click();
-  await settle();
+  const { box, button, said } = adding(root);
   assert(server.posts(BASE + "/act").length === 1, "nothing was sent");
-  assert(dialog() === d && d.open, "the dialog closed on a refusal");
-  assert(d.querySelector("textarea").value === "edited", "the text was lost");
-  assert(d.textContent.includes("in the logbook already"), "the refusal is not shown");
-  // Gone now, not when its close event comes: the next check finds its own.
-  d.close();
-  d.remove();
+  assert(!box.readOnly && box.value === "Try this" && !button.disabled, "the text is gone or locked");
+  assert(said.textContent === "A cycle runs on it." && !said.hidden, "no word why: " + said.textContent);
+  assert(!root.querySelector(".tk-chat .tk-said").textContent, "the refusal is said at the presses too");
 });
 
-check("a_blank_dialog_posts_nothing", async () => {
+check("a_text_that_no_answer_came_to_stays", async () => {
+  const { root } = await page("base", { ["POST " + BASE + "/act"]: () => { throw new TypeError("Failed to fetch"); } });
+  adding(root).box.value = "Try this";
+  adding(root).button.click();
+  assert(await eventually(() => adding(root).said.textContent !== ""), "no word why");
+  assert(!adding(root).box.readOnly && adding(root).box.value === "Try this", "the text is gone or locked");
+});
+
+check("an_empty_or_too_long_text_posts_nothing", async () => {
   const { root, server } = await page("base");
-  root.querySelector(".tk-log").click();
+  const { box, button, said } = adding(root);
+  for (const [text, why] of [
+    ["", "There is nothing to add to the logbook."],
+    [" \n\t ", "There is nothing to add to the logbook."],
+    ["x".repeat(60001), "That is too long for one comment on Forge."],
+  ]) {
+    box.value = text;
+    button.click();
+    await settle();
+    assert(server.calls.filter((c) => c.method === "POST").length === 0, "sent " + text.length + " characters");
+    assert(said.textContent === why, said.textContent);
+    assert(box.value === text && !box.readOnly, "the text is gone or locked");
+  }
+  box.value = "x".repeat(60000);
+  button.click();
   await settle();
-  const d = dialog();
-  d.querySelector("textarea").value = "   ";
-  d.querySelector("button[type=submit]").click();
-  await settle();
-  assert(server.posts(BASE + "/act").length === 0, "a blank comment was sent");
-  assert(d.textContent.includes("nothing to add"), "no word why");
-  d.close();
-  d.remove();
+  assert(server.posts(BASE + "/act").length === 1, "the longest text was not sent");
 });
 
-check("a_locked_ticket_offers_no_logging", async () => {
-  const { root, server } = await page("locked");
+check("enter_writes_a_line_and_posts_nothing", async () => {
+  const { root, server } = await page("base");
+  const { box } = adding(root);
+  box.value = "half a thought";
+  const e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  assert(box.dispatchEvent(e), "Enter is taken from the box");
+  await settle();
+  assert(server.posts(BASE + "/act").length === 0, "Enter posted");
+});
+
+check("a_locked_ticket_shuts_the_box_s_button", async () => {
+  const { root, server, streams } = await page("locked");
   assert(root.querySelector(".tk-banner.lock"), "no lock line");
-  assert(root.querySelector(".tk-log").disabled, "Add to logbook is open");
   for (const b of root.querySelectorAll(".tk-quick button")) assert(b.disabled, b.textContent + " is open");
-  root.querySelector(".tk-row textarea").value = "How is it going?";
-  root.querySelector(".tk-row button").click();
-  await settle();
-  assert(server.posts(BASE + "/say").length === 1, "talking is shut too");
-});
-
-check("the_box_is_locked_while_a_message_goes", async () => {
-  let release = null;
-  const gate = new Promise((r) => (release = r));
-  const { root, server } = await page("base", { ["POST " + BASE + "/say"]: async () => { await gate; return answer("base"); } });
-  const box = root.querySelector(".tk-row textarea");
+  const { box, button } = adding(root);
+  assert(button.disabled && button.title.includes("until it stops"), "Add to logbook is open, or says no reason");
   box.value = "How is it going?";
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-  root.querySelector(".tk-row button").click();
+  button.click();
   await settle();
-  const sending = root.querySelector(".tk-row textarea");
-  assert(server.posts(BASE + "/say").length === 1, "the message did not go");
-  assert(sending.readOnly && sending.getAttribute("aria-busy") === "true", "the box is open while it goes");
-  assert(sending.value === "How is it going?", "the text left the box before the server had it");
-  release();
-  await settle();
-  const after = root.querySelector(".tk-row textarea");
-  assert(!after.readOnly && !after.hasAttribute("aria-busy"), "the box stayed locked");
-  assert(after.value === "", "the sent text is still in the box");
+  assert(server.posts(BASE + "/act").length === 0, "posted while the work runs");
+  // The work stops: the text is still there, and the button opens.
+  streams.all[0].view("base");
+  assert(await eventually(() => !adding(root).button.disabled), "the button stayed shut");
+  assert(adding(root).box.value === "How is it going?", "the text was lost");
 });
 
-check("a_message_that_fails_stays_in_the_box", async () => {
-  const { root } = await page("base", { ["POST " + BASE + "/say"]: [502, { status: 502, title: "the model did not answer" }] });
-  const box = root.querySelector(".tk-row textarea");
-  box.value = "Try this";
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-  root.querySelector(".tk-row button").click();
-  await settle();
-  const after = root.querySelector(".tk-row textarea");
-  assert(!after.readOnly && after.value === "Try this", "the text is gone or locked");
-  assert(root.querySelector(".tk-said").textContent.includes("did not answer"), "no word why");
-});
-
-// Files put on the box's input, as a person choosing them does.
-function choose(root, files) {
-  const input = root.querySelector(".tk-file-input");
-  const dt = new DataTransfer();
-  for (const f of files) dt.items.add(f);
-  input.files = dt.files;
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
-// The chosen files are the page's own list, drawn in Solid: a fresh chat
-// from the stream takes the same list in place, with the files still on it.
-check("chosen_files_stay_when_a_fresh_chat_comes", async () => {
-  const { root, streams } = await page("attached");
-  choose(root, [new File(["hello"], "notes.md")]);
-  const list = root.querySelector(".tk-files");
-  assert(list.querySelectorAll("li").length === 1 && !list.hidden, "the chosen file is not listed");
-  const pane = root.querySelector('[data-part="chat"]');
-  // The same part again changes nothing; a part that differs is drawn.
-  streams.all[0].send("chat", PARTS.attached.chat + "\n");
-  assert(await eventually(() => root.querySelector('[data-part="chat"]') !== pane), "no fresh chat was drawn");
-  const after = root.querySelector(".tk-files");
-  assert(after === list, "the fresh chat drew another list");
-  assert(after.querySelectorAll("li").length === 1 && after.textContent.includes("notes.md"), "the chosen file is gone");
-});
-
-check("files_are_chosen_listed_taken_off_and_sent", async () => {
-  let release = null;
-  const gate = new Promise((r) => (release = r));
-  const { root, server } = await page("attached", { ["POST " + BASE + "/say"]: async () => { await gate; return answer("attached"); } });
-  assert(root.querySelector(".tk-attach"), "no Attach button");
-  assert(root.querySelectorAll(".tk-file").length === 2, "the sent files are not chips");
-  choose(root, [new File(["hello"], "notes.md"), new File(["x"], "spare.txt")]);
-  const chips = root.querySelectorAll(".tk-files li");
-  assert(chips.length === 2 && !root.querySelector(".tk-files").hidden, "the chosen files are not listed");
-  assert(chips[0].textContent.includes("notes.md") && chips[0].textContent.includes("5 B"), chips[0].textContent);
-  root.querySelector('.tk-files [data-unattach="1"]').click();
-  assert(root.querySelectorAll(".tk-files li").length === 1, "a file was not taken off");
-  root.querySelector(".tk-row button[data-send]").click();
-  // The files are read before the message goes, on the runner's own time:
-  // wait for the post, never a fixed while. A post still to come would
-  // land in the next check's fetch.
-  assert(await eventually(() => server.posts(BASE + "/say").length > 0), "nothing was sent");
-  assert(root.querySelector(".tk-file-input").disabled, "files can be chosen while a message goes");
-  assert(root.querySelector(".tk-files button").disabled, "a file can be taken off while it goes");
-  const posts = server.posts(BASE + "/say");
-  assert(posts.length === 1, "sent more than once");
-  const body = JSON.parse(posts[0].body);
-  assert(body.text === "" && body.files.length === 1 && body.files[0].name === "notes.md" && atob(body.files[0].data) === "hello", posts[0].body);
-  release();
-  assert(
-    await eventually(() => root.querySelector(".tk-files").hidden && !root.querySelector(".tk-file-input").disabled),
-    "the sent files stayed"
-  );
-});
-
-check("a_file_the_chat_does_not_take_is_refused_before_sending", async () => {
-  const { root, server } = await page("attached");
-  choose(root, [new File(["MZ"], "setup.exe"), new File(["ok"], "fine.csv")]);
-  assert(root.querySelectorAll(".tk-files li").length === 1, "the refused file was listed");
-  const said = root.querySelector(".tk-said");
-  assert(!said.hidden && said.textContent.includes("setup.exe: this kind of file is not taken."), said.textContent);
-  assert(server.posts(BASE + "/say").length === 0, "something was sent");
-});
-
-check("files_that_fail_stay_to_send_again", async () => {
-  const { root } = await page("attached", { ["POST " + BASE + "/say"]: [400, { status: 400, title: "shot.png: could not be read: OCR found no text in the image" }] });
-  choose(root, [new File(["\x89PNG"], "shot.png")]);
-  root.querySelector(".tk-row button[data-send]").click();
-  // As above: the refusal comes after the file is read and sent.
-  assert(await eventually(() => root.querySelector(".tk-said").textContent.includes("OCR found no text")), "no word why");
-  assert(root.querySelectorAll(".tk-files li").length === 1, "the file is gone");
-});
-
-check("without_the_assistant_the_box_takes_no_files", async () => {
-  const { root } = await page("base");
-  assert(!root.querySelector(".tk-file-input") && !root.querySelector(".tk-attach"), "files are offered with no one to read them");
+// Rows of the chat that 2.3 dropped stay in the store: none is drawn, and
+// the page holds nothing that only they had.
+check("rows_of_the_dropped_kinds_are_not_drawn", async () => {
+  const { root } = await page("old_rows");
+  const rows = [...root.querySelectorAll(".tk-thread > *")];
+  assert(rows.length === 2, "rows " + rows.length + ": " + root.querySelector(".tk-thread").textContent);
+  assert(!root.querySelector(".tk-chat").textContent.includes("OLD"), "an old row is drawn");
+  assert(!root.querySelector("input[type=file]"), "a file can be chosen");
+  const none = await page("only_old_rows");
+  assert(none.root.querySelector(".tk-thread").textContent === "No presses and no history yet.", none.root.querySelector(".tk-thread").textContent);
 });
 
 check("the_waits_line_links_its_tickets", async () => {
@@ -483,7 +383,7 @@ check("a_refused_press_says_why", async () => {
   assert(shown(said) && said.textContent === "A cycle runs on it.", "the refusal is not shown");
 });
 
-check("a_press_on_its_way_greys_the_chat", async () => {
+check("a_press_on_its_way_greys_the_page", async () => {
   let done = null;
   const { root } = await page("base", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r(answer("base")))) });
   root.querySelector('.tk-quick button[data-kind="top"]').click();
@@ -491,6 +391,7 @@ check("a_press_on_its_way_greys_the_chat", async () => {
   const top = root.querySelector('.tk-quick button[data-kind="top"]');
   assert(top.disabled && top.getAttribute("aria-busy") === "true", "the pressed button does not turn");
   assert([...root.querySelectorAll(".tk-chat button")].every((b) => b.disabled), "a button stays open while a press is on its way");
+  assert(adding(root).button.disabled && adding(root).box.readOnly && !adding(root).box.hasAttribute("aria-busy"), "the logbook's box is open while a press is on its way");
   done();
   await settle();
   assert(!root.querySelector('.tk-quick button[data-kind="top"]').disabled, "the buttons stay grey after the answer");
@@ -509,28 +410,10 @@ check("a_question_is_answered_by_its_buttons", async () => {
   assert(barred.root.querySelector(".tk-question .tk-choice").disabled, "a barred answer can be pressed");
 });
 
-check("the_assistant_answers_and_its_proposal_is_a_press", async () => {
-  const { root, server } = await page("assistant");
-  const them = root.querySelector(".tk-msg.them:not(.tk-opening)");
-  assert(them && them.textContent.includes("<b>bold</b>"), "the answer is not shown as text");
-  assert(them.querySelector('a[href="423"]'), "the answer's #423 is not a link");
-  assert(!them.querySelector(".tk-log"), "an answer can be added to the logbook");
-  assert(root.querySelector(".tk-thinking"), "no sign that the assistant is answering");
-  const buttons = root.querySelectorAll(".tk-propose button");
-  assert(buttons.length === 2, "proposals " + buttons.length);
-  assert(buttons[1].disabled && buttons[1].title === "It is assigned already.", "a refused proposal can be pressed");
-  buttons[0].click();
-  await settle();
-  const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1 && posts[0].body === JSON.stringify({ kind: "plan" }), JSON.stringify(posts));
-  const wide = document.documentElement.scrollWidth;
-  assert(wide <= window.innerWidth, "the page is " + wide + "px wide in a " + window.innerWidth + "px window");
-});
-
 check("times_are_said_by_the_page", async () => {
   const { root } = await page("base");
   const times = [...root.querySelectorAll(".tk-chat [data-when]")];
-  assert(times.length === 3 && times.every((t) => t.textContent !== ""), "a time in the chat is not said");
+  assert(times.length === 2 && times.every((t) => t.textContent !== ""), "a time in the activity is not said");
 });
 
 check("the_stream_redraws_the_page", async () => {
@@ -541,19 +424,26 @@ check("the_stream_redraws_the_page", async () => {
   assert(root.querySelector(".tk-state").textContent === "Being worked on", "the stream did not redraw");
 });
 
-check("the_stream_redraws_the_chat_and_keeps_the_draft", async () => {
+check("the_stream_redraws_both_panes_and_keeps_the_draft", async () => {
   const { root, streams } = await page("base");
-  const box = root.querySelector(".tk-row textarea");
-  box.focus();
-  box.value = "half a thought";
-  box.dispatchEvent(new Event("input", { bubbles: true }));
   root.querySelector('.tk-quick button[data-kind="hold"]').click();
   await settle();
+  const box = root.querySelector(".tk-logbook textarea");
+  if (!shown(box)) root.querySelectorAll(".tk-switch button")[1].click();
+  await settle();
+  box.focus();
+  box.value = "half a thought";
+  box.setSelectionRange(4, 4);
+  streams.all[0].send("logbook", PARTS.markdown.logbook);
+  assert(await eventually(() => root.querySelectorAll(".tk-logbook .tk-book > li").length === 1), "the logbook did not come");
+  const after = root.querySelector(".tk-logbook textarea");
+  assert(after.value === "half a thought", "the draft was lost");
+  assert(document.activeElement === after && after.selectionStart === 4, "the person lost their place in the box");
   streams.all[0].send("chat", PARTS.locked.chat);
   await settle();
-  assert(root.querySelector(".tk-banner.lock"), "the chat did not come");
-  assert(root.querySelector(".tk-row textarea").value === "half a thought", "the draft was lost");
-  assert(shown(root.querySelector('[data-form="hold"]')), "the open form closed");
+  assert(root.querySelector(".tk-banner.lock"), "the activity did not come");
+  assert(root.querySelector(".tk-logbook textarea").value === "half a thought", "the draft was lost");
+  assert(!root.querySelector('[data-form="hold"]').hidden, "the open form closed");
 });
 
 check("one_request_opens_the_page", async () => {
@@ -721,7 +611,7 @@ check("no_sideways_scroll_at_this_width", async () => {
   assert(wide <= window.innerWidth, "the page is " + wide + "px wide in a " + window.innerWidth + "px window");
 });
 
-check("a_phone_switches_chat_and_logbook", async () => {
+check("a_phone_switches_activity_and_logbook", async () => {
   const { root } = await page("base");
   const phone = window.matchMedia("(max-width: 900px)").matches;
   const chat = root.querySelector(".tk-chat");
@@ -731,33 +621,11 @@ check("a_phone_switches_chat_and_logbook", async () => {
     assert(chat.getBoundingClientRect().top === book.getBoundingClientRect().top, "not side by side");
     return;
   }
-  assert(getComputedStyle(book).display === "none", "the phone shows the logbook under the chat");
+  assert(getComputedStyle(book).display === "none", "the phone shows the logbook under the activity");
   root.querySelectorAll(".tk-switch button")[1].click();
   await settle();
-  assert(getComputedStyle(root.querySelector(".tk-chat")).display === "none", "the switch did not hide the chat");
+  assert(getComputedStyle(root.querySelector(".tk-chat")).display === "none", "the switch did not hide the activity");
   assert(getComputedStyle(root.querySelector(".tk-logbook")).display !== "none", "the switch did not show the logbook");
-});
-
-// ---- a proposed change ----
-
-// The buttons named `text` that show.
-function buttonsNamed(root, text) {
-  return [...root.querySelectorAll("button")].filter((b) => b.textContent === text && shown(b));
-}
-
-// The page offers neither Withdraw nor "Change it".
-check("withdraw_and_change_are_not_shown", async () => {
-  const { root } = await page("edits_saved");
-  assert(buttonsNamed(root, "Withdraw").length === 0, "Withdraw is shown");
-  assert(buttonsNamed(root, "Change it").length === 0, "Change it is shown");
-});
-
-check("a_saved_or_locked_change_cannot_be_saved", async () => {
-  const { root } = await page("edits_saved");
-  const cards = root.querySelectorAll(".tk-edit");
-  assert(cards.length === 2, "cards " + cards.length);
-  assert(!cards[0].querySelector("button") && cards[0].textContent.includes("Saved to GitHub."), "a saved change can be saved again");
-  assert(cards[1].querySelector("button").disabled, "a change can be saved from this page");
 });
 
 // ---- the progress line ----
@@ -785,12 +653,12 @@ function boxInCard(root) {
   return box;
 }
 
-check("the_progress_line_sits_above_chat_and_logbook", async () => {
+check("the_progress_line_sits_above_activity_and_logbook", async () => {
   const { root } = await page("production");
   const line = root.querySelector(".tk-progress");
   assert(line, "no progress line");
   const kids = [...root.children];
-  assert(kids.indexOf(line) < kids.indexOf(root.querySelector(".tk-grid")), "the line is not above the chat and the logbook");
+  assert(kids.indexOf(line) < kids.indexOf(root.querySelector(".tk-grid")), "the line is not above the activity and the logbook");
   const names = [...line.querySelectorAll(".tk-sn b")].map((b) => b.textContent);
   assert(JSON.stringify(names) === JSON.stringify(["Idea", "In line", "Blueprint", "Production", "Review", "Shipped"]), names.join(","));
   noScroll();

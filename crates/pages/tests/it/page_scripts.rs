@@ -3,7 +3,7 @@
 //! script and need no server. What those tests ask of the routes, and the
 //! queue's words in the chat's queue model, stay in industry.
 
-use tehas_interface_pages::assets::TICKET_JS;
+use tehas_interface_pages::assets::{FILES, TICKET_JS};
 use tehas_interface_pages::pages;
 
 /// The factory most tests run.
@@ -155,4 +155,36 @@ fn the_script_polls_beside_its_own_page() {
 fn routes(page: &str) -> String {
     assert!(!page.contains("importmap"), "{page}");
     page.replace(KIT_PATH, "/kit/")
+}
+
+/// The ticket's chat with the assistant is gone (tehas-app/tehas-industry#3129):
+/// no file the ticket page loads asks its `say` route, and no served file of
+/// any page chooses, reads or takes a dropped file. The factory's own chat
+/// has a `say` of its own and stays.
+#[test]
+fn no_served_file_says_to_the_assistant_or_takes_a_file() {
+    let mut ticket = 0;
+    for file in FILES {
+        let Ok(text) = std::str::from_utf8(file.bytes) else {
+            continue;
+        };
+        if pages::ticket_asset(file.path).is_some() {
+            ticket += 1;
+            assert!(!text.contains("/say"), "{}", file.path);
+        }
+        if file.path.starts_with("/vendor/") {
+            continue;
+        }
+        for gone in [
+            "type=\"file\"",
+            "FileReader",
+            "dataTransfer.files",
+            "clipboardData.files",
+        ] {
+            assert!(!text.contains(gone), "{}: {gone}", file.path);
+        }
+    }
+    assert!(ticket > 5, "the ticket page's files: {ticket}");
+    let page = pages::ticket(MANAGED, 398, None, None);
+    assert!(!page.contains("/say") && !page.contains("type=\"file\""));
 }
