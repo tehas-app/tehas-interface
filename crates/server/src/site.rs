@@ -364,7 +364,10 @@ impl fmt::Display for BadTable {
             BadTable::Unbound(route) => (route, "has no handler"),
             BadTable::Extra(route) => (route, "has a handler that would never be called"),
             BadTable::Repeated(route) => (route, "has two handlers"),
-            BadTable::NoFactory(route) => (route, "goes by a factory's repository, and nothing names one"),
+            BadTable::NoFactory(route) => (
+                route,
+                "goes by a factory's repository, and nothing names one",
+            ),
         };
         write!(f, "{} of {} {why}", route.prefix, route.part)
     }

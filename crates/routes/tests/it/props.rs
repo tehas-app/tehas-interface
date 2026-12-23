@@ -9,8 +9,8 @@
 use std::collections::BTreeSet;
 
 use tehas_interface_routes::{
-    Audience, BadCore, DoorDocument, Kind, Method, Methods, Prefix, Reason, Registration, Table, build,
-    is_plain,
+    Audience, BadCore, DoorDocument, Kind, Method, Methods, Prefix, Reason, Registration, Table,
+    build, is_plain,
 };
 
 use crate::part;

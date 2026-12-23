@@ -50,7 +50,8 @@ pub(super) const PLUGIN: &str = "room";
 /// The view's page, which loads its script by a relative URL, and its
 /// script, which imports another by a relative URL (the bytes U2a's own
 /// copies are made of, held at the same names).
-pub(super) const PAGE: &[u8] = b"<!doctype html>\n<script type=\"module\" src=\"./app.js\"></script>\n";
+pub(super) const PAGE: &[u8] =
+    b"<!doctype html>\n<script type=\"module\" src=\"./app.js\"></script>\n";
 const APP: &[u8] = b"import { room } from \"../main.js\";\nimport \"./lib/util.js\";\n";
 const UTIL: &[u8] = b"export {};\n";
 const SCRIPT: &[u8] = b"export const room = 1;\n";
@@ -253,7 +254,7 @@ impl Exchange for Provider {
 /// holding the annex's copy with its set beside it.
 pub(super) struct Seated {
     port: u16,
-    fake: FakeIndustry,
+    pub(super) fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
 }
@@ -343,7 +344,13 @@ impl Seated {
 
     /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
     /// closed at the answer.
-    pub(super) async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+    pub(super) async fn ask(
+        &self,
+        host: &str,
+        method: &str,
+        path: &str,
+        with: &[(&str, &str)],
+    ) -> Got {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port))
             .await
             .expect("no people's listener");

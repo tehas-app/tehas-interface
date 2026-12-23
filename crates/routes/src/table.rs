@@ -222,7 +222,11 @@ impl fmt::Display for BadCore {
         match self {
             BadCore::Clash(clash) => clash.fmt(f),
             BadCore::FollowsNotGet(r) => {
-                write!(f, "{} of {} is refused: {FOLLOWS_NOT_GET}", r.prefix, r.part)
+                write!(
+                    f,
+                    "{} of {} is refused: {FOLLOWS_NOT_GET}",
+                    r.prefix, r.part
+                )
             }
         }
     }

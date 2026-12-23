@@ -9,7 +9,9 @@ use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::{assets, pages};
 use tehas_interface_views::annex_view::scope;
 
-use super::views::{ANNEX, Got, LANDING, PLUGIN, Seated, TestDir, copy_in_manifest, fixture, version};
+use super::views::{
+    ANNEX, Got, LANDING, PLUGIN, Seated, TestDir, copy_in_manifest, fixture, version,
+};
 
 /// `main` opens as a page, and `second` in the dock.
 const MIXED: &[u8] = br#"{"label":"Room","views":[{"id":"main","entry":"dist/view/index.html","open":"page","order":450},{"id":"second","entry":"dist/view/second.html","open":"dock"}]}"#;
@@ -44,14 +46,23 @@ fn not_found(got: &Got, why: &str) {
 /// The bar's links to a view's page: the label, the address, and whether it
 /// is the page the person is on.
 fn links(html: &str) -> Vec<(String, String, bool)> {
-    let bar = html.split_once("<nav class=\"shell-nav\"").expect("a bar").1;
+    let bar = html
+        .split_once("<nav class=\"shell-nav\"")
+        .expect("a bar")
+        .1;
     let bar = bar.split_once("</nav>").expect("its end").0;
     let link = |a: &str| {
         let (tag, rest) = a.split_once('>')?;
         let href = tag.split_once("href=\"")?.1.strip_suffix('"')?;
         let label = rest.split_once("</a>")?.0;
         let to_view = href.starts_with("/v/");
-        to_view.then(|| (label.to_owned(), href.to_owned(), tag.contains("aria-current")))
+        to_view.then(|| {
+            (
+                label.to_owned(),
+                href.to_owned(),
+                tag.contains("aria-current"),
+            )
+        })
     };
     bar.split("<a ").filter_map(link).collect()
 }
@@ -86,7 +97,11 @@ async fn a_page_view_has_its_own_route_with_one_frame_told_its_factory() {
             pages::VIEW_LOCALE
         )
     };
-    assert_eq!(html.matches(&element(" part=\"acme-web\"")).count(), 1, "{html}");
+    assert_eq!(
+        html.matches(&element(" part=\"acme-web\"")).count(),
+        1,
+        "{html}"
+    );
     assert_eq!(html.matches("<tehas-plugin-view").count(), 1, "{html}");
     for script in [assets::PLUGIN_VIEW_JS, assets::SHELL_RELAY_WIRE_JS] {
         assert!(html.contains(script), "{script}: {html}");
@@ -102,7 +117,14 @@ async fn a_page_view_has_its_own_route_with_one_frame_told_its_factory() {
     // one answer, so it tells nobody which. Nor does the case of a name, or
     // an escape, find one.
     let mut answers = Vec::new();
-    for factory in ["acme-api", "elsewhere", "ghost", "", "ACME-WEB", "acme%2Dweb"] {
+    for factory in [
+        "acme-api",
+        "elsewhere",
+        "ghost",
+        "",
+        "ACME-WEB",
+        "acme%2Dweb",
+    ] {
         let path = format!("/v/green/main?factory={factory}");
         let got = seated.get(LANDING, &path, &with).await;
         not_found(&got, &path);
@@ -139,10 +161,16 @@ async fn the_page_has_industrys_policy_word_for_word() {
     let cookie = seated.sign_in("good").await;
     let with = [("cookie", cookie.as_str())];
     let industrys = industrys_policy();
-    assert!(industrys.ends_with("; frame-ancestors 'none'"), "{industrys}");
+    assert!(
+        industrys.ends_with("; frame-ancestors 'none'"),
+        "{industrys}"
+    );
     let v = version(MIXED);
     let framing = format!("{industrys}; frame-src {ORIGIN}/_v/{v}/plugin/{PLUGIN}/");
-    assert_eq!(scope(ORIGIN, &v, PLUGIN), format!("{ORIGIN}/_v/{v}/plugin/{PLUGIN}/"));
+    assert_eq!(
+        scope(ORIGIN, &v, PLUGIN),
+        format!("{ORIGIN}/_v/{v}/plugin/{PLUGIN}/")
+    );
     let policies = |got: &Got| -> Vec<String> {
         let named = |(name, _): &&(String, String)| name == "content-security-policy";
         let all = got.headers.iter().filter(named);
@@ -203,7 +231,11 @@ async fn the_bar_links_a_page_view_for_each_factory_it_is_on_for() {
     for (on, at, wanted) in [
         (&[][..], "/", vec![]),
         (&["elsewhere"], "/", vec![]),
-        (&["acme-web", "acme-ops", "elsewhere"], "/", several.to_vec()),
+        (
+            &["acme-web", "acme-ops", "elsewhere"],
+            "/",
+            several.to_vec(),
+        ),
         (&["acme-web", "acme-ops"], "/v/green/main", several.to_vec()),
         (&["acme-web"], "/", vec![link("Room", web, false)]),
         (&["acme-web"], "/room", vec![link("Room", web, false)]),
@@ -230,10 +262,9 @@ async fn an_answer_that_does_not_come_opens_nothing() {
     let mut old: Value = fixture("annexes.json");
     let annex = old["annexes"][0].as_object_mut().expect("an annex");
     annex.remove("factories").expect("the factories");
-    let refusal = json!({"type": "about:blank", "title": "no", "status": 503});
     for (answer, why) in [
         (Answer::json(&old), "no factories"),
-        (Answer::json(&refusal).status(503), "refused"),
+        (Answer::problem(503, "not-now", "not now"), "refused"),
     ] {
         seated.fake.record("GET", "/v1/annexes", answer);
         for path in ["/v/green/main", "/v/green/main?factory=acme"] {
@@ -290,7 +321,7 @@ async fn who_is_not_signed_in_learns_nothing_of_a_view() {
             }
         }
     }
-    let asked = seated.fake.asked();
-    assert!(!asked.iter().any(|a| a.contains("/v1/annexes")), "{asked:?}");
+    let asked = seated.fake.requests();
+    assert!(!asked.iter().any(|a| a.path == "/v1/annexes"), "{asked:?}");
     seated.stop().await;
 }
