@@ -5,6 +5,7 @@
 //! is read from its source, by file and line.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use serde_json::json;
 use tehas_interface_auth::NONCE;
@@ -490,11 +491,10 @@ async fn the_bar_names_the_factories_the_person_may_read() {
             assert_eq!(asked, each, "{path}");
         }
     }
-    // Their sign-in is over at the provider: no name, and nobody from then on.
+    // Their sign-in is over at the provider: nobody, at once and from then on.
     run.fake()
         .record("GET", "/v1/people/reads/beta", signed_out());
-    let got = run.get(LANDING, "/room", person).await;
-    assert!(!bar(&got).contains("/factory/"), "{}", bar(&got));
+    hold_sign_in(&run.get(LANDING, "/room", person).await, "/room");
     hold_sign_in(&run.get(LANDING, "/room", person).await, "/room");
     run.stop().await;
 }
@@ -509,18 +509,20 @@ async fn a_bar_with_many_factories_asks_for_them_side_by_side() {
     let run = Run::with(&names).await;
     run.signs_in("person-1", &handle('a'));
     let cookie = run.sign_in(LANDING).await;
-    let late = std::time::Duration::from_millis(300);
+    let yes = || Answer::json(&json!({"reads": "yes"}));
+    let late = Duration::from_millis(300);
     for name in &names {
         let answer = match *name {
             "plant-07" => Answer::never(),
-            _ => Answer::json(&json!({"reads": "yes"})).after(late),
+            "plant-08" => yes().after(Duration::from_millis(1200)),
+            _ => yes().after(late),
         };
         let path = format!("/v1/people/reads/{name}");
         run.fake().record("GET", &path, answer);
     }
     let before = run.fake().requests().len();
     // The bar's own limit is two seconds, and one call's is ten.
-    let limit = std::time::Duration::from_secs(6);
+    let limit = Duration::from_secs(3);
     let page = run.get(LANDING, "/room", Some(&cookie));
     let got = tokio::time::timeout(limit, page).await;
     let got = got.expect("a page that waits for one answer");
@@ -584,5 +586,83 @@ async fn a_live_stream_ends_with_the_right_to_read() {
     assert!(run.is_in(LANDING, &one).await);
     // The program waits at its stop for a stream that is open.
     drop((stays, reader));
+    run.stop().await;
+}
+
+/// How often the fake has heard `path`.
+fn heard(run: &Run, path: &str) -> usize {
+    let calls = run.fake().requests().into_iter();
+    calls.filter(|c| c.path == path).count()
+}
+
+/// Industry cannot say, and does not answer what the program asks then. The page
+/// is refused as for any other doubt. An open stream ends, also when the next
+/// question would be answered with a plain no.
+#[tokio::test]
+async fn a_second_question_with_no_answer_is_doubt() {
+    let run = Run::with(&["acme", "beta"]).await;
+    run.is_quiet();
+    let repos = json!({"acme": "example/acme", "beta": "example/beta"});
+    let known = json!({"factories": ["acme", "beta"], "repos": repos, "endpoints": []});
+    run.fake().record("GET", "/v1/known", Answer::json(&known));
+    says(&run, "acme", "yes");
+    says(&run, "beta", "yes");
+    run.signs_in("person-1", &handle('a'));
+    let cookie = run.sign_in(LANDING).await;
+    let me = Some(cookie.as_str());
+    let mut doubt = open_stream(run.port, "/factory/acme/live", me).await;
+    let mut lost = open_stream(run.port, "/factory/beta/live", me).await;
+    says(&run, "acme", "unsure");
+    says(&run, "beta", "unsure");
+    run.fake().record("GET", "/v1/known", Answer::never());
+    let before = heard(&run, "/v1/known");
+    let page = async {
+        let limit = Duration::from_secs(15);
+        let page = tokio::time::timeout(limit, run.get(LANDING, "/factory/acme", me)).await;
+        let page = page.expect("a page that waits for an answer");
+        assert_eq!(page.status, 502);
+        assert!(page.body.contains(UNSURE), "{}", page.body);
+    };
+    let streams = async {
+        // Both streams and the page have asked, and one answer is lost for each.
+        while heard(&run, "/v1/known") < before + 3 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        run.fake().record("GET", "/v1/known", Answer::json(&known));
+        says(&run, "beta", "no");
+        // Ten seconds for the lost answer, and `ends` waits for eight.
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let both = tokio::join!(ends(&mut doubt), ends(&mut lost));
+        assert_eq!(both, (true, true));
+    };
+    tokio::join!(page, streams);
+    run.stop().await;
+}
+
+/// Who signs out while industry answers nothing at all: a factory's stream ends
+/// as soon as one that asks for no right.
+#[tokio::test]
+async fn a_factory_s_stream_ends_with_its_session_while_industry_is_silent() {
+    let run = Run::start().await;
+    run.is_quiet();
+    let known = json!({"factories": ["acme"], "repos": {"acme": "example/acme"}, "endpoints": []});
+    run.fake().record("GET", "/v1/known", Answer::json(&known));
+    says(&run, "acme", "yes");
+    let cookie = run.sign_in(LANDING).await;
+    let me = Some(cookie.as_str());
+    let mut one = open_stream(run.port, "/factory/acme/live", me).await;
+    let mut whole = open_stream(run.port, "/live", me).await;
+    let asks = "/v1/people/reads/acme";
+    for path in ["/v1/known", "/v1/usage", asks] {
+        run.fake().record("GET", path, Answer::never());
+    }
+    // The stream's next question is under way.
+    let before = heard(&run, asks);
+    while heard(&run, asks) == before {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    run.sign_out(LANDING, &cookie).await;
+    let both = tokio::join!(ends(&mut one), ends(&mut whole));
+    assert_eq!(both, (true, true));
     run.stop().await;
 }

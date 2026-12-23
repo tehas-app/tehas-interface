@@ -13,6 +13,7 @@
 //! 18 to 24 and 31, are not here yet, nor is the number 7, which stays unused.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty};
@@ -67,6 +68,11 @@ pub enum Start {
     Tail(u32),
 }
 
+/// How long a read may take, from the connection to the last byte of its answer,
+/// or to the head of the answer where that is a stream. The public family (32)
+/// has none.
+const READ_LIMIT: Duration = Duration::from_secs(10);
+
 /// The client of the internal API, over one `ui.sock`. Cheap to clone? It
 /// is not built to be: one per program, its hyper pool inside, holding the
 /// pool's share of sockets to the one socket.
@@ -115,19 +121,22 @@ impl Inside {
     /// is stands beside it, in the answer's `Age` header.
     pub async fn usage(&self, call: &Call) -> Result<UsageRead, Error> {
         const ENDPOINT: &str = "3 usage";
-        let answer = self
-            .get(ENDPOINT, "/v1/usage", HeaderMap::new(), call)
-            .await?;
-        let answer = unless_refused(ENDPOINT, answer, Passes::Models).await?;
-        let age = answer.headers().get(AGE).and_then(whole_seconds);
-        let usage = read(ENDPOINT, collect(ENDPOINT, answer.into_body()).await?)?;
-        Ok(UsageRead { usage, age })
+        within(ENDPOINT, async {
+            let answer = self
+                .get(ENDPOINT, "/v1/usage", HeaderMap::new(), call)
+                .await?;
+            let answer = unless_refused(ENDPOINT, answer, Passes::Models).await?;
+            let age = answer.headers().get(AGE).and_then(whole_seconds);
+            let usage = read(ENDPOINT, collect(ENDPOINT, answer.into_body()).await?)?;
+            Ok(UsageRead { usage, age })
+        })
+        .await
     }
 
     /// Endpoint 4, `GET live` (the stream, `?factory=`): the lines of the
     /// gate's `live --json`, one event each, event by event (the design's
     /// 2.2). A browser's `last-event-id` is passed on, so industry replays
-    /// from it. The waiting on a stream belongs to the caller: the page's
+    /// from it. The waiting on an open stream belongs to the caller: the page's
     /// comment and the door's 15 s rule come with N3a, and the same holds
     /// what hangs here.
     pub async fn live(
@@ -380,9 +389,12 @@ impl Inside {
     /// or no answer, is quiet, and nothing on these endpoints is a person's
     /// doing (the design's 2.6).
     async fn ask(&self, endpoint: &'static str, path: &str, call: &Call) -> Result<Bytes, Error> {
-        let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
-        let answer = unless_refused(endpoint, answer, Passes::Models).await?;
-        collect(endpoint, answer.into_body()).await
+        within(endpoint, async {
+            let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
+            let answer = unless_refused(endpoint, answer, Passes::Models).await?;
+            collect(endpoint, answer.into_body()).await
+        })
+        .await
     }
 
     /// [`json`](Inside::json) of what `rest` names of `factory`.
@@ -408,9 +420,12 @@ impl Inside {
         call: &Call,
     ) -> Result<Bytes, Error> {
         let with = carried(endpoint, who)?;
-        let answer = self.get(endpoint, path, with, call).await?;
-        let answer = unless_refused(endpoint, answer, Passes::AsWritten).await?;
-        let body = collect(endpoint, answer.into_body()).await?;
+        let body = within(endpoint, async {
+            let answer = self.get(endpoint, path, with, call).await?;
+            let answer = unless_refused(endpoint, answer, Passes::AsWritten).await?;
+            collect(endpoint, answer.into_body()).await
+        })
+        .await?;
         serde_json::from_slice::<serde::de::IgnoredAny>(&body).map_err(|e| Error::Answer {
             endpoint,
             why: format!("the answer is no JSON: {e}"),
@@ -434,8 +449,11 @@ impl Inside {
             .map(|id| (LAST_EVENT_ID, id));
         let mut with = carried(endpoint, who.into_iter().chain(last))?;
         with.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
-        let answer = self.get(endpoint, path, with, call).await?;
-        let answer = unless_refused(endpoint, answer, passes).await?;
+        let answer = within(endpoint, async {
+            let answer = self.get(endpoint, path, with, call).await?;
+            unless_refused(endpoint, answer, passes).await
+        })
+        .await?;
         if !answer
             .headers()
             .get(CONTENT_TYPE)
@@ -481,6 +499,20 @@ impl Inside {
     fn quiet<B: std::fmt::Display>(&self, e: B) -> Error {
         Error::Quiet(format!("{}: {e}", self.path.display()))
     }
+}
+
+/// `answered` by [`READ_LIMIT`]. What is not is quiet, and its connection is
+/// closed.
+async fn within<T>(
+    endpoint: &'static str,
+    answered: impl Future<Output = Result<T, Error>>,
+) -> Result<T, Error> {
+    let said = tokio::time::timeout(READ_LIMIT, answered).await;
+    said.unwrap_or_else(|_| {
+        let limit = READ_LIMIT.as_secs();
+        let why = format!("industry did not answer {endpoint} within {limit} seconds");
+        Err(Error::Quiet(why))
+    })
 }
 
 /// The body of a typed call: no bytes. `Empty`'s error is the uninhabited

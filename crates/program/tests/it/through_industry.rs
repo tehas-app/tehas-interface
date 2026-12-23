@@ -45,7 +45,7 @@ pub(super) struct Run {
 }
 
 impl Run {
-    async fn start() -> Run {
+    pub(super) async fn start() -> Run {
         Run::with(&["acme"]).await
     }
 
@@ -154,7 +154,7 @@ impl Run {
         self.get(host, &take, Some(&nonce)).await.cookie(COOKIE)
     }
 
-    async fn sign_out(&self, host: &str, cookie: &str) {
+    pub(super) async fn sign_out(&self, host: &str, cookie: &str) {
         let origin = format!("http://{host}");
         let with = [("cookie", cookie), ("origin", origin.as_str())];
         let got = ask(self.port, host, "POST", "/auth/signout", &with).await;
@@ -207,7 +207,7 @@ impl Run {
     }
 
     /// Industry has a live stream that says nothing, and no usage to read.
-    fn is_quiet(&self) {
+    pub(super) fn is_quiet(&self) {
         let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
         self.fake().record("GET", "/v1/live", quiet);
         let nothing = Answer::problem(500, "internal", "No.");
@@ -483,6 +483,44 @@ async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
     }
 }
 
+/// The later sign-in signs out while industry works on a question about it, and
+/// industry then no longer knows its handle. The older one, in another browser,
+/// stays, and whoever asked is answered as nobody.
+#[tokio::test]
+async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
+    let landing = "href=\"/auth/signin?back=";
+    for (host, path, call, says) in [
+        (LANDING, "/", "/v1/status", landing),
+        (LANDING, "/factory/acme", "/v1/people/reads/acme", landing),
+        (LANDING, "/room", "/v1/people/reads/acme", landing),
+        (HOST, "/host/x.json", "/v1/public/host/x.json", "signed-out"),
+    ] {
+        let run = Run::start().await;
+        run.signs_in("person-1", &handle('a'));
+        let old = run.sign_in(CHAT).await;
+        run.signs_in("person-1", &handle('b'));
+        let new = run.sign_in(LANDING).await;
+        let here = match host {
+            LANDING => new.clone(),
+            _ => run.session_on(host, &new).await,
+        };
+        let late = signed_out().after(Duration::from_millis(600));
+        run.fake().record("GET", call, late);
+        let out = async {
+            while !run.fake().requests().iter().any(|c| c.path == call) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            run.sign_out(LANDING, &new).await;
+        };
+        let (got, ()) = tokio::join!(run.get(host, path, Some(&here)), out);
+        assert!(got.body.contains(says), "{path}: {}", got.body);
+        assert!(!got.body.contains("person-1"), "{path}: {}", got.body);
+        assert!(run.is_in(CHAT, &old).await, "{path}");
+        run.hears_of(&[handle('b')]).await;
+        run.stop().await;
+    }
+}
+
 /// Nobody says of a later sign-in that it is over: industry is never asked, or
 /// never answers. It is used all the time and is gone all the same, on every
 /// site at once, a day after it began or at the end industry named with it.
@@ -619,7 +657,7 @@ async fn a_stream_that_waits_for_industry_ends_with_its_session() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..30 {
+    for _ in 0..16 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();
@@ -644,7 +682,7 @@ async fn a_closed_window_leaves_nothing_open_at_industry() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..20 {
+    for _ in 0..16 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();

@@ -13,10 +13,11 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use axum::response::Response;
+use bytes::Bytes;
 
 use futures_util::future::join_all;
 use tehas_interface_auth::{Reads, Session};
-use tehas_interface_inside::Call;
+use tehas_interface_inside::{Call, Error as InsideError};
 use tehas_interface_server::Refusal;
 
 use crate::serve::State;
@@ -42,12 +43,17 @@ pub(crate) enum May {
 }
 
 /// Whether the person of `session`, or anybody where it is `None`, may read
-/// what is `factory`'s. Everything that shows a factory's name or anything of
-/// it to people asks here, and only [`May::Read`] is a yes.
+/// what is `factory`'s, and only [`May::Read`] is a yes. Every page, file and
+/// stream that the route table says follows a repository asks here, and so does
+/// the page of a view for the factory it is opened for. The shell's bar asks by
+/// [`readable`]. What is of the whole industry follows no repository: the
+/// landing page, `/usage.json` and `/live` name every factory to whoever is
+/// signed in.
 ///
 /// A name industry knows no repository of has no rule to follow, so it is open
 /// to who is signed in and to nobody else, as in industry; what stands behind
-/// it answers for a name that is no factory. When the provider no longer takes
+/// it answers for a name that is no factory. No answer within the limit of its
+/// call is unsure too. When the provider no longer takes
 /// the person's credential, their sessions up to this sign-in have ended by the
 /// time this returns.
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
@@ -75,12 +81,13 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
 /// left out, whatever the reason, and nothing says that it was.
 ///
 /// `already` is one that [`may_read`] said yes to for this same request, so it
-/// is not asked for again.
+/// is not asked for again. An answer `signed-out` is an error here, as in any
+/// call of a page.
 pub(crate) async fn readable(
     state: &State,
     session: &Session,
     already: Option<&str>,
-) -> BTreeSet<String> {
+) -> Result<BTreeSet<String>, InsideError> {
     let until = tokio::time::Instant::now() + BAR_LIMIT;
     let asks = state.factories.iter().map(|factory| async move {
         if already == Some(factory.as_str()) {
@@ -92,16 +99,15 @@ pub(crate) async fn readable(
     let answers = join_all(asks).await;
     let is = |wanted: Reads| move |(_, reads): &&(&String, Option<Reads>)| *reads == Some(wanted);
     if answers.iter().any(|a| is(Reads::SignedOut)(&a)) {
-        if let Some(seats) = &state.seats {
-            seats.end_login(&session.person);
-        }
-        return BTreeSet::new();
+        let body = Bytes::new();
+        return Err(InsideError::SignedOut { body });
     }
-    answers
+    let yes = answers
         .iter()
         .filter(is(Reads::Yes))
         .map(|(factory, _)| (*factory).clone())
-        .collect()
+        .collect();
+    Ok(yes)
 }
 
 /// The 403 of a person who may not read the repository, as industry's own page

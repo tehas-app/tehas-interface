@@ -9,11 +9,12 @@
 //! 29, the annexes, 30, and the byte-for-byte public family, 32. The writes
 //! and the door's, 18 to 24 and 31, are the rest of N2b (ticket #106).
 //!
-//! The client holds no clock, but for the people's calls, which each have a
-//! time limit of their own: the waiting on a call, as on a stream, is
-//! the caller's — the program holds the request to the caps and the
-//! arrival time of the design's 2.2, and the fake's tests wrap their own
-//! timeout around a call that must be answered or not.
+//! Every call that is answered once has a time limit here, so that no caller
+//! can forget it: ten seconds, and a hundred for the exchange (26). A stream
+//! (4, 13 and 15) has it until its answer begins; the waiting on an open one is
+//! the caller's. The public family (32) has none: its bodies are the sender's
+//! and industry's, of any length, and the program holds the request to the caps
+//! and the arrival time of the design's 2.2.
 
 #![cfg(feature = "unstable-routes")]
 

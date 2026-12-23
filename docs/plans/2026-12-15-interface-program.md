@@ -245,13 +245,25 @@ a new setting); industry keeping a TCP listener of its own (a port).
     5815), and industry drops the handle. 27 and 29 answer this for a handle
     industry does not know, too. On 28 it does the same. For a handle industry
     does not know 28 answers 204. The answer speaks of the handle the call was
-    made with. The program counts the sign-ins, with no clock, and ends those
-    of that login up to and with the one of that handle, and none that came
-    after it. A page's call that names nobody counts as one with the handle of
-    whoever opened the page. Of two handles of one login the later one lives
-    until a call of its own is answered so. A session handed to another site is
-    of the sign-in it came from, and so is a hand-off.
+    made with. The program counts the sign-ins in the order in which their
+    answers of 26 reached it, with no clock, and ends those of that login up to
+    and with the one of that handle, and none that came after it. Two sign-ins
+    of one person that cross can so be numbered the other way round; the bound
+    of 3.2 holds for both. The answer counts only while a session with that
+    handle still lives. Where that one has ended meanwhile, by a sign-out, by
+    its time or by a new sign-in in its place, industry may know the handle no
+    more: the answer then ends nothing, and the page that asked is answered as
+    for nobody. 28 is asked after the end, so its answer always counts. A page's
+    call that names nobody, and one of 32, counts as one with the handle of
+    whoever sent the request. Not so 30: any refusal of it means that there are no views. Of two handles of one login
+    the later one lives until a call with it, or with a still later one, is
+    answered so. A session handed to another site is of the sign-in it came
+    from, and so is a hand-off.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
+  - The program waits ten seconds for the whole answer of a read (1 to 17, and
+    30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
+    of 25 to 29. What has not come by then is no answer. A stream that has begun
+    has no limit of its own, nor has 32.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
   - On 9 to 17 a 503 with a JSON object as its body is a refusal, and passes
@@ -284,7 +296,7 @@ after the sign-in (`SESSION_MAX`), and when the sign-in ends at the provider
 (`ends_at` of 26), whichever comes first. A request on one site counts for
 every session of the same sign-in, so they run out together. One handed to
 another site counts from the same sign-in. The gate asks this on every request,
-and every open stream at its regular check, every five seconds.
+and every open live stream at its regular check, every five seconds.
 
 A sign-in under way is held by the browser, for ten minutes: the state and a
 short-lived cookie carry the site, the browser's nonce, the path to go back to
@@ -326,28 +338,30 @@ session of each.
 - Industry keeps the person's provider token under the handle, as
   `People::hold` does today. The token never reaches the program.
 - Sign-out (28) and `signed-out` (2.6) drop the handle.
-- The program sends 28 for a handle once its last session has ended, however
-  it ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
+- The program sends 28 for a handle once its last session has ended, however it
+  ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
   sessions past their time every minute. It sends 28 too for a handle that got
   no session, because the program refused the person or the browser had gone.
   Nobody waits for the answer. Only `signed-out` changes anything here: it ends
-  the login's sessions up to the sign-in of that handle (2.6), and no later one. A 28 that is lost is not sent again, and a program that stops
-  sends none.
+  the login's sessions up to the sign-in of that handle (2.6), and no later
+  one. A 28 that is lost is not sent again, and a program that stops sends
+  none.
 - So a later sign-in can live on a credential that the provider no longer
   takes. It does so for 24 hours after the sign-in at the most (`SESSION_MAX`),
   or until the end that 26 named, when that is earlier. The program holds both
   by its own clock and asks nobody for them, so they hold too when industry is
-  never asked or never answers. An open stream ends at its next check, five
-  seconds later at the most. Before that such a sign-in ends when a call with
-  its handle, or with one of a later sign-in of that login, is answered
-  `signed-out`, or after 12 hours without a request.
+  never asked or never answers. The hours are those of the computer's clock:
+  one that is set back makes them longer by as much. An open live stream ends
+  at its next check, five seconds later at the most. Before that such a sign-in
+  ends when a call with its handle, or with one of a later sign-in of that
+  login, is answered `signed-out`, or after 12 hours without a request.
 - The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
   The program makes 27 now: for a factory's page, its numbers and its live
   stream, there at each check, so every five seconds; and for the bar of every
   page, the landing page, the room and the page of an annex's view too, once for
   each factory with a chat (3.3). Industry may answer for five minutes from what
-  it kept: so about five minutes for whoever uses one of these. The page whose
-  bar was answered so is still drawn, with no factory in the bar. The landing
+  it kept: so about five minutes for whoever uses one of these. A page
+  whose bar is answered so meets the sign-in. The landing
   page's numbers and its live stream ask nothing for a person, and 32 carries no
   handle. Whoever uses these alone is signed in for the whole time, and so is
   whoever uses the landing page or the room where no factory has a chat.
@@ -391,14 +405,23 @@ reads anything for the page:
 
 - A ticket's data and its events want a signed-in person of a public
   repository too. Every press does.
-- The sign-in's answer is the same whatever the reason, so nobody learns from it
-  that a private factory is there.
+- No answer of a page that follows the repository tells who is not signed in a
+  private factory from an unknown name, by its status, its words or its headers.
+  A host name may tell it.
 - For a name industry knows no repository of, 27 answers `unsure`, to anybody.
   The program then reads `known` (5) for a signed-in person, and where its
   `repos` have no such name the page itself answers, as in industry: 404 for a
   name that is no factory.
 - An open stream of a factory ends at its next check when the answer is no
-  longer `yes`.
+  longer `yes`. The checks are five seconds apart, and a call that is not
+  answered in ten seconds counts as `unsure`. For a signed-in person `known` is
+  asked after that, with the same limit. So a right that has ended is noticed
+  after 25 seconds at the most. The first check is five seconds after the stream
+  begins. Three reads stand between the question of the gate and that beginning,
+  so a right that ends there is asked for again within 35 seconds. The session
+  is looked at beside these questions and waits for none of them.
+- The landing page, `/usage.json` and `/live` are of the whole industry and
+  follow no repository: they name every factory to whoever is signed in.
 - The bar names a signed-in person the factories they may read and no other,
   its links to a view's page included. The page of a view answers for a factory
   the person may not read as for one that does not exist. For this 27 is asked
