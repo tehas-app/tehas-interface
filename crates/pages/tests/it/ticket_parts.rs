@@ -640,6 +640,23 @@ fn the_activity_is_text() {
     );
 }
 
+/// A row that is in the logbook links to its comment there, as the person
+/// who posted it.
+#[test]
+fn a_logged_row_links_to_its_comment() {
+    crate::support::adapter();
+    let url = "https://github.com/acme/acme-web/issues/398#issuecomment-1";
+    let html = chat_of(&with(json!({"chat": [
+        {"id": 7, "at": 1, "kind": "press", "who": "jules", "text": "held", "logged": url},
+    ]})));
+    assert!(
+        html.contains(&format!(
+            "<span class=\"tk-filed\"><a href=\"{url}\" rel=\"noreferrer\">In the logbook as jules</a></span>"
+        )),
+        "{html}"
+    );
+}
+
 #[test]
 fn the_quick_actions_press_and_hold_asks_why() {
     let html = chat_of(&view());

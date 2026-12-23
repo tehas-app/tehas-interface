@@ -910,7 +910,7 @@ a.mark { color: inherit; text-decoration: none; }
 .tk-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .tk-row textarea { flex: 1 1 100%; min-width: 0; font: inherit; font-size: 14px; resize: none; min-height: 40px; border: var(--frame); border-radius: calc(var(--radius) * 2); padding: 9px 12px; background: var(--surface-quiet); color: var(--text); }
 /* The box grows with its text up to ten lines, then scrolls. field-sizing
-   is the browser's own: where it is missing the box stays one line and
+   is the browser's own: where it is missing the box stays two lines and
    scrolls, which is how it was. */
 .tk-row textarea { field-sizing: content; line-height: 1.45; max-height: calc(10lh + 20px); overflow-y: auto; }
 .tk-row textarea:read-only { color: var(--text-quiet); cursor: progress; }

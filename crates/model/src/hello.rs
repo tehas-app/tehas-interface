@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 /// What `hello` answers: the versions, the origins, the factories and the
-/// limits (the design's 2.4 endpoint 1). Both sides come from one industry
+/// code host (the design's 2.4 endpoint 1). Both sides come from one industry
 /// tarball and one pinned Interface tag (the design's 4.3), so
 /// [`Hello::interface`] and [`Hello::api`] matching the program's own is
 /// the rule, and a mismatch is a broken install — which the program
@@ -35,12 +35,28 @@ pub struct Hello {
     /// request's `Host` names (the design's 1, and the names of industry's
     /// `service-containers/names.rs`).
     pub origins: Vec<Origin>,
-    /// The factory names. The host sites read `<factory>-host.<domain>`,
-    /// and the chat's pages list these.
+    /// The factories of `[workshop]`, the ones with a chat: the menu and
+    /// the chat links name these, in this order. Not every known factory is
+    /// one ([`Known::factories`](crate::Known) has them all).
     pub factories: Vec<String>,
-    /// The caps a request is held to on its way to industry (the design's
-    /// 2.2).
-    pub limits: Limits,
+    /// The factories with a Milestones view, and so with a Releases page.
+    /// Industry fixes them at its own start, as it does
+    /// [`factories`](Hello::factories), so they are said here once and not
+    /// with each page's reads.
+    pub milestones: Vec<String>,
+    /// The code host, as the pages name it and link to it.
+    pub adapter: Adapter,
+}
+
+/// The code host industry's release is built for: the label and the web
+/// host of its shipped entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Adapter {
+    /// The word a person reads for it, as on the sign-in button.
+    pub label: String,
+    /// The host of its pages, lower case, with no scheme and no port: a
+    /// ticket's text links to issues and pull requests on this host alone.
+    pub web_host: String,
 }
 
 /// One people's origin, and the site it is.
@@ -50,8 +66,13 @@ pub struct Origin {
     /// keeps it: `chat.example.org`, `acme-host.example.org`. No port, and
     /// the match is case-insensitive.
     pub host: String,
+    /// The whole origin, as a browser writes it: `https://chat.example.org`,
+    /// or `http://industry.example:8490`. Lower case, `http` or `https`,
+    /// the name of [`host`](Origin::host), and the port when it is not the
+    /// scheme's own. Links, redirects, cookies and framing go by it.
+    pub origin: String,
     /// Which site this origin is. It reads beside `host`: the JSON has
-    /// `host`, `site`, and for a host or view site the name it names.
+    /// `host`, `origin`, `site`, and for a host or view site the name it names.
     #[serde(flatten)]
     pub site: OriginSite,
 }
@@ -71,21 +92,16 @@ pub enum OriginSite {
         /// The factory this host is.
         factory: String,
     },
+    /// `<factory>.<domain>`, one for each factory: its dashboard. Only
+    /// `/host/` of it comes to this listener, and it holds no session.
+    Factory {
+        /// The factory this site is.
+        factory: String,
+    },
     /// `<annex>-view.<domain>`, one for each annex that serves its own
     /// view (N5).
     AnnexView {
         /// The annex this view site is.
         annex: String,
     },
-}
-
-/// The caps of the internal API (the design's 2.2), as industry's code has
-/// them. The program holds a request to these and streams it on; industry
-/// keeps its own checks beside them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Limits {
-    /// The largest body of a `ticket_say`, `SAY_BODY_MAX` as industry's
-    /// `attach.rs` `FILES_TOTAL` has it: up to five files in base64,
-    /// about 27 MB, from a 20 MiB total.
-    pub say_body_max: u64,
 }

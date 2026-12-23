@@ -318,3 +318,30 @@ async fn health_gives_the_line_of_a_quiet_industry() {
         .expect("the state's listener died")
         .expect("it stopped badly");
 }
+
+/// An origin that is not its host's, or not one a browser writes, stops the
+/// start in the same way.
+#[tokio::test]
+async fn an_origin_that_is_not_its_host_s_is_a_plain_start_failure() {
+    for origin in [
+        "http://other.example",
+        "ftp://chat.example",
+        "chat.example",
+        "http://chat.example/",
+        "http://chat.example:80",
+        "https://chat.example:443",
+        "http://chat.example:0",
+        "http://chat.example:",
+        "http://person-1@chat.example",
+        "http://Chat.example",
+    ] {
+        let mut document = hello_at(1);
+        document["origins"][1]["origin"] = json!(origin);
+        let industry = FakeIndustry::new(document).await;
+        let error = run_from(&industry.path, std::future::pending())
+            .await
+            .expect_err("no such origin may stand");
+        assert!(matches!(error, Error::Hello(_)), "{origin}: {error}");
+        assert_eq!(exit_code(&error), 1, "{origin}");
+    }
+}
