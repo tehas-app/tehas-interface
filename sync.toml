@@ -1776,7 +1776,7 @@ industry = "crates/site/src/lib.rs"
 here = "crates/program/src/view_page.rs"
 sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
 mode = "edited"
-reason = "param alone"
+reason = "param alone; the rest of the file is from industry's web/view_page.rs, which the recorded commit does not have yet: its row comes when the source moves"
 
 [[file]]
 industry = "crates/workshop/src/web/annex_view.rs"
