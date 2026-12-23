@@ -87,4 +87,4 @@ pub use crate::connect::UiConnector;
 pub use crate::error::{Error, is_signed_out};
 pub use crate::live::{Event, Events, Live};
 pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
-pub use crate::public::{PublicBody, PublicRequest, PublicResponse};
+pub use crate::public::{LOGIN_HEADER, PublicBody, PublicRequest, PublicResponse};

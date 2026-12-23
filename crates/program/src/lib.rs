@@ -14,6 +14,7 @@
 //! other end of `ui.sock` and checks who calls it; the program owns the
 //! people's listener and nothing public of its own (the design's 1).
 
+mod named;
 mod reader;
 pub mod serve;
 pub mod sessions;

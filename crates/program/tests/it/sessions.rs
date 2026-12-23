@@ -89,9 +89,9 @@ fn hello_at(port: u16) -> Value {
 /// The program, run with its sessions mounted: the same start the
 /// binary takes (`run_with`), over a recording fake industry that has
 /// been shown its `hello`, and over the test's own provider and clock.
-struct Seated {
+pub struct Seated {
     port: u16,
-    fake: FakeIndustry,
+    pub fake: FakeIndustry,
     provider: Provider,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
@@ -99,7 +99,7 @@ struct Seated {
 
 impl Seated {
     /// Start with the default provider: `good` signs in `person-1`.
-    async fn start() -> Seated {
+    pub async fn start() -> Seated {
         Seated::with(Provider::default()).await
     }
 
@@ -154,7 +154,7 @@ impl Seated {
 
     /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
     /// closed at the answer.
-    async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+    pub async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
         ask(self.port, host, method, path, with).await
     }
     async fn get(&self, host: &str, path: &str, with: &[(&str, &str)]) -> Got {
@@ -162,7 +162,7 @@ impl Seated {
     }
 
     /// Ask it to stop, and hold it to the answer: a clean end.
-    async fn stop(mut self) {
+    pub async fn stop(mut self) {
         let _ = self.stop.take().expect("already stopped").send(());
         let life = self.life.take().expect("already stopped");
         life.await
@@ -185,7 +185,7 @@ impl Seated {
     }
 
     /// A whole sign-in on `host` with `code`: the session cookie it set.
-    async fn sign_in(&self, host: &str, code: &str) -> String {
+    pub async fn sign_in(&self, host: &str, code: &str) -> String {
         let (state, nonce) = self.start_sign_in(host).await;
         let got = self
             .get(

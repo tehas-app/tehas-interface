@@ -297,8 +297,8 @@ impl Inside {
     /// Endpoint 32, `ANY public/...`: industry's public routes, byte for
     /// byte (the design's 2.5). The method, the `Host`, the path, the
     /// headers and the body go as they came, of which only
-    /// `x-industry-person` and `x-industry-viewer` are stripped — the
-    /// other `x-industry-*` headers belong to the callers (the design's
+    /// `x-industry-person`, `x-industry-viewer` and `x-industry-login` are
+    /// stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
     /// back as it stands: 4xx pass to the page as they do everywhere; a
     /// 5xx or no socket is the one quiet answer (the design's 2.6).
@@ -321,7 +321,7 @@ impl Inside {
         let mut builder = hyper::Request::builder().method(request.method).uri(uri);
         let mut has_request_id = false;
         for (name, value) in &request.headers {
-            // The two the program owns never pass (the design's 2.3),
+            // The three the program owns never pass (the design's 2.3),
             // and neither do the framing headers: the body that leaves
             // is framed by this transport from what it actually carries,
             // and the `Host` rides as the authority of the URI just
