@@ -51,8 +51,8 @@ crates' interface changes; both stand below.
   ticket already. The box now sends `{"kind":"log","text":"...","key":"..."}`:
   one key for one text, so that the industry can post it once. A further press
   of the same text sends the same key, until the box is emptied, another text
-  is posted, or two later ones are pressed. A reason typed for Hold stays while something is
-  added to the logbook.
+  is posted, or two later ones are pressed. A reason typed for Hold stays while
+  something is added to the logbook.
 - After the update, load the open ticket pages again: in a tab that was open
   since before it, the box to write in no longer works.
 - The achievements panel is gone from the landing page and from a factory's
