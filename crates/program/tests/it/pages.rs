@@ -112,7 +112,7 @@ struct Seated {
 impl Seated {
     /// Start with every read the unit makes answered from the fixtures:
     /// the status, the known factories, the gateway's numbers, an empty
-    /// activity, empty cards, and the line's rows.
+    /// activity, and the line's rows.
     async fn start() -> Seated {
         for _ in 0..3 {
             let port = free_port();

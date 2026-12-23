@@ -390,8 +390,7 @@ pub fn when(at: i64, now: i64) -> String {
 }
 
 /// An issue number, linked to `href` when there is one. `class` is the class
-/// the panel's own style sheet gives it, since the activity rows and the cards
-/// draw the same element under different names. Without `href` the number
+/// the panel's own rules give it. Without `href` the number
 /// stands alone in a `<span>` of the same class.
 pub fn issue_link(class: &str, href: Option<&str>, issue: u64) -> String {
     match href {
@@ -406,8 +405,7 @@ pub fn issue_link(class: &str, href: Option<&str>, issue: u64) -> String {
 /// Text cut to `limit` characters on a word: its `words`, run together with one
 /// space between them, shortened to the last whole word that fits. The second
 /// is true when the words are longer than `limit` — whether or not the cut
-/// changed anything, which is what both panels ask when they decide to carry
-/// the whole elsewhere. When even one word is too long the cut takes the first
+/// changed anything, for a panel that then carries the whole elsewhere. When even one word is too long the cut takes the first
 /// `limit` characters of it rather than drawing nothing, and with `ellipsis` it
 /// ends on the mark the activity rows print.
 pub fn cut_to_words(words: &[&str], limit: usize, ellipsis: bool) -> (String, bool) {
