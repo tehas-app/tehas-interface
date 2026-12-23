@@ -5,6 +5,7 @@
 
 mod laws;
 mod peer;
+mod people;
 mod reads;
 mod round_trip;
 

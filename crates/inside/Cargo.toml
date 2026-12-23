@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-inside"
-description = "The client of the internal API on ui.sock (N2a, the design's 2): the calls to industry's endpoints 1 to 17, 30 and 32, answering the models of crates/model or the JSON a page's script reads, with the headers of 2.3 and the errors of 2.6"
+description = "The client of the internal API on ui.sock (N2a, the design's 2): the calls to industry's endpoints 1 to 17, 25 to 30 and 32, answering the models of crates/model or the JSON a page's script reads, with the headers of 2.3 and the errors of 2.6"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -50,6 +50,8 @@ serde_json = { workspace = true }
 # crates/views beside it).
 hyper = { workspace = true, features = ["client", "http1"] }
 bytes = { workspace = true }
+# The time limits of the sign-in calls are tested with the clock run ahead.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
