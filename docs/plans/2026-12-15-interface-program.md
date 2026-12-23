@@ -2,7 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
-Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` is read.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -227,13 +227,15 @@ a new setting); industry keeping a TCP listener of its own (a port).
 ### 2.6 Errors and versions
 
 - Errors are RFC 9457 problems, the one shape industry uses (#2093).
-  - 401 with a type whose last part, after `/` or `:`, is `signed-out`: the provider no longer takes the
-    person's credential. The program ends **every** session of that login on
+  - 401 with a type whose last part, after `/` or `:`, is `signed-out`: the
+    provider no longer takes the person's credential. The program ends **every** session of that login on
     every site, as industry's `end_login` does today (`web.rs` lines 2985,
     4479, 5362 and 5815), and industry drops the handle.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
+  - On 9 to 17 a 503 with a JSON object as its body is a refusal, and passes
+    to the page as the ones above do.
 - Both sides come from one industry tarball and one pinned Interface tag
   (4.3), so they never differ on a host. `hello` names industry's version,
   the Interface tag and the API version. The program stops with 78 on a
