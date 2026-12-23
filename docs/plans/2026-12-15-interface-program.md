@@ -349,7 +349,8 @@ reads anything for the page:
   its links to a view's page included. The page of a view answers for a factory
   the person may not read as for one that does not exist. For this 27 is asked
   once for every factory with a chat, side by side, on each page that has a
-  bar, within two seconds for all of them. What is not a yes by then is left out.
+  bar, within two seconds for all of them. What is not a yes by then is
+  left out, also a name with no repository.
 
 ### 3.4 Frame sessions stay industry's
 

@@ -103,6 +103,8 @@ pub struct State {
     /// not every round. The list poll itself waits on the door's
     /// endpoints (`Registry::door`, the design's 2.4 with N2b).
     pub(crate) views: tehas_interface_views::view_lists::Kept,
+    /// What the log last said of the read of the annexes.
+    pub(crate) annexes_said: crate::views::Said,
     /// The origins that may frame a view (N5, the views crate's
     /// `ancestors`): the landing site and the factories' own sites, from
     /// `hello` alone (the design's 1).
@@ -187,6 +189,7 @@ impl State {
             landing,
             copies,
             views: tehas_interface_views::view_lists::Kept::default(),
+            annexes_said: Default::default(),
             view_ancestors,
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),

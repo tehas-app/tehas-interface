@@ -69,11 +69,10 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
     }
 }
 
-/// The factories with a chat that the person of `session` may read, by the
-/// rule of [`may_read`]: what a page may name to them beside its own subject.
-/// Industry is asked for all of them side by side, once for each, and once
-/// more for the repositories it knows where an answer was unsure. What is not
-/// a yes by [`BAR_LIMIT`] is left out, and nothing says that it was.
+/// The factories with a chat that the person of `session` may read: what a
+/// page may name to them beside its own subject. Industry is asked for all of
+/// them side by side, once for each. What is not a yes by [`BAR_LIMIT`] is
+/// left out, whatever the reason, and nothing says that it was.
 ///
 /// `already` is one that [`may_read`] said yes to for this same request, so it
 /// is not asked for again.
@@ -102,20 +101,11 @@ pub(crate) async fn readable(
         }
         return BTreeSet::new();
     }
-    let mut may: BTreeSet<String> = answers
+    answers
         .iter()
         .filter(is(Reads::Yes))
         .map(|(factory, _)| (*factory).clone())
-        .collect();
-    let mut unsure = answers.iter().filter(is(Reads::Unsure)).peekable();
-    if unsure.peek().is_some()
-        && let Ok(Ok(known)) =
-            tokio::time::timeout_at(until, state.inside.known(&Call::none())).await
-    {
-        let unruled = unsure.filter(|(factory, _)| !known.repos.contains_key(*factory));
-        may.extend(unruled.map(|(factory, _)| (*factory).clone()));
-    }
-    may
+        .collect()
 }
 
 /// The 403 of a person who may not read the repository, as industry's own page

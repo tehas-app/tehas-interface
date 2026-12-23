@@ -17,6 +17,9 @@ use super::views::{
 const MIXED: &[u8] = br#"{"label":"Room","views":[{"id":"main","entry":"dist/view/index.html","open":"page","order":450},{"id":"second","entry":"dist/view/second.html","open":"dock"}]}"#;
 /// The one view opens as a page.
 const PAGE_VIEW: &[u8] = br#"{"label":"Room","views":[{"id":"main","entry":"dist/view/index.html","open":"page","order":450}]}"#;
+/// The 404 of a path with a segment that ends in `.json`.
+const NO_NAME: &str = "{\"type\":\"urn:tehas:industry:not-found\",\
+    \"title\":\"There is nothing here by that name.\",\"status\":404}";
 /// The view site of [`ANNEX`], as `hello` and endpoint 30 name it.
 const ORIGIN: &str = "http://green-view.example";
 
@@ -250,61 +253,104 @@ async fn the_bar_links_a_page_view_for_each_factory_it_is_on_for() {
     seated.stop().await;
 }
 
-/// A factory the person may not read, or of which nobody can say, is one that
-/// does not exist: no link names it, no label tells that there is another, and
-/// `?factory=` has the answer, and asks industry the calls, of a name nobody
-/// knows (tehas-app/tehas-interface#142).
-#[tokio::test]
-async fn a_factory_the_person_may_not_read_is_none_at_all() {
-    let d = TestDir::new("s2-readers");
+/// The program with a view that is on for two factories, of which the person
+/// may read the first; the cookie of their session; and the answers of
+/// industry by which they may not read the second.
+async fn one_of_two(d: &TestDir) -> (Seated, String, [Answer; 4]) {
     copy_in_manifest(d.path(), PAGE_VIEW);
     let known = ["acme-web", "acme-api"];
     let seated = Seated::with(d.path(), &known, on_for(&known)).await;
-    let repos = json!({"acme-web": "example/web", "acme-api": "example/api"});
-    let answer = json!({"factories": known, "repos": repos, "endpoints": []});
-    seated
-        .fake
-        .record("GET", "/v1/known", Answer::json(&answer));
-    let word = |word: &str| Answer::json(&json!({ "reads": word }));
-    let reads = |factory: &str, answer: Answer| {
-        let path = format!("/v1/people/reads/{factory}");
-        seated.fake.record("GET", &path, answer);
-    };
-    reads("acme-web", word("yes"));
     let cookie = seated.sign_in("good").await;
-    let with = [("cookie", cookie.as_str())];
-    let (web, api) = (
-        "/v/green/main?factory=acme-web",
-        "/v/green/main?factory=acme-api",
-    );
-    for answer in [
+    let word = |word: &str| Answer::json(&json!({ "reads": word }));
+    let shut = [
         word("no"),
         word("unsure"),
         Answer::problem(503, "not-now", "not now"),
         Answer::never(),
-    ] {
-        reads("acme-api", answer);
-        let mut told = Vec::new();
-        for factory in ["acme-api", "ghost"] {
-            let before = seated.fake.requests().len();
-            let path = format!("/v/green/main?factory={factory}");
-            let got = seated.get(LANDING, &path, &with).await;
-            not_found(&got, &path);
-            let mut headers = got.headers.clone();
-            headers.retain(|(name, _)| name != "date");
-            let calls = seated.fake.requests().into_iter().skip(before);
-            let mut calls: Vec<String> = calls.map(|c| c.path).collect();
-            calls.sort();
-            told.push((headers, calls));
+    ];
+    (seated, cookie, shut)
+}
+
+/// The read of the second of [`one_of_two`].
+const SECOND: &str = "/v1/people/reads/acme-api";
+
+/// The page of a view, with no factory named or with one the person may read,
+/// has the name of one they may not read nowhere (tehas-app/tehas-interface#142).
+#[tokio::test]
+async fn the_page_of_a_view_names_no_factory_the_person_may_not_read() {
+    let d = TestDir::new("s2-page");
+    let (seated, cookie, shut) = one_of_two(&d).await;
+    let with = [("cookie", cookie.as_str())];
+    for answer in shut {
+        seated.fake.record("GET", SECOND, answer);
+        for (path, part) in [
+            ("/v/green/main", None),
+            ("/v/green/main?factory=acme-web", Some(" part=\"acme-web\"")),
+        ] {
+            let got = seated.get(LANDING, path, &with).await;
+            assert_eq!(got.status, 200, "{path}");
+            let html = got.text();
+            assert!(!html.contains("acme-api"), "{path}: {html}");
+            let element = html.split("<tehas-plugin-view").nth(1).expect("a view");
+            let element = element.split_once('>').expect("its end").0;
+            match part {
+                None => assert!(!element.contains("part="), "{element}"),
+                Some(part) => assert!(element.contains(part), "{element}"),
+            }
         }
-        assert_eq!(told[0], told[1]);
-        let got = seated.get(LANDING, web, &with).await;
-        assert_eq!(got.status, 200, "{}", got.text());
-        assert_eq!(links(&got.text()), [link("Room", web, true)]);
+    }
+    seated.stop().await;
+}
+
+/// `?factory=` answers for a factory the person may not read, or of which
+/// nobody can say, as for a name nobody knows, to the byte and in both forms
+/// of the 404, after the same calls (tehas-app/tehas-interface#142).
+#[tokio::test]
+async fn a_factory_the_person_may_not_read_is_none_at_all() {
+    let d = TestDir::new("s2-query");
+    let (seated, cookie, shut) = one_of_two(&d).await;
+    let with = [("cookie", cookie.as_str())];
+    let api = "/v/green/main?factory=acme-api";
+    assert_eq!(seated.get(LANDING, api, &with).await.status, 200);
+    for answer in shut {
+        seated.fake.record("GET", SECOND, answer);
+        for (view, says) in [("main", "Not found.\n"), ("main.json", NO_NAME)] {
+            let mut told = Vec::new();
+            for factory in ["acme-api", "ghost"] {
+                let before = seated.fake.requests().len();
+                let path = format!("/v/green/{view}?factory={factory}");
+                let got = seated.get(LANDING, &path, &with).await;
+                assert_eq!((got.status, got.text().as_str()), (404, says), "{path}");
+                let mut headers = got.headers.clone();
+                headers.retain(|(name, _)| name != "date");
+                let calls = seated.fake.requests().into_iter().skip(before);
+                let mut calls: Vec<String> = calls.map(|c| c.path).collect();
+                calls.sort();
+                told.push((headers, calls));
+            }
+            assert_eq!(told[0], told[1]);
+        }
+    }
+    seated.stop().await;
+}
+
+/// The bar has no link to a view's page for a factory the person may not
+/// read, and the label of the other tells of none left out
+/// (tehas-app/tehas-interface#142).
+#[tokio::test]
+async fn the_bar_links_no_view_for_a_factory_the_person_may_not_read() {
+    let d = TestDir::new("s2-links");
+    let (seated, cookie, shut) = one_of_two(&d).await;
+    let with = [("cookie", cookie.as_str())];
+    let web = "/v/green/main?factory=acme-web";
+    let got = seated.get(LANDING, "/room", &with).await;
+    assert_eq!(links(&got.text()).len(), 2, "{}", got.text());
+    for answer in shut {
+        seated.fake.record("GET", SECOND, answer);
+        let got = seated.get(LANDING, "/room", &with).await;
+        assert_eq!(links(&got.text()), [link("Room", web, false)]);
         assert!(!got.text().contains("acme-api"), "{}", got.text());
     }
-    reads("acme-api", word("yes"));
-    assert_eq!(seated.get(LANDING, api, &with).await.status, 200);
     seated.stop().await;
 }
 

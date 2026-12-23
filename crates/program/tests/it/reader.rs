@@ -455,8 +455,7 @@ fn bar(got: &Got) -> &str {
 
 /// The bar names the factories the person may read and no other, on every
 /// page: beta is not in it where industry says no, cannot tell, answers
-/// nothing or takes too long, and no label tells of one left out. A name with
-/// no repository is there. Industry is asked once for each factory, also for
+/// nothing or takes too long, and no label tells of one left out. Industry is asked once for each factory, also for
 /// the one whose page it is.
 #[tokio::test]
 async fn the_bar_names_the_factories_the_person_may_read() {
@@ -491,11 +490,6 @@ async fn the_bar_names_the_factories_the_person_may_read() {
             assert_eq!(asked, each, "{path}");
         }
     }
-    let known = json!({"factories": [], "repos": {"acme": "example/acme"}, "endpoints": []});
-    run.fake().record("GET", "/v1/known", Answer::json(&known));
-    says(&run, "beta", "unsure");
-    let got = run.get(LANDING, "/room", person).await;
-    assert!(bar(&got).contains("\"/factory/beta\""), "{}", bar(&got));
     // Their sign-in is over at the provider: no name, and nobody from then on.
     run.fake()
         .record("GET", "/v1/people/reads/beta", signed_out());

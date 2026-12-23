@@ -19,7 +19,7 @@ use tehas_interface_pages::pages;
 use tehas_interface_views::view_lists::PluginView;
 
 use crate::serve::State;
-use crate::web::{Plugins, bar, framing_policy, login_of, not_found, page_under, plugin_views};
+use crate::web::{Plugins, bar, framing_policy, login_of, not_found_of, page_under, plugin_views};
 
 /// The landing's address of the view `view` of the annex `part`, as the
 /// route table has it.
@@ -52,14 +52,15 @@ pub(crate) async fn view_page(
     session: Option<&Session>,
 ) -> Response {
     let login = login_of(session);
+    let path = address(part, view);
     let plugins = plugin_views(state, session, None).await;
     let Some(v) = page_view(&plugins.views, part, view) else {
-        return not_found();
+        return not_found_of(&path);
     };
     let factory = match param(query, "factory") {
         None => None,
         Some(f) if annex_on_for(state, &plugins, part, f) => Some(f),
-        Some(_) => return not_found(),
+        Some(_) => return not_found_of(&path),
     };
     let frame = pages::PluginFrame {
         name: v.plugin.clone(),
@@ -69,7 +70,7 @@ pub(crate) async fn view_page(
         annex: v.annex.clone(),
         view: v.id.clone(),
     };
-    let shell = bar(state, &address(part, view), login, &plugins);
+    let shell = bar(state, &path, login, &plugins);
     let frames = shell
         .entries
         .iter()

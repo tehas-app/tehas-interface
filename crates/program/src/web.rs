@@ -490,7 +490,7 @@ async fn live_task(
         })
     };
     // A right that was taken away, or that nobody can say any more, ends it
-    // too. Industry's own stream asks neither.
+    // too.
     let shut = async || match &factory {
         Some(factory) if state.seats.is_some() => {
             may_read(&state, session.as_ref(), factory).await != May::Read
