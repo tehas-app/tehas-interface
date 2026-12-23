@@ -24,32 +24,39 @@ use super::sessions::{Got, ask, hold_refusal, state_in};
 use super::{free_port, hello, wait_for};
 
 const NOW: i64 = 1_800_000_000;
-const LANDING: &str = "industry.example";
-const CHAT: &str = "chat.example";
-const HOST: &str = "acme-host.example";
+pub(super) const LANDING: &str = "industry.example";
+pub(super) const CHAT: &str = "chat.example";
+pub(super) const HOST: &str = "acme-host.example";
 const QUIET: &str = "industry is not answering, so nobody can sign in just now";
 const LOST: &str = "industry did not answer, so the sign-in did not come through";
 
 /// A handle industry might give, all of the digit `d`.
-fn handle(d: char) -> String {
+pub(super) fn handle(d: char) -> String {
     d.to_string().repeat(64)
 }
 
-struct Run {
-    port: u16,
+pub(super) struct Run {
+    pub(super) port: u16,
     clock: Arc<AtomicI64>,
     /// None once industry has gone.
-    fake: Option<FakeIndustry>,
+    pub(super) fake: Option<FakeIndustry>,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
 }
 
 impl Run {
     async fn start() -> Run {
+        Run::with(&["acme"]).await
+    }
+
+    /// With `factories` for the ones that have a chat and milestones.
+    pub(super) async fn with(factories: &[&str]) -> Run {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
-            let hello = hello(&format!("127.0.0.1:{port}"));
+            let mut hello = hello(&format!("127.0.0.1:{port}"));
+            hello["factories"] = json!(factories);
+            hello["milestones"] = json!(factories);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");
             let clock = Arc::new(AtomicI64::new(NOW));
@@ -77,17 +84,17 @@ impl Run {
         panic!("the people's listener never opened");
     }
 
-    fn fake(&self) -> &FakeIndustry {
+    pub(super) fn fake(&self) -> &FakeIndustry {
         self.fake.as_ref().expect("industry has gone")
     }
 
-    async fn get(&self, host: &str, path: &str, cookie: Option<&str>) -> Got {
+    pub(super) async fn get(&self, host: &str, path: &str, cookie: Option<&str>) -> Got {
         let cookie = cookie.map(|c| ("cookie", c));
         ask(self.port, host, "GET", path, cookie.as_slice()).await
     }
 
     /// Industry signs in `login` under `handle` from here on.
-    fn signs_in(&self, login: &str, handle: &str) {
+    pub(super) fn signs_in(&self, login: &str, handle: &str) {
         self.signs_in_until(login, handle, None);
     }
 
@@ -114,7 +121,7 @@ impl Run {
         self.get(host, &path, Some(&begun.1)).await
     }
 
-    async fn sign_in(&self, host: &str) -> String {
+    pub(super) async fn sign_in(&self, host: &str) -> String {
         let begun = self.begin(host).await;
         let got = self.come_back(host, "made-up-code", &begun).await;
         assert_eq!(got.status, 303, "{}", got.body);
@@ -123,7 +130,7 @@ impl Run {
 
     /// A hand-off to `host` that is not taken yet: the take and the nonce.
     async fn handed(&self, host: &str, landing: &str) -> (String, String) {
-        let asked = self.get(host, "/ticket/1", None).await;
+        let asked = self.get(host, "/x", None).await;
         let state = state_in(asked.header("location").unwrap());
         let pass = format!("/auth/pass?state={state}");
         let got = self.get(LANDING, &pass, Some(landing)).await;
@@ -132,7 +139,7 @@ impl Run {
         (take.to_owned(), asked.cookie(NONCE))
     }
 
-    async fn session_on(&self, host: &str, landing: &str) -> String {
+    pub(super) async fn session_on(&self, host: &str, landing: &str) -> String {
         let (take, nonce) = self.handed(host, landing).await;
         self.get(host, &take, Some(&nonce)).await.cookie(COOKIE)
     }
@@ -144,7 +151,7 @@ impl Run {
         assert_eq!(got.status, 303, "{}", got.body);
     }
 
-    async fn is_in(&self, host: &str, cookie: &str) -> bool {
+    pub(super) async fn is_in(&self, host: &str, cookie: &str) -> bool {
         self.get(host, "/api/x", Some(cookie)).await.status != 401
     }
 
@@ -172,7 +179,7 @@ impl Run {
     }
 
     /// Waits until industry was told of `handles`, and of no other.
-    async fn hears_of(&self, handles: &[String]) {
+    pub(super) async fn hears_of(&self, handles: &[String]) {
         for _ in 0..200 {
             if self.dropped().len() >= handles.len() {
                 break;
@@ -189,15 +196,45 @@ impl Run {
         self.get(HOST, "/host/x.json", Some(cookie)).await;
     }
 
-    async fn stop(mut self) {
+    pub(super) async fn stop(mut self) {
         let _ = self.stop.take().expect("already stopped").send(());
         let life = self.life.take().expect("already stopped");
         life.await.expect("it died").expect("it stopped badly");
     }
 }
 
-fn signed_out() -> Answer {
+pub(super) fn signed_out() -> Answer {
     Answer::problem(401, "signed-out", "Sign in again.")
+}
+
+/// A stream of the landing site that has begun to answer.
+pub(super) async fn open_stream(port: u16, path: &str, cookie: Option<&str>) -> TcpStream {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let cookie = cookie.map_or(String::new(), |c| format!("Cookie: {c}\r\n"));
+    let ask = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\n{cookie}\r\n");
+    s.write_all(ask.as_bytes()).await.unwrap();
+    let mut head = [0u8; 15];
+    s.read_exact(&mut head).await.unwrap();
+    assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
+    s
+}
+
+/// Whether the stream ends within eight seconds.
+pub(super) async fn ends(s: &mut TcpStream) -> bool {
+    let mut all = Vec::new();
+    let read = async {
+        // The connection stays: a stream's end is its last chunk.
+        while !all.ends_with(b"0\r\n\r\n") {
+            let mut some = [0u8; 4096];
+            match s.read(&mut some).await {
+                Ok(n) if n > 0 => all.extend_from_slice(&some[..n]),
+                _ => return,
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(8), read)
+        .await
+        .is_ok()
 }
 
 /// A whole sign-in on each site that has one, and by hand-off on the others:
@@ -432,29 +469,8 @@ async fn a_live_stream_ends_with_its_session() {
         let end = (d == 'f').then_some(day + 60);
         run.signs_in_until(login, &handle(d), end);
         let cookie = run.sign_in(LANDING).await;
-        let mut s = TcpStream::connect(("127.0.0.1", run.port)).await.unwrap();
-        let ask = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\nCookie: {cookie}\r\n\r\n");
-        s.write_all(ask.as_bytes()).await.unwrap();
-        let mut head = [0u8; 15];
-        s.read_exact(&mut head).await.unwrap();
-        assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
+        let s = open_stream(run.port, path, Some(&cookie)).await;
         (cookie, s)
-    };
-    let ends = async |s: &mut TcpStream| {
-        let mut all = Vec::new();
-        let read = async {
-            // The connection stays: a stream's end is its last chunk.
-            while !all.ends_with(b"0\r\n\r\n") {
-                let mut some = [0u8; 4096];
-                match s.read(&mut some).await {
-                    Ok(n) if n > 0 => all.extend_from_slice(&some[..n]),
-                    _ => return,
-                }
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(8), read)
-            .await
-            .is_ok()
     };
     // The day is over for these two, and not for who signs in later.
     let (_, mut old) = open("person-3", 'c', "/live").await;

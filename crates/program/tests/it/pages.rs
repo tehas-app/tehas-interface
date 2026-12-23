@@ -827,6 +827,9 @@ async fn a_known_read_that_answers_nothing_is_quiet_on_the_factory() {
     seated
         .fake
         .record("GET", "/v1/known", Answer::bytes(500, "text/plain", "down"));
+    let reads = format!("/v1/people/reads/{FACTORY}");
+    let yes = Answer::json(&json!({"reads": "yes"}));
+    seated.fake.record("GET", &reads, yes);
     let cookie = seated.sign_in("good").await;
     for path in [
         &format!("/factory/{FACTORY}"),

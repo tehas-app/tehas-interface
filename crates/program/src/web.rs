@@ -58,14 +58,16 @@ use tehas_interface_routes::{Table, build};
 use tehas_interface_views::annex_view;
 use tehas_interface_views::view_lists::PluginView;
 
+use crate::reader::{May, may_read};
 use crate::serve::State;
+use crate::sites::Site;
 
 /// How long a live stream may go without a line of the gate before the
 /// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
 const STREAM_TICK: Duration = Duration::from_secs(15);
 
-/// How often a live stream asks whether its session still lives, as the door
-/// of the server crate asks it.
+/// How often a live stream asks whether its session still lives and whether it
+/// may still be read, as the door of the server crate asks it.
 const STREAM_CHECK: Duration = Duration::from_secs(5);
 
 /// A page: no script, style, connection or form target but the site's
@@ -100,21 +102,73 @@ struct SiteTable {
     routes: Vec<Route>,
 }
 
-/// The landing's routes and handlers, made once at the start. The chat's
-/// and the host's tables come with their own units; until then their
-/// paths wait with the 501 they waited with before.
+impl SiteTable {
+    fn of(site: PagesSite) -> SiteTable {
+        let routes = core_routes(site);
+        let table = build(routes.iter().map(|r| r.registration.clone()))
+            .expect("the core's routes are whole, as their tests hold");
+        SiteTable { table, routes }
+    }
+
+    /// The route that answers, with what each name in its prefix stands for.
+    fn find<'a>(
+        &'a self,
+        method: &str,
+        path: &'a str,
+    ) -> Option<(&'a Route, Vec<(&'a str, &'a str)>)> {
+        let found = self.table.find(method, path)?;
+        let mut routes = self.routes.iter();
+        let route = routes.find(|r| &r.registration == found.route)?;
+        Some((route, found.binds))
+    }
+}
+
+/// The routes and handlers of the people's sites, made once at the start. The
+/// landing's pages answer from theirs. The chat's and the host's say who may
+/// ask, and their pages wait for their units with the 501.
 pub(crate) struct Tables {
     landing: SiteTable,
+    chat: SiteTable,
+    host: SiteTable,
+}
+
+/// A request for what follows a factory's repository.
+pub(crate) struct Follows {
+    /// The factory, as the path names it, or the host on a host site.
+    pub(crate) factory: String,
+    /// Whether it wants a signed-in person, public or not.
+    pub(crate) wants_person: bool,
 }
 
 impl Tables {
     pub(crate) fn build() -> Tables {
-        let routes = core_routes(PagesSite::Landing);
-        let table = build(routes.iter().map(|r| r.registration.clone()))
-            .expect("the core's routes are whole, as their tests hold");
         Tables {
-            landing: SiteTable { table, routes },
+            landing: SiteTable::of(PagesSite::Landing),
+            chat: SiteTable::of(PagesSite::Chat),
+            host: SiteTable::of(PagesSite::Host),
         }
+    }
+
+    /// Whether the request is for what follows a repository, by the site's
+    /// route table alone. A method or a path that no such route takes is not,
+    /// `HEAD` among them.
+    pub(crate) fn follows(&self, site: &Site, method: &str, path: &str) -> Option<Follows> {
+        let (table, of_host) = match site {
+            Site::Landing => (&self.landing, None),
+            Site::Chat => (&self.chat, None),
+            Site::Host { factory } => (&self.host, Some(factory.as_str())),
+            Site::Factory { .. } | Site::AnnexView { .. } => return None,
+        };
+        let (route, binds) = table.find(method, path)?;
+        if !route.follows_repository() {
+            return None;
+        }
+        let named = binds.iter().find(|(name, _)| *name == "factory");
+        let factory = of_host.or(named.map(|(_, factory)| *factory));
+        Some(Follows {
+            factory: factory.unwrap_or_default().to_owned(),
+            wants_person: route.wants_person(),
+        })
     }
 }
 
@@ -126,7 +180,7 @@ impl Tables {
 /// `fallback` over its `dispatch`).
 pub(crate) async fn dispatch(
     state: &Arc<State>,
-    site: &crate::sites::Site,
+    site: &Site,
     session: Option<Session>,
     // Whole, not by reference: an answer of a person's call that says the
     // credential is gone ends the login and asks the gate again with the
@@ -136,29 +190,19 @@ pub(crate) async fn dispatch(
 ) -> Response {
     let path = request.uri().path().to_owned();
     let method = request.method().as_str().to_owned();
-    let table = &state.tables.landing;
-    let Some(found) = table.table.find(&method, &path) else {
+    let Some((route, binds)) = state.tables.landing.find(&method, &path) else {
         // No route of the site takes this method and this path: the
         // otherwise, which for industry is never a 405 (the table page's
         // rule, held above) and answers as nothing names this way.
         return not_found_of(&path);
     };
-    let handler = table
-        .routes
-        .iter()
-        .find(|r| &r.registration == found.route)
-        .map(|r| r.handler)
-        .filter(|handler| landed(*handler));
-    let Some(handler) = handler else {
+    let handler = route.handler;
+    if !landed(handler) {
         // A route of the site whose handler waits for its unit: still
         // the 501 of a page not landed yet, as it was before this unit.
         return crate::serve::pages_not_served();
-    };
-    let binds: Vec<String> = found
-        .binds
-        .iter()
-        .map(|(_, bound)| (*bound).to_owned())
-        .collect();
+    }
+    let binds: Vec<String> = binds.iter().map(|(_, bound)| (*bound).to_owned()).collect();
     let headers = request.headers();
     let host = headers
         .get(HOST)
@@ -405,7 +449,8 @@ async fn factory_live(
 
 /// The stream's task, industry's own shape: the first block at once, then
 /// one per line of the gate, a comment per quiet tick, and an end when
-/// the window goes, the stream does or the session. A slow page skips a second
+/// the window goes, the stream does, the session, or the right to read what is
+/// the factory's. A slow page skips a second
 /// rather than holding the rest. The numbers are the read the stream holds: the
 /// usage read at the open and again at every keep, and the last line of
 /// the gate that read.
@@ -418,11 +463,23 @@ async fn live_task(
     session: Option<Session>,
 ) {
     // The stream ends with the session it was opened in, and has nothing to
-    // say when that ended before it began. Without the sign-in, as in a test
-    // of the pages alone, nobody has a session.
+    // say when that ended before it began. A factory's may have been opened by
+    // nobody signed in, and the landing's never. Without the sign-in, as in a
+    // test of the pages alone, nobody has a session.
     let over = || {
         let seats = state.seats.as_ref();
-        seats.is_some_and(|seats| !session.as_ref().is_some_and(|s| seats.alive(s)))
+        seats.is_some_and(|seats| match &session {
+            Some(session) => !seats.alive(session),
+            None => factory.is_none(),
+        })
+    };
+    // A right that was taken away, or that nobody can say any more, ends it
+    // too. Industry's own stream asks neither.
+    let shut = async || match &factory {
+        Some(factory) if state.seats.is_some() => {
+            may_read(&state, session.as_ref(), factory).await != May::Read
+        }
+        _ => false,
     };
     if over() {
         return;
@@ -451,14 +508,16 @@ async fn live_task(
     {
         return;
     }
-    let mut check = tokio::time::interval(STREAM_CHECK);
+    // The gate asked a moment ago, so the first is a whole turn away.
+    let first = tokio::time::Instant::now() + STREAM_CHECK;
+    let mut check = tokio::time::interval_at(first, STREAM_CHECK);
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut quiet_until = tokio::time::Instant::now() + STREAM_TICK;
     loop {
         let block = tokio::select! {
             () = tx.closed() => return,
             _ = check.tick() => {
-                if over() {
+                if over() || shut().await {
                     return;
                 }
                 continue;
@@ -839,16 +898,22 @@ fn not_found() -> Response {
 /// name them — the 2.x contract keeps them, as the gate's refusals are
 /// kept the same way.
 fn not_found_problem() -> Response {
-    answered(
+    refused(
         StatusCode::NOT_FOUND,
-        "application/problem+json",
-        serde_json::json!({
-            "type": "urn:tehas:industry:not-found",
-            "title": "There is nothing here by that name.",
-            "status": 404,
-        })
-        .to_string(),
+        "not-found",
+        "There is nothing here by that name.",
     )
+}
+
+/// A refusal in industry's words and shape (its `error`): one of its problem
+/// types, the sentence, and the workshop's headers.
+pub(crate) fn refused(status: StatusCode, kind: &str, title: &str) -> Response {
+    let problem = serde_json::json!({
+        "type": format!("urn:tehas:industry:{kind}"),
+        "title": title,
+        "status": status.as_u16(),
+    });
+    answered(status, "application/problem+json", problem.to_string())
 }
 
 /// Whether this path is one a program calls rather than a page's (the

@@ -242,7 +242,7 @@ pub async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str,
 #[derive(Debug)]
 pub struct Got {
     pub status: u16,
-    headers: Vec<(String, String)>,
+    pub headers: Vec<(String, String)>,
     pub body: String,
 }
 
@@ -1049,13 +1049,13 @@ fn says_no_handle(got: &Got) {
     }
 }
 
-/// The program cannot ask yet whether a factory's repository is public, so
-/// a route that follows its repository is no more open than one for the
-/// signed in: on every site, who has no session gets the sign-in's answer,
-/// the same as for a name that is no factory's. The chat's queue, in the
-/// table as public for one program alone, is held here too.
+/// Without industry's word that a factory's repository is public, a route that
+/// follows its repository is no more open than one for the signed in: on every
+/// site, who has no session gets the sign-in's answer, the same as for a name
+/// that is no factory's. The chat's queue, in the table as public for one
+/// program alone, is held here too.
 #[tokio::test]
-async fn a_page_that_follows_its_repository_still_asks_for_a_sign_in() {
+async fn without_industry_s_word_every_page_asks_for_a_sign_in() {
     let seated = Seated::start().await;
     let get = Methods::from_iter([Method::Get]);
     let mut followed = 0;

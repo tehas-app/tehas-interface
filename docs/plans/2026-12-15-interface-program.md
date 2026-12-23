@@ -323,6 +323,29 @@ keeps the login check and the words of a failed sign-in (the comment on #60).
 industry keeps each answer up to five minutes per person and factory. The
 program keeps none. Nobody is an admin yet (`Readers::admin`).
 
+**A factory's pages follow its repository**, by industry's read gate
+(tehas-app/tehas-industry#2943). The program asks 27 once for each `GET` that the
+route table says follows a repository, for the person or for nobody, before it
+reads anything for the page:
+
+| 27 | Nobody signed in | A signed-in person |
+| --- | --- | --- |
+| `yes` | the page | the page |
+| `no` | the sign-in, as on any other page | 403, `not-a-reader` |
+| `unsure`, or no answer | the sign-in | 502, `bad-gateway` |
+| `signed-out` | | every session of the login ends, then the sign-in |
+
+- A ticket's data and its events want a signed-in person of a public
+  repository too. Every press does.
+- The sign-in's answer is the same whatever the reason, so nobody learns from it
+  that a private factory is there.
+- For a name industry knows no repository of, 27 answers `unsure`, to anybody.
+  The program then reads `known` (5) for a signed-in person, and where its
+  `repos` have no such name the page itself answers, as in industry: 404 for a
+  name that is no factory.
+- An open stream of a factory ends at its next check when the answer is no
+  longer `yes`.
+
 ### 3.4 Frame sessions stay industry's
 
 - `/auth/frame` is answered by the program, which has the person's session.

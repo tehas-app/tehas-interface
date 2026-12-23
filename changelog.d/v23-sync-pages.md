@@ -4,8 +4,7 @@
   repository is public, but for a ticket's data and events, which ask for a
   sign-in, and its readers alone while it is private. The releases follow it
   too and are no longer open to all. Every press of a person still needs a
-  sign-in. The Interface's program cannot ask about a repository yet, so it
-  still asks for a sign-in on each of these pages. The page of one annex view,
+  sign-in. The page of one annex view,
   `/v/<part>/<view>`, is in the table and not drawn by the program yet. This
   changes what the crates offer: `Audience::FollowsRepository` in
   tehas-interface-routes and `Handler::ViewPage` in tehas-interface-pages.

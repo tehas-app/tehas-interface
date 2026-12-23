@@ -6,6 +6,7 @@
 mod files;
 mod pages;
 mod pass_through;
+mod reader;
 mod sessions;
 mod sites;
 mod startup;
