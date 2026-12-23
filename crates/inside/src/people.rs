@@ -46,10 +46,12 @@ const fn endpoint(name: &'static str, seconds: u64) -> Endpoint {
     }
 }
 
-// Every time limit of these calls. Industry gives the provider 20 seconds for
-// an exchange, so 26 waits longer than that.
+// Every time limit of these calls. An exchange that finds its adapter just
+// starting may take industry 60 seconds for that, 5 to connect and 29 for the
+// trade. 26 waits longer than all of it, or a sign-in that industry finished
+// would be lost here.
 const LINK: Endpoint = endpoint("25 people link", 10);
-const EXCHANGE: Endpoint = endpoint("26 people exchange", 30);
+const EXCHANGE: Endpoint = endpoint("26 people exchange", 100);
 const READS: Endpoint = endpoint("27 people reads", 10);
 const SIGN_OUT: Endpoint = endpoint("28 people sign-out", 10);
 const FRAME: Endpoint = endpoint("29 people frame", 10);

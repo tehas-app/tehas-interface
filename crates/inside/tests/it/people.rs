@@ -404,7 +404,7 @@ async fn a_call_that_is_not_answered_ends_by_itself() {
     let call = signed_in();
     for (kind, limit) in [
         (LINK, 10),
-        (EXCHANGE, 30),
+        (EXCHANGE, 100),
         (READS, 10),
         (SIGN_OUT, 10),
         (FRAME, 10),
