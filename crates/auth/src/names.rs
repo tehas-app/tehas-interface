@@ -28,6 +28,38 @@ pub fn dashboard_origin(url: &str, factory: &str) -> Option<String> {
     (rest.is_empty() || rest.starts_with(['.', ':'])).then(|| format!("{scheme}://{factory}{rest}"))
 }
 
+/// A name that can be a DNS label.
+fn is_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 63
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+}
+
+/// The host of an origin, see [`is_origin`]: without its scheme and port.
+fn origin_host(s: &str) -> Option<&str> {
+    let rest = s
+        .strip_prefix("https://")
+        .or_else(|| s.strip_prefix("http://"))?;
+    match rest.split_once(':') {
+        Some((host, port)) => {
+            let whole = !port.starts_with('0') && port.bytes().all(|b| b.is_ascii_digit());
+            (whole && port.parse::<u16>().is_ok()).then_some(host)
+        }
+        None => Some(rest),
+    }
+}
+
+/// An origin as a browser writes it: `http` or `https`, a host of lowercase
+/// labels, and a port if any. No path, query, user, wildcard or trailing
+/// slash. It is what industry's settings take for an annex's `url`, so an
+/// origin of another shape is no annex's.
+pub(crate) fn is_origin(s: &str) -> bool {
+    origin_host(s).is_some_and(|h| h.len() <= 253 && h.split('.').all(is_name))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -5,6 +5,8 @@
 //! no setting or secret of its own beside that (decision 1, the E6
 //! condition).
 
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 
 /// What `hello` answers: the versions, the origins, the factories and the
@@ -46,6 +48,11 @@ pub struct Hello {
     pub milestones: Vec<String>,
     /// The code host, as the pages name it and link to it.
     pub adapter: Adapter,
+    /// The addresses the people's proxy connects from, each a plain IPv4 or
+    /// IPv6 address with no port. Optional: left out is the same as an empty
+    /// list, that none is named. Read and kept, not used yet.
+    #[serde(default)]
+    pub proxies: Vec<IpAddr>,
 }
 
 /// The code host industry's release is built for: the label and the web

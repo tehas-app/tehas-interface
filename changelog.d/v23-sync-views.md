@@ -4,7 +4,8 @@
   that plugin and of the views its bar frames, no others. The bar no longer
   frames such a view: it links to its page, once for each factory the annex is
   on for. For that the internal API's list of annexes (endpoint 30) says which
-  factories those are, in a field that must be there. An answer without it
+  factories those are, in a field that must be there (`factories` of
+  tehas-interface-model's `Annex`). An answer without it
   does not read, and then no view is shown.
 - No file of an annex's view over 16 MiB is read or served, and a view list
   that leaves out many views, or others each time, is reported in a few lines

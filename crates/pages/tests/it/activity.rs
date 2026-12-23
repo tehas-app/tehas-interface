@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use interface_model::activity::{self, Act, Kept, LATEST};
+use interface_model::reading::FailureKind;
 use tehas_interface_pages::activity_panel;
 use tehas_interface_pages::pages::TicketLinks;
 
@@ -148,6 +149,15 @@ fn a_failed_read_keeps_the_last_and_says_why() {
     );
     assert!(html.contains("did not read: database is locked"), "{html}");
     assert!(html.contains("kept"), "{html}");
+}
+
+/// Each kind of failure has its own words, and none is empty.
+#[test]
+fn a_kind_of_failure_is_said_in_words() {
+    use FailureKind::{Locked, NoAnswer, Other, Unreadable};
+    let said = [NoAnswer, Unreadable, Locked, Other].map(activity_panel::why);
+    assert_eq!(BTreeSet::from(said).len(), 4, "{said:?}");
+    assert!(said.iter().all(|s| !s.is_empty()), "{said:?}");
 }
 
 #[test]

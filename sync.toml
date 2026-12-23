@@ -528,7 +528,7 @@ industry = "prototype/index.html"
 here = "prototype/index.html"
 sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
 mode = "edited"
-reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129), of two rows (tehas-app/tehas-interface#146); industry 2.2's one changed comment, of the sign-in, ported ahead of the sync; the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
+reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129), of two rows (tehas-app/tehas-interface#146); and the room's stub speaks of an annex, not of Obeya (tehas-app/tehas-interface#112); industry 2.2's one changed comment, of the sign-in, ported ahead of the sync; the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
 
 [[file]]
 industry = "prototype/oracle/kit.sha256"
@@ -632,7 +632,7 @@ industry = "prototype/oracle/scenarios.js"
 here = "prototype/oracle/scenarios.js"
 sha256 = "642a6e1caa09e4b17300ba8172dbc5c6d2be83f30da44c420cec915e2cc60ff3"
 mode = "edited"
-reason = "the checks of the achievements panel left out of three scenarios (tehas-app/tehas-industry#3128), and a ticket's activity and logbook box checked in place of its chat (tehas-app/tehas-industry#3129), nothing else"
+reason = "the checks of the achievements panel left out of three scenarios (tehas-app/tehas-industry#3128), and a ticket's activity and logbook box checked in place of its chat (tehas-app/tehas-industry#3129); the room's stub names no annex (tehas-app/tehas-interface#112)"
 
 # The pages crate (A5): the moving half of industry's workshop pages code.
 [[file]]
@@ -792,7 +792,8 @@ reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of t
 industry = "crates/workshop/assets/room.html"
 here = "crates/pages/assets/room.html"
 sha256 = "20fea46a7ad212c5b1c65204a5c2de6e74eebc37f8f53b7fa890625a1204c080"
-mode = "verbatim"
+mode = "edited"
+reason = "its heading, its sentence and its link's words speak of an annex, not of Obeya (tehas-app/tehas-interface#112)"
 [[file]]
 industry = "crates/workshop/assets/shell-bar.html"
 here = "crates/pages/assets/shell-bar.html"
@@ -1148,14 +1149,14 @@ industry = "crates/workshop/src/activity_panel.rs"
 here = "crates/pages/src/activity_panel.rs"
 sha256 = "d856930dab2bb3f4d279386a03179ee384f0b6ec3050e675ce8eae245f650047"
 mode = "edited"
-reason = "use paths workshop_sync to interface_model, TicketLinks without its lifetime, two comments no longer name the achievements cards (tehas-app/tehas-industry#3128), nothing else"
+reason = "use paths workshop_sync to interface_model, TicketLinks without its lifetime, two comments no longer name the achievements cards (tehas-app/tehas-industry#3128); why, the words of a kind of failure, is new (tehas-app/tehas-interface#151); nothing else"
 
 [[file]]
 industry = "crates/workshop/tests/it/activity.rs"
 here = "crates/pages/tests/it/activity.rs"
 sha256 = "a74952368bec5ce08d0d9b0e2a7a2d14d0c59b55cfb3d8e3d477e9ff4f0c3173"
 mode = "edited"
-reason = "the panel tests and those of latest, use paths and an owned TicketLinks; the tests of the memory's read stay in industry"
+reason = "the panel tests and those of latest, use paths and an owned TicketLinks; the tests of the memory's read stay in industry; the test of the words of a failure is new (tehas-app/tehas-interface#151)"
 
 # The constants both sides of a panel read: the [[const]] law holds each copy.
 
@@ -1317,14 +1318,14 @@ industry = "crates/wire/src/usage.rs"
 here = "crates/model/src/usage.rs"
 sha256 = "eb9fe194d108fbc33d3c6bb4b1b3c276c251c54f23cd794b7bccc75a83e3a654"
 mode = "edited"
-reason = "whole; the module doc says what else is here, and the use of chrono for it; two comments no longer speak of the achievements cards (tehas-app/tehas-industry#3128)"
+reason = "whole; the module doc says what else is here, and the use of chrono for it; Sent and sent_line, the body on ui.sock, are new (tehas-app/tehas-interface#151); two comments no longer speak of the achievements cards (tehas-app/tehas-industry#3128)"
 
 [[file]]
 industry = "crates/workshop-sync/src/board.rs"
 here = "crates/model/src/usage.rs"
 sha256 = "2e03ac99c02d068307f06fa2a9c4d20fe5d8bc195d46879e7604fffa0ab79a22"
 mode = "edited"
-reason = "read_live, SLOTS, USAGE_DAYS, Book and Usage with its impls; Usage gains serde derives through Answer (try_from and into); KeptUsage and the board stay in industry"
+reason = "read_live, its checks of the seconds apart in whole, which sent_line asks too (tehas-app/tehas-interface#151), SLOTS, USAGE_DAYS, Book and Usage with its impls; Usage gains serde derives through Answer (try_from and into); KeptUsage and the board stay in industry"
 
 [[file]]
 industry = "crates/workshop/tests/fixtures/usage.json"
@@ -1337,7 +1338,7 @@ industry = "crates/workshop/src/usage.rs"
 here = "crates/pages/src/usage.rs"
 sha256 = "0a2a60b1eb5019316345440cc5955a911389ab28dc0b9c748fe1d40b4f200bc0"
 mode = "edited"
-reason = "use paths to interface_model and interface_site; full, compact, plural and ago left out, which are in crates/site/src/numbers.rs"
+reason = "use paths to interface_model and interface_site; full, compact, plural and ago left out, which are in crates/site/src/numbers.rs; UNKNOWN_AGE, which industry never gives, and how it is drawn are new (tehas-app/tehas-interface#151)"
 
 [[file]]
 industry = "crates/workshop/tests/it/usage.rs"
@@ -1586,7 +1587,7 @@ industry = "crates/workshop-auth/src/auth.rs"
 here = "crates/auth/src/auth.rs"
 sha256 = "0b283ccfc396ae17e2189efe844c63141bd924f2b6b724d9272a9300e7666b34"
 mode = "edited"
-reason = "names to crate::names, crate::secret and crate::secrets, and callback is here, which industry has in crates/site; Person is a login, industry's handle and the end of the sign-in at the provider, with no account, token or key, and there is no person_by_key; a session ends at that end or SESSION_MAX after the sign-in, a handed-on one and a frame's too, and a use of one session is a use of its whole family; a sign-in under way is in its state and its cookie (marks.rs), so there is no table of them; each cookie has the __Host- name on every https site, and of two with one name neither counts, while a sign-out ends the session of each; the session's cookie lasts SESSION_MAX; only a space and a tab are left out around a pair; take opens a session only while one of the family lives, and sign_out and end_login end the family's hand-offs; end, dropped, sweep and alive say which handles are used no more; a person has the number of their sign-in, and end_login takes the person asked about and ends their login's sign-ins up to that one, which end_login_in does only while a session with that person's handle lives"
+reason = "names to crate::names, crate::secret and crate::secrets, and callback is here, which industry has in crates/site; Person is a login, industry's handle and the end of the sign-in at the provider, with no account, token or key, and there is no person_by_key; a session ends at that end or SESSION_MAX after the sign-in, a handed-on one too, and a use of one session is a use of its whole family; a sign-in under way is in its state and its cookie (marks.rs), so there is no table of them; each cookie has the __Host- name on every https site, and of two with one name neither counts, while a sign-out ends the session of each; the session's cookie lasts SESSION_MAX; only a space and a tab are left out around a pair; take opens a session only while one of the family lives, and sign_out and end_login end the family's hand-offs; end, dropped, sweep and alive say which handles are used no more; a person has the number of their sign-in, and end_login takes the person asked about and ends their login's sign-ins up to that one, which end_login_in does only while a session with that person's handle lives; no code, session, seat or challenge of a frame is made here, and Served stays in industry, which keeps them (tehas-app/tehas-interface#112)"
 
 [[file]]
 industry = "crates/workshop-auth/src/presence.rs"
@@ -1619,7 +1620,7 @@ industry = "crates/settings/src/lib.rs"
 here = "crates/auth/src/names.rs"
 sha256 = "8c3e1273be1a506ea8b3b0617bd90ddd6b23b96ff09653fcc2c50d9427fb8b45"
 mode = "edited"
-reason = "HOST_LABEL, CHAT_NAME, INDUSTRY_NAME, host_origin and dashboard_origin alone"
+reason = "HOST_LABEL, CHAT_NAME, INDUSTRY_NAME, host_origin, dashboard_origin, and is_name, origin_host and is_origin, crate-private, alone"
 
 [[file]]
 industry = "crates/settings/tests/it/settings.rs"
@@ -1633,7 +1634,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/answers.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "POLICY, kit and full as one, page_under as page, tag_of, js_string, frame_page, json_answer, error, redirect and read_body_up_to with its one maximum; names to axum, and no sentence of Obeya's names a refusal's kind, since the sign-in says none of them; sign_in_failed added, the page of a sign-in that failed"
+reason = "POLICY, kit and full as one, page_under as page, tag_of, js_string, frame_page, error and redirect; names to axum, and no sentence of Obeya's names a refusal's kind, since the sign-in says none of them; sign_in_failed added, the page of a sign-in that failed, and only, a value the query has once"
 
 [[file]]
 industry = "crates/site/src/lib.rs"
@@ -1647,14 +1648,14 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more; frame holds the shape of the origin and the challenge alone and asks Exchange for the code, which the session has to outlive"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"
 here = "crates/auth/tests/it/auth.rs"
 sha256 = "a33b8a3d7e9dd5fa3eb0e60452cc24b8435c98ca51cb1beb4948c7b450fd16c8"
 mode = "edited"
-reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all; the states are read from the marks, not a table, the https cookies have their __Host- names, and the session's cookie lasts SESSION_MAX"
+reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all; the states are read from the marks, not a table, the https cookies have their __Host- names, and the session's cookie lasts SESSION_MAX; of the tests of a frame's code and session, only that a challenge has its shape"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/presence.rs"
@@ -1682,7 +1683,7 @@ industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/auth/tests/it/snapshots.rs"
 sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
 mode = "edited"
-reason = "the /auth cases, four of the gate, the host site's first ask and the two of a frame's code, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX; every other route's case stays in industry"
+reason = "the /auth cases, four of the gate, and the host site's first ask, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX; every other route's case stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/serve.rs"
@@ -1710,7 +1711,7 @@ industry = "crates/workshop/tests/it/obeya_api.rs"
 here = "crates/auth/tests/it/frame.rs"
 sha256 = "f34b9b59711276e64f0c040c85fe8dface94b533931fd73ba03d308eedd092a0"
 mode = "edited"
-reason = "the tests of the frame's page, the trade of its code and the end of a frame session; the annex's key and its other routes stay in industry"
+reason = "the test of the frame's page, which asks for each annex by its origin; the trade of its code, the end of a frame session, the annex's key and its other routes stay in industry"
 
 # The names a site's origin is made of: the [[const]] law holds each copy.
 [[const]]
@@ -1747,7 +1748,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1, and a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, and the bar names no factory that the person may not read; not here yet: the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1, and a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, where a factory whose repository is not known is in doubt, and the bar names no factory that the person may not read; not here yet: the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
 
 # What else the program holds of industry's code: the reading of the annexes'
 # copies, the page of a view, the rule of a plain path, and the tests of them.

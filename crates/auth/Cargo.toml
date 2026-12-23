@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-auth"
-description = "The Interface's sign-in for people: the sessions, their cookies and one-use codes, the hand-offs between the sites, the frame sessions, and the answers under /auth"
+description = "The Interface's sign-in for people: the sessions, their cookies and one-use codes, the hand-offs between the sites, and the answers under /auth"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,6 @@ unstable-routes = [
     "dep:axum",
     "dep:base64",
     "dep:bytes",
-    "dep:http-body-util",
     "dep:interface-pages",
     "dep:ring",
     "dep:serde_json",
@@ -30,7 +29,6 @@ unstable-routes = [
 axum = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 bytes = { workspace = true, optional = true }
-http-body-util = { workspace = true, optional = true }
 # The sign-in page, named as the code copied from industry names it.
 interface-pages = { package = "tehas-interface-pages", path = "../pages", optional = true }
 ring = { workspace = true, optional = true }
@@ -47,6 +45,8 @@ tower-service = { workspace = true, optional = true }
 # This crate itself with its items turned on, so the workspace's lints and
 # tests cover them with no flag on the command line.
 tehas-interface-auth = { path = ".", features = ["unstable-routes"] }
+# The bodies the tests read.
+http-body-util = { workspace = true }
 # The connector of the door the sessions are tried on.
 hyper-util = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

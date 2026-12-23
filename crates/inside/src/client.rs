@@ -26,6 +26,7 @@ use tehas_interface_model::LineRows;
 use tehas_interface_model::activity;
 use tehas_interface_model::annexes;
 use tehas_interface_model::hello::Hello;
+use tehas_interface_model::reading::{Failure, NOT_READ_YET, Reading};
 use tehas_interface_model::status;
 use tehas_interface_model::usage;
 
@@ -47,15 +48,18 @@ const LAST_EVENT_ID: hyper::header::HeaderName =
 const X_PERSON: HeaderName = HeaderName::from_static("x-industry-person");
 /// The window a call comes from (the design's 2.3).
 const X_VIEWER: HeaderName = HeaderName::from_static("x-industry-viewer");
+/// Industry's word on 3 and 6 that the last try of the read failed: a
+/// [`Failure`] as JSON. It is not there when the last try went well.
+pub const READ_FAILED: HeaderName = HeaderName::from_static("x-industry-read-failed");
 
-/// The gate's answer with the time industry has held it.
+/// The gate's answer with the seconds that came last.
 #[derive(Clone, Debug)]
 pub struct UsageRead {
     /// The gate's `usage --json`.
     pub usage: usage::Usage,
-    /// How long ago industry read it, in whole seconds, from the answer's
-    /// `Age` header. None when the answer has none that reads.
-    pub age: Option<u64>,
+    /// The last line of the gate's `live --json`, while industry has one that
+    /// is new enough to draw.
+    pub live: Option<usage::LiveLine>,
 }
 
 /// Where a factory's event stream starts for a page that has no last event
@@ -118,17 +122,13 @@ impl Inside {
     /// Endpoint 3, `GET usage`: the gateway's `usage --json` as it is,
     /// read into the model, which is also where an answer whose times do
     /// not read is refused. The document goes over as it is, so how old it
-    /// is stands beside it, in the answer's `Age` header.
-    pub async fn usage(&self, call: &Call) -> Result<UsageRead, Error> {
+    /// is stands beside it, in the answer's headers ([`Reading`]).
+    pub async fn usage(&self, call: &Call) -> Result<Reading<UsageRead>, Error> {
         const ENDPOINT: &str = "3 usage";
-        within(ENDPOINT, async {
-            let answer = self
-                .get(ENDPOINT, "/v1/usage", HeaderMap::new(), call)
-                .await?;
-            let answer = unless_refused(ENDPOINT, answer, Passes::Models).await?;
-            let age = answer.headers().get(AGE).and_then(whole_seconds);
-            let usage = read(ENDPOINT, collect(ENDPOINT, answer.into_body()).await?)?;
-            Ok(UsageRead { usage, age })
+        self.reading(ENDPOINT, "/v1/usage", call, |body| {
+            let live = usage::sent_line(&body);
+            let usage = read(ENDPOINT, body)?;
+            Ok(UsageRead { usage, live })
         })
         .await
     }
@@ -163,14 +163,12 @@ impl Inside {
     }
 
     /// Endpoint 6, `GET activity`: millwright's actions for the landing,
-    /// newest first as industry worked them out. The keeping of the last
-    /// good read is the page's, not this call's: what industry answers is
-    /// the actions.
-    pub async fn activity(&self, call: &Call) -> Result<Vec<activity::Act>, Error> {
-        read(
-            "6 activity",
-            self.ask("6 activity", "/v1/activity", call).await?,
-        )
+    /// newest first as industry worked them out: those of its last good read,
+    /// with what [`Reading`] says of it.
+    pub async fn activity(&self, call: &Call) -> Result<Reading<Vec<activity::Act>>, Error> {
+        const ENDPOINT: &str = "6 activity";
+        self.reading(ENDPOINT, "/v1/activity", call, |body| read(ENDPOINT, body))
+            .await
     }
 
     /// Endpoint 8, `GET line`: the landing's line panel, computed by
@@ -393,6 +391,45 @@ impl Inside {
             let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
             let answer = unless_refused(endpoint, answer, Passes::Models).await?;
             collect(endpoint, answer.into_body()).await
+        })
+        .await
+    }
+
+    /// One typed `GET` of what industry reads on its own clock: the last good
+    /// read, by `model`, or that there is none, and how the last try went.
+    async fn reading<T>(
+        &self,
+        endpoint: &'static str,
+        path: &str,
+        call: &Call,
+        model: impl FnOnce(Bytes) -> Result<T, Error>,
+    ) -> Result<Reading<T>, Error> {
+        within(endpoint, async {
+            let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
+            let headers = answer.headers();
+            let age = headers.get(AGE).and_then(whole_seconds);
+            let failed = headers.get(&READ_FAILED);
+            let failed = failed.map(|v| Failure::read(v.as_bytes()));
+            if answer.status() == StatusCode::SERVICE_UNAVAILABLE {
+                let status = answer.status();
+                let kind = headers.get(CONTENT_TYPE).cloned();
+                let body = collect(endpoint, answer.into_body()).await?;
+                if !error::is_problem_of(NOT_READ_YET, kind.as_ref(), &body) {
+                    return Err(Error::Quiet(format!("industry answered {status}")));
+                }
+                return Ok(Reading {
+                    last: None,
+                    age: None,
+                    failed,
+                });
+            }
+            let answer = unless_refused(endpoint, answer, Passes::Models).await?;
+            let last = model(collect(endpoint, answer.into_body()).await?)?;
+            Ok(Reading {
+                last: Some(last),
+                age,
+                failed,
+            })
         })
         .await
     }

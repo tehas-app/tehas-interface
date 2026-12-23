@@ -26,14 +26,17 @@ use interface_pages::pages::{MenuEntry, Shell, asset, ticket_asset};
 use serde_json::Value;
 use tehas_interface_auth::Told;
 use tehas_interface_auth::{
-    Auth, Exchange, Given, Person, Readers, Reads, Secret, SignIn, Site, Sites, callback,
+    Auth, Exchange, Framed, Given, Person, Readers, Reads, Secret, SignIn, Site, Sites, callback,
     cookie_names, form,
 };
 use tower_service::Service;
 
 const FACTORY: &str = "acme-web";
 const OBEYA: &str = "http://obeya.tehas";
-const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+/// The origin of another annex.
+const MEMO: &str = "https://memo.example.org:8443";
+/// A SHA-256 as an annex's page sends one.
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const NOW: i64 = 1_800_000_000;
 /// What the pages' foot says: industry's version where it was copied from, as
 /// the route snapshots hold a page's length.
@@ -57,7 +60,14 @@ struct Provider {
     held: Option<Arc<tokio::sync::Semaphore>>,
     /// The end of the sign-in it answers.
     ends_at: Option<i64>,
+    /// The origins of the annexes it gives codes for.
+    annexes: Vec<&'static str>,
+    /// Each code it was asked for: the handle, the origin and the challenge.
+    frames: Arc<Mutex<Vec<[String; 3]>>>,
 }
+
+/// What the provider says of an origin that is no annex's, as recorded.
+const STRANGER: &str = "the origin is not Obeya's";
 
 const REFUSED: &str = "the provider refused the sign-in";
 
@@ -96,6 +106,29 @@ impl Exchange for Provider {
             Told::SignedOut
         } else {
             Told::Done
+        }
+    }
+
+    async fn frame(&self, person: &Person, origin: &str, challenge: &str) -> Framed {
+        let handle = person.handle().expose();
+        let asked = [handle, origin, challenge].map(str::to_owned);
+        let count = {
+            let mut frames = self.frames.lock().unwrap();
+            frames.push(asked);
+            frames.len()
+        };
+        if let Some(held) = &self.held {
+            held.acquire().await.unwrap().forget();
+        }
+        if self.gone {
+            Framed::SignedOut
+        } else if self.annexes.contains(&origin) {
+            Framed::Code(Secret::new(format!("{count:064x}")))
+        } else {
+            Framed::Refused {
+                status: StatusCode::BAD_REQUEST,
+                why: STRANGER.to_owned(),
+            }
         }
     }
 }
@@ -179,15 +212,14 @@ impl Got {
 
 impl Rig {
     fn new(scheme: &'static str, suffix: &'static str) -> Rig {
-        Rig::with(scheme, suffix, Provider::default(), Some(OBEYA))
+        let provider = Provider {
+            annexes: vec![OBEYA, MEMO],
+            ..Provider::default()
+        };
+        Rig::with(scheme, suffix, provider)
     }
 
-    fn with(
-        scheme: &'static str,
-        suffix: &'static str,
-        provider: Provider,
-        obeya: Option<&str>,
-    ) -> Rig {
+    fn with(scheme: &'static str, suffix: &'static str, provider: Provider) -> Rig {
         interface_pages::pages::set_version(VERSION);
         // Industry hands the adapter in beside the version; its sign-in is
         // GitHub's.
@@ -205,7 +237,6 @@ impl Rig {
         let sign_in = SignIn::new(Given {
             auth: Arc::new(auth),
             exchange: provider.clone(),
-            obeya: obeya.map(str::to_owned),
             bar: Box::new(bar),
             clock: Arc::new(move || told.load(Ordering::SeqCst)),
             log: Box::new(move |step| written.lock().unwrap().push(step)),
@@ -344,12 +375,6 @@ impl Rig {
         let path = format!("/auth/callback?code={code}&state={state}");
         self.get(host, &path, Some(&nonce)).await
     }
-
-    /// `POST /annex/obeya/take`, its key checked.
-    async fn take(&self, body: impl Into<Body>) -> Got {
-        let req = Request::builder().method("POST").body(body.into()).unwrap();
-        read(self.sign_in.take_frame(req).await).await
-    }
 }
 
 async fn read(r: Response<Body>) -> Got {
@@ -379,12 +404,6 @@ fn past() -> MethodRouter {
 fn state_in(url: &str) -> String {
     let rest = url.split("state=").nth(1).expect("a state");
     rest.split('&').next().unwrap().to_owned()
-}
-
-/// The code in the frame page's script.
-fn code_in(page: &str) -> String {
-    let at = page.find("{code:\"").expect("a code in the page") + "{code:\"".len();
-    page[at..at + 64].to_owned()
 }
 
 fn frame_path(origin: &str, challenge: &str) -> String {

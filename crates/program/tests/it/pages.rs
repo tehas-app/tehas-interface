@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde_json::{Value, json};
-use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, Told, callback, form};
+use tehas_interface_auth::{COOKIE, Exchange, Framed, NONCE, Person, Secret, Told, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame};
 use tehas_interface_model::usage::{Book, Usage};
 use tehas_interface_pages::{pages, usage};
@@ -72,6 +72,11 @@ impl Exchange for Provider {
 
     async fn sign_out(&self, _: &Person) -> Told {
         Told::Done
+    }
+
+    /// Nobody asks this one for a code: tests/it/frame.rs asks industry.
+    async fn frame(&self, _: &Person, _: &str, _: &str) -> Framed {
+        Framed::SignedOut
     }
 }
 
@@ -468,13 +473,13 @@ async fn the_person_meets_the_landing() {
     let entry = |f: &str| format!("class=\"shell-nav-btn\" href=\"/factory/{f}\"");
     assert!(body.contains(&entry(FACTORY)), "{body}");
     assert!(!body.contains(&entry("acme-api")), "{body}");
-    assert!(body.contains("Read 0 s ago."), "{body}");
+    assert!(body.contains("Times are UTC.</span>"), "{body}");
     seated.stop().await;
 }
 
 /// `usage.json` is the gate's answer at the moment the page will swap
-/// it in: the fixture's own times and counts, an age of nil because the
-/// program has just read it, and the panel as the pages crate draws the
+/// it in: the fixture's own times and counts, no age because industry names
+/// none, and the panel as the pages crate draws the
 /// read. Rows never ride (#1132).
 #[tokio::test]
 async fn usage_json_carries_the_answer_and_the_drawn_panel() {
@@ -492,7 +497,7 @@ async fn usage_json_carries_the_answer_and_the_drawn_panel() {
     assert_eq!(body["at"], fixture["at"]);
     assert_eq!(body["live_at"], fixture["live_at"]);
     assert_eq!(body["behind_bytes"], fixture["behind_bytes"]);
-    assert_eq!(body["age_seconds"], 0, "the program has just read it");
+    assert_eq!(body["age_seconds"], Value::Null, "industry names none");
     assert!(
         body["panel"]
             .as_str()
@@ -735,7 +740,7 @@ async fn the_factory_page_answers_the_person() {
     let section = usage::section(&usage::Panel::Read {
         usage: &narrowed,
         book: &kept_for(&narrowed),
-        age: 0,
+        age: usage::UNKNOWN_AGE,
         failed: false,
         live: None,
     });
@@ -746,6 +751,8 @@ async fn the_factory_page_answers_the_person() {
     let milestones = |f: &str| format!("<a href=\"/factory/{f}/milestones\">Milestones</a>");
     assert!(body.contains(&milestones(FACTORY)), "{body}");
     // Known, but `hello` names no milestones for it.
+    let yes = Answer::json(&json!({"reads": "yes"}));
+    seated.fake.record("GET", "/v1/people/reads/acme-api", yes);
     let with = [("cookie", cookie.as_str())];
     let got = seated.get(LANDING, "/factory/acme-api", &with).await;
     assert_eq!(got.status, 200, "{}", got.text());
@@ -780,7 +787,7 @@ async fn the_factory_usage_file_carries_the_narrowed_panel() {
             usage::body(&usage::Panel::Read {
                 usage: &narrowed,
                 book: &kept_for(&narrowed),
-                age: 0,
+                age: usage::UNKNOWN_AGE,
                 failed: false,
                 live: None,
             })

@@ -4,7 +4,7 @@
 //!
 //! This is industry's `wire::usage`, with what its `workshop_sync` makes of
 //! an answer for the token panel: [`Usage`], [`read_live`] and the colours'
-//! [`Book`].
+//! [`Book`]. [`Sent`] is what industry answers of both on `ui.sock`.
 
 use std::collections::BTreeMap;
 
@@ -167,6 +167,11 @@ pub struct LiveLine {
 pub fn read_live(line: &str) -> Result<LiveLine, String> {
     let live: LiveLine = serde_json::from_str(line)
         .map_err(|_| "a line of the gate's live stream does not read".to_owned())?;
+    whole(live)
+}
+
+/// `live`, when its seconds are as many as they must be and end at a time.
+fn whole(live: LiveLine) -> Result<LiveLine, String> {
     if let Some(s) = &live.seconds {
         if DateTime::parse_from_rfc3339(&s.end).is_err() {
             return Err("the gate's live line: its end is not a time".to_owned());
@@ -178,6 +183,31 @@ pub fn read_live(line: &str) -> Result<LiveLine, String> {
         }
     }
     Ok(live)
+}
+
+/// The body of `GET usage` on `ui.sock`: the gate's answer as it is, and beside
+/// it the last line of the gate's `live --json`, so that a page has its graph
+/// before the live stream begins. A reader that knows only the answer reads
+/// that one.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Sent<'a> {
+    #[serde(flatten)]
+    pub answer: &'a Answer,
+    /// Left out when there is none, or when the last is too old to draw: what
+    /// is too old is industry's to say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_line: Option<&'a LiveLine>,
+}
+
+/// The `live_line` of a body of [`Sent`]. One that does not read is none: the
+/// answer beside it still stands.
+pub fn sent_line(body: &[u8]) -> Option<LiveLine> {
+    #[derive(Deserialize)]
+    struct Beside {
+        live_line: Option<LiveLine>,
+    }
+    let beside: Beside = serde_json::from_slice(body).ok()?;
+    whole(beside.live_line?).ok()
 }
 
 /// How many models hold a colour. The theme's stage colours carry no more

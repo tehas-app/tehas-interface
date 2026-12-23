@@ -314,6 +314,7 @@ async fn an_odd_title_is_no_sentence() {
         (EXCHANGE, CODE),
         (SIGN_OUT, made_up::HANDLE),
         (FRAME, CHALLENGE),
+        (FRAME, ANNEX),
         (FRAME, made_up::HANDLE),
     ] {
         for (title, shown) in [

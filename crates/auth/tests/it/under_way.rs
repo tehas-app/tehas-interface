@@ -259,7 +259,7 @@ async fn a_refused_sign_in_is_one_line_with_its_step() {
             ends_at,
             ..Provider::default()
         };
-        Rig::with("http", "tehas", provider, None)
+        Rig::with("http", "tehas", provider)
     };
     let s = with(None, None);
     assert_eq!(s.sign_in_on("industry", "good").await.status, 303);
@@ -340,7 +340,7 @@ async fn a_sign_in_without_an_address_is_a_sentence_and_sets_nothing() {
         closed: Some("industry is <away>"),
         ..Provider::default()
     };
-    let s = Rig::with("http", "tehas", provider, None);
+    let s = Rig::with("http", "tehas", provider);
     let html = [("accept", "text/html")];
     let path = "/auth/signin?back=%2Ffactory%2Facme-web";
     let got = s.on("industry", "GET", path, &html).await;

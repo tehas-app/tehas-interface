@@ -25,6 +25,8 @@ use crate::pages::escape;
 
 /// Past this many seconds the numbers are marked with their age.
 pub const OLD_SECONDS: i64 = 120;
+/// The age of numbers of which nobody says how old they are.
+pub const UNKNOWN_AGE: i64 = -1;
 const HOURS: i64 = 24;
 const DAYS: i64 = USAGE_DAYS;
 /// A model's name when its records have none, as `usage::Group` keeps it.
@@ -180,7 +182,8 @@ pub enum Panel<'a> {
     Read {
         usage: &'a Usage,
         book: &'a Book,
-        /// Seconds since the answer was read, by the server's clock.
+        /// Seconds since the answer was read, by the server's clock, or
+        /// [`UNKNOWN_AGE`].
         age: i64,
         /// Whether the last time the gate was asked it gave no answer.
         failed: bool,
@@ -1019,6 +1022,12 @@ fn now_block(u: &Usage, book: &Book, live: Option<&LiveLine>) -> String {
 
 fn notes(u: &Usage, age: i64, failed: bool) -> String {
     let mut out = String::new();
+    if age < 0 && failed {
+        out.push_str(
+            "<p class=\"usage-note\">Token use is not available. \
+             How old the last numbers are is not known.</p>\n",
+        );
+    }
     if age > OLD_SECONDS {
         let lead = if failed {
             "Token use is not available. "
@@ -1082,10 +1091,11 @@ pub fn body(v: &Panel<'_>) -> String {
              <label><input type=\"radio\" name=\"usage-span\" value=\"hours\" checked>24 hours</label>\
              <label><input type=\"radio\" name=\"usage-span\" value=\"days\">30 days</label></fieldset>\n\
              {}{}</div>\n",
-            head(&format!(
-                "Through the gateway. Times are UTC. Read {}.",
-                ago(*age)
-            )),
+            head(&if *age < 0 {
+                "Through the gateway. Times are UTC.".to_owned()
+            } else {
+                format!("Through the gateway. Times are UTC. Read {}.", ago(*age))
+            }),
             notes(u, *age, *failed),
             now_block(u, book, *live),
             span(&u.hours, false, u, book),

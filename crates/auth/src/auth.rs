@@ -26,17 +26,10 @@
 //! cookie at its `/auth/take`. A factory's own site, `<factory>.<suffix>`, holds no
 //! session at all: a script of the factory's could read it there (#816).
 //!
-//! Obeya is shown in a frame on each factory's dashboard, on a name of its
-//! own, where neither site's cookie reaches (tehas-obeya's spec
-//! `2026-11-18-obeya.md`, "Sign-in"). The frame opens the landing site's
-//! `/auth/frame` in a pop-up with the challenge of a verifier it made and
-//! keeps, as PKCE does. The pop-up, signed in, hands the frame a one-use
-//! code by `postMessage` to Obeya's origin alone. Obeya trades the code and
-//! the verifier, with its key, for a frame session, which the frame sends
-//! as a header, never as a cookie. A frame session lives in memory beside
-//! the others and ends when its person signs out. Each code and frame
-//! session belongs to the program it was made for, its [`Seat`], and only
-//! that program's routes take it.
+//! An annex's page may be shown in a frame on a name of its own, where neither
+//! site's cookie reaches. It signs a person in through the landing site's
+//! `/auth/frame` in a pop-up. The code that page hands over is industry's, and
+//! so is the session the annex gets for it: nothing of either is kept here.
 //!
 //! The rules about cookies, states and where a person may be sent back to
 //! are pure, here, so they are tested without a browser. GitHub's side of
@@ -51,12 +44,11 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
-use sha2::{Digest, Sha256};
 
 use crate::marks::{Kind, Marks};
 use crate::names;
 use crate::secret::Secret;
-use crate::secrets::{random_id, same};
+use crate::secrets::random_id;
 
 /// The cookie that holds a session id, on a site over http.
 pub const COOKIE: &str = "industry_session";
@@ -199,30 +191,6 @@ struct Handoff {
     family: String,
 }
 
-/// The program a frame's code and session are for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Seat {
-    Obeya,
-}
-
-/// A code handed to a program's frame, until the program takes it.
-struct FrameCode {
-    at: i64,
-    seat: Seat,
-    challenge: String,
-    person: Person,
-    /// When the person signed in.
-    opened: i64,
-}
-
-/// A session a program's frame holds, sent as a header.
-struct Frame {
-    seat: Seat,
-    person: Person,
-    opened: i64,
-    last: i64,
-}
-
 /// The sessions, in memory, and what the sign-ins under way are checked by.
 pub struct Auth {
     pub sites: Sites,
@@ -233,8 +201,6 @@ pub struct Auth {
     dropped: Mutex<Vec<Person>>,
     /// Locked after `sessions` where both are held.
     handoffs: Mutex<HashMap<String, Handoff>>,
-    frame_codes: Mutex<HashMap<String, FrameCode>>,
-    frames: Mutex<HashMap<String, Frame>>,
     /// The factories of `[workshop]`, whose sites may ask for a hand-off.
     factories: BTreeSet<String>,
     /// Whether each factory's ticket pages are on its host site, and its
@@ -329,8 +295,6 @@ impl Auth {
             sessions: Mutex::default(),
             dropped: Mutex::new(Vec::new()),
             handoffs: Mutex::new(HashMap::new()),
-            frame_codes: Mutex::new(HashMap::new()),
-            frames: Mutex::new(HashMap::new()),
             factories: BTreeSet::new(),
             host_sites: false,
             ids: Arc::new(SystemIds),
@@ -687,9 +651,7 @@ impl Auth {
 
     /// Forgets the session the cookie names on the landing site, and every
     /// session of its family: the landing one and those handed from it to the
-    /// other sites, and the hand-offs none of them has taken yet. Every
-    /// frame session of its person ends too: a frame's session is not tied
-    /// to one browser's cookie, so it goes with the person.
+    /// other sites, and the hand-offs none of them has taken yet.
     pub fn sign_out(&self, cookie_header: Option<&str>) {
         self.sign_out_at(&self.sites.site(false), cookie_header);
     }
@@ -705,23 +667,18 @@ impl Auth {
     fn end_named(&self, sessions: &mut Sessions, site: &str, cookie_header: Option<&str>) {
         let name = cookie_names(site).0;
         for id in cookie_header.iter().flat_map(|h| cookies_of(h, name)) {
-            let Some((family, login)) = sessions
-                .kept
-                .get(id)
-                .map(|k| (k.family.clone(), k.person.login.clone()))
-            else {
+            let Some(family) = sessions.kept.get(id).map(|k| k.family.clone()) else {
                 continue;
             };
             self.end(sessions, |k| k.family == family);
             lock(&self.handoffs).retain(|_, h| h.family != family);
-            self.end_frames(&login, u64::MAX);
         }
     }
 
     /// Industry was asked with the handle of `person`, and GitHub no longer
     /// takes its token: ends the sessions of their login up to that sign-in,
-    /// with the hand-offs of those sessions and its frames, so the next press
-    /// has to go through the sign-in again. A later sign-in has a newer token,
+    /// with the hand-offs of those sessions, so the next press has to go
+    /// through the sign-in again. A later sign-in has a newer token,
     /// and stays until it is said of its own handle.
     ///
     /// This is for the answer to a sign-out, which is asked when the handle has
@@ -749,109 +706,10 @@ impl Auth {
         });
         let left: HashSet<&str> = sessions.kept.values().map(|k| k.family.as_str()).collect();
         lock(&self.handoffs).retain(|_, h| left.contains(h.family.as_str()));
-        self.end_frames(&person.login, person.sign_in);
     }
 
-    /// Ends `login`'s frame sessions of the sign-ins up to `last`, and the
-    /// frame codes made for them.
-    fn end_frames(&self, login: &str, last: u64) {
-        let ends = |p: &Person| p.sign_in <= last && p.login.eq_ignore_ascii_case(login);
-        lock(&self.frame_codes).retain(|_, c| !ends(&c.person));
-        lock(&self.frames).retain(|_, f| !ends(&f.person));
-    }
-
-    /// A one-use code for `seat`'s frame, for `person`, bound to the
-    /// `challenge` the frame sent: good for [`HANDOFF_TTL`] seconds.
-    pub fn frame_code(
-        &self,
-        seat: Seat,
-        person: &Person,
-        challenge: &str,
-        now: i64,
-    ) -> Result<String, String> {
-        let code = self.ids.next_id()?;
-        // The frame ends with the sign-in it comes from.
-        let (person, opened) = lock(&self.sessions)
-            .kept
-            .values()
-            .find(|k| k.person.handle == person.handle)
-            .map_or_else(|| (person.clone(), now), |k| (k.person.clone(), k.opened));
-        let mut codes = lock(&self.frame_codes);
-        codes.retain(|_, c| now - c.at <= HANDOFF_TTL);
-        while codes.len() >= STATES_MAX {
-            let Some(oldest) = codes
-                .iter()
-                .min_by_key(|(_, c)| c.at)
-                .map(|(k, _)| k.clone())
-            else {
-                break;
-            };
-            codes.remove(&oldest);
-        }
-        codes.insert(
-            code.clone(),
-            FrameCode {
-                at: now,
-                seat,
-                challenge: challenge.to_owned(),
-                person,
-                opened,
-            },
-        );
-        Ok(code)
-    }
-
-    /// `seat` takes a frame's code with the verifier the frame kept: once,
-    /// right or wrong, within [`HANDOFF_TTL`] seconds, and only when the code
-    /// was made for `seat` and the verifier's [`challenge`] is the one it was
-    /// made for. The answer is a new frame session of the same person.
-    pub fn frame_take(&self, seat: Seat, code: &str, verifier: &str, now: i64) -> Option<String> {
-        let c = lock(&self.frame_codes).remove(code)?;
-        if c.seat != seat
-            || now - c.at > HANDOFF_TTL
-            || !is_verifier(verifier)
-            || !same(challenge(verifier).as_bytes(), c.challenge.as_bytes())
-        {
-            return None;
-        }
-        let id = self.ids.next_id().ok()?;
-        let mut frames = lock(&self.frames);
-        frames.retain(|_, f| is_live(&f.person, f.opened, f.last, now));
-        frames.insert(
-            id.clone(),
-            Frame {
-                seat,
-                person: c.person,
-                opened: c.opened,
-                last: now,
-            },
-        );
-        Some(id)
-    }
-
-    /// The person a frame session of `seat` belongs to, if it is live; a
-    /// live session's clock starts again.
-    pub fn frame_person(&self, seat: Seat, id: &str, now: i64) -> Option<Person> {
-        let mut frames = lock(&self.frames);
-        let f = frames.get_mut(id).filter(|f| f.seat == seat)?;
-        if !is_live(&f.person, f.opened, f.last, now) {
-            frames.remove(id);
-            return None;
-        }
-        f.last = now;
-        Some(f.person.clone())
-    }
-
-    /// Whether a frame session is live, without starting its clock again:
-    /// an open stream is not a request.
-    pub fn frame_alive(&self, seat: Seat, id: &str, now: i64) -> bool {
-        lock(&self.frames)
-            .get(id)
-            .is_some_and(|f| f.seat == seat && is_live(&f.person, f.opened, f.last, now))
-    }
-
-    /// Whether the session `id` is live, without starting its clock again, as
-    /// [`Auth::frame_alive`]: an open stream is not a request. One past its
+    /// Whether the session `id` is live, without starting its clock again: an
+    /// open stream is not a request. One past its
     /// time ends here.
     pub(crate) fn alive(&self, id: &str, now: i64) -> bool {
         let mut sessions = lock(&self.sessions);
@@ -876,17 +734,6 @@ impl Auth {
     /// The state of the hand-off that `code` is for, if one waits for it.
     pub(crate) fn state_of(&self, code: &str) -> Option<String> {
         lock(&self.handoffs).get(code).map(|h| h.state.clone())
-    }
-
-    /// Ends one frame session of `seat`, as its program signs the person
-    /// out. Whether it was there.
-    pub fn frame_end(&self, seat: Seat, id: &str) -> bool {
-        let mut frames = lock(&self.frames);
-        if frames.get(id).is_some_and(|f| f.seat == seat) {
-            frames.remove(id);
-            return true;
-        }
-        false
     }
 
     /// A landing session for `person` without GitHub's web flow: for a test.
@@ -1073,32 +920,11 @@ pub fn unform(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// What a frame's verifier must be (RFC 7636, 4.1): 43 to 128 of its
-/// unreserved characters, so it holds at least 256 bits a guess must find.
-fn is_verifier(v: &str) -> bool {
-    (43..=128).contains(&v.len())
-        && v.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
-}
-
-/// The challenge of a verifier: its SHA-256 in base64url, unpadded, as
-/// PKCE's S256 makes it.
-pub fn challenge(verifier: &str) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
-}
-
-/// Whether `v` could be a challenge: 32 bytes in base64url, unpadded.
+/// Whether `v` could be the challenge of a verifier an annex's page keeps, its
+/// SHA-256 as PKCE's S256 makes it (RFC 7636, 4.2): 32 bytes in base64url, unpadded.
 pub fn is_challenge(v: &str) -> bool {
     v.len() == 43
         && base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(v)
             .is_ok_and(|b| b.len() == 32)
-}
-
-/// What a program's access tells the routes it shares with the workshop.
-pub trait Served: Send + Sync {
-    /// Whether the program is on for `factory`.
-    fn serves(&self, factory: &str) -> bool;
-    /// The sentence that says it is not.
-    fn not_on(&self) -> &'static str;
 }

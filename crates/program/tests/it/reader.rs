@@ -310,27 +310,40 @@ async fn a_refusal_is_the_one_of_industry_s_own_page() {
     run.stop().await;
 }
 
-/// A name industry knows no repository of has no rule: the ordinary sign-in
-/// for nobody, and for a signed-in person what the page itself says
-/// (crates/workshop/src/web/reader.rs lines 171 to 176). A plain no is a no
-/// all the same, and so is a read of the known ones that failed.
+/// The three kinds of name industry may be unsure of: a factory whose
+/// repository it knows, one whose repository it does not know just now, and a
+/// name it does not know. The first two are in doubt, on every route. The last
+/// has no rule, and the page itself answers a signed-in person. For nobody
+/// signed in all three are the ordinary sign-in. A plain no is a no all the
+/// same.
 #[tokio::test]
-async fn a_name_without_a_repository_is_for_the_signed_in() {
+async fn only_a_name_industry_does_not_know_is_the_page_s_to_answer() {
     let (run, cookies) = signed_in().await;
     let person = Some(on(&cookies, LANDING));
-    let got = run.get(LANDING, "/factory/none", person).await;
-    assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
+    for (path, status) in [("/factory/none", 404), ("/factory/none/live", 404)] {
+        let got = run.get(LANDING, path, person).await;
+        assert_eq!((got.status, got.body.as_str()), (status, "Not found.\n"));
+        hold_sign_in(&run.get(LANDING, path, None).await, path);
+    }
     let got = run.get(LANDING, "/factory/none/releases", person).await;
     assert_eq!(got.status, 501);
 
-    let known = json!({"factories": ["acme"], "repos": {}, "endpoints": []});
-    run.fake().record("GET", "/v1/known", Answer::json(&known));
     says(&run, "acme", "unsure");
-    let got = run.get(LANDING, "/factory/acme", person).await;
-    assert_eq!(got.status, 200, "{}", got.body);
-    assert!(got.body.contains("person-1"));
-    let got = run.get(LANDING, "/factory/acme", None).await;
-    hold_sign_in(&got, "no repository, nobody");
+    for repos in [json!({"acme": "example/acme"}), json!({})] {
+        let known = json!({"factories": ["acme"], "repos": repos, "endpoints": []});
+        run.fake().record("GET", "/v1/known", Answer::json(&known));
+        for page in followed() {
+            let person = Some(on(&cookies, page.host));
+            let got = run.get(page.host, &page.path, person).await;
+            hold_refusal(&got, 502, UNSURE);
+            let got = run.get(page.host, &page.path, None).await;
+            hold_sign_in(&got, &page.path);
+        }
+        // The bar of a page that follows no repository has no link to it.
+        let got = run.get(LANDING, "/room", person).await;
+        assert_eq!(got.status, 200);
+        assert!(!bar(&got).contains("acme"), "{}", bar(&got));
+    }
     says(&run, "acme", "no");
     let got = run.get(LANDING, "/factory/acme", person).await;
     assert_eq!(got.status, 403);
@@ -586,6 +599,27 @@ async fn a_live_stream_ends_with_the_right_to_read() {
     assert!(run.is_in(LANDING, &one).await);
     // The program waits at its stop for a stream that is open.
     drop((stays, reader));
+    run.stop().await;
+}
+
+/// An open stream of a factory ends when industry no longer knows its
+/// repository, as at any other doubt, and also when the right was sure before.
+#[tokio::test]
+async fn a_stream_ends_when_the_repository_is_not_known_any_more() {
+    let (run, cookies) = signed_in().await;
+    run.is_quiet();
+    let me = Some(on(&cookies, LANDING));
+    says(&run, "acme", "yes");
+    says(&run, "beta", "yes");
+    let mut lost = open_stream(run.port, "/factory/acme/live", me).await;
+    let mut stays = open_stream(run.port, "/factory/beta/live", me).await;
+    let repos = json!({"beta": "example/beta"});
+    let known = json!({"factories": ["acme", "beta"], "repos": repos, "endpoints": []});
+    run.fake().record("GET", "/v1/known", Answer::json(&known));
+    says(&run, "acme", "unsure");
+    let both = tokio::join!(ends(&mut lost), ends(&mut stays));
+    assert_eq!(both, (true, false));
+    drop(stays);
     run.stop().await;
 }
 

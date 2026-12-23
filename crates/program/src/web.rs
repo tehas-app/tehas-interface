@@ -48,6 +48,7 @@ use tokio::sync::mpsc;
 use tehas_interface_auth::Session;
 use tehas_interface_inside::{Call, Error as InsideError, Live, UsageRead};
 use tehas_interface_model::activity::Kept as ActivityKept;
+use tehas_interface_model::reading::Reading;
 use tehas_interface_model::usage::{Book, LiveLine, Usage};
 use tehas_interface_model::{Known, TicketLinks};
 use tehas_interface_pages::routes::{Handler, Route, Site as PagesSite, core_routes};
@@ -277,14 +278,14 @@ async fn landing(
     let known = ok(known)?.unwrap_or_default();
     let links = ticket_links(state, &known);
     let activity = match activity {
-        Ok(acts) => ActivityKept {
-            acts: Some(acts),
-            failed: None,
+        Ok(read) => ActivityKept {
+            acts: read.last,
+            failed: read.failed.map(|f| activity_panel::why(f.kind).to_owned()),
         },
         Err(out @ InsideError::SignedOut { .. }) => return Err(out),
         Err(why) => ActivityKept {
             acts: None,
-            failed: Some(why.to_string()),
+            failed: Some(crate::views::kind(&why)),
         },
     };
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
@@ -299,8 +300,8 @@ async fn landing(
         activity: activity_panel::section(&activity, &known.factories, &links, now),
         login: login.map(str::to_owned),
         line,
-        // Obeya's links belong to the frame half the program does not
-        // mount (the design's 3.4): no page says Obeya is anywhere yet.
+        // Industry does not say yet which annex has a page for people, so
+        // no page says where one is (tehas-app/tehas-industry#3224).
         obeya: None,
         shell: Some(shell),
     };
@@ -335,8 +336,9 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
         usage::body(panel)
     })?;
     let mut out = serde_json::Map::new();
-    if let Some(read) = read.as_ref() {
-        let a = read.usage.answer();
+    let last = read.as_ref().and_then(|read| read.last.as_ref());
+    if let Some(last) = last {
+        let a = last.usage.answer();
         out.insert("at".to_owned(), serde_json::json!(a.at));
         out.insert("live_at".to_owned(), serde_json::json!(a.live_at));
         out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
@@ -346,7 +348,7 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
     // there is no read, as industry's file gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.
     out.insert(
         "age_seconds".to_owned(),
-        serde_json::json!(read.as_ref().map(age)),
+        serde_json::json!(read.as_ref().filter(|r| r.last.is_some()).and_then(age)),
     );
     out.insert("panel".to_owned(), serde_json::json!(body));
     Ok(json_answer(&serde_json::Value::Object(out)))
@@ -427,8 +429,8 @@ async fn live_stream(
         .live(factory.as_deref(), last_event_id.as_deref(), &call)
         .await?;
     // The blocks of a second say no age, so the stream keeps the numbers
-    // alone.
-    let numbers = ok(state.inside.usage(&call).await)?.map(|read| read.usage);
+    // alone, with the line they came with.
+    let numbers = ok(state.inside.usage(&call).await)?.and_then(|read| read.last);
     let (tx, rx) = mpsc::channel(4);
     tokio::spawn(live_task(
         Arc::clone(state),
@@ -469,7 +471,7 @@ async fn factory_live(
 /// the window goes, the stream does, the session, or the right to read what is
 /// the factory's. A slow page skips a second rather than holding the rest. The
 /// numbers are the read the stream holds: the usage read at the open and again
-/// at every keep, and the last line of the gate that read.
+/// [`STREAM_TICK`] after each, and the last line of the gate that read.
 ///
 /// Whether the window or the session has gone is watched beside all of it, so
 /// that a slow answer of industry's holds no stream open. An ended session ends
@@ -486,7 +488,7 @@ async fn live_task(
     factory: Option<String>,
     live: Live,
     tx: mpsc::Sender<Bytes>,
-    numbers: Option<Usage>,
+    numbers: Option<UsageRead>,
     session: Option<Session>,
 ) {
     // The stream ends with the session it was opened in, and has nothing to
@@ -551,11 +553,19 @@ async fn live_blocks(
     factory: Option<&str>,
     mut live: Live,
     tx: &mpsc::Sender<Bytes>,
-    mut numbers: Option<Usage>,
+    numbers: Option<UsageRead>,
     over: &impl Fn() -> bool,
 ) {
-    let call = Call::none();
-    let mut held: Option<LiveLine> = None;
+    let (mut numbers, mut held) = match numbers {
+        Some(read) => (Some(read.usage), read.live),
+        None => (None, None),
+    };
+    // Read beside the lines, so that a slow answer holds no second back.
+    let read_again = || async {
+        tokio::time::sleep(STREAM_TICK).await;
+        state.inside.usage(&Call::none()).await
+    };
+    let mut fresh = std::pin::pin!(read_again());
     let send = |tx: &mpsc::Sender<Bytes>, block: Option<(String, String)>| {
         let tx = tx.clone();
         async move {
@@ -575,18 +585,24 @@ async fn live_blocks(
     }
     let mut quiet_until = tokio::time::Instant::now() + STREAM_TICK;
     loop {
-        let block = match tokio::time::timeout_at(quiet_until, live.next()).await {
-            // A tick with no line: the keep comment, and the numbers
-            // fresh again for the second the next line brings. A
-            // refresh that fails keeps the last read, as the board
-            // always has its last: one lost answer does not empty
-            // the numbers of every following block.
-            Err(_) => {
-                if let Ok(fresh) = state.inside.usage(&call).await {
-                    numbers = Some(fresh.usage);
+        let next = tokio::select! {
+            // The numbers fresh again for the second the next line brings.
+            // A read that fails keeps the last one, as the board always has
+            // its last: one lost answer does not empty the numbers of every
+            // following block.
+            read = &mut fresh => {
+                if let Ok(Reading { last: Some(last), .. }) = read {
+                    numbers = Some(last.usage);
+                    held = held.or(last.live);
                 }
-                None
+                fresh.set(read_again());
+                continue;
             }
+            next = tokio::time::timeout_at(quiet_until, live.next()) => next,
+        };
+        let block = match next {
+            // A tick with no line: the keep comment.
+            Err(_) => None,
             // The stream died, or industry ended it: the page keeps
             // what it was shown, and the body ends with it.
             Ok(Err(_)) | Ok(Ok(None)) => return,
@@ -642,32 +658,30 @@ fn second_block(
     }
 }
 
+/// What industry has of the token use, or None when it does not answer.
+type UsageReading = Option<Reading<UsageRead>>;
+
 /// The panel of the whole industry (industry's `usage_view`), drawn at
 /// once by `then` — `usage::section` for a page, `usage::body` for the
 /// polled file — with the read handed back beside it, which is what
-/// `/usage.json` names. A read that did not answer is the panel with
-/// nothing to show: `Unavailable`, the state of a board that asked and
-/// got no answer. A read that says the credential is gone says so.
+/// `/usage.json` names. A read that says the credential is gone says so.
 fn usage_draw<T>(
     state: &State,
-    read: Result<UsageRead, InsideError>,
+    read: Result<Reading<UsageRead>, InsideError>,
     then: impl FnOnce(&usage::Panel<'_>) -> T,
-) -> Result<(Option<UsageRead>, T), InsideError> {
-    match read {
-        Ok(read) => {
-            let book = state.keep_colours(&read.usage);
-            let drawn = then(&usage::Panel::Read {
-                usage: &read.usage,
-                book: &book,
-                age: age(&read),
-                failed: false,
-                live: None,
-            });
-            Ok((Some(read), drawn))
-        }
-        Err(out @ InsideError::SignedOut { .. }) => Err(out),
-        Err(_) => Ok((None, then(&usage::Panel::Unavailable))),
-    }
+) -> Result<(UsageReading, T), InsideError> {
+    let read = ok(read)?;
+    let drawn = match read.as_ref().and_then(|r| Some((r, r.last.as_ref()?))) {
+        Some((read, last)) => then(&usage::Panel::Read {
+            usage: &last.usage,
+            book: &state.keep_colours(&last.usage),
+            age: age(read).unwrap_or(usage::UNKNOWN_AGE),
+            failed: read.failed.is_some(),
+            live: last.live.as_ref(),
+        }),
+        None => then(&nothing_read(read.as_ref())),
+    };
+    Ok((read, drawn))
 }
 
 /// `then`, on the panel of `factory` alone (industry's `factory_view`):
@@ -678,34 +692,43 @@ fn usage_draw<T>(
 fn factory_draw<T>(
     state: &State,
     factory: &str,
-    read: Result<UsageRead, InsideError>,
+    read: Result<Reading<UsageRead>, InsideError>,
     then: impl FnOnce(&usage::Panel<'_>) -> T,
 ) -> Result<T, InsideError> {
+    let read = ok(read)?;
+    let Some((read, last)) = read.as_ref().and_then(|r| Some((r, r.last.as_ref()?))) else {
+        return Ok(then(&nothing_read(read.as_ref())));
+    };
+    // A copy of the kept book, coloured for the narrowed read
+    // and no more: what a factory's page shows never writes
+    // back, as industry's `factory_view` keeps nothing.
+    let mut book = state.colours();
+    let narrowed = last.usage.narrow(factory);
+    usage::keep_colours(&mut book, &narrowed);
+    let live = last.live.as_ref().map(|l| usage::live_of(l, factory));
+    Ok(then(&usage::Panel::Read {
+        usage: &narrowed,
+        book: &book,
+        age: age(read).unwrap_or(usage::UNKNOWN_AGE),
+        failed: read.failed.is_some(),
+        live: live.as_ref(),
+    }))
+}
+
+/// The panel with no numbers to show: `Unread` when industry says that the
+/// gate was not asked yet, and else `Unavailable`, the state of a board that
+/// asked and got no answer.
+fn nothing_read(read: Option<&Reading<UsageRead>>) -> usage::Panel<'static> {
     match read {
-        Ok(read) => {
-            // A copy of the kept book, coloured for the narrowed read
-            // and no more: what a factory's page shows never writes
-            // back, as industry's `factory_view` keeps nothing.
-            let mut book = state.colours();
-            let narrowed = read.usage.narrow(factory);
-            usage::keep_colours(&mut book, &narrowed);
-            Ok(then(&usage::Panel::Read {
-                usage: &narrowed,
-                book: &book,
-                age: age(&read),
-                failed: false,
-                live: None,
-            }))
-        }
-        Err(out @ InsideError::SignedOut { .. }) => Err(out),
-        Err(_) => Ok(then(&usage::Panel::Unavailable)),
+        Some(read) if read.failed.is_none() => usage::Panel::Unread,
+        _ => usage::Panel::Unavailable,
     }
 }
 
 /// How long ago industry read the answer, in seconds: what the panel says of
-/// it. An answer that does not say is one just read.
-fn age(read: &UsageRead) -> i64 {
-    read.age.map_or(0, |s| i64::try_from(s).unwrap_or(i64::MAX))
+/// it. None when the answer does not say, or says what is no age.
+fn age<T>(read: &Reading<T>) -> Option<i64> {
+    read.age.and_then(|s| i64::try_from(s).ok())
 }
 
 /// Where a page's tickets link: the shell's ticket page on the landing

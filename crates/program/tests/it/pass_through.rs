@@ -1,7 +1,7 @@
 //! N8: the public routes industry keeps on the people's sites are
 //! carried by the program to endpoint 32 and back as they stand (the
 //! design's 2.5, 2.3): the senders' messages, everything under `/host/`
-//! and everything under `/annex/obeya/`. The recording fake industry of
+//! and everything under `/annex/<name>/`. The recording fake industry of
 //! N2a stands at `ui.sock` — it answers what it has been shown and
 //! remembers every call — and the people come to the listener as Caddy
 //! writes it. The words that came are the words that left, and the ones
@@ -576,16 +576,100 @@ async fn a_streamed_answer_arrives_whole() {
     running.stop().await;
 }
 
-/// The bare prefixes carry no route: `/host/` and `/annex/obeya/` are
+/// Every annex's calls pass on under its own name, with its key and its
+/// session. The program knows no annex: whose key it is, industry says.
+#[tokio::test]
+async fn each_annex_s_calls_pass_on_by_its_name() {
+    let running = Running::start().await;
+    let longest = "a".repeat(63);
+    for name in ["obeya", "memo", "memo-2", "7", &longest] {
+        let path = format!("/annex/{name}/take");
+        let answer = Answer::json(&json!({"session": name})).header("x-industry-apis", "door=2.0");
+        running
+            .fake
+            .record("POST", &format!("/v1/public{path}"), answer);
+        let with: [(&str, &[u8]); 4] = [
+            ("x-industry-annex", name.as_bytes()),
+            ("x-industry-annex-key", b"made-up-key"),
+            ("x-industry-session", b"made-up-session"),
+            ("x-industry-person", b"made-up-handle"),
+        ];
+        let body = br#"{"code":"c","verifier":"v"}"#;
+        let got = ask(running.port, "industry.example", "POST", &path, &with, body).await;
+        assert_eq!(got.status, 200, "{name}");
+        assert_eq!(got.body, Bytes::from(json!({"session": name}).to_string()));
+        assert_eq!(got.header("x-industry-apis").as_deref(), Some("door=2.0"));
+        let seen = running.public_calls().pop().expect("no public call");
+        assert_eq!(seen.path, format!("/v1/public{path}"));
+        assert_eq!(&seen.body[..], &body[..]);
+        for (header, value) in &with[..3] {
+            assert_eq!(seen.header_bytes(header), Some(*value), "{name}");
+        }
+        assert_eq!(seen.header("x-industry-person"), None);
+    }
+    running.stop().await;
+}
+
+/// A name of another shape than an annex's is no public route, and industry is not asked.
+#[tokio::test]
+async fn an_annex_s_name_of_another_shape_passes_nothing_on() {
+    let running = Running::start().await;
+    let long = "a".repeat(64);
+    for name in [
+        "", "Memo", "me_mo", "me.mo", "-memo", "memo-", "me%20mo", "me;mo", &long,
+    ] {
+        let path = format!("/annex/{name}/take");
+        let got = ask(running.port, "industry.example", "POST", &path, &[], b"{}").await;
+        hold_problem(
+            &got.line(),
+            501,
+            "not-implemented",
+            "the site's pages are not served yet",
+        );
+    }
+    assert!(running.public_calls().is_empty());
+    running.stop().await;
+}
+
+/// Industry answers an annex's calls on the landing site alone, so no other
+/// site passes them on, whoever asks and by whatever method.
+#[tokio::test]
+async fn another_site_passes_no_annex_s_call_on() {
+    let running = Running::start().await;
+    let path = "/annex/memo/who";
+    let answer = Answer::json(&json!({"login": "person-1"}));
+    for method in ["GET", "POST"] {
+        running
+            .fake
+            .record(method, &format!("/v1/public{path}"), answer.clone());
+        for (host, status) in [
+            ("chat.example", 501),
+            ("acme-host.example", 501),
+            ("acme.example", 404),
+            ("green-view.example", 404),
+        ] {
+            let got = ask(running.port, host, method, path, &[], &[]).await;
+            assert_eq!(got.status, status, "{method} {host}");
+        }
+        assert!(running.public_calls().is_empty(), "{method}");
+    }
+    let got = ask(running.port, "industry.example", "GET", path, &[], &[]).await;
+    assert_eq!(got.status, 200);
+    running.stop().await;
+}
+
+/// The bare prefixes carry no route: `/host/` and `/annex/<name>/` are
 /// nobody's words, and stand with the site's pages, which are not served
 /// yet — the 501, and no public call (the design's 2.5: the family is
-/// `/host/*` and `/annex/obeya/*`, below the head).
+/// `/host/*` and `/annex/<name>/*`, below the head).
 #[tokio::test]
 async fn the_bare_prefixes_stand_with_the_site() {
     let running = Running::start().await;
     for (host, path) in [
         ("acme-host.example", "/host/"),
         ("industry.example", "/annex/obeya/"),
+        ("industry.example", "/annex/memo/"),
+        ("industry.example", "/annex/memo"),
     ] {
         let got = ask(running.port, host, "GET", path, &[], &[]).await;
         hold_problem(

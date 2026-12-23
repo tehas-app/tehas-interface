@@ -313,9 +313,10 @@ async fn read_over(inside: &Inside, said: &Said, now: i64) -> Read {
     Read::new(answer.unwrap_or_default())
 }
 
-/// What kind of failure a read of the annexes met, in the program's own words
-/// and a status alone: nothing that industry wrote goes to the log.
-fn kind(why: &Error) -> String {
+/// What kind of failure a call to industry met, in the program's own words
+/// and a status alone. The error's own text goes neither to a page nor to the
+/// log: it can hold a value of the answer, or the socket's path.
+pub(crate) fn kind(why: &Error) -> String {
     match why {
         Error::Quiet(_) => "industry is not answering".to_owned(),
         Error::SignedOut { .. } => "industry answered 401".to_owned(),

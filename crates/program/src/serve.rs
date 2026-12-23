@@ -47,6 +47,7 @@ use tehas_interface_inside::{
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
+use tehas_interface_routes::Part;
 use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
 use tehas_interface_auth::Person;
@@ -316,9 +317,9 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
             }
             // Industry keeps its public routes on the people's sites, and
             // the program owns the listener: the senders' messages, what
-            // is under `/host/` and what is under `/annex/obeya/` go to
+            // is under `/host/` and what is under an annex's own name go to
             // endpoint 32 as they stand (the design's 2.5).
-            if public_route(&request) {
+            if public_route(site, &request) {
                 // Who is riding on this call, if anyone: a public call is
                 // the person's like any other, and if industry answers it
                 // `signed-out` the login ends everywhere (the design's
@@ -534,16 +535,12 @@ enum Hand {
 /// the people's sites: the senders' two routes — `POST` to
 /// `/api/<factory>/messages` and the `GET` of a sender's own answer at
 /// `/api/<factory>/messages/<id>` — and everything under `/host/` or
-/// under `/annex/obeya/` (the design's 2.5, industry's
-/// `docs/contract.md`). The prefixes alone carry no route: what is under
+/// under `/annex/<name>/` on the landing site, the one industry answers
+/// it on (the design's 2.5, industry's `docs/contract.md`). The prefixes alone carry no route: what is under
 /// them is passed, and what is not stands with the site's pages.
-fn public_route(request: &Request) -> bool {
+fn public_route(site: &Site, request: &Request) -> bool {
     let path = request.uri().path();
-    if under_host(path)
-        || path
-            .strip_prefix("/annex/obeya/")
-            .is_some_and(|rest| !rest.is_empty())
-    {
+    if under_host(path) || (*site == Site::Landing && under_annex(path)) {
         return true;
     }
     let parts: Vec<&str> = path
@@ -562,6 +559,14 @@ fn public_route(request: &Request) -> bool {
 fn under_host(path: &str) -> bool {
     path.strip_prefix("/host/")
         .is_some_and(|rest| !rest.is_empty())
+}
+
+/// Whether `path` is one under `/annex/<name>/`, for any name of an annex's
+/// shape. Which annexes there are, and whose key a call brings, industry says.
+fn under_annex(path: &str) -> bool {
+    path.strip_prefix("/annex/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(name, rest)| Part::parse(name).is_ok() && !rest.is_empty())
 }
 
 /// Whether this path is a plain one: no hidden slash, dot or percent,
