@@ -314,14 +314,20 @@ fn check(hello: &Hello) -> Result<(), Error> {
             wanted: format!("{INTERFACE_TAG} with api {API_VERSION}"),
         });
     }
-    // One word against a site that would silently never match: an
-    // origin is a host name, not a URL and not a host:port, however
-    // well the peer is trusted (the design's 1).
+    // One word against a site that would silently never match: a host
+    // is a name, not a URL and not a host:port, and its origin is that
+    // name's, however well the peer is trusted (the design's 1).
     for origin in &hello.origins {
         if origin.host.contains(['/', ':']) {
             return Err(Error::Hello(format!(
                 "ui.sock: hello names origin {}, which is no host name",
                 origin.host
+            )));
+        }
+        if !sites::is_origin_of(&origin.origin, &origin.host) {
+            return Err(Error::Hello(format!(
+                "ui.sock: hello names origin {:?} for {}, which is none a browser writes for it",
+                origin.origin, origin.host
             )));
         }
     }

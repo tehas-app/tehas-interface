@@ -34,26 +34,31 @@ fn hello_value() -> Hello {
         origins: vec![
             Origin {
                 host: "industry.example.org".to_owned(),
+                origin: "https://industry.example.org".to_owned(),
                 site: OriginSite::Landing,
             },
             Origin {
                 host: "chat.example.org".to_owned(),
+                origin: "https://chat.example.org:8443".to_owned(),
                 site: OriginSite::Chat,
             },
             Origin {
                 host: "acme-host.example.org".to_owned(),
+                origin: "https://acme-host.example.org".to_owned(),
                 site: OriginSite::Host {
                     factory: "acme".to_owned(),
                 },
             },
             Origin {
                 host: "acme.example.org".to_owned(),
+                origin: "https://acme.example.org".to_owned(),
                 site: OriginSite::Factory {
                     factory: "acme".to_owned(),
                 },
             },
             Origin {
                 host: "obeya-view.example.org".to_owned(),
+                origin: "https://obeya-view.example.org".to_owned(),
                 site: OriginSite::AnnexView {
                     annex: "obeya".to_owned(),
                 },

@@ -37,16 +37,27 @@ pub fn hello(listen: &str) -> Value {
         "api": tehas_interface_program::API_VERSION,
         "listen": listen,
         "origins": [
-            {"host": "industry.example", "site": "landing"},
-            {"host": "chat.example", "site": "chat"},
-            {"host": "acme-host.example", "site": "host", "factory": "acme"},
-            {"host": "acme.example", "site": "factory", "factory": "acme"},
-            {"host": "green-view.example", "site": "annex-view", "annex": "green"},
+            {"host": "industry.example", "origin": "http://industry.example", "site": "landing"},
+            {"host": "chat.example", "origin": "http://chat.example", "site": "chat"},
+            {"host": "acme-host.example", "origin": "http://acme-host.example", "site": "host", "factory": "acme"},
+            {"host": "acme.example", "origin": "http://acme.example", "site": "factory", "factory": "acme"},
+            {"host": "green-view.example", "origin": "http://green-view.example", "site": "annex-view", "annex": "green"},
         ],
         "factories": ["acme"],
         "milestones": ["acme"],
         "adapter": {"label": ADAPTER, "web_host": ADAPTER_HOST},
     })
+}
+
+/// [`hello`] with every origin under `scheme` and with `port` (`":8490"`,
+/// or nothing) after its name.
+pub fn hello_under(listen: &str, scheme: &str, port: &str) -> Value {
+    let mut hello = hello(listen);
+    for origin in hello["origins"].as_array_mut().expect("the origins") {
+        let host = origin["host"].as_str().expect("a host");
+        origin["origin"] = json!(format!("{scheme}://{host}{port}"));
+    }
+    hello
 }
 
 /// A port nobody holds: bind 0, ask, let go. The program binds it next,

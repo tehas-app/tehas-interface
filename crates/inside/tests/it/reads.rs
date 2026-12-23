@@ -25,13 +25,11 @@ fn full() -> Call {
         .window(WINDOW)
 }
 
-/// One call: its label, its path, its query, whether it carries the person,
-/// and the call itself.
+/// One call: its label, its path, its query, and the call itself.
 type Read<'a> = (
     &'static str,
     &'static str,
     Option<&'static str>,
-    bool,
     Pin<Box<dyn Future<Output = Result<Bytes, Error>> + Send + 'a>>,
 );
 
@@ -43,56 +41,48 @@ fn json_reads<'a>(inside: &'a Inside, call: &'a Call) -> Vec<Read<'a>> {
             "9 factories",
             "/v1/factories",
             None,
-            true,
             Box::pin(inside.factories(call)),
         ),
         (
             "10 milestones",
             "/v1/f/acme-web/milestones",
             None,
-            true,
             Box::pin(inside.milestones(f, call)),
         ),
         (
             "11 releases",
             "/v1/f/acme-web/releases",
             None,
-            false,
             Box::pin(inside.releases(f, call)),
         ),
         (
             "12 ticket",
             "/v1/f/acme-web/ticket/9",
             None,
-            true,
             Box::pin(inside.ticket(f, 9, call)),
         ),
         (
             "14 lines",
             "/v1/f/acme-web/lines",
             Some("since=41"),
-            true,
             Box::pin(inside.lines(f, Some(41), call)),
         ),
         (
             "14 lines",
             "/v1/f/acme-web/lines",
             None,
-            true,
             Box::pin(inside.lines(f, None, call)),
         ),
         (
             "16 queue",
             "/v1/f/acme-web/queue",
             None,
-            true,
             Box::pin(inside.queue(f, call)),
         ),
         (
             "17 waits",
             "/v1/f/acme-web/waits",
             None,
-            true,
             Box::pin(inside.waits(f, call)),
         ),
     ]
@@ -103,14 +93,14 @@ async fn each_read_asks_its_path_and_hands_on_what_industry_wrote() {
     for call in [full(), Call::none()] {
         let fake = FakeIndustry::start().await.expect("the fake binds");
         let inside = caller(&fake);
-        for (label, path, query, carries_person, asked) in json_reads(&inside, &call) {
+        for (label, path, query, asked) in json_reads(&inside, &call) {
             fake.record("GET", path, Answer::bytes(200, "application/json", WRITTEN));
             assert_eq!(asked.await.expect(label), WRITTEN, "{label}");
             let seen = fake.requests().pop().expect("the call was seen");
             assert_eq!((seen.method.as_str(), seen.path.as_str()), ("GET", path));
             assert_eq!(seen.query.as_deref(), query, "{label}");
             assert!(seen.body.is_empty(), "{label}");
-            let person = (carries_person && call.person.is_some()).then_some(HANDLE);
+            let person = call.person.is_some().then_some(HANDLE);
             assert_eq!(seen.header("x-industry-person"), person, "{label}");
             assert_eq!(seen.header("x-industry-viewer"), None, "{label}");
         }
@@ -144,7 +134,7 @@ async fn a_refusal_reaches_the_caller_with_its_body() {
         let answer = Answer::bytes(status, "application/problem+json", written(status));
         fake.record_prefix("GET /v1/", answer);
         let mut refused: Vec<(&str, Error)> = Vec::new();
-        for (label, _, _, _, asked) in json_reads(&inside, &call) {
+        for (label, _, _, asked) in json_reads(&inside, &call) {
             refused.push((label, asked.await.expect_err(label)));
         }
         let ticket = inside.ticket_events("acme-web", 9, None, &call).await;
@@ -217,7 +207,7 @@ async fn each_call_names_itself_in_its_error() {
         ("30 annexes", inside.annexes(&call).await.err()),
         ("32 public", inside.public(odd).await.err()),
     ];
-    for (label, _, _, _, asked) in json_reads(&inside, &call) {
+    for (label, _, _, asked) in json_reads(&inside, &call) {
         got.push((label, asked.await.err()));
     }
     for (label, error) in got {

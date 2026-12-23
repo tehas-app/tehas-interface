@@ -40,13 +40,15 @@ use http_body_util::BodyExt;
 use hyper::body::Frame;
 use tower_service::Service;
 
-use tehas_interface_inside::{BoxError, CallBody, Inside, PublicRequest, PublicResponse};
+use tehas_interface_inside::{
+    BoxError, CallBody, Inside, PublicRequest, PublicResponse, is_signed_out,
+};
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
 use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
-use crate::sessions::{Seats, landing_origin, system_clock};
+use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
 use crate::web::{self, Tables};
 
@@ -157,16 +159,15 @@ impl State {
             .origins
             .iter()
             .find(|origin| origin.site == OriginSite::Landing)
-            .map(|origin| landing_origin(&origin.host));
+            .map(|origin| origin.origin.clone());
         // The origins that may frame a view (N5, the views crate's
         // `ancestors`): the landing site first, then the factories'
-        // dashboards, each the origin its host name makes under the one
-        // scheme rule (the design's 1) — the ones industry's workshop
-        // names.
+        // dashboards, each as `hello` writes its origin — the ones
+        // industry's workshop names.
         let mut view_ancestors: Vec<String> = Vec::new();
         for origin in &hello.origins {
             let at = match &origin.site {
-                OriginSite::Landing | OriginSite::Factory { .. } => landing_origin(&origin.host),
+                OriginSite::Landing | OriginSite::Factory { .. } => origin.origin.clone(),
                 _ => continue,
             };
             if !view_ancestors.contains(&at) {
@@ -612,8 +613,14 @@ async fn ended_or_carried(seats: &Arc<dyn Seats>, login: &str, answer: PublicRes
         headers,
         mut body,
     } = answer;
+    let content_type = headers
+        .iter()
+        .find(|(name, _)| name == CONTENT_TYPE.as_str())
+        .map(|(_, value)| value.clone());
+    // Bytes that are no whole document yet say nothing: the read goes on.
+    let ends = |head: &[u8]| is_signed_out(status, content_type.as_ref(), head);
     let mut head: Vec<u8> = Vec::new();
-    while !says_signed_out(&head) && head.len() < PROBLEM_HEAD {
+    while !ends(&head) && head.len() < PROBLEM_HEAD {
         match body.next_chunk().await {
             Ok(Some(chunk)) => head.extend_from_slice(&chunk),
             // The body ended, or it died on the way: what was read says
@@ -622,7 +629,7 @@ async fn ended_or_carried(seats: &Arc<dyn Seats>, login: &str, answer: PublicRes
             Ok(None) | Err(_) => break,
         }
     }
-    if says_signed_out(&head) {
+    if ends(&head) {
         seats.end_login(login);
     }
     let mut builder = Response::builder().status(status);
@@ -673,24 +680,6 @@ impl hyper::body::Body for Chained {
         }
         std::pin::Pin::new(&mut this.rest).poll_frame(cx)
     }
-}
-
-/// Whether these bytes read as a problem that says the provider no
-/// longer takes this credential: the last word of its type, as the
-/// client's own read names it (the design's 2.6). Bytes that are no
-/// whole document yet say nothing: the read goes on.
-fn says_signed_out(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(bytes)
-        .ok()
-        .and_then(|v| {
-            v.get("type")
-                .and_then(|t| t.as_str())
-                .map(|t| match t.rsplit_once('/') {
-                    Some((_, last)) => last == "signed-out",
-                    None => t == "signed-out",
-                })
-        })
-        .unwrap_or(false)
 }
 
 /// The body's error, boxed for the client's transport.
@@ -748,4 +737,38 @@ fn problem(status: StatusCode, kind: &str, title: &str) -> Response {
         body.to_string(),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sites that may frame a view, and the one tickets link to, are
+    /// written as `hello` writes their origins: scheme, port and all.
+    #[test]
+    fn framing_and_ticket_links_go_by_the_whole_origin() {
+        for (scheme, port) in [("http", ":8490"), ("https", "")] {
+            let at = |name: &str| format!("{scheme}://{name}.example{port}");
+            let origin = |name: &str, site: serde_json::Value| {
+                let mut entry = site;
+                entry["host"] = format!("{name}.example").into();
+                entry["origin"] = at(name).into();
+                entry
+            };
+            let hello: Hello = serde_json::from_value(serde_json::json!({
+                "industry": "", "interface": "", "api": 1, "listen": "",
+                "origins": [
+                    origin("industry", serde_json::json!({"site": "landing"})),
+                    origin("acme-host", serde_json::json!({"site": "host", "factory": "acme"})),
+                    origin("acme", serde_json::json!({"site": "factory", "factory": "acme"})),
+                ],
+                "factories": ["acme"], "milestones": [],
+                "adapter": {"label": "", "web_host": ""},
+            }))
+            .expect("a hello");
+            let state = State::started(&hello, Path::new("/nowhere/ui.sock"));
+            assert_eq!(state.view_ancestors, [at("industry"), at("acme")]);
+            assert_eq!(state.landing, Some(at("industry")));
+        }
+    }
 }

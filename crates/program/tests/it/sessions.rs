@@ -97,6 +97,10 @@ impl Seated {
     }
 
     async fn with(provider: Provider) -> Seated {
+        Seated::with_hello(provider, hello_at).await
+    }
+
+    async fn with_hello(provider: Provider, hello_at: impl Fn(u16) -> Value) -> Seated {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
@@ -758,78 +762,112 @@ async fn a_path_that_is_not_plain_is_refused_before_anything() {
     seated.stop().await;
 }
 
-/// The peek of a riding 401 reads for the one type that speaks of the
-/// credential and for nothing else: a riding 401 whose body is no
-/// problem, a riding 401 whose problem type says another thing though
-/// its word names the credential, and a riding 200 whose body names
-/// that word at all, each ride back as industry wrote them and end
-/// nothing. The sessions of the riding person stand as they stood.
+/// The family's answers end a login by the client's one rule: a riding 401
+/// that is a problem of the kind `signed-out`, in industry's spelling. What
+/// only comes near it rides back as industry wrote it and ends nothing.
 #[tokio::test]
-async fn a_riding_401_that_says_nothing_of_the_credential_ends_nothing() {
+async fn only_the_exact_signed_out_ends_a_riding_login() {
     let seated = Seated::start().await;
     let one = seated.sign_in("industry.example", "good").await;
-    let one_chat = hand_off(&seated, &one).await;
-    seated.fake.record(
-        "GET",
-        "/v1/public/host/plain-401",
-        Answer::bytes(401, "text/plain; charset=utf-8", "signed-out, says nobody"),
-    );
-    seated.fake.record(
-        "GET",
-        "/v1/public/host/urn-401",
-        Answer::bytes(
+    let riding = [("cookie", one.as_str())];
+    let problem = "application/problem+json";
+    let near = [
+        (401, "text/plain", "signed-out, says nobody"),
+        (
             401,
-            "application/problem+json",
-            r#"{"type":"urn:example:signed-out","title":"another thing","status":401}"#,
+            problem,
+            r#"{"type":"urn:tehas:industry:x-signed-out"}"#,
         ),
-    );
-    seated.fake.record(
-        "GET",
-        "/v1/public/host/word-200",
-        Answer::json(&serde_json::json!({"note": "signed-out"})),
-    );
-    let got = seated
-        .get("acme-host.example", "/host/plain-401", &[("cookie", &one)])
-        .await;
-    assert_eq!(got.status, 401, "the 401 rides: {}", got.body);
-    assert_eq!(
-        got.body, "signed-out, says nobody",
-        "the bytes are industry's, whole"
-    );
-    let got = seated
-        .get("acme-host.example", "/host/urn-401", &[("cookie", &one)])
-        .await;
-    assert_eq!(got.status, 401, "the 401 rides: {}", got.body);
-    assert!(
-        got.body.contains("urn:example:signed-out"),
-        "the problem is the crate's to read, not the program's to end on: {}",
-        got.body
-    );
-    let got = seated
-        .get("acme-host.example", "/host/word-200", &[("cookie", &one)])
-        .await;
-    assert_eq!(got.status, 200, "the 200 rides: {}", got.body);
-    // Nothing ended: both sites still read the same person by the same
-    // cookies — the landing draws the person's page, and the chat's
-    // pages (their unit's, N5) still wait behind the person's gate.
-    let got = seated
-        .get("industry.example", "/", &[("cookie", &one)])
-        .await;
-    assert_eq!(
-        got.status, 200,
-        "the landing still reads this person: {}",
-        got.body
-    );
-    let got = seated
-        .get("chat.example", "/api/acme/lines", &[("cookie", &one_chat)])
-        .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
-    );
+        (
+            401,
+            problem,
+            r#"{"type":"urn:tehas:industry:signed-out/more"}"#,
+        ),
+        (401, problem, r#"{"type":"urn:x:y","title":"signed-out"}"#),
+        (403, problem, r#"{"type":"urn:tehas:industry:signed-out"}"#),
+        (200, "application/json", r#"{"note":"signed-out"}"#),
+    ];
+    let path = "/host/quiet.json";
+    let record = |status, content_type: &str, body: &str| {
+        let answer = Answer::bytes(status, content_type, body.to_owned());
+        seated
+            .fake
+            .record("GET", "/v1/public/host/quiet.json", answer);
+    };
+    for (status, content_type, body) in near {
+        record(status, content_type, body);
+        let got = seated.get("acme-host.example", path, &riding).await;
+        assert_eq!((got.status, got.body.as_str()), (status, body));
+        let got = seated.get("industry.example", "/", &riding).await;
+        assert!(got.body.contains("person-1"), "{body} ended the login");
+    }
+    let gone = r#"{"type":"urn:tehas:industry:signed-out","title":"Sign in again."}"#;
+    record(401, problem, gone);
+    let got = seated.get("acme-host.example", path, &riding).await;
+    assert_eq!((got.status, got.body.as_str()), (401, gone));
+    let got = seated.get("industry.example", "/", &riding).await;
+    assert!(got.body.contains("Sign in with Example Forge"));
     seated.stop().await;
+}
+
+/// The sign-in and the redirects go by the whole origins of `hello`: with
+/// http and a port, the port is in each address and no cookie is `Secure`;
+/// with https and none, each cookie is, and a host site's has the
+/// `__Host-` prefix. Industry's own rule, by the scheme alone.
+#[tokio::test]
+async fn the_sign_in_goes_by_the_whole_origin() {
+    for (scheme, at) in [("http", ":8490"), ("https", "")] {
+        let hello = move |port| super::hello_under(&format!("127.0.0.1:{port}"), scheme, at);
+        let seated = Seated::with_hello(Provider::default(), hello).await;
+        let secure = scheme == "https";
+        let marked = |got: &Got| {
+            let set = got.header("set-cookie").expect("a cookie");
+            assert_eq!(set.contains("; Secure"), secure, "{set}");
+            set.to_owned()
+        };
+        let (landing, chat, host) = (
+            format!("industry.example{at}"),
+            format!("chat.example{at}"),
+            format!("acme-host.example{at}"),
+        );
+        let got = seated.get(&landing, "/auth/signin?back=%2F", &[]).await;
+        marked(&got);
+        let back = form(&callback(&format!("{scheme}://{landing}")));
+        let to = got.header("location").unwrap_or_default();
+        assert!(to.contains(&format!("back={back}&")), "{to}");
+        let one = seated.sign_in(&landing, "good").await;
+        for (site, prefixed) in [(&chat, false), (&host, secure)] {
+            let got = seated.get(site, "/room", &[]).await;
+            let set = marked(&got);
+            assert_eq!(set.starts_with("__Host-"), prefixed, "{site}: {set}");
+            let to = got.header("location").unwrap_or_default().to_owned();
+            assert!(
+                to.starts_with(&format!("{scheme}://{landing}/auth/pass?")),
+                "{to}"
+            );
+            let pass = format!("/auth/pass?state={}", state_in(&to));
+            let got = seated.get(&landing, &pass, &[("cookie", &one)]).await;
+            let to = got.header("location").unwrap_or_default();
+            assert!(
+                to.starts_with(&format!("{scheme}://{site}/auth/take?")),
+                "{to}"
+            );
+        }
+        // A press is the site's own by the whole origin too.
+        let out = |origin: String| {
+            let (seated, landing, one) = (&seated, &landing, &one);
+            async move {
+                let with = [("origin", origin.as_str()), ("cookie", one.as_str())];
+                seated
+                    .ask(landing, "POST", "/auth/signout", &with)
+                    .await
+                    .status
+            }
+        };
+        assert_eq!(out(format!("{scheme}://industry.example:1")).await, 403);
+        assert_eq!(out(format!("{scheme}://{landing}")).await, 303);
+        seated.stop().await;
+    }
 }
 
 /// The peek holds its head to the cap, and what it read rides back

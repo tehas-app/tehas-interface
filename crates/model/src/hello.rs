@@ -66,8 +66,13 @@ pub struct Origin {
     /// keeps it: `chat.example.org`, `acme-host.example.org`. No port, and
     /// the match is case-insensitive.
     pub host: String,
+    /// The whole origin, as a browser writes it: `https://chat.example.org`,
+    /// or `http://industry.example:8490`. Lower case, `http` or `https`,
+    /// the name of [`host`](Origin::host), and the port when it is not the
+    /// scheme's own. Links, redirects, cookies and framing go by it.
+    pub origin: String,
     /// Which site this origin is. It reads beside `host`: the JSON has
-    /// `host`, `site`, and for a host or view site the name it names.
+    /// `host`, `origin`, `site`, and for a host or view site the name it names.
     #[serde(flatten)]
     pub site: OriginSite,
 }

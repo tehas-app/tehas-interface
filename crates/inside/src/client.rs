@@ -178,10 +178,11 @@ impl Inside {
             .await
     }
 
-    /// Endpoint 11, `GET f/{f}/releases`: a factory's Releases view. It is
-    /// the public part of the milestones and carries no person.
+    /// Endpoint 11, `GET f/{f}/releases`: a factory's Releases view. A
+    /// private repository's are for those who may see it, so the call names
+    /// the person when there is one.
     pub async fn releases(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory("11 releases", factory, "releases", None, call)
+        self.of_factory("11 releases", factory, "releases", person(call), call)
             .await
     }
 
@@ -535,11 +536,12 @@ async fn unless_refused(
     if status.is_server_error() && !said {
         return Err(quiet());
     }
+    let content_type = answer.headers().get(CONTENT_TYPE).cloned();
     let body = collect(endpoint, answer.into_body()).await?;
     if said && !serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|v| v.is_object()) {
         return Err(quiet());
     }
-    Err(error::from_answer(status, body))
+    Err(error::from_answer(status, content_type.as_ref(), body))
 }
 
 /// An `Age` header's value: whole seconds, digits alone.
