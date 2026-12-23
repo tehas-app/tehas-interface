@@ -8,7 +8,8 @@
 //! state, which it converts. [`usage`] is read
 //! from the gate's `usage --json` and `live --json` (P3). [`hello`] is what
 //! industry answers on `ui.sock` (N1, the design's 2.4) and [`annexes`]
-//! what it answers there of its annexes (N2a). The structs here are
+//! what it answers there of its annexes (N2a), and [`people`] what the two
+//! say to sign a person in and out. The structs here are
 //! what the pages need beside them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +23,7 @@ pub mod disk;
 pub mod hello;
 pub mod line;
 pub mod liveness;
+pub mod people;
 pub mod status;
 pub mod usage;
 
