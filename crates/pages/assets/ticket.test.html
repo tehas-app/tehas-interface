@@ -42,7 +42,7 @@ function fakeServer(routes) {
     calls.push({ method, url, body: opts.body, opts });
     const answer = routes[method + " " + url];
     if (!answer) return new Response(JSON.stringify({ status: 404, title: "no route" }), { status: 404 });
-    const [status, body] = typeof answer === "function" ? await answer() : answer;
+    const [status, body] = typeof answer === "function" ? await answer(opts) : answer;
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   };
   return { fetch, calls, posts: (path) => calls.filter((c) => c.method === "POST" && c.url === path) };
@@ -642,6 +642,51 @@ check("a_refused_press_says_why", async () => {
   assert(shown(said) && said.textContent === "A cycle runs on it.", "the refusal is not shown");
 });
 
+// The page was drawn for person-1 and the browser's session is person-2's by
+// now: the server refuses, as it compares the two. Nothing is posted, the page
+// says who is signed in, and what was typed stays (tehas-app/tehas-interface#149).
+const NOT_YOU = "You are signed in as person-2 now, so nothing was posted. Load the page again to go on as person-2.";
+const asPerson2 = (opts) => {
+  const named = opts.headers["x-industry-login"];
+  return named && named.toLowerCase() !== "person-2" ? [409, { status: 409, title: NOT_YOU }] : answer("base");
+};
+
+check("no_press_of_a_page_is_made_as_another_person", async () => {
+  const session = memoryStorage();
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: asPerson2 }, null, null, session, "person-1");
+  const posts = () => server.posts(BASE + "/act");
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  const said = () => root.querySelector(".tk-chat .tk-said");
+  assert(shown(said()) && said().textContent === NOT_YOU, "the page does not say it: " + said().textContent);
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  await settle();
+  const reason = () => root.querySelector('[data-form="hold"] input');
+  reason().value = "waits for the spec";
+  root.querySelector('[data-form="hold"]').requestSubmit();
+  await settle();
+  assert(said().textContent === NOT_YOU && reason().value === "waits for the spec", "the reason is gone");
+  write(root, "Try this");
+  await add(root);
+  // Not posted for sure: there is no doubt in what the box says.
+  assert(adding(root).said.textContent === NOT_YOU, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this" && !adding(root).box.readOnly, "the text is gone or locked");
+  assert(JSON.parse([...session.m.values()][0]).tries.every((t) => !t.unsure), "the comment counts as maybe posted");
+  assert(posts().length === 3, "it pressed again by itself: " + posts().length);
+  assert(posts().every((p) => p.opts.headers["x-industry-login"] === "person-1"), "a press names nobody");
+});
+
+check("a_press_in_other_letters_or_for_nobody_is_taken", async () => {
+  for (const login of ["Person-2", ""]) {
+    const { root, server } = await page("base", { ["POST " + BASE + "/act"]: asPerson2 }, null, null, memoryStorage(), login);
+    write(root, "Try this");
+    await add(root);
+    assert(adding(root).box.value === "" && adding(root).said.hidden, "refused for " + JSON.stringify(login));
+    const { headers } = server.posts(BASE + "/act")[0].opts;
+    assert(headers["x-industry-login"] === (login || undefined), JSON.stringify(headers));
+  }
+});
+
 check("a_press_on_its_way_greys_the_page", async () => {
   let done = null;
   const { root } = await page("base", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r(answer("base")))) });
@@ -854,7 +899,7 @@ check("a_press_asks_as_before", async () => {
   const [act] = server.posts(BASE + "/act");
   assert(act, "no press");
   const o = act.opts;
-  assert(o.method === "POST" && JSON.stringify(o.headers) === JSON.stringify({ "content-type": "application/json" }), JSON.stringify(o.headers));
+  assert(o.method === "POST" && JSON.stringify(o.headers) === JSON.stringify({ "content-type": "application/json", "x-industry-login": "jules" }), JSON.stringify(o.headers));
   assert(o.credentials === undefined, "credentials: " + o.credentials);
   assert(act.body === JSON.stringify(JSON.parse(act.body)) && JSON.parse(act.body).kind === "top", act.body);
 });

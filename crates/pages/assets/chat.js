@@ -18,6 +18,7 @@ import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { follow, provide, shows, useChat } from "./industry-chat.state.js";
 import * as Talk from "./industry-chat-talk.model.js";
 import { events, readFactories, readWaits, viewerId } from "./industry-chat.wire.js";
+import { pageLogin } from "./page-press.wire.js";
 
 export const Chat = (() => {
   const { el } = Kit;
@@ -52,7 +53,7 @@ export const Chat = (() => {
     const domain = host.split(".").slice(1).join(".");
     const me = viewerId(env.session);
     // Who is signed in, as the server wrote it into the page.
-    const login = (root.getAttribute && root.getAttribute("data-login")) || "";
+    const login = pageLogin();
 
     // The page's state starts anew with each start.
     resetPage();

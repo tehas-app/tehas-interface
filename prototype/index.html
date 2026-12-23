@@ -1000,7 +1000,7 @@ a.mark { color: inherit; text-decoration: none; }
 const NOW = 1793280000;
 const VERSION = "2.0.0-rc.1";
 const OBEYA_PROTOTYPE = "https://github.com/tehas-app/tehas-annex-obeya/blob/main/prototype/index.html";
-const SAMPLES = ["default", "signed-out", "empty-chat", "unread", "part-350"];
+const SAMPLES = ["default", "signed-out", "other-person", "empty-chat", "unread", "part-350"];
 const SAMPLE = (() => {
   const m = /[?&]sample=([^&#]*)/.exec(location.search);
   let name = "default";
@@ -1135,6 +1135,9 @@ function world(sample) {
     ],
   };
   if (sample === "signed-out") w.login = null;
+  // Another person signed in to this browser, in another tab, after this page
+  // was drawn: the server refuses its presses (tehas-app/tehas-interface#149).
+  if (sample === "other-person") w.session = "person-2";
   if (sample === "empty-chat") {
     for (const f of w.chat) f.waiting = false;
     w.queues["acme-web"] = { order: { priority: [], epics: [], loose: [] }, view: { epics: {}, loose: {} }, next: [], held: {}, paused: null };
@@ -1540,7 +1543,7 @@ function drawChat(root, route) {
     el("a", { class: "out", target: "_blank", rel: "noopener", href: name ? "//" + name + "." + domain + "/" : null, text: name ? name + " dashboard ↗" : "" }),
     el("span", { class: "who", text: W.login }));
   links.insertAdjacentHTML("beforeend", signout());
-  const app = el("div", { id: "app", "data-login": W.login });
+  const app = el("div", { id: "app" });
   app.append(
     el("header", { class: "topbar" },
       el("div", { class: "mark", title: domain }, el("img", { src: LOGO, alt: "", width: 26, height: 26 }), el("img", { class: "wordmark", src: WORDMARK, alt: "tehas", width: 92, height: 26 }), el("small", { text: "industry" })),
@@ -1620,7 +1623,7 @@ function drawTicket(root, route) {
   <a class="mark" href="#/"><img src="/favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26"><small>${esc(v.factory)}</small></a>
   <nav class="links tk-links"><span class="who">${esc(W.login)}</span>${signout()}</nav>
 </header>
-<main id="ticket" class="tk" data-factory="${esc(v.factory)}" data-issue="${v.issue}" data-login="${esc(W.login)}" data-api="/api/${esc(v.factory)}/ticket/${v.issue}">
+<main id="ticket" class="tk" data-factory="${esc(v.factory)}" data-issue="${v.issue}" data-api="/api/${esc(v.factory)}/ticket/${v.issue}">
   ${tkHead(v)}
   ${tkProgress(v)}
   <div class="tk-switch" role="tablist"><button type="button" role="tab" data-show="chat" aria-selected="true">Activity</button><button type="button" role="tab" data-show="logbook" aria-selected="false">Logbook (${v.logbook.length})</button></div>
@@ -1858,6 +1861,10 @@ function drawShell(r) {
     W.views.filter((v) => !core.some((e) => e.label === v.label && e.href === v.href));
   const shown = [...core, ...parts].sort(byOrder);
   nav.replaceChildren(...shown.map(({ label, href, view }) => el("a", { class: "shell-nav-btn", href: "#" + href, "aria-current": view === r.view ? "page" : null, text: label })));
+  // Whom the page was drawn for, once: a press of the built page names them.
+  const bar = document.querySelector(".shell-bar");
+  if (W.login) bar.dataset.login = W.login;
+  else delete bar.dataset.login;
   const user = $("shell-user");
   user.replaceChildren(...(W.login ? [el("i", { text: W.login[0].toUpperCase() }), W.login] : []));
   for (const s of document.querySelectorAll("style[id^=css-]")) {
@@ -1885,6 +1892,10 @@ function applyRoute(r) {
 addEventListener("popstate", () => applyRoute(routeFromLocation()));
 
 // ---- Presses ----
+// Why a press does nothing: the page was drawn for another person than the one
+// signed in now. The sentence is the server's.
+const refusedFor = () => !W.session || W.session === W.login ? "" :
+  "You are signed in as " + W.session + " now, so nothing was posted. Load the page again to go on as " + W.session + ".";
 // One listener for the view: links to a route, the sections of a page, the
 // sign-in and sign-out stand-ins, and each view's buttons.
 document.addEventListener("click", (e) => {
@@ -1922,6 +1933,12 @@ document.addEventListener("click", (e) => {
     }
   }
   if (view === "ticket") {
+    if (b.matches("[data-add]") && refusedFor()) {
+      const said = $("view").querySelector(".tk-logbook .tk-said");
+      said.textContent = refusedFor();
+      said.hidden = false;
+      return;
+    }
     if (b.matches(".tk-switch [data-show]")) {
       $("view").querySelector(".tk-grid").dataset.show = b.dataset.show;
       for (const x of $("view").querySelectorAll(".tk-switch [data-show]")) x.setAttribute("aria-selected", String(x === b));
@@ -1944,6 +1961,10 @@ document.addEventListener("submit", (e) => {
   if (f.matches("form.compose")) {
     const box = f.querySelector("textarea"), text = box.value.trim();
     if (!text) return;
+    if (refusedFor()) {
+      $("view").querySelector(".stream").append(el("div", { class: "note local", text: refusedFor() }));
+      return;
+    }
     const name = chatState.current;
     (chatState.sent[name] = chatState.sent[name] || []).push(text);
     return applyRoute(routeFromLocation());

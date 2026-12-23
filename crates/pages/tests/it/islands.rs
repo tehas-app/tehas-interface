@@ -750,6 +750,14 @@ fn the_workshops_streams_and_presses_are_the_kits() {
         );
         assert!(!code.contains("getReader("), "{path} reads a stream itself");
     }
+    // The one place that presses with the kit, for every page.
+    let place = "crates/pages/assets/page-press.wire.js";
+    assert!(
+        imports(&all[place])
+            .iter()
+            .any(|i| resolve(dir_of(place), &i.from) == format!("{KIT}press.js")),
+        "{place} does not press with the kit"
+    );
     let wires: Vec<_> = chat_and_ticket
         .iter()
         .filter(|(p, _)| p.ends_with(".wire.js"))
@@ -758,8 +766,8 @@ fn the_workshops_streams_and_presses_are_the_kits() {
     for (path, text) in wires {
         let press = imports(text)
             .iter()
-            .any(|i| resolve(dir_of(path), &i.from) == format!("{KIT}press.js"));
-        assert!(press, "{path} does not press with the kit");
+            .any(|i| i.from == "./page-press.wire.js" && i.names.contains("press"));
+        assert!(press, "{path} does not press in the page's name");
         assert!(
             !code_only(text).contains("method: \"POST\""),
             "{path} posts with a fetch of its own"

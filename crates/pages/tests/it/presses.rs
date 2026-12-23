@@ -1,0 +1,219 @@
+//! A press names the person its page was drawn for
+//! (tehas-app/tehas-interface#149): each page says the login once, and no
+//! script sends anything but a read past the one place that adds it.
+
+use std::path::Path;
+
+use tehas_interface_pages::pages::{self, MenuEntry, PluginFrame, Shell, TicketHome};
+
+fn frame() -> PluginFrame {
+    PluginFrame {
+        name: "room".to_owned(),
+        origin: "http://green-view.example".to_owned(),
+        version: "1.0.0".to_owned(),
+        src: "http://green-view.example/_v/1.0.0/plugin/room/room.html".to_owned(),
+        annex: "green".to_owned(),
+        view: "room".to_owned(),
+    }
+}
+
+/// A bar for `login` that frames a view of an annex.
+fn bar(login: Option<&str>) -> Shell {
+    let framed = MenuEntry {
+        label: "Room".to_owned(),
+        href: String::new(),
+        current: false,
+        view: Some(frame()),
+    };
+    Shell::bar(login, vec![framed])
+}
+
+/// Every page a signed-in person can be drawn, as industry and the program
+/// draw them, and the two that name the person without a bar.
+fn every_page(login: Option<&str>) -> Vec<(&'static str, String)> {
+    let bar = bar(login);
+    let shell = Some(&bar);
+    let name = "acme-web";
+    let host = TicketHome::Host;
+    vec![
+        ("chat", pages::chat(login, shell)),
+        ("chat, no bar", pages::chat(login, None)),
+        ("ticket", pages::ticket(name, 7, login, shell)),
+        ("ticket, no bar", pages::ticket(name, 7, login, None)),
+        ("host ticket", pages::ticket_at(host, name, 7, login, shell)),
+        ("milestones", pages::milestones(name, None, shell)),
+        ("factory", pages::factory(name, "", true, shell)),
+        ("room", pages::room(shell)),
+        ("view", pages::view_page(&frame(), "Room", None, shell)),
+        (
+            "landing",
+            pages::landing_page("t", "", None, login, "", shell),
+        ),
+    ]
+}
+
+#[test]
+fn every_page_names_its_person_once_and_never_on_a_framed_view() {
+    for (page, html) in every_page(Some("person-1")) {
+        assert_eq!(html.matches("data-login=").count(), 1, "{page}: {html}");
+        assert!(html.contains(" data-login=\"person-1\""), "{page}: {html}");
+        for element in html.split("<tehas-plugin-view").skip(1) {
+            let element = element.split("</tehas-plugin-view>").next().unwrap();
+            assert!(!element.contains("person-1"), "{page}: {element}");
+        }
+    }
+    for (page, html) in every_page(None) {
+        let named = html.replace("data-login=\"\"", "");
+        assert!(!named.contains("data-login"), "{page}: {html}");
+    }
+}
+
+/// The page has its own line, outside the frame, for why a framed view's press
+/// was refused: one wherever the relay is loaded, and none elsewhere.
+#[test]
+fn a_page_that_frames_a_view_has_one_line_for_a_refused_press() {
+    let line = "<p class=\"shell-said\" role=\"alert\" hidden></p>";
+    let plain = Shell::bar(Some("person-1"), Vec::new());
+    let mut pages = every_page(Some("person-1"));
+    for shell in [Some(&plain), None] {
+        pages.push((
+            "plain view",
+            pages::view_page(&frame(), "Room", None, shell),
+        ));
+        pages.push(("plain room", pages::room(shell)));
+    }
+    for (page, html) in pages {
+        let relays = html.matches("src=\"/shell-relay.wire.").count();
+        assert_eq!(html.matches(line).count(), relays, "{page}: {html}");
+        assert!(relays <= 1, "{page}: {html}");
+    }
+}
+
+#[test]
+fn the_login_in_the_page_is_escaped() {
+    for (page, html) in every_page(Some("\"><script>'&")) {
+        let escaped = " data-login=\"&quot;&gt;&lt;script&gt;&#39;&amp;\"";
+        assert_eq!(html.matches(escaped).count(), 1, "{page}: {html}");
+        assert!(!html.contains("\"><script>'"), "{page}: {html}");
+    }
+}
+
+/// What can send a request, in a script, a template or the markup that the
+/// Rust of this crate writes.
+const SENDS: [&str; 12] = [
+    "fetch",
+    "kit/press.js",
+    "XMLHttpRequest",
+    "sendBeacon",
+    "WebSocket",
+    "<form",
+    "\"form\"",
+    "'form'",
+    "`form`",
+    "formaction",
+    "requestSubmit",
+    ".submit(",
+];
+
+/// The forms that are known, each a piece of its longer line: the sign-out's,
+/// under `/auth/`, where nobody is compared, and the ticket's reason, whose
+/// submit calls `press`.
+const FORMS: [(&str, &str); 2] = [
+    (
+        "the sign-out",
+        r#"<form class="signout" method="post" action="/auth/signout">"#,
+    ),
+    (
+        "the reason's form",
+        r#"<form class=\"tk-reason\" data-form=\"hold\" hidden>"#,
+    ),
+];
+
+/// Whether `line` could send a request, or names the method of one: `method`
+/// as a word of its own, so with a colon, in quotes or in short.
+fn sends(line: &str) -> bool {
+    let inside = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let method = line.match_indices("method").any(|(at, word)| {
+        !line[..at].ends_with(inside) && !line[at + word.len()..].starts_with(inside)
+    });
+    method || SENDS.iter().any(|s| line.contains(s))
+}
+
+/// Every line of the pages' own files that could send a request, by its file.
+/// A new one is seen here first: anything but a read belongs in `press` or
+/// `send` of `page-press.wire.js`, or it goes out without its person.
+///
+/// It reads the text and runs nothing. So it does not see a word put together
+/// from pieces, a sender under another name (`window["fe" + "tch"]`), or what
+/// is added to a call whose line stands here already without naming a method.
+#[test]
+fn no_script_posts_past_the_place_that_names_the_person() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Vec::new();
+    for entry in ["assets", "src"]
+        .iter()
+        .flat_map(|dir| std::fs::read_dir(root.join(dir)).unwrap())
+    {
+        let path = entry.unwrap().path();
+        assert!(path.is_file(), "a folder is not read: {}", path.display());
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let read = [".js", ".html", ".rs"].iter().any(|e| name.ends_with(e));
+        // assets.rs is generated, and holds the names of the scripts only.
+        let own = ["page-press.wire.js", "assets.rs"].contains(&name.as_str());
+        if !read || name.contains(".test.") || own {
+            continue;
+        }
+        for line in std::fs::read_to_string(&path).unwrap().lines() {
+            let mut line = line.trim().to_owned();
+            if ["//", "*", "/*"].iter().any(|c| line.starts_with(c)) {
+                continue;
+            }
+            for (what, form) in FORMS {
+                if line.contains(form) {
+                    found.push(format!("{name}: {what}"));
+                    line = line.replacen(form, "", 1);
+                }
+            }
+            if sends(&line) {
+                found.push(format!("{name}: {line}"));
+            }
+        }
+    }
+    found.sort();
+    let want = [
+        // Reads, and the browser's own fetch handed to them.
+        "chat.js: fetch: window.fetch.bind(window),",
+        "industry-chat.wire.js: const r = await env.fetch(\"/api/factories\", { headers: { \"X-Viewer\": me } });",
+        "industry-chat.wire.js: const r = await env.fetch(api(current, \"waits\"), { headers: { \"X-Viewer\": me } });",
+        "landing.js: const response = await fetch(answerAt, {",
+        "milestones.js: const r = await fetch(read);",
+        // The sign-out's forms: under /auth/, where nobody is compared.
+        "industry-chat-bar.render.js: the sign-out",
+        "landing.html: the sign-out",
+        "ticket.html: the sign-out",
+        "ticket_parts.rs: the reason's form",
+        // The box of the chat, whose submit calls `post`.
+        "industry-chat-talk.render.js: <form class=\"compose\" ref=${(el) => (compose = el)} onSubmit=${onSubmit}>",
+        "industry-chat-talk.render.js: compose.requestSubmit();",
+        // The milestones' press, through `send`.
+        "milestones.js: method: \"POST\",",
+        // The relay: its `fetch` is `send`, which `install` hands it.
+        "shell-relay.wire.js: const res = await fetch(base + path, {",
+        "shell-relay.wire.js: export function relayOf(annex, fetch, say = () => {}) {",
+        "shell-relay.wire.js: install(document, { fetch: send, say: sayOnPage });",
+        "shell-relay.wire.js: if (typeof annex === \"string\" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say);",
+        "shell-relay.wire.js: method: \"GET\",",
+        // The view's own method, which the relay checks and hands on.
+        "shell-relay.wire.js: export const METHOD_HEADER = \"x-industry-method\";",
+        "shell-relay.wire.js: const method = call?.method;",
+        "shell-relay.wire.js: if (path === null || typeof method !== \"string\" || !METHODS.includes(method) || headers === null) return refused;",
+        "shell-relay.wire.js: if (method === \"GET\") return refused;",
+        "shell-relay.wire.js: if (method !== \"GET\") headers[METHOD_HEADER] = method;",
+        "shell-relay.wire.js: if (method !== \"GET\") say(word === \"refused\" && res.status === 409 ? await sentence(res) : \"\");",
+        "shell-relay.wire.js: method: method === \"GET\" ? \"GET\" : \"POST\",",
+        "shell-relay.wire.js: res = await fetch(base + path, {",
+    ];
+    let mut want: Vec<String> = want.map(str::to_owned).to_vec();
+    want.sort();
+    assert_eq!(found, want);
+}

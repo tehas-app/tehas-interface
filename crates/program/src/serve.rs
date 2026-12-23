@@ -51,6 +51,7 @@ use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
 use tehas_interface_auth::Person;
 
+use crate::named;
 use crate::reader::{self, May, may_read};
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
@@ -302,6 +303,16 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
                 } else {
                     web::not_found_of(request.uri().path())
                 };
+            }
+            // A press that names another person than the one signed in now
+            // does nothing, whatever route it is for ([`named`]).
+            let login = || {
+                let seats = state.seats.as_ref()?;
+                let session = seats.session(&auth_site(site), request.headers())?;
+                Some(session.person.login)
+            };
+            if let Some(answer) = named::refused(&request, login) {
+                return answer;
             }
             // Industry keeps its public routes on the people's sites, and
             // the program owns the listener: the senders' messages, what
@@ -571,7 +582,7 @@ fn plain_path(path: &str) -> bool {
 
 /// One public request, to endpoint 32 and back: the `Host`, the method,
 /// the path with its query, the headers and the body go as they came, and
-/// of the headers only the two the program owns are stripped — that is
+/// of the headers only the three the program owns are stripped — that is
 /// the client's rule, with the framing ones (the design's 2.3). The
 /// headers travel as their bytes: a header value is bytes on the wire,
 /// the senders are webs third to this programme whose words it does not

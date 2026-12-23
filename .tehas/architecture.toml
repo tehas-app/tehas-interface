@@ -71,8 +71,8 @@ what = "no path into a vendor folder the vendor list does not name"
 pattern = "(?:vendor|node_modules)/[A-Za-z0-9.@_/-]+"
 comment = "//"
 files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
-max = 24
-why = "24 at the B1 sync from v2.1.0-beta.6, below the 30 the copy measured and industry's 38 for the same files: every match is a path into vendor/tehas, the kit and the tehas files vendored under vendor/tehas/host/fun/ and named file by file with a hash by vendor/tehas/MANIFEST (the cargo xtask tehas check step fails when a vendored file differs from its manifest, so the list is kept true by that, not by this count), or a path into the property tests' vendor folder, crates/pages/tests/vendor, whose files are pinned file by file by its VERSIONS and vendor.test.mjs. No web file names a path into a vendor or node_modules folder its list does not name. The aim: it stays so; a new third party comes only as a verified vendor library, listed with its hash."
+max = 23
+why = "23 since the chat's and the ticket's presses go by one file of the pages, which alone imports the kit's press (tehas-app/tehas-interface#149). Before, 24 at the B1 sync from v2.1.0-beta.6, below the 30 the copy measured and industry's 38 for the same files: every match is a path into vendor/tehas, the kit and the tehas files vendored under vendor/tehas/host/fun/ and named file by file with a hash by vendor/tehas/MANIFEST (the cargo xtask tehas check step fails when a vendored file differs from its manifest, so the list is kept true by that, not by this count), or a path into the property tests' vendor folder, crates/pages/tests/vendor, whose files are pinned file by file by its VERSIONS and vendor.test.mjs. No web file names a path into a vendor or node_modules folder its list does not name. The aim: it stays so; a new third party comes only as a verified vendor library, listed with its hash."
 
 [[check]]
 id = "model-pure"
@@ -214,8 +214,8 @@ what = "the x-industry-* header names are constants of one module"
 pattern = '[xX]-[iI]ndustry-[A-Za-z]+'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs", "crates/pages/assets/**/*.js"]
 comment = "//"
-max = 3
-why = "3 since the shell relays an annex's calls (tehas-app/tehas-industry#2586, tehas-app/tehas-industry#2587): crates/pages/assets/shell-relay.wire.js, industry's file byte for byte, names x-industry-relay, x-industry-method and x-industry-framed once each, as constants at its top, raised on the manager's ruling by name as industry raised its own for the same file. Before: 0 at the copy, measured here, equal to industry's 0 for the same files: the pages named no such header. The server's door has four, constants of crates/server/src/headers.rs. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
+max = 4
+why = "4 since a press names the person its page was drawn for (tehas-app/tehas-interface#149): x-industry-login, named once, as a constant of crates/pages/assets/page-press.wire.js, the one place that sends it. Before, 3 since the shell relays an annex's calls (tehas-app/tehas-industry#2586, tehas-app/tehas-industry#2587): crates/pages/assets/shell-relay.wire.js, industry's file byte for byte until a press named its person (tehas-app/tehas-interface#149), names x-industry-relay, x-industry-method and x-industry-framed once each, as constants at its top, raised on the manager's ruling by name as industry raised its own for the same file. Before: 0 at the copy, measured here, equal to industry's 0 for the same files: the pages named no such header. The server's door has four, constants of crates/server/src/headers.rs. The scope is the crates that draw the pages; the other crates are not counted here. The aim: it stays so."
 
 [[check]]
 id = "github-state-words"

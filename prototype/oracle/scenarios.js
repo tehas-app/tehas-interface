@@ -293,6 +293,26 @@ scenario("a person sends a line and it joins the stream", async (p, check) => {
   check("the box is empty again", (p.d.querySelector(".compose textarea").value || "") === "");
 });
 
+designed("a press of a page drawn for another person does nothing, says why and keeps the text", "the built pages' server has one person: the pages' own tests hold it with a stand-in, and the program's with two sessions (tehas-app/tehas-interface#149)", async (p, check) => {
+  const why = "You are signed in as person-2 now, so nothing was posted.";
+  await p.goto("/chat", "other-person");
+  await p.find(".panel.chat h2", "Millwright");
+  await p.press(".topbar .tabs .tab", "acme-web");
+  check("the page names its person once", p.all("[data-login]").length === 1);
+  const lines = p.all(".stream .msg").length;
+  p.type(".compose textarea", "hello from the oracle");
+  await p.press(".compose button", "Send");
+  check("the chat says who is signed in", !!(await p.find(".stream .note", why)));
+  check("the message is not in the stream, and is in the box", p.all(".stream .msg").length === lines && p.d.querySelector(".compose textarea").value === "hello from the oracle");
+  await p.press(".work a.num", "#1");
+  await p.quiet();
+  await p.find(".tk-head h1", "Add the snapshot");
+  p.type("#ticket textarea", "a comment");
+  await p.press("[data-add]", "Add to logbook");
+  check("the logbook says it too", !!(await p.find(".tk-logbook .tk-said", why)));
+  check("the comment is in the box", p.d.querySelector("#ticket textarea").value === "a comment");
+});
+
 scenario("a person moves the chat to another factory and back", async (p, check) => {
   await p.goto("/chat");
   await p.find(".panel.chat h2", "Millwright");

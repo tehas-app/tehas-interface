@@ -4,6 +4,7 @@
 // it says. Every text goes in by textContent.
 
 import { Kit } from "./kit.js";
+import { send } from "./page-press.wire.js";
 
 (function () {
   const main = /** @type {HTMLElement | null} */ (document.querySelector("main.milestones"));
@@ -20,6 +21,13 @@ import { Kit } from "./kit.js";
   const read = frame ? "/factory/" + encodeURIComponent(factory) + "/releases.json" : base + ".json";
   const note = document.getElementById("ms-note");
   let repo = "";
+  // Whether the note holds the answer to a press that did nothing (a 409):
+  // no read takes its place, only the next press.
+  let held = false;
+  // The milestone picked for an epic, by its number, until the epic is moved:
+  // the lists are drawn anew at each read.
+  /** @type {Map<number, string>} */
+  const picked = new Map();
 
   // Elements come from kit.js, loaded first.
   const { el } = Kit;
@@ -52,12 +60,15 @@ import { Kit } from "./kit.js";
     for (const [b] of was) b.disabled = true;
     if (button) button.setAttribute("aria-busy", "true");
     try {
-      const r = await fetch(base, {
+      held = false;
+      const r = await send(base, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       const v = await r.json().catch(() => ({}));
+      held = r.status === 409;
+      if (r.ok && body.action === "pull") picked.delete(body.epic);
       say(r.ok ? v.said : v.title || "The press failed (" + r.status + ").", !r.ok);
     } catch (e) {
       say("The press did not reach the server.", true);
@@ -98,6 +109,9 @@ import { Kit } from "./kit.js";
       o.selected = !!view.next && m.number === view.next.number;
       pick.append(o);
     });
+    const kept = picked.get(epic);
+    if (kept !== undefined && to.some((m) => String(m.number) === kept)) pick.value = kept;
+    pick.addEventListener("change", () => picked.set(epic, pick.value));
     const btn = el("button", { class: "btn", text: label });
     btn.type = "button";
     btn.addEventListener("click", () =>
@@ -253,12 +267,12 @@ import { Kit } from "./kit.js";
     // problem shape (#2093), whose reason is its `title`, or the older
     // `error` field. The page always says why it is empty.
     if (v.error || v.title || typeof v.status === "number") {
-      say(v.title || v.error || "The server answered " + v.status + ".", true);
+      if (!held) say(v.title || v.error || "The server answered " + v.status + ".", true);
       return;
     }
     const view = v.view;
     repo = view.repo;
-    if (view.pending) {
+    if (view.pending && !held) {
       say("Release " + view.pending.version + " waits on pull request #" + view.pending.pull +
         ", pressed by " + view.pending.pressed_by + ". Industry tags it once it is merged.", false);
     }

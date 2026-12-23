@@ -170,7 +170,7 @@ async fn ask(
 }
 
 /// The senders' message: the method, the path, the body and the caller's
-/// own header ride to endpoint 32 whole, the two headers the program
+/// own header ride to endpoint 32 whole, the headers the program
 /// owns never pass, the request id is made, and the answer of the route
 /// comes back as industry wrote it (the design's 2.3, 2.5, 2.6).
 #[tokio::test]

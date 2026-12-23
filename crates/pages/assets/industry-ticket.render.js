@@ -30,6 +30,7 @@ import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
 import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, openTries, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
 import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
+import { pageLogin } from "./page-press.wire.js";
 
 function readHidden(local) {
   try {
@@ -144,7 +145,7 @@ function page(deps) {
   // its key (`openTries`). One key belongs to one text. A page with nobody
   // signed in has nothing of it, and leaves what is kept as it is: the
   // person may be about to sign in again.
-  const login = root.dataset.login || "";
+  const login = pageLogin();
   const session = login ? deps.session : null;
   const draft = readDraft(session, draftKey(base), login);
   // The page's clock, in seconds; a test may stand in for it.
