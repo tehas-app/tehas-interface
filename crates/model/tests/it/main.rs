@@ -2,6 +2,7 @@
 
 mod annexes;
 mod hello;
+mod issue_number;
 mod panels;
 mod reading;
 mod status;

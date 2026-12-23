@@ -93,6 +93,17 @@ impl TicketLinks {
     }
 }
 
+/// The largest number of a ticket that a page is drawn for.
+pub const ISSUE_MAX: u64 = 999_999_999;
+
+/// The number of a ticket as an address names it: digits with no zero in front,
+/// from 1 to [`ISSUE_MAX`].
+pub fn issue_number(s: &str) -> Option<u64> {
+    let digits = !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit());
+    let number = digits.then(|| s.parse().ok()).flatten();
+    number.filter(|n| *n <= ISSUE_MAX)
+}
+
 /// A factory's ticket page inside the shell (#2098, spec 5's table): the
 /// factory's name, then the issue's number.
 const P_SHELL_TICKET: &str = "/f/{name}/t/{n}";

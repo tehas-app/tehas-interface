@@ -767,6 +767,47 @@ fn a_question_is_answered_by_its_buttons_unless_barred() {
     );
 }
 
+/// An answer names the question the person was shown, and a reply the one it
+/// answers. Without a number in the view there is none to name, and no other
+/// press names one.
+#[test]
+fn an_answer_and_a_reply_name_their_question() {
+    let answers = json!([{"label": "Yes", "choice": "option:1"}]);
+    let press = |html: &str, says: &str| -> Value {
+        let button = html
+            .split("data-press=\"")
+            .skip(1)
+            .find(|b| b.contains(says));
+        let text = button.expect("the button").split('"').next().unwrap();
+        serde_json::from_str(&text.replace("&quot;", "\"")).unwrap()
+    };
+    let v = with(json!({
+        "question": {"id": 31, "answers": answers, "why": null},
+        "stop": {"id": 32, "answers": [{"label": "Leave it parked", "choice": "park"}], "why": null},
+        "actions": [
+            {"kind": "reply", "text": "Reply", "enabled": true, "why": null},
+            {"kind": "top", "text": "To the top", "enabled": true, "why": null},
+        ],
+    }));
+    let html = chat_of(&v);
+    assert_eq!(
+        press(&html, ">Yes<"),
+        json!({"issue": v["issue"], "choice": "option:1", "by": v["you"], "question": 31})
+    );
+    assert_eq!(press(&html, ">Leave it parked<")["question"], 32);
+    assert_eq!(
+        press(&html, "Reply"),
+        json!({"kind": "reply", "question": 31})
+    );
+    assert_eq!(press(&html, "To the top"), json!({"kind": "top"}));
+    for id in [json!(null), json!("31"), json!(-1), json!(1.5)] {
+        let html = chat_of(&with(
+            json!({"question": {"id": id, "answers": answers, "why": null}}),
+        ));
+        assert!(press(&html, ">Yes<").get("question").is_none(), "{html}");
+    }
+}
+
 #[test]
 fn the_waits_line_links_its_tickets() {
     let html = chat_of(&with(json!({"waits": {"text": "It waits on #423 <b>."}})));
@@ -815,7 +856,7 @@ fn page_views() -> Vec<(&'static str, Value)> {
         ),
         (
             "question",
-            with(json!({"question": {"answers": [
+            with(json!({"question": {"id": 31, "answers": [
                     {"label": "Update this issue", "choice": "update"},
                     {"label": "End this planning session", "choice": "end"},
                 ], "why": null}})),

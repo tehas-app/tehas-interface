@@ -345,6 +345,11 @@ check("a_refused_text_keeps_its_key", async () => {
   await add(root);
   assert(adding(root).said.textContent === "A cycle runs on it.", adding(root).said.textContent);
   assert(keys(server).length === 2 && keys(server)[0] === keys(server)[1], "keys: " + keys(server));
+  // Nor has a 503 that says why posted anything.
+  const busy = await page("base", { ["POST " + BASE + "/act"]: [503, { status: 503, title: "Nothing was done." }] });
+  write(busy.root, "Try this");
+  await add(busy.root);
+  assert(adding(busy.root).said.textContent === "Nothing was done.", adding(busy.root).said.textContent);
 });
 
 check("an_answer_that_is_not_the_page_s_own_empties_nothing", async () => {
@@ -359,6 +364,7 @@ check("an_answer_that_is_not_the_page_s_own_empties_nothing", async () => {
     [[502, { status: 502, title: "GitHub did not answer" }], "GitHub did not answer."],
     [[504, "<h1>Gateway timeout</h1>"], "The server answered 504."],
     [[403, "<h1>Forbidden</h1>"], "The server answered 403."],
+    [[503, ""], "The server answered 503."],
   ]) {
     const { root } = await page("base", { ["POST " + BASE + "/act"]: reply });
     write(root, "Try this");
@@ -543,7 +549,7 @@ check("adding_and_a_redraw_keep_a_hold_reason_and_the_place_in_the_box", async (
   const reason = () => root.querySelector('[data-form="hold"] input');
   assert(!root.querySelector('[data-form="hold"]').hidden && reason().value === "waits for the spec", "Add took the reason");
   adding(root).box.focus();
-  streams.all[0].send("chat", PARTS.locked.chat);
+  streams.all.at(-1).send("chat", PARTS.locked.chat);
   assert(await eventually(() => root.querySelector(".tk-banner.lock")), "the activity did not come");
   assert(reason().value === "waits for the spec", "a redraw took the reason");
   assert(document.activeElement === adding(root).box, "the reason took the focus from the box");
@@ -642,6 +648,125 @@ check("a_refused_press_says_why", async () => {
   assert(shown(said) && said.textContent === "A cycle runs on it.", "the refusal is not shown");
 });
 
+// The ticket changed while the page showed it: the page says why the press was
+// not taken and follows the ticket anew, which brings every part.
+check("a_press_that_came_too_late_says_why_and_draws_the_page_anew", async () => {
+  const { root, streams } = await page("question", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "Another question is asked by now." }] });
+  root.querySelector(".tk-question .tk-choice").click();
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  assert(streams.all[0].opts.signal.aborted, "the first stream is still followed");
+  streams.all[1].view("base");
+  assert(await eventually(() => !root.querySelector(".tk-question")), "the page is not drawn anew");
+  const said = root.querySelector(".tk-chat .tk-said");
+  assert(shown(said) && said.textContent === "Another question is asked by now.", said.textContent);
+  // A refusal that is not of the ticket's state leaves the stream alone.
+  const other = await page("base", { ["POST " + BASE + "/act"]: [403, { status: 403, title: "Not yours." }] });
+  other.root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  assert(other.root.querySelector(".tk-chat .tk-said").textContent === "Not yours.", "the refusal is not said as it is");
+  assert(other.streams.all.length === 1, "followed anew after a 403");
+  const busy = await page("base", { ["POST " + BASE + "/act"]: [503, { status: 503, title: "Nothing was done." }] });
+  busy.root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  assert(busy.root.querySelector(".tk-chat .tk-said").textContent === "Nothing was done.", "a 503 that says why is in doubt");
+});
+
+check("a_press_that_may_have_been_done_says_to_look_first", async () => {
+  const LOOK = " It is not known whether this was done: look at the ticket before you press again.";
+  for (const [reply, why] of [
+    [[500, { status: 500, title: "It broke" }], "It broke."],
+    [[502, { status: 502, title: "The code host did not answer." }], "The code host did not answer."],
+    [[503, ""], "The server answered 503."],
+    [[501, ""], "The server answered 501."],
+    [[504, "<h1>Gateway timeout</h1>"], "The server answered 504."],
+    [lost, "No answer came."],
+    [[200, "<!doctype html><title>Sign in</title>"], "The answer was not this page's own, as when your sign-in has ended."],
+  ]) {
+    const { root, server } = await page("base", { ["POST " + BASE + "/act"]: reply });
+    root.querySelector('.tk-quick button[data-kind="top"]').click();
+    const said = () => root.querySelector(".tk-chat .tk-said");
+    assert(await eventually(() => said().textContent), "nothing is said after " + why);
+    assert(shown(said()) && said().textContent === why + LOOK, said().textContent);
+    assert(server.posts(BASE + "/act").length === 1, "it pressed again by itself");
+  }
+});
+
+// The page's own server has no answer for a press yet: nothing was done, and
+// neither the presses nor the logbook's box says otherwise.
+check("a_press_that_is_not_served_yet_did_nothing", async () => {
+  const title = "the site's pages are not served yet";
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [501, { status: 501, title }] });
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  const said = root.querySelector(".tk-chat .tk-said");
+  assert(await eventually(() => root.querySelector(".tk-chat .tk-said").textContent === title), said.textContent);
+  write(root, "Try this");
+  await add(root);
+  assert(adding(root).said.textContent === title, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this", "the text is gone");
+  await add(root);
+  assert(keys(server).at(-1) === keys(server).at(-2), "another key");
+});
+
+check("a_comment_that_came_too_late_draws_the_page_anew_and_keeps_its_key", async () => {
+  const { root, server, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  write(root, "Try this");
+  await add(root);
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  assert(streams.all[0].opts.signal.aborted, "the first stream is still followed");
+  streams.all[1].view("question");
+  assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
+  assert(adding(root).box.value === "Try this" && adding(root).said.textContent === "A cycle runs on it.", "the text or the sentence is gone");
+  await add(root);
+  assert(keys(server)[0] === keys(server)[1], "another key");
+});
+
+check("a_page_followed_anew_no_longer_says_that_it_ended", async () => {
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "Another question is asked by now." }] });
+  streams.all[0].send("failed", { error: "Too large.", last: true });
+  assert(await eventually(() => root.querySelector(".tk-error")), "the last word is not said");
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  assert(await eventually(() => !root.querySelector(".tk-error")), "the line stands over a page that is followed");
+  assert(!adding(root).said.textContent, "it is still said under the box");
+  assert(root.querySelector(".tk-chat .tk-said").textContent === "Another question is asked by now.", "the sentence is gone");
+});
+
+check("an_answer_that_is_not_the_page_s_own_leaves_the_hold_reason", async () => {
+  const { root } = await page("base", { ["POST " + BASE + "/act"]: [200, {}] });
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  await settle();
+  root.querySelector('[data-form="hold"] input').value = "waits for the spec";
+  root.querySelector('[data-form="hold"]').requestSubmit();
+  assert(await eventually(() => root.querySelector(".tk-chat .tk-said").textContent), "nothing is said");
+  const form = root.querySelector('[data-form="hold"]');
+  assert(shown(form) && form.querySelector("input").value === "waits for the spec", "the reason is gone");
+});
+
+// The page is followed anew after a 409, and the new stream is refused with
+// nothing written: what became of the press stands with the refusal.
+check("a_refused_stream_after_a_press_that_came_too_late_keeps_its_sentence", async () => {
+  let n = 0;
+  const later = () => (++n === 2 ? [403, { status: 403, title: "You may not read this." }] : null);
+  const { root } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "You are person-2 now." }] }, null, later);
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+  assert(root.textContent.trim() === "You are person-2 now. You may not read this.", root.textContent.trim());
+});
+
+// Once the ticket has come again, a later refusal is said alone.
+check("a_refusal_long_after_a_press_says_nothing_of_it", async () => {
+  let n = 0;
+  const later = () => (++n === 3 ? [403, { status: 403, title: "You may not read this." }] : null);
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "Changed." }] }, null, later);
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  streams.all[1].view("question");
+  assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
+  streams.all[1].end();
+  assert(await eventually(() => root.querySelector(".tk-error"), 4000), "the refusal is not said");
+  assert(root.textContent.trim() === "You may not read this.", root.textContent.trim());
+});
+
 // The page was drawn for person-1 and the browser's session is person-2's by
 // now: the server refuses, as it compares the two. Nothing is posted, the page
 // says who is signed in, and what was typed stays (tehas-app/tehas-interface#149).
@@ -702,6 +827,37 @@ check("a_press_on_its_way_greys_the_page", async () => {
   assert(root.querySelector('.tk-quick button[data-kind="start"]').disabled, "a barred button opened");
 });
 
+// An answer to a question: until it has come back no button of the page presses
+// again, also not on a page drawn in the meantime.
+check("no_second_press_goes_out_before_the_answer", async () => {
+  let done = null;
+  const { root, server, streams } = await page("question", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r(answer("question")))) });
+  const choice = () => root.querySelector(".tk-question .tk-choice");
+  const again = () => {
+    choice().click();
+    for (const b of root.querySelectorAll('.tk-quick button:not([data-kind="hold"])')) b.click();
+  };
+  choice().click();
+  again();
+  await settle();
+  assert(choice().disabled && choice().getAttribute("aria-busy") === "true", "the pressed button is on");
+  again();
+  streams.all[0].view("question");
+  await settle();
+  await settle();
+  assert(choice().disabled, "a redraw put the button on");
+  again();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 1, "presses: " + server.posts(BASE + "/act").length);
+  done();
+  assert(await eventually(() => !choice().disabled), "the button stays off after the answer");
+  choice().click();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 2, "no press after the answer");
+  done();
+  await settle();
+});
+
 check("a_question_is_answered_by_its_buttons", async () => {
   const { root, server } = await page("question");
   const buttons = root.querySelectorAll(".tk-question .tk-choice");
@@ -709,7 +865,7 @@ check("a_question_is_answered_by_its_buttons", async () => {
   buttons[0].click();
   await settle();
   const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1 && posts[0].body === JSON.stringify({ issue: 398, choice: "update", by: "jules" }), JSON.stringify(posts));
+  assert(posts.length === 1 && posts[0].body === JSON.stringify({ issue: 398, choice: "update", by: "jules", question: 31 }), JSON.stringify(posts));
   const barred = await page("question_barred");
   assert(barred.root.querySelector(".tk-question .tk-choice").disabled, "a barred answer can be pressed");
 });
@@ -718,6 +874,24 @@ check("times_are_said_by_the_page", async () => {
   const { root } = await page("base");
   const times = [...root.querySelectorAll(".tk-chat [data-when]")];
   assert(times.length === 2 && times.every((t) => t.textContent !== ""), "a time in the activity is not said");
+});
+
+check("a_last_word_of_the_stream_is_said_and_the_page_asks_no_more", async () => {
+  const clock = fastClock();
+  try {
+    for (const view of ["base", null]) {
+      const { root, streams } = await page(view);
+      streams.all[0].send("failed", { error: "Too large.", last: true });
+      streams.all[0].end();
+      assert(await eventually(() => root.querySelector(".tk-error")), "it is not said");
+      assert(root.querySelector(".tk-error").textContent === "Too large.", root.textContent);
+      assert(!view || root.querySelector(".tk-chat .tk-quick"), "the page that was shown is gone");
+      await clock.real(300);
+      assert(streams.all.length === 1, "it asks again");
+    }
+  } finally {
+    clock.restore();
+  }
 });
 
 check("the_stream_redraws_the_page", async () => {

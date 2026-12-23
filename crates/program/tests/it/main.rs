@@ -15,6 +15,7 @@ mod sessions;
 mod sites;
 mod startup;
 mod through_industry;
+mod tickets;
 mod view_page;
 mod views;
 mod waiting;

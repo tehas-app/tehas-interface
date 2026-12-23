@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, when, whole } from "../assets/industry-ticket.model.js";
+import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, unsure, when, whole } from "../assets/industry-ticket.model.js";
 
 // A press's data reads in the wire module (industry-ticket.wire.js), the
 // page's one client. That module loads the kit's press; the test answers
@@ -48,6 +48,7 @@ test("only an answer with every part is the page's own", () => {
 test("a doubt and a refused stream follow the reason as a sentence of their own", () => {
   assert.ok(doubt("sign in first").startsWith("sign in first. Your comment may be on the ticket already"));
   assert.ok(doubt("No answer came.").startsWith("No answer came. Your"));
+  assert.equal(unsure("no answer"), "no answer. It is not known whether this was done: look at the ticket before you press again.");
   assert.match(parted("sign in first", true), /this tab keeps it/);
   assert.match(parted("sign in first", false), /Copy it before you leave/);
 });
