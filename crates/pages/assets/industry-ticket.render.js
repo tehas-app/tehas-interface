@@ -6,7 +6,8 @@
 // which form of the activity is open, the press on its way, what a refusal
 // said, the status box and the switch between activity and logbook; what the
 // person is typing stays in the logbook's own box, and in this tab's storage
-// until it is posted, so a sign-in that ended does not lose it. A press is an action that
+// until it is posted, so a sign-in that ended does not lose it. A reply to the
+// planner stays in its form until it is taken. A press is an action that
 // shows its busy sign at once and draws only the parts the server answers
 // with, never a guess. The server checks every press again, so a greyed
 // button is a courtesy, not the rule.
@@ -28,7 +29,7 @@ import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, openTries, parted, PARTS, refusal, sentence, took, unfit, unsure, when, whole } from "./industry-ticket.model.js";
+import { ADD, doubt, draftOf, FOR_THIS, HIDE_KEY, MOVED, MOVED_AGAIN, NO_ANSWER, NONE_WAITS, NOT_OURS, openTries, parted, PARTS, refusal, REPLY, REPLY_STAYS, SEEN, sentence, took, unfit, unfitReply, unsure, when, whole } from "./industry-ticket.model.js";
 import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
 import { pageLogin } from "./page-press.wire.js";
 
@@ -120,7 +121,7 @@ function page(deps) {
   const base = root.dataset.api || "/api/" + encodeURIComponent(factory) + "/ticket/" + encodeURIComponent(issue);
   // `chat` is the activity part as the server last rendered it, drawn again
   // with the page's state on it; `open` the form the person opened:
-  // "hold"; `said` a refused press's words, `unposted` those of a comment
+  // "hold" or "reply"; `said` a refused press's words, `unposted` those of a comment
   // not surely posted, `ended` those of a refused stream while the box
   // holds a text.
   const [s, set] = createStore({
@@ -140,6 +141,10 @@ function page(deps) {
   // it, and the page's nodes while a failure stands in their place.
   let following = null;
   let kept = null;
+  // The reply's own box from the first time it is there, moved into each form
+  // the server renders, and the question its words are for as the form names it. `warned` is the
+  // question that the person has been told of and has not said yes to.
+  const reply = { box: /** @type {HTMLTextAreaElement | null} */ (null), to: "", warned: "" };
   // The sentence of a 409, until the ticket has come again.
   let late = "";
   // What this tab kept of the logbook's box: the text that waits for its
@@ -192,9 +197,10 @@ function page(deps) {
   };
 
   // A press of the activity: `after` closes the open form when the server took
-  // it ("hold" closes only the hold form). A refusal is said as it is; after
+  // it ("hold" closes only the hold form, "reply" takes the words out of the
+  // reply's too). A refusal is said as it is; after
   // anything else the press may have been done, and the page says so.
-  const pressing = action(async function* (/** @type {string} */ label, /** @type {string} */ path, /** @type {import("./industry-ticket.wire.js").PressBody} */ body, /** @type {true | "hold"} */ after) {
+  const pressing = action(async function* (/** @type {string} */ label, /** @type {string} */ path, /** @type {import("./industry-ticket.wire.js").PressBody} */ body, /** @type {true | "hold" | "reply"} */ after) {
     setPending(label);
     try {
       const v = yield post(path, body);
@@ -204,7 +210,8 @@ function page(deps) {
         });
         return;
       }
-      if (after === true || (after === "hold" && s.open === "hold")) {
+      if (after === "reply" && reply.box) reply.box.value = "";
+      if (after === true || after === s.open) {
         set((d) => {
           d.open = null;
         });
@@ -298,8 +305,8 @@ function page(deps) {
       d.open = which;
     });
     flush();
-    const at = root.querySelector('.tk-chat [data-form="' + which + '"] input');
-    if (at) at.focus();
+    const at = root.querySelector('.tk-chat [data-form="' + which + '"]')?.querySelector("input, textarea");
+    if (at) /** @type {HTMLElement} */ (at).focus();
   }
 
   // The logbook's box, in the logbook in place now.
@@ -336,6 +343,59 @@ function page(deps) {
     () => drawBox(),
   );
 
+  const written = () => Boolean(reply.box?.value.trim());
+
+  // The page's state on the reply's form. Its words go to the question they
+  // were written for: when another waits, they are sent only once the person
+  // has said so. A press meant for one question is no yes to the next: when it
+  // changes again under the warning, the first press only takes note of it. A
+  // reply that the server shuts says why.
+  function drawReply() {
+    const form = /** @type {HTMLFormElement | null} */ (root.querySelector('[data-form="reply"]'));
+    if (!form || !reply.box) return;
+    const now = form.dataset.question || "";
+    if (!written()) {
+      reply.to = now;
+      reply.warned = "";
+    }
+    const none = form.dataset.gone !== undefined;
+    // A view that could not name the question says nothing of another one. But
+    // words that are for no known question do not go once one was warned of:
+    // the warning stays, and is answered when a view names the question.
+    const unnamed = now === "" && reply.to === "" && reply.warned !== "";
+    const moved = !none && (unnamed || (now !== "" && now !== reply.to));
+    if (moved && !form.hidden && !reply.warned) reply.warned = now;
+    const again = moved && !unnamed && !form.hidden && now !== reply.warned;
+    const send = /** @type {HTMLButtonElement} */ (form.querySelector('[type="submit"]'));
+    const shut = !none && send.dataset.shut !== undefined;
+    const says = [none ? NONE_WAITS : "", moved ? (again ? MOVED_AGAIN : MOVED) : "", shut ? send.title : ""].filter(Boolean).join(" ");
+    const note = /** @type {HTMLElement} */ (form.querySelector("[data-moved]"));
+    /** @type {HTMLElement} */ (note.querySelector("span")).textContent = says;
+    const renew = /** @type {HTMLElement} */ (note.querySelector("[data-renew]"));
+    renew.hidden = !moved || unnamed;
+    renew.textContent = again ? SEEN : FOR_THIS;
+    note.hidden = !says;
+    send.disabled = Boolean(pending()) || none || moved || shut;
+    reply.box.readOnly = Boolean(pending());
+  }
+
+  // Sends what the reply's form holds. Words that cannot be sent are said and
+  // stay.
+  function answer() {
+    const box = reply.box;
+    if (!box) return;
+    const why = unfitReply(box.value, Number(box.dataset.max));
+    if (why) {
+      set((d) => {
+        d.said = why;
+      });
+      flush();
+      return;
+    }
+    const body = { kind: "reply", text: box.value.trim(), ...(reply.to ? { question: Number(reply.to) } : {}) };
+    go(() => pressing(REPLY, "/act", body, "reply"));
+  }
+
   // The activity, put in place again from what the server last rendered, with
   // the page's state on it; where the person was in it stays.
   function draw() {
@@ -343,9 +403,30 @@ function page(deps) {
     const old = root.querySelector(".tk-thread");
     const atEnd = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 8;
     const typed = s.open ? root.querySelector('.tk-chat [data-form="' + s.open + '"] input') : null;
+    const replying = root.querySelector('.tk-chat [data-form="reply"]');
+    // Where the person was, if the swap takes the focus away: a button of the
+    // reply's form by what it does, "" for the box and the rest.
+    const at = document.activeElement;
+    const lost = Boolean(at?.closest(".tk-chat"));
+    const button = ["[type=submit]", "[data-renew]", "[data-close]"].find((b) => at?.matches('[data-form="reply"] ' + b));
     const pane = Swap.part(root, "chat", s.chat);
     if (!pane) return;
     retime(pane, clock());
+    // The reply's box goes over with its words. An open form with words in it
+    // stays also when the server offers none.
+    const offered = pane.querySelector('[data-form="reply"]');
+    const blank = /** @type {HTMLTextAreaElement | null} */ (offered && offered.querySelector("textarea"));
+    if (!reply.box) reply.box = blank;
+    else if (blank) blank.replaceWith(reply.box);
+    else if (replying && s.open === "reply" && written()) {
+      /** @type {HTMLElement} */ (replying).dataset.gone = "";
+      // Its buttons are the ones a press shut, not fresh ones.
+      for (const b of replying.querySelectorAll("button")) {
+        b.disabled = false;
+        b.removeAttribute("aria-busy");
+      }
+      pane.querySelector(".tk-compose .tk-said")?.before(replying);
+    }
     // A form the workshop does not offer now is not there to open.
     const open = s.open && pane.querySelector('[data-form="' + s.open + '"]') ? s.open : null;
     if (open !== s.open) {
@@ -363,10 +444,16 @@ function page(deps) {
         if (b.textContent === busyWith) b.setAttribute("aria-busy", "true");
       }
     }
+    drawReply();
     const thread = pane.querySelector(".tk-thread");
     if (thread && atEnd) thread.scrollTop = thread.scrollHeight;
     // The open form's own input goes over, with what is typed in it. It takes
     // the focus, but never from the logbook's box.
+    if (open === "reply" && lost) {
+      const back = /** @type {HTMLButtonElement | null} */ (button ? pane.querySelector('[data-form="reply"] ' + button) : null);
+      if (back && !back.disabled && !back.hidden) back.focus();
+      else reply.box?.focus();
+    }
     const fresh = open ? pane.querySelector('[data-form="' + open + '"] input') : null;
     if (fresh && typed) fresh.replaceWith(typed);
     const input = typed && fresh ? typed : fresh;
@@ -476,12 +563,14 @@ function page(deps) {
   }
 
   // A failure takes the page's place; the page's nodes are kept, and the
-  // next part puts them back. While the logbook's box holds a text the page
-  // stands, so the text is never out of reach. A 409's sentence would go
-  // with the page, so it is said with the failure.
+  // next part puts them back. While the logbook's box or the reply's holds a
+  // text the page stands, so the text is never out of reach. A 409's sentence
+  // would go with the page, so it is said with the failure.
   function fail(message) {
     root.removeAttribute("aria-busy");
-    if (bookBox()?.value.trim()) return stand(parted(message, keep()));
+    const besides = written() ? REPLY_STAYS : "";
+    if (bookBox()?.value.trim()) return stand(parted(message, keep()) + besides);
+    if (besides) return stand(sentence(message) + besides);
     if (!kept) kept = [...root.childNodes];
     const words = late ? sentence(late) + " " + message : message;
     root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${words}</p>`));
@@ -546,11 +635,22 @@ function page(deps) {
       const parsed = pressBody(d.press);
       if (!parsed) return;
       press(parsed.body, b.textContent);
+    } else if (d.renew !== undefined) {
+      const now = b.closest("[data-question]")?.dataset.question || "";
+      const noted = now !== reply.warned;
+      reply.warned = noted ? now : "";
+      if (!noted) reply.to = now;
+      drawReply();
+      if (!noted) reply.box?.focus();
     } else if (d.open !== undefined) open(d.open);
     else if (d.close !== undefined) open(null);
   }
 
   function submitted(form) {
+    if (form.dataset.form === "reply") {
+      if (!form.querySelector('[type="submit"]').disabled) answer();
+      return;
+    }
     const input = form.querySelector("input");
     const reason = input ? input.value : "";
     if (form.dataset.form === "hold") press({ kind: "hold", reason }, "Hold");
@@ -592,6 +692,7 @@ function page(deps) {
     if (b && !b.disabled && b.type !== "submit") clicked(b);
   });
   root.addEventListener("input", (e) => {
+    if (e.target === reply.box) drawReply();
     const box = bookBox();
     if (!box || e.target !== box) return;
     if (!box.value.trim()) forget();

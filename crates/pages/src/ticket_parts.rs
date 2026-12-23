@@ -36,6 +36,10 @@ pub const PARTS: [&str; 4] = ["head", "progress", "chat", "logbook"];
 /// GitHub's limit for a comment, and under `BODY_MAX` as JSON.
 pub const LOG_MAX: usize = 60_000;
 
+// Industry refuses a longer one again.
+/// The longest reply to the planner, in characters.
+pub const REPLY_MAX: usize = 4000;
+
 /// The kinds of row the ticket's chat with the assistant kept, gone in 2.3
 /// (tehas-app/tehas-industry#3129). Old ones stay in the store, and none is
 /// drawn.
@@ -593,15 +597,10 @@ fn compose(v: &Value, n: u64) -> String {
         );
         for a in actions {
             let kind = text(a, "kind");
-            let does = if kind == "hold" {
-                " data-open=\"hold\"".to_owned()
+            let does = if matches!(kind, "hold" | "reply") {
+                format!(" data-open=\"{kind}\"")
             } else {
-                let mut press = serde_json::json!({ "kind": kind });
-                if kind == "reply"
-                    && let Some(id) = v["question"]["id"].as_u64()
-                {
-                    press["question"] = id.into();
-                }
+                let press = serde_json::json!({ "kind": kind });
                 format!(" data-press=\"{}\"", escape(&press.to_string()))
             };
             let _ = write!(
@@ -616,6 +615,18 @@ fn compose(v: &Value, n: u64) -> String {
     }
     if actions.iter().any(|a| a["kind"] == "hold") {
         out.push_str("<form class=\"tk-reason\" data-form=\"hold\" hidden><input type=\"text\" maxlength=\"300\" placeholder=\"Why is it held?\" aria-label=\"Why is it held?\"><button type=\"submit\">Hold</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></form>");
+    }
+    if let Some(a) = actions.iter().find(|a| a["kind"] == "reply") {
+        let id = v["question"]["id"].as_u64();
+        let question = id.map(|id| id.to_string()).unwrap_or_default();
+        let shut = match a["enabled"] == true {
+            true => String::new(),
+            false => format!("{} data-shut", barred(false, &a["why"])),
+        };
+        let _ = write!(
+            out,
+            "<form data-form=\"reply\" data-question=\"{question}\" hidden><div class=\"tk-banner waits\" role=\"alert\" data-moved hidden><span></span><div class=\"tk-quick\"><button type=\"button\" data-renew>My words are for this question</button></div></div><div class=\"tk-reason tk-row\"><textarea rows=\"3\" placeholder=\"What do you reply to the planner?\" aria-label=\"What do you reply to the planner?\" data-max=\"{REPLY_MAX}\"></textarea><button type=\"submit\"{shut}>Send reply</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></div></form>"
+        );
     }
     out.push_str("<div class=\"tk-said\" role=\"alert\" hidden></div></div>");
     out

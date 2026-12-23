@@ -742,13 +742,13 @@ industry = "crates/workshop/assets/industry-ticket.model.js"
 here = "crates/pages/assets/industry-ticket.model.js"
 sha256 = "5b81d57cadff3aec75fd860c0674d44ca9f9725cca548bf493ac5b22837d2f80"
 mode = "edited"
-reason = "the file rules, a file's size and the Send word of the ticket's chat are out, and what the logbook's box may send is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); what the page says of a press that may have been done (tehas-app/tehas-interface#108)"
+reason = "the file rules, a file's size and the Send word of the ticket's chat are out, and what the logbook's box may send is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); what the page says of a press that may have been done (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.render.js"
 here = "crates/pages/assets/industry-ticket.render.js"
 sha256 = "86aa4476519fb31070ff09de6e362a4d2f2f05afe925f8bda79dc695392fe6c1"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); who is signed in is read by pageLogin (tehas-app/tehas-interface#149); after a press that came too late the ticket is followed anew, a press that may have been done is said to be so, and the stream has a last word (tehas-app/tehas-interface#108)"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); who is signed in is read by pageLogin (tehas-app/tehas-interface#149); after a press that came too late the ticket is followed anew, a press that may have been done is said to be so, and the stream has a last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.wire.js"
 here = "crates/pages/assets/industry-ticket.wire.js"
@@ -787,7 +787,7 @@ industry = "crates/workshop/assets/milestones.js"
 here = "crates/pages/assets/milestones.js"
 sha256 = "a060120ecdd32c46145330bd1823be46e2d7a3ef049008a7ab2e63927ffda1cf"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; and a refusal's title said as its reason, of industry v2.1.1 (tehas-app/tehas-industry#2952): then byte for byte industry v2.2.0-rc.1's; a press goes by page-press.wire.js, a 409's sentence stays past the next read, and so does the milestone picked (tehas-app/tehas-interface#149); a release and a patch name the version the page showed, and the page says of a press whether it may have been done (tehas-app/tehas-interface#108)"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; and a refusal's title said as its reason, of industry v2.1.1 (tehas-app/tehas-industry#2952): then byte for byte industry v2.2.0-rc.1's; a press goes by page-press.wire.js, a 409's sentence stays past the next read, and so does the milestone picked (tehas-app/tehas-interface#149); a release and a patch name the version the page showed, and the page says of a press whether it may have been done, where a 501 or a 503 that says why did nothing (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/assets/room.html"
 here = "crates/pages/assets/room.html"
@@ -852,7 +852,7 @@ industry = "crates/workshop/assets/ticket.test.html"
 here = "crates/pages/assets/ticket.test.html"
 sha256 = "600db9bdddb6d4aa8d5aaa58fd5cddb1848810320402ebfce84e77e6448e045c"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); the checks that no press is made as another person (tehas-app/tehas-interface#149); the checks of a press that came too late or may have been done, and of the stream's last word (tehas-app/tehas-interface#108)"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); the checks that no press is made as another person (tehas-app/tehas-interface#149); the checks of a press that came too late or may have been done, and of the stream's last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/src/assets.rs"
 here = "crates/pages/src/assets.rs"
@@ -876,14 +876,20 @@ industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
 sha256 = "4c28eb1941afbc53c16b50d253cf0083354d906b514d2ff083c125c06e22fd21"
 mode = "edited"
-reason = "use paths and the module doc to the site crate; industry 2.2's item_url (v2.2.0-beta.2) in place of github_url, on the web host handed in with set_adapter by the ports' item_link rule (item_url_on), and the adapter's label in its texts; the ticket's chat is out, its message box, files and the rows of the assistant, and the logbook has a box that posts a comment, of at most LOG_MAX characters, which the [[const]] law holds to web.rs (tehas-app/tehas-industry#3129); an answer and a reply name the question they are for (tehas-app/tehas-interface#108)"
+reason = "use paths and the module doc to the site crate; industry 2.2's item_url (v2.2.0-beta.2) in place of github_url, on the web host handed in with set_adapter by the ports' item_link rule (item_url_on), and the adapter's label in its texts; the ticket's chat is out, its message box, files and the rows of the assistant, and the logbook has a box that posts a comment, of at most LOG_MAX characters, which the [[const]] law holds to web.rs (tehas-app/tehas-industry#3129); an answer and a reply name the question they are for (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 
-# The logbook's limit ticket_parts.rs carries by hand: the law of the check
-# compares the block, docs and definition, against industry at the tag.
+# The limits ticket_parts.rs carries by hand, the logbook's and a reply's: the
+# law of the check compares the block, docs and definition, against industry at
+# the tag.
 [[const]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/pages/src/ticket_parts.rs"
 name = "LOG_MAX"
+
+[[const]]
+industry = "crates/queue/src/ticket.rs"
+here = "crates/pages/src/ticket_parts.rs"
+name = "REPLY_MAX"
 
 [[file]]
 industry = "crates/workshop/tests/ask_page.js"
@@ -986,7 +992,7 @@ industry = "crates/workshop/tests/it/ticket_parts.rs"
 here = "crates/pages/tests/it/ticket_parts.rs"
 sha256 = "78edb7d92bdebe563aa07f428a0a2a9504ac9051508d0bb8d43399aaf9eb4169"
 mode = "edited"
-reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte; industry 2.2's item_url tests (v2.2.0-beta.2) and one of the host handed in; the tests of the ticket's chat are out, and those of the logbook's box and of the rows that are gone are in (tehas-app/tehas-industry#3129); a test of the link of a row that is in the logbook (tehas-app/tehas-interface#146); a test that an answer and a reply name their question (tehas-app/tehas-interface#108)"
+reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte; industry 2.2's item_url tests (v2.2.0-beta.2) and one of the host handed in; the tests of the ticket's chat are out, and those of the logbook's box and of the rows that are gone are in (tehas-app/tehas-industry#3129); a test of the link of a row that is in the logbook (tehas-app/tehas-interface#146); a test that an answer names its question (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 
 # The property suites, their runner and their vendored libraries (decision
 # 205, arriving with B1 from v2.1.0-beta.3; plan 1.5).

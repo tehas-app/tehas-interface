@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, unsure, when, whole } from "../assets/industry-ticket.model.js";
+import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, unfitReply, unsure, when, whole } from "../assets/industry-ticket.model.js";
 
 // A press's data reads in the wire module (industry-ticket.wire.js), the
 // page's one client. That module loads the kit's press; the test answers
@@ -36,6 +36,13 @@ test("a comment that is empty or too long is refused before the post", () => {
   assert.equal(unfit("123456", 5, "Forge"), "That is too long for one comment on Forge.");
   // A character is one however many units the browser keeps it in.
   assert.equal(unfit("\u{1f98a}".repeat(5), 5, "Forge"), "");
+});
+
+test("a reply that is empty or too long is refused before the post", () => {
+  for (const text of ["", " \n\t "]) assert.equal(unfitReply(text, 5), "There is nothing to reply.");
+  assert.equal(unfitReply("123456", 5), "A reply is at most 5 characters.");
+  assert.equal(unfitReply("\n 12345 \n", 5), "");
+  assert.equal(unfitReply("\u{1f98a}".repeat(5), 5), "");
 });
 
 test("only an answer with every part is the page's own", () => {

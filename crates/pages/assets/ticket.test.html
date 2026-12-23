@@ -858,6 +858,382 @@ check("no_second_press_goes_out_before_the_answer", async () => {
   await settle();
 });
 
+// The reply to the planner: its form, its box, its button and what is said.
+const replying = (root) => ({
+  form: root.querySelector('[data-form="reply"]'),
+  box: root.querySelector('[data-form="reply"] textarea'),
+  send: root.querySelector('[data-form="reply"] [type="submit"]'),
+  note: root.querySelector('[data-form="reply"] [data-moved]'),
+  renew: root.querySelector('[data-form="reply"] [data-renew]'),
+  said: root.querySelector(".tk-chat .tk-compose > .tk-said"),
+});
+// Opens the form as a person does, and writes `text`.
+async function reply(root, text) {
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  replying(root).box.value = text;
+  replying(root).box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const NOW_ANOTHER = "The question that waits now may not be the one you wrote these words for. Read it before you send them.";
+const texts = (server) => server.posts(BASE + "/act").map((c) => c.body);
+
+check("a_reply_is_written_in_its_form_and_goes_with_its_question", async () => {
+  const { root, server } = await page("reply", { ["POST " + BASE + "/act"]: answer("base") });
+  assert(!shown(replying(root).form), "the form shows before the button is pressed");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 0, "sent without words");
+  const { box, send, note } = replying(root);
+  assert(shown(box) && document.activeElement === box, "the words are not asked for");
+  assert(box.getAttribute("aria-label") === "What do you reply to the planner?" && box.rows > 1, "no label, or one line");
+  assert(!shown(note) && !send.disabled, "a warning with no reason");
+  const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  assert(box.dispatchEvent(enter), "Enter is taken from the box");
+  box.value = "  One, see #423\n\n<b>two</b>\n";
+  send.click();
+  await settle();
+  assert(texts(server).length === 1 && texts(server)[0] === JSON.stringify({ kind: "reply", text: "One, see #423\n\n<b>two</b>", question: 31 }), texts(server).join(" "));
+  assert(!shown(replying(root).form), "the form stays after the reply is taken");
+  assert(!root.querySelector("b b, .tk-thread b"), "markup ran");
+});
+
+check("a_taken_reply_leaves_an_empty_form", async () => {
+  const { root } = await page("reply");
+  await reply(root, "One");
+  replying(root).send.click();
+  await settle();
+  assert(!shown(replying(root).form), "the form stays open");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(shown(replying(root).box) && replying(root).box.value === "" && !replying(root).box.readOnly, "the old words are there");
+});
+
+check("a_reply_that_is_empty_or_too_long_is_not_sent", async () => {
+  const { root, server } = await page("reply");
+  for (const [text, why] of [
+    ["", "There is nothing to reply."],
+    [" \n ", "There is nothing to reply."],
+    ["x".repeat(4001), "A reply is at most 4000 characters."],
+  ]) {
+    if (!shown(replying(root).form)) await reply(root, text);
+    replying(root).box.value = text;
+    replying(root).send.click();
+    await settle();
+    assert(!texts(server).length, "sent " + text.length + " characters");
+    assert(shown(replying(root).said) && replying(root).said.textContent === why, replying(root).said.textContent);
+    assert(shown(replying(root).box) && replying(root).box.value === text, "the words are gone");
+  }
+  replying(root).box.value = "\u{1f98a}".repeat(4000);
+  replying(root).send.click();
+  await settle();
+  assert(texts(server).length === 1, "the longest reply was not sent");
+});
+
+check("a_reply_that_was_not_taken_stays_in_its_form", async () => {
+  const LOOK = " It is not known whether this was done: look at the ticket before you press again.";
+  for (const [status, says] of [
+    [[403, { status: 403, title: "Not yours." }], "Not yours."],
+    [[409, { status: 409, title: "The ticket has moved." }], "The ticket has moved."],
+    [[503, { status: 503, title: "Nothing was done." }], "Nothing was done."],
+    [[501, { status: 501, title: "the site's pages are not served yet" }], "the site's pages are not served yet"],
+    [[502, { status: 502, title: "It broke" }], "It broke." + LOOK],
+    [lost, "No answer came." + LOOK],
+    [[200, "<!doctype html>"], "The answer was not this page's own, as when your sign-in has ended." + LOOK],
+  ]) {
+    const { root, server } = await page("reply", { ["POST " + BASE + "/act"]: status });
+    await reply(root, "One\ntwo");
+    replying(root).send.click();
+    assert(await eventually(() => replying(root).said.textContent === says), says + ": " + replying(root).said.textContent);
+    assert(await eventually(() => !replying(root).box.readOnly), "the box stays shut");
+    assert(shown(replying(root).box) && replying(root).box.value === "One\ntwo", "the words are gone after " + says);
+    assert(texts(server).length === 1 && !replying(root).send.disabled, "sent again, or cannot be");
+  }
+});
+
+check("a_reply_on_its_way_shuts_its_form", async () => {
+  let done = null;
+  const { root, server, streams } = await page("reply", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r([403, { status: 403, title: "No." }]))) });
+  await reply(root, "One");
+  replying(root).send.click();
+  await settle();
+  const shut = () => replying(root).box.readOnly && replying(root).send.disabled && replying(root).send.getAttribute("aria-busy") === "true";
+  assert(shut(), "the form is open while the reply goes");
+  streams.all[0].send("chat", PARTS.reply_barred.chat);
+  await settle();
+  await settle();
+  assert(shut(), "a redraw opened it");
+  replying(root).send.click();
+  replying(root).form.requestSubmit();
+  await settle();
+  assert(texts(server).length === 1, "sent twice");
+  done();
+  assert(await eventually(() => !replying(root).box.readOnly), "the box stays shut");
+  assert(replying(root).send.disabled && replying(root).send.title === "Not just now.", "the button the server shut is open");
+});
+
+check("a_redraw_keeps_the_reply_and_the_place_in_it", async () => {
+  const { root, streams } = await page("reply");
+  await reply(root, "One two");
+  const box = replying(root).box;
+  box.setSelectionRange(3, 3);
+  streams.all[0].send("chat", PARTS.reply_barred.chat);
+  assert(await eventually(() => replying(root).send.disabled), "the activity did not come");
+  assert(replying(root).box.value === "One two" && document.activeElement === replying(root).box, "the words or the focus are gone");
+  assert(replying(root).box.selectionStart === 3, "the place is lost");
+  const { note, renew } = replying(root);
+  assert(shown(note) && note.textContent.trim().startsWith("Not just now."), "why it is shut is not said: " + note.textContent);
+  assert(!shown(renew) && note.querySelector("span").textContent === "Not just now.", "another question is said for the same one");
+  // Not now closes it, and the words are there when it opens again.
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => !replying(root).send.disabled), "the button stays shut");
+  assert(!shown(replying(root).note), "it still says that the reply is shut");
+  replying(root).form.querySelector("[data-close]").click();
+  await settle();
+  assert(!shown(replying(root).form), "Not now leaves it open");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(shown(replying(root).box) && replying(root).box.value === "One two", "the words are gone");
+});
+
+// The words were written for one question and another waits by now: they go to
+// it only once the person has said so.
+check("old_words_go_to_another_question_only_when_the_person_says_so", async () => {
+  const refused = [409, { status: 409, title: "Another question waits now." }];
+  let says = () => refused;
+  const { root, server, streams } = await page("reply", { ["POST " + BASE + "/act"]: () => says() });
+  await reply(root, "Old words");
+  replying(root).send.click();
+  assert(await eventually(() => streams.all.length === 2), "not followed anew");
+  streams.all[1].view("reply_next");
+  assert(await eventually(() => shown(replying(root).note)), "the other question is not said");
+  const { note, send, renew, said, form, box } = replying(root);
+  assert(note.querySelector("span").textContent === NOW_ANOTHER && note.getAttribute("role") === "alert", note.textContent);
+  assert(said.textContent === "Another question waits now." && box.value === "Old words", "the sentence or the words are gone");
+  assert(send.disabled, "the words can be sent unseen");
+  send.click();
+  form.requestSubmit();
+  await settle();
+  assert(texts(server).length === 1, "sent unseen");
+  // A later redraw does not take the warning away.
+  streams.all[1].send("chat", PARTS.reply_unread.chat);
+  streams.all[1].send("chat", PARTS.reply_next.chat);
+  await settle();
+  await settle();
+  assert(shown(replying(root).note), "a redraw took the warning away");
+  replying(root).renew.click();
+  assert(!shown(replying(root).note) && !replying(root).send.disabled && document.activeElement === replying(root).box, "the form does not open again");
+  assert(shown(renew) === false, "the button stays");
+  says = () => answer("base");
+  replying(root).send.click();
+  await settle();
+  assert(texts(server)[1] === JSON.stringify({ kind: "reply", text: "Old words", question: 32 }), texts(server)[1]);
+});
+
+// The question changes under the warning, and changes again: a press made for
+// one is not taken for the next. With the mouse, and with a key, which presses
+// what has the focus.
+const AGAIN = "The question has changed again. Read the one that waits now before you send your words.";
+const asks = (id) => PARTS.reply_next.chat.replace('data-question="32"', 'data-question="' + id + '"');
+check("a_press_on_the_warning_of_one_question_is_not_for_the_next", async () => {
+  for (const by of ["mouse", "key"]) {
+    const { root, server, streams } = await page("reply");
+    const press = () => {
+      const b = by === "key" ? document.activeElement : replying(root).renew;
+      assert(b === replying(root).renew, "the key presses " + b.tagName);
+      b.click();
+    };
+    const now = async (id) => {
+      streams.all[0].send("chat", asks(id));
+      assert(await eventually(() => replying(root).form.dataset.question === String(id)), "no redraw");
+    };
+    const words = () => replying(root).note.querySelector("span").textContent;
+    await reply(root, "One");
+    await now(32);
+    assert(words() === NOW_ANOTHER && replying(root).renew.textContent === "My words are for this question", words());
+    if (by === "key") replying(root).renew.focus();
+    await now(33);
+    assert(words() === AGAIN && replying(root).renew.textContent === "I have seen that it changed", words());
+    press();
+    replying(root).send.click();
+    replying(root).form.requestSubmit();
+    await settle();
+    assert(!texts(server).length, "sent to a question nobody said yes to");
+    assert(words() === NOW_ANOTHER && shown(replying(root).renew), "the first press opened the form");
+    // The same question drawn again asks for nothing new.
+    streams.all[0].send("chat", asks(33) + " ");
+    await settle();
+    await settle();
+    assert(words() === NOW_ANOTHER, words());
+    // One that waits for a while in between is not forgotten.
+    await now(34);
+    streams.all[0].send("chat", PARTS.reply_unread.chat);
+    await settle();
+    await now(33);
+    assert(words() === NOW_ANOTHER, words());
+    if (by === "key") replying(root).renew.focus();
+    press();
+    assert(!shown(replying(root).note) && document.activeElement === replying(root).box, "the form does not open");
+    // After the yes another question is warned of as the first was.
+    await now(35);
+    assert(words() === NOW_ANOTHER, words());
+    replying(root).renew.click();
+    replying(root).send.click();
+    await settle();
+    assert(JSON.parse(texts(server)[0]).question === 35, texts(server)[0]);
+  }
+});
+
+// A press is on its way with words in the form, and no reply is offered by the
+// time its answer comes: the form still closes, and keeps its words.
+check("a_form_that_stays_with_no_question_can_be_closed_after_a_press", async () => {
+  let done = null;
+  const { root, streams } = await page("reply", { ["POST " + BASE + "/act"]: () => new Promise((_, no) => (done = () => no(new TypeError("Failed to fetch")))) });
+  await reply(root, "One");
+  replying(root).send.click();
+  await settle();
+  const close = () => replying(root).form.querySelector("[data-close]");
+  streams.all[0].send("chat", PARTS.base.chat);
+  await settle();
+  await settle();
+  assert(close().disabled && replying(root).send.disabled, "a button is on while the reply goes");
+  done();
+  assert(await eventually(() => !replying(root).box.readOnly && !close().disabled), "Not now stays shut");
+  assert(!replying(root).send.hasAttribute("aria-busy") && replying(root).send.disabled, "Send reply turns, or is on");
+  assert(replying(root).box.value === "One", "the words are gone");
+  write(root, "Try this");
+  adding(root).button.click();
+  await settle();
+  done();
+  assert(await eventually(() => !adding(root).box.readOnly), "the logbook stays shut");
+  assert(await eventually(() => !close().disabled), "Not now stays shut after the logbook's press");
+  close().click();
+  await settle();
+  assert(!replying(root).form, "it does not close");
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => replying(root).form), "no reply is offered");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(replying(root).box.value === "One", "the words did not come back");
+});
+
+check("a_redraw_leaves_the_focus_where_it_was", async () => {
+  const { root, streams } = await page("reply");
+  await reply(root, "One");
+  let n = 0;
+  const redraw = async () => {
+    const { form } = replying(root);
+    streams.all[0].send("chat", PARTS.reply.chat + " ".repeat(++n));
+    assert(await eventually(() => replying(root).form !== form), "no redraw");
+  };
+  // Beside the activity: the logbook in a wide window, the switch on a phone.
+  const beside = [() => adding(root).box, () => root.querySelector('.tk-switch [data-show="chat"]')].filter((at) => shown(at()));
+  assert(beside.length, "nothing beside the activity");
+  for (const at of [() => replying(root).send, () => replying(root).form.querySelector("[data-close]"), () => replying(root).box, ...beside]) {
+    at().focus();
+    assert(document.activeElement === at(), "it takes no focus");
+    await redraw();
+    assert(document.activeElement === at(), "the focus went to " + document.activeElement.tagName);
+  }
+  // From a button that is shut now it goes to the box.
+  replying(root).send.focus();
+  streams.all[0].send("chat", PARTS.reply_barred.chat);
+  assert(await eventually(() => replying(root).send.disabled), "not shut");
+  assert(document.activeElement === replying(root).box, "the focus is lost");
+});
+
+// The words were written while no question could be read. One that was warned
+// of and cannot be read any more still wants its yes.
+check("a_warning_stays_when_its_question_cannot_be_read_any_more", async () => {
+  const { root, server, streams } = await page("reply_unread");
+  await reply(root, "One");
+  const warned = async (markup, id) => {
+    streams.all[0].send("chat", markup);
+    assert(await eventually(() => replying(root).form.dataset.question === id), "no redraw");
+    assert(replying(root).note.querySelector("span").textContent === NOW_ANOTHER && shown(replying(root).note), "no warning for " + (id || "none"));
+    assert(shown(replying(root).renew) === Boolean(id), "a yes to " + (id || "none"));
+    assert(replying(root).send.disabled, "the words can be sent");
+    replying(root).send.click();
+    replying(root).form.requestSubmit();
+    await settle();
+    assert(!texts(server).length, "sent " + texts(server)[0]);
+  };
+  await warned(PARTS.reply_next.chat, "32");
+  await warned(PARTS.reply_unread.chat, "");
+  await warned(PARTS.reply_next.chat, "32");
+  replying(root).renew.click();
+  replying(root).send.click();
+  await settle();
+  assert(texts(server)[0] === JSON.stringify({ kind: "reply", text: "One", question: 32 }), texts(server)[0]);
+});
+
+check("words_written_anew_are_for_the_question_that_waits", async () => {
+  const { root, server, streams } = await page("reply");
+  await reply(root, "Old words");
+  streams.all[0].send("chat", PARTS.reply_next.chat);
+  assert(await eventually(() => shown(replying(root).note)), "the other question is not said");
+  await reply(root, "");
+  assert(!shown(replying(root).note) && !replying(root).send.disabled, "an empty box is warned of");
+  await reply(root, "New words");
+  assert(!shown(replying(root).note), "new words are warned of");
+  streams.all[0].send("chat", asks(33));
+  assert(await eventually(() => shown(replying(root).note)), "the next question is not said");
+  assert(replying(root).note.querySelector("span").textContent === NOW_ANOTHER, "an old warning is counted");
+  replying(root).renew.click();
+  replying(root).send.click();
+  await settle();
+  assert(JSON.parse(texts(server)[0]).question === 33, texts(server)[0]);
+});
+
+// The view could not name the question: the words still go to the one they were
+// written for, and the server compares.
+check("a_question_that_was_not_read_changes_nothing_of_a_reply", async () => {
+  const { root, server, streams } = await page("reply");
+  await reply(root, "One");
+  streams.all[0].send("chat", PARTS.reply_unread.chat);
+  assert(await eventually(() => replying(root).form.dataset.question === ""), "the activity did not come");
+  assert(!shown(replying(root).note), "another question is said");
+  replying(root).send.click();
+  await settle();
+  assert(JSON.parse(texts(server)[0]).question === 31, texts(server)[0]);
+  const none = await page("reply_unread");
+  await reply(none.root, "One");
+  replying(none.root).send.click();
+  await settle();
+  assert(texts(none.server)[0] === JSON.stringify({ kind: "reply", text: "One" }), texts(none.server)[0]);
+});
+
+check("a_reply_stays_when_no_question_waits_any_more", async () => {
+  const { root, server, streams } = await page("reply");
+  await reply(root, "One");
+  for (const view of ["base", "waits"]) {
+    streams.all[0].send("chat", PARTS[view].chat);
+    assert(await eventually(() => shown(replying(root).note)), "nothing is said on " + view);
+    assert(replying(root).note.querySelector("span").textContent === "No reply can be sent just now. Your words stay here.", replying(root).note.textContent);
+    assert(shown(replying(root).box) && replying(root).box.value === "One" && !shown(replying(root).renew), "the words are gone");
+    assert(replying(root).send.disabled, "it can be sent");
+    await settle();
+  }
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => !replying(root).send.disabled), "the form stays shut");
+  assert(!shown(replying(root).note) && replying(root).box.value === "One" && root.querySelectorAll('[data-form="reply"]').length === 1, "not the one form again");
+  assert(!texts(server).length, "sent by itself");
+});
+
+check("a_refused_stream_leaves_the_reply", async () => {
+  const clock = fastClock();
+  try {
+    let n = 0;
+    const { root, streams } = await page("reply", {}, null, () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]));
+    await reply(root, "One");
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    assert(root.querySelector(".tk-error").textContent === "sign in first. Your reply is still in its form. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    assert(shown(replying(root).box) && replying(root).box.value === "One", "the reply is gone");
+  } finally {
+    clock.restore();
+  }
+});
+
 check("a_question_is_answered_by_its_buttons", async () => {
   const { root, server } = await page("question");
   const buttons = root.querySelectorAll(".tk-question .tk-choice");
