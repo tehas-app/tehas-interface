@@ -1017,12 +1017,12 @@ async fn a_page_that_follows_its_repository_still_asks_for_a_sign_in() {
                 let got = seated.get(host, &path, &[]).await;
                 let to = got.header("location").unwrap_or_default();
                 let asks = match got.status {
-                    200 => got.text().contains("href=\"/auth/signin?back="),
+                    200 => got.body.contains("href=\"/auth/signin?back="),
                     303 => to.contains("/auth/pass?state="),
-                    401 => got.json()["title"] == "sign in first",
+                    401 => got.body.contains("\"title\":\"sign in first\""),
                     _ => false,
                 };
-                assert!(asks, "{host}{path}: {} {}", got.status, got.text());
+                assert!(asks, "{host}{path}: {} {}", got.status, got.body);
             }
         }
     }
