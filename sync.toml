@@ -1750,6 +1750,13 @@ sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
 reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1, and a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, where a factory whose repository is not known is in doubt, and the bar names no factory that the person may not read; not here yet: the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
 
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/program/src/web/front.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "h_shell_signin and h_chat_redirect, over the program's state, and the prefix of shell_bar's links; the tests are written here"
+
 # What else the program holds of industry's code: the reading of the annexes'
 # copies, the page of a view, the rule of a plain path, and the tests of them.
 

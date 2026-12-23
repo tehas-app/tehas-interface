@@ -292,11 +292,11 @@ async fn only_a_whole_question_reaches_industry() {
     let with = [("cookie", cookie.as_str())];
     for method in ["HEAD", "POST", "PUT", "DELETE"] {
         let got = ask(run.port, LANDING, method, &path(OBEYA), &with).await;
-        assert_eq!(got.status, 501, "{method}");
+        assert_eq!(got.status, 404, "{method}");
         hold_no_code(&got);
     }
     let got = run.get(CHAT, &path(OBEYA), Some(&chat)).await;
-    assert_eq!(got.status, 501);
+    assert_eq!(got.status, 404);
     assert!(run.asked(FRAME).is_empty());
     run.stop().await;
 }

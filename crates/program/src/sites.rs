@@ -38,6 +38,8 @@ pub enum Site {
 pub struct Origin {
     host: String,
     site: Site,
+    /// The whole origin, as a browser writes it.
+    address: String,
 }
 
 /// The origins of `hello`, ready for [`pick`].
@@ -48,8 +50,16 @@ pub fn from_hello(hello: &Hello) -> Vec<Origin> {
         .map(|origin| Origin {
             host: bare(&origin.host),
             site: site_of(&origin.site),
+            address: origin.origin.clone(),
         })
         .collect()
+}
+
+/// The whole origin of `site`, as a browser writes it.
+pub(crate) fn address_of<'a>(origins: &'a [Origin], site: &Site) -> Option<&'a str> {
+    let mut origins = origins.iter();
+    let origin = origins.find(|origin| origin.site == *site)?;
+    Some(&origin.address)
 }
 
 /// The site the `Host` value names, and none when no origin does. The

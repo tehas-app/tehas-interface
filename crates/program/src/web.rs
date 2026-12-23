@@ -1,10 +1,10 @@
 //! The pages of a people's site (N3a, the design's 1: the pages are the
 //! Interface's, the state is industry's). What the gate lets through on a
-//! known site is no longer the 501 of a site without pages: the site's
-//! route table answers it, and eight handlers answer from there — the
-//! landing page, the room's stub, `usage.json`, the landing's live stream,
-//! a factory's page, its usage file, its live stream, and the page of a
-//! view a plugin opens as a page.
+//! site goes by that site's route table ([`dispatch`]). Eight handlers answer
+//! from here: the landing page, the room's stub, `usage.json`, the landing's
+//! live stream, a factory's page, its usage file, its live stream, and the page
+//! of a view a plugin opens as a page. The others have files of their own under
+//! this one, by family, and those that wait answer 501.
 //!
 //! Every word a person reads here is the pages crate's, copied from
 //! industry: the handlers draw with `pages` and the panels, and the
@@ -25,6 +25,12 @@
 //! path's the same said as a problem (#2093). A method a path does not
 //! name is never a route of it, so it is not found too: 404 and never
 //! 405, as the table's own page says of industry's otherwise.
+
+mod chat;
+mod chat_presses;
+mod front;
+mod plans;
+mod tickets;
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -81,24 +87,32 @@ const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; i
      font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; \
      form-action 'self'; frame-ancestors 'none'";
 
-/// The pages this unit lands: the landing page, the room's stub,
-/// `usage.json`, the landing's live stream, a factory's page, its usage
-/// file, its live stream, and the page of a view a plugin opens as a page.
-/// Every other handler of the table waits for its unit — N3b's presses and
-/// milestone pages, N5's ticket and chat pages, N6's and N8's sign-in and
-/// sender routes — and the 501 says so.
-fn landed(handler: Handler) -> bool {
-    matches!(
-        handler,
-        Handler::Landing
-            | Handler::Room
-            | Handler::UsageJson
-            | Handler::LandingLive
-            | Handler::FactoryPage
-            | Handler::FactoryUsage
-            | Handler::FactoryLive
-            | Handler::ViewPage
-    )
+/// One request that the gate let through, for the file that answers it.
+struct Asked<'a> {
+    state: &'a Arc<State>,
+    site: &'a Site,
+    handler: Handler,
+    session: Option<Session>,
+    /// Whole, so that a page can read the query and a press the body.
+    request: &'a mut Request,
+}
+
+impl<'a> Asked<'a> {
+    fn of(
+        state: &'a Arc<State>,
+        site: &'a Site,
+        handler: Handler,
+        session: Option<Session>,
+        request: &'a mut Request,
+    ) -> Asked<'a> {
+        Asked {
+            state,
+            site,
+            handler,
+            session,
+            request,
+        }
+    }
 }
 
 /// One people's site: the routes a request can find, and the handlers
@@ -130,9 +144,7 @@ impl SiteTable {
     }
 }
 
-/// The routes and handlers of the people's sites, made once at the start. The
-/// landing's pages answer from theirs. The chat's and the host's say who may
-/// ask, and their pages wait for their units with the 501.
+/// The routes and handlers of the people's sites, made once at the start.
 pub(crate) struct Tables {
     landing: SiteTable,
     chat: SiteTable,
@@ -156,17 +168,25 @@ impl Tables {
         }
     }
 
+    /// The table of `site`, and None for a site with no pages of a person's.
+    fn of(&self, site: &Site) -> Option<&SiteTable> {
+        match site {
+            Site::Landing => Some(&self.landing),
+            Site::Chat => Some(&self.chat),
+            Site::Host { .. } => Some(&self.host),
+            Site::Factory { .. } | Site::AnnexView { .. } => None,
+        }
+    }
+
     /// Whether the request is for what follows a repository, by the site's
     /// route table alone. A method or a path that no such route takes is not,
     /// `HEAD` among them.
     pub(crate) fn follows(&self, site: &Site, method: &str, path: &str) -> Option<Follows> {
-        let (table, of_host) = match site {
-            Site::Landing => (&self.landing, None),
-            Site::Chat => (&self.chat, None),
-            Site::Host { factory } => (&self.host, Some(factory.as_str())),
-            Site::Factory { .. } | Site::AnnexView { .. } => return None,
+        let of_host = match site {
+            Site::Host { factory } => Some(factory.as_str()),
+            _ => None,
         };
-        let (route, binds) = table.find(method, path)?;
+        let (route, binds) = self.of(site)?.find(method, path)?;
         if !route.follows_repository() {
             return None;
         }
@@ -179,12 +199,11 @@ impl Tables {
     }
 }
 
-/// What the landing's pages answer of a request the gate has let through.
-/// The `GET` of a path the landing's table holds, whose handler has
-/// landed, is the page; a table path whose handler waits for its unit is
-/// still the 501 it was; and a path no route of the landing takes is not
-/// found, plain for a page and a problem for a call path (industry's
-/// `fallback` over its `dispatch`).
+/// What a site's pages answer of a request the gate has let through, by the
+/// site's own table. The handlers of the landing and of one factory's tokens
+/// are here, and each other family of pages has a file of its own, which says
+/// itself which of its handlers wait with the 501. A path no route of the site
+/// takes is not found, plain for a page and a problem for a call path.
 pub(crate) async fn dispatch(
     state: &Arc<State>,
     site: &Site,
@@ -193,22 +212,18 @@ pub(crate) async fn dispatch(
     // credential is gone ends the login and asks the gate again with the
     // cookies as they came, and axum's body is not `Sync` — the request
     // must be owned to ride an await.
-    request: Request,
+    mut request: Request,
 ) -> Response {
     let path = request.uri().path().to_owned();
     let method = request.method().as_str().to_owned();
-    let Some((route, binds)) = state.tables.landing.find(&method, &path) else {
+    let table = state.tables.of(site);
+    let Some((route, binds)) = table.and_then(|table| table.find(&method, &path)) else {
         // No route of the site takes this method and this path: the
         // otherwise, which for industry is never a 405 (the table page's
         // rule, held above) and answers as nothing names this way.
         return not_found_of(&path);
     };
     let handler = route.handler;
-    if !landed(handler) {
-        // A route of the site whose handler waits for its unit: still
-        // the 501 of a page not landed yet, as it was before this unit.
-        return crate::serve::pages_not_served();
-    }
     let binds: Vec<String> = binds.iter().map(|(_, bound)| (*bound).to_owned()).collect();
     let headers = request.headers();
     let host = headers
@@ -238,8 +253,65 @@ pub(crate) async fn dispatch(
             let session = session.as_ref();
             crate::view_page::view_page(state, part, view, query, session).await
         }
-        // `landed` filtered every other handler out above.
-        _ => unreachable!("only the handlers that have landed reach here"),
+        // The other pages, a line for each file that answers some. A handler
+        // the table gains is named here too, or this does not compile.
+        Handler::ShellSignin | Handler::ChatRedirect => {
+            front::answer(Asked::of(state, site, handler, session, &mut request)).await
+        }
+        Handler::MilestonesPage
+        | Handler::MilestonesJson
+        | Handler::PressMilestone
+        | Handler::ReleasesPage
+        | Handler::ReleasesJson => {
+            plans::answer(
+                Asked::of(state, site, handler, session, &mut request),
+                binds,
+            )
+            .await
+        }
+        Handler::ShellTicketPage
+        | Handler::ChatTicketPage
+        | Handler::HostTicketPage
+        | Handler::TicketJson
+        | Handler::TicketEvents
+        | Handler::TicketAct => {
+            tickets::answer(
+                Asked::of(state, site, handler, session, &mut request),
+                binds,
+            )
+            .await
+        }
+        Handler::ChatPage
+        | Handler::Factories
+        | Handler::Lines
+        | Handler::Events
+        | Handler::Queue
+        | Handler::Waits => {
+            chat::answer(
+                Asked::of(state, site, handler, session, &mut request),
+                binds,
+            )
+            .await
+        }
+        Handler::MoveQueue | Handler::PressWait | Handler::Say | Handler::Control => {
+            chat_presses::answer(
+                Asked::of(state, site, handler, session, &mut request),
+                binds,
+            )
+            .await
+        }
+        // What the listener answers before the gate: its health, the public
+        // family and the sign-in's own routes.
+        Handler::Health
+        | Handler::PostMessage
+        | Handler::MessageAnswer
+        | Handler::AuthSignin
+        | Handler::AuthCallback
+        | Handler::AuthSignout
+        | Handler::AuthPass
+        | Handler::AuthTake
+        | Handler::AuthFrame
+        | Handler::AuthOther => return not_found_of(&path),
     };
     match answer {
         Ok(answer) => unless_held(if_none_match.as_ref(), answer),

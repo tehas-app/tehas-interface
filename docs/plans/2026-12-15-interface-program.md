@@ -144,11 +144,9 @@ new secret, and a port).
   the same crate at the same tag.
 - Writes answer the JSON the page's script reads today, so the scripts do
   not change.
-- Bodies are streamed, not buffered. The largest is `ticket_say`: up to five
-  files in base64, `SAY_BODY_MAX` (industry `web.rs` line 6485, from
-  `attach.rs` `FILES_TOTAL`, 20 MiB), about 27 MB. The program holds the
-  request to the same cap and the same arrival time, then streams it to the
-  socket. Industry keeps its own check.
+- The largest body of a press is an act on a ticket that writes to its logbook,
+  under 800 KB. The program reads a press whole, within a size and a time, and
+  sends it once. The ticket's chat with its files has left the pages.
 - Streams are `text/event-stream`, passed event by event with the door's
   stream code (`crates/server/src/stream.rs`). A browser's `last-event-id`
   is passed on, so industry replays from it as today (`web.rs` line 6417).
@@ -209,7 +207,7 @@ window as well.
 | 16 | `GET f/{f}/queue` | P | chat's `queue` | new |
 | 17 | `GET f/{f}/waits` | P | chat's `waits` | new |
 | 18 | `POST f/{f}/milestones` | P | a milestone press | new |
-| 19 | `POST f/{f}/ticket/{n}/say` | P | `ticket_say`, its body streamed | new |
+| 19 | | | unused: the ticket's chat has left the pages | |
 | 20 | `POST f/{f}/ticket/{n}/act` | P | `ticket_act` | new |
 | 21 | `POST f/{f}/say` | P, W | the operator's word | new |
 | 22 | `POST f/{f}/waits` | P, W | a wait pressed | new |
@@ -680,7 +678,7 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N0 | Interface, S. Remove the five building features and their registries from `.tehas/features.toml`; update `docs/architecture.md`. F2 (#31) is closed, so this is a task of its own | `tehas-jig check`; the flags tests pass with no feature |
 | N1 | Interface, M. `crates/program`, the binary: connects to `ui.sock`, reads `hello`, binds the listener, picks the site by `Host`, answers `/health`, stops cleanly. No settings, no secrets | it starts against a fake industry; it exits 78 on a version mismatch |
 | N2a | Interface, M. `crates/inside`: the API's client and types for endpoints 1 to 8, 30 and 32. `crates/fake-industry`: a socket server with recorded answers and the peer check. After N1 | each endpoint round-trips its model over the fake |
-| N2b | Interface, M. Endpoints 9 to 29 and 31, with the person, the window, streamed bodies and `last-event-id`. After N2a and RipHub's beta.1 | the same; a 27 MB say passes the fake within the cap |
+| N2b | Interface, M. Endpoints 9 to 29 and 31, with the person, the window and `last-event-id`. After N2a and RipHub's beta.1 | the same |
 | N3a | Interface, M. The pages that read endpoints 2 to 8 alone: landing, factory page, room, `usage.json`, the live streams, with each `Handler`'s checks. After N2a, N6a | their cases of the route snapshots and `pages-frozen.json` pass over the fake |
 | N3b | Interface, L. The milestones and releases pages, the ticket and chat pages and every write, ported from `web.rs`. A queue move needs a person and a window: no rule takes a request with no person (2.1). After N2b, N3a, N6b | the remaining page cases pass; a queue move with no person is refused |
 | N4 | Interface, S. The files: U1a's handlers in the program. After N1 | the asset cases of the route snapshots pass |

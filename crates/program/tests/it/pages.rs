@@ -1021,23 +1021,6 @@ async fn the_gate_answers_nobody_before_the_unit_pages() {
     seated.stop().await;
 }
 
-/// A page that is in the table and not drawn yet is the 501 of a page that
-/// waits, past the sign-in.
-#[tokio::test]
-async fn a_page_that_has_not_landed_waits() {
-    let seated = Seated::start().await;
-    let cookie = seated.sign_in("good").await;
-    let path = "/factory/acme-web/releases";
-    let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
-    );
-    seated.stop().await;
-}
-
 /// A page whose read says the credential is no longer taken ends the
 /// login on every site at once (the design's 2.6), and what the person
 /// meets is what nobody meets: the sign-in again.

@@ -16,6 +16,7 @@ mod startup;
 mod through_industry;
 mod view_page;
 mod views;
+mod waiting;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;

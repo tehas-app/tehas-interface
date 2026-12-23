@@ -36,6 +36,19 @@ const RECORDED_TICKET_CSS: &str = "/ticket.5ee00acc.css";
 const AHEAD: [(Site, &str, &str, &str); 1] =
     [(Site::Landing, "GET", "/v/{}/{}", "async fn h_view_page(")];
 
+/// The routes of the ticket's chat, which left the pages with it
+/// (tehas-app/tehas-industry#3129): the sync that brings a `web.rs` without
+/// them empties this.
+const GONE: [(Site, &str, &str); 3] = [
+    (Site::Landing, "POST", "/api/{}/ticket/{}/say"),
+    (Site::Chat, "POST", "/api/{}/ticket/{}/say"),
+    (Site::Host, "POST", "/api/ticket/{}/say"),
+];
+
+/// The recorded answer of the queue to a program with no sign-in. The table's
+/// queue is a person's.
+const QUEUE_FOR_NOBODY: &str = "chat queue millwright";
+
 /// The recorded answers of the releases to who is not signed in. They were
 /// open to all; in 2.2 they follow their repository, whose own test names
 /// these records as out of date.
@@ -218,6 +231,12 @@ fn industrys(site: Site) -> BTreeMap<Asked, String> {
             assert_eq!(before, None, "{path} is in the copy now, and leaves AHEAD");
         }
     }
+    for (at, method, path) in GONE {
+        if at == site {
+            let was = asked.remove(&(method.to_owned(), path.to_owned()));
+            assert!(was.is_some(), "{path} is not in the copy, and leaves GONE");
+        }
+    }
     asked
 }
 
@@ -244,7 +263,6 @@ fn called(handler: Handler) -> &'static str {
         Handler::HostTicketPage => ".host_ticket_page(",
         Handler::TicketJson => ".ticket_json(",
         Handler::TicketEvents => ".ticket_events(",
-        Handler::TicketSay => ".ticket_say(",
         Handler::TicketAct => ".ticket_act(",
         Handler::ChatPage => ".chat_page(",
         Handler::Factories => ".factories(",
@@ -322,7 +340,7 @@ fn follows(site: Site, parts: &[&str]) -> bool {
 }
 
 /// Each `GET` of industry's read gate follows its repository and nothing else
-/// does, but for the millwright's queue, which the gate lets by before it.
+/// does.
 #[test]
 fn what_the_read_gate_answers_follows_its_repository() {
     let get = Methods::from_iter([Method::Get]);
@@ -334,26 +352,21 @@ fn what_the_read_gate_answers_follows_its_repository() {
             let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
             let gate = is.methods == get && follows(site, &parts);
             let word = is.audience == Audience::FollowsRepository;
-            if route.handler == Handler::Queue {
-                assert!(gate && is.audience == Audience::Public, "{path}");
-                continue;
-            }
             assert_eq!(word, gate, "{site:?} {}", asked(is));
             seen += usize::from(word);
             // On a host site the host names the factory.
             assert!(!word || site == Site::Host || is.prefix.names("factory"));
         }
     }
-    assert_eq!(seen, 21);
+    assert_eq!(seen, 22);
 }
 
 /// A press is a person's: no route but a `GET` is open to more than the
-/// signed in, the sign-in's own and the programs' apart.
+/// signed in, the sign-in's own and a sender's message apart.
 #[test]
 fn the_sign_in_is_public_and_a_press_needs_a_person() {
     use Audience::{FollowsRepository, Public, SignedIn};
     let get = Methods::from_iter([Method::Get]);
-    let programs = [Handler::PostMessage, Handler::MoveQueue];
     for site in Site::ALL {
         for route in core_routes(site) {
             let is = &route.registration;
@@ -362,7 +375,7 @@ fn the_sign_in_is_public_and_a_press_needs_a_person() {
                 &[Public]
             } else if is.methods == get {
                 &[Public, SignedIn, FollowsRepository]
-            } else if programs.contains(&route.handler) {
+            } else if route.handler == Handler::PostMessage {
                 &[Public]
             } else {
                 &[SignedIn]
@@ -606,6 +619,15 @@ fn but_for(known: impl Fn(Site, &Registration) -> bool) -> Vec<(Site, Handler, S
     left
 }
 
+/// Whether `path` has the segments of `shape`, where `{}` is any one.
+fn matches_shape(shape: &str, path: &str) -> bool {
+    let mut parts = path.split('/');
+    let same = shape
+        .split('/')
+        .all(|s| parts.next().is_some_and(|p| s == "{}" || s == p));
+    same && parts.next().is_none()
+}
+
 /// A core route's method and path, as `GET /live`.
 fn asked(route: &Registration) -> String {
     let method = match &route.methods {
@@ -643,7 +665,10 @@ fn each_recorded_answer_is_a_route_or_left_out() {
             let nothing = answer.status == 404
                 || (answer.status == 400 && !is_plain(case.path))
                 || (!case.signed_in && answer.asks_to_sign_in());
-            assert!(nothing, "{name} has an answer and no route");
+            let gone = GONE.iter().any(|(at, method, path)| {
+                *at == site && *method == case.method && matches_shape(path, case.path)
+            });
+            assert!(nothing || gone, "{name} has an answer and no route");
             continue;
         };
         let route = found.route;
@@ -655,7 +680,7 @@ fn each_recorded_answer_is_a_route_or_left_out() {
             "{name}: a stream, or not"
         );
         // The sign-in's own routes are public and lead to the sign-in.
-        if !case.signed_in && !case.path.starts_with("/auth") {
+        if !case.signed_in && !case.path.starts_with("/auth") && name != QUEUE_FOR_NOBODY {
             let releases = route.prefix.as_str().contains("/releases");
             if releases && !answer.asks_to_sign_in() {
                 were_open.insert(name.to_owned());
@@ -700,19 +725,14 @@ fn each_recorded_answer_is_a_route_or_left_out() {
         .map(|(site, handler, asked)| (site, handler, asked.to_owned()))
     );
     // A route is public only where industry is seen to answer one who is not
-    // signed in. The one exception has the millwright's `POST` beside it, and
-    // the gate looks at no method there.
+    // signed in.
     assert_eq!(
         but_for(|site, route| {
             route.audience != Audience::Public
                 || route.prefix.as_str().starts_with("/auth")
                 || open.contains(&(site, route.clone()))
         }),
-        [(
-            Site::Chat,
-            Handler::Queue,
-            "GET /api/{factory}/queue".to_owned()
-        )]
+        []
     );
 }
 

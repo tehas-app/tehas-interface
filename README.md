@@ -5,9 +5,12 @@ packages, beside the Factory (tehas-factory), the Industry
 (tehas-industry) and tehas-infra.
 
 It holds the pages people use: their models, their rendering, the front-end
-files, the A2UI reader and the kit. It holds no server of its own and no
-store. The Industry pins it by tag and serves it from its own web server;
-every route, setting and API stays the Industry's.
+files, the A2UI reader and the kit. It also holds a program,
+`industry-interface`, that serves them; some of them still wait
+(tehas-app/tehas-interface#108). It asks the Industry for all it shows over a
+local socket, and has no setting, no secret and no store of its own. The
+Industry pins the Interface by tag; every setting and API stays the
+Industry's.
 
 The first target is v2.3.0, released with the 2.3 set of tehas-factory
 and tehas-industry, through alphas, betas and release candidates to the
