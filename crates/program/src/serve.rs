@@ -330,7 +330,10 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// file of the site: the sign-in's own routes under `/auth`, as the
 /// crate mounts them for this site, and the gate before everything else
 /// that is not open to all (the design's 3.2, and the crate's rule that
-/// the caller asks the gate first). What the gate lets through is the
+/// the caller asks the gate first). It is asked for every path alike,
+/// whatever the audience of its route: a page that follows its repository
+/// wants a signed-in person here, until the program can ask industry about
+/// the repository. What the gate lets through is the
 /// site's pages (N3a, [`web`]): the site's own route table answers the
 /// person, and what no route of it takes — or takes with a handler whose
 /// unit has not landed yet — waits with the 501 it waited with before.

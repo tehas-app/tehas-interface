@@ -72,6 +72,7 @@ fn a_document_that_is_not_the_shape_is_refused_whole() {
         ("for", json!({"signed-in": null})),
         ("for", json!(["signed-in"])),
         ("for", json!("public")),
+        ("for", json!("follows-repository")),
         ("for", json!("everyone")),
         ("for", Value::Null),
         ("stream", json!("no")),

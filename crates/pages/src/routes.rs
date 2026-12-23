@@ -12,10 +12,12 @@
 //! exhaustive, so a handler added here does not compile there until it is
 //! bound. A handler may answer more than one route.
 //!
-//! The table was read from `crates/workshop/src/web.rs` at the commit
-//! `sync.toml` records, and its tests compare the two: the routes, the
-//! handlers' names, and hashes of the gate and of the functions that hold the
-//! checks named here. They see nothing of what those call in other files:
+//! The table was read from `crates/workshop/src/web.rs` of industry 2.2,
+//! ahead of the commit `sync.toml` records, and from its `web/reader.rs`,
+//! the read gate. Its tests compare it with `web.rs` at the recorded commit:
+//! the routes, the handlers' names, and hashes of the gate and of the
+//! functions that hold the checks named here. What 2.2 changed since is named
+//! there. They see nothing of what those call in other files:
 //! `back_of`, `is_challenge`, `same_origin`, the codes and the sessions of
 //! `workshop-auth`, and `milestones`. Where more is not held, the [`Handler`]
 //! says so.
@@ -28,6 +30,22 @@
 //! [`Audience::Public`], and then the handler holds a check of its own. The
 //! checks a handler must keep are on each [`Handler`]. No route is for
 //! [`Audience::RepositoryReaders`] yet.
+//!
+//! A `GET` of what belongs to one factory is
+//! [`Audience::FollowsRepository`]: industry's read gate (`page_gate`) asks
+//! whether the factory's repository is public, and else whether the person
+//! may read it. On a host site no path names the factory, the host does. The
+//! gate answers so, and whoever takes the word must too:
+//!
+//! - Of a factory it knows no repository of, it says nothing: then the route
+//!   is as [`Audience::SignedIn`].
+//! - Who is not signed in meets the sign-in, as on every other route, where
+//!   the repository is private or the code host does not say.
+//! - Who is signed in and may not read gets a 403, and an answer that is an
+//!   error where the code host does not say.
+//!
+//! **Nothing here asks a repository yet.** A site that cannot ask must want a
+//! signed-in person on such a route, and never take it for a public one.
 //!
 //! # Two factory names
 //!
@@ -56,7 +74,8 @@
 //! Any other request no route takes goes to the `otherwise` of
 //! `tehas_interface_server::Handlers`, **before any check**. In industry the
 //! gate runs first there too, so `otherwise` asks for the session as
-//! `gate_tail` does, and then answers 404. This holds for:
+//! `gate_tail` does, and then answers 404. (Of a public repository industry
+//! answers that 404 to who is not signed in, too.) This holds for:
 //!
 //! - `HEAD`. Industry answers it on no page: 404 to who is signed in, the
 //!   sign-in to the rest. So only [`Handler::AuthOther`] takes it.
@@ -78,6 +97,9 @@
 //!   `/host/ticket/{n}` and `/host/obeya/ticket/{n}`. They are the contract
 //!   with the factory's dashboard, which reads the one and links to the
 //!   others, not pages. They hold no session and go with the dashboard.
+//! - **`/relay/{annex}/`** on the landing site: the calls of a framed view.
+//!   Industry's gate lets it by, and it checks the page's origin and the
+//!   session itself. It comes with the relay of the Interface's program.
 //! - **An annex's view site**, `<annex>-view.<domain>`: the files of its
 //!   views, [`Kind::AnnexView`] (U2).
 //!
@@ -87,7 +109,7 @@
 
 use tehas_interface_routes::{Audience, Kind, Method, Methods, Part, Prefix, Registration};
 
-use Audience::{Public, SignedIn};
+use Audience::{FollowsRepository, Public, SignedIn};
 
 /// The part the core's routes are registered under.
 pub const PART: &str = "core";
@@ -152,22 +174,28 @@ pub enum Handler {
     /// `press_milestone`, written to GitHub as the person. Keeps: same
     /// origin, and the session's person.
     PressMilestone,
-    /// `releases_page`. Public on purpose: the factory's dashboard, which has
-    /// no sign-in, frames it.
+    /// `releases_page`. The factory's dashboard, which has no sign-in, frames
+    /// it, and of a private repository gets the sign-in there.
     ReleasesPage,
-    /// `releases_json`, public as its page. Keeps: only what
-    /// `milestones::public` lets out.
+    /// `releases_json`. Keeps: only what `milestones::public` lets out.
     ReleasesJson,
     /// `shell_ticket_page`: a ticket in the shell, on the landing site.
     ShellTicketPage,
+    /// `h_view_page`: a view an annex's plugin opens as a page. Keeps: 404
+    /// for a view that is not one the bar may frame now, or whose manifest
+    /// does not open it as a page, and for a `factory` in the query that the
+    /// annex is not on for.
+    ViewPage,
     /// `ticket_page`: a ticket on the chat site.
     ChatTicketPage,
     /// `host_ticket_page`: a ticket on its factory's host site. The factory
     /// is the host's, as in every ticket route of that site.
     HostTicketPage,
-    /// `ticket_json`. Keeps: the session's person, whose chat it shows.
+    /// `ticket_json`. Keeps: the session's person, whose chat it shows, so
+    /// who is not signed in gets a 401 of a public repository too.
     TicketJson,
-    /// `ticket_events`. Keeps: the session's person.
+    /// `ticket_events`. Keeps: the session's person, as
+    /// [`Handler::TicketJson`] does.
     TicketEvents,
     /// `ticket_say`. Keeps: same origin, and the session's person.
     TicketSay,
@@ -185,12 +213,13 @@ pub enum Handler {
     /// `events`: a factory's chat as it goes on.
     Events,
     /// `queue_json`. **Public only for the millwright**, a program on the
-    /// same machine with no sign-in. Keeps the gate: a live session, unless
-    /// the connection is from the loopback and there is no `x-viewer`.
+    /// same machine with no sign-in. Keeps the gate: the connection is from
+    /// the loopback and there is no `x-viewer`, and for everyone else the
+    /// route is as [`Audience::FollowsRepository`].
     Queue,
-    /// `move_queue`. **Public only for the millwright**. Keeps the gate as
-    /// [`Handler::Queue`] does, and for who is not the
-    /// millwright the operator and the control lock.
+    /// `move_queue`. **Public only for the millwright**, as
+    /// [`Handler::Queue`]. Keeps the gate: a live session for everyone else,
+    /// with the operator and the control lock.
     MoveQueue,
     /// `waits_json`.
     Waits,
@@ -248,18 +277,26 @@ fn landing() -> Vec<Route> {
         get(SignedIn, "/signin", Handler::ShellSignin),
         get(SignedIn, "/room", Handler::Room),
         get(SignedIn, "/chat", Handler::ChatRedirect),
-        get(SignedIn, "/chat/{factory}", Handler::ChatRedirect),
+        get(FollowsRepository, "/chat/{factory}", Handler::ChatRedirect),
         get(SignedIn, "/usage.json", Handler::UsageJson),
         stream(SignedIn, "/live", Handler::LandingLive),
-        get(SignedIn, "/factory/{factory}", Handler::FactoryPage),
         get(
-            SignedIn,
+            FollowsRepository,
+            "/factory/{factory}",
+            Handler::FactoryPage,
+        ),
+        get(
+            FollowsRepository,
             "/factory/{factory}/usage.json",
             Handler::FactoryUsage,
         ),
-        stream(SignedIn, "/factory/{factory}/live", Handler::FactoryLive),
+        stream(
+            FollowsRepository,
+            "/factory/{factory}/live",
+            Handler::FactoryLive,
+        ),
         get(
-            SignedIn,
+            FollowsRepository,
             "/factory/{factory}/milestones",
             Handler::MilestonesPage,
         ),
@@ -269,20 +306,33 @@ fn landing() -> Vec<Route> {
             Handler::PressMilestone,
         ),
         get(
-            SignedIn,
+            FollowsRepository,
             "/factory/{factory}/milestones.json",
             Handler::MilestonesJson,
         ),
-        get(Public, "/factory/{factory}/releases", Handler::ReleasesPage),
         get(
-            Public,
+            FollowsRepository,
+            "/factory/{factory}/releases",
+            Handler::ReleasesPage,
+        ),
+        get(
+            FollowsRepository,
             "/factory/{factory}/releases.json",
             Handler::ReleasesJson,
         ),
-        get(SignedIn, "/f/{factory}/t/{n}", Handler::ShellTicketPage),
-        get(SignedIn, "/api/{factory}/ticket/{n}", Handler::TicketJson),
+        get(
+            FollowsRepository,
+            "/f/{factory}/t/{n}",
+            Handler::ShellTicketPage,
+        ),
+        get(SignedIn, "/v/{part}/{view}", Handler::ViewPage),
+        get(
+            FollowsRepository,
+            "/api/{factory}/ticket/{n}",
+            Handler::TicketJson,
+        ),
         stream(
-            SignedIn,
+            FollowsRepository,
             "/api/{factory}/ticket/{n}/events",
             Handler::TicketEvents,
         ),
@@ -311,12 +361,20 @@ fn chat() -> Vec<Route> {
     vec![
         get(SignedIn, "/", Handler::ChatPage),
         get(SignedIn, "/chat", Handler::ChatPage),
-        get(SignedIn, "/chat/{factory}", Handler::ChatPage),
-        get(SignedIn, "/{factory}/ticket/{n}", Handler::ChatTicketPage),
+        get(FollowsRepository, "/chat/{factory}", Handler::ChatPage),
+        get(
+            FollowsRepository,
+            "/{factory}/ticket/{n}",
+            Handler::ChatTicketPage,
+        ),
         get(SignedIn, "/api/factories", Handler::Factories),
-        get(SignedIn, "/api/{factory}/ticket/{n}", Handler::TicketJson),
+        get(
+            FollowsRepository,
+            "/api/{factory}/ticket/{n}",
+            Handler::TicketJson,
+        ),
         stream(
-            SignedIn,
+            FollowsRepository,
             "/api/{factory}/ticket/{n}/events",
             Handler::TicketEvents,
         ),
@@ -336,11 +394,11 @@ fn chat() -> Vec<Route> {
             "/api/{factory}/messages/{id}",
             Handler::MessageAnswer,
         ),
-        get(SignedIn, "/api/{factory}/lines", Handler::Lines),
-        stream(SignedIn, "/api/{factory}/events", Handler::Events),
+        get(FollowsRepository, "/api/{factory}/lines", Handler::Lines),
+        stream(FollowsRepository, "/api/{factory}/events", Handler::Events),
         get(Public, "/api/{factory}/queue", Handler::Queue),
         post(Public, "/api/{factory}/queue", Handler::MoveQueue),
-        get(SignedIn, "/api/{factory}/waits", Handler::Waits),
+        get(FollowsRepository, "/api/{factory}/waits", Handler::Waits),
         post(SignedIn, "/api/{factory}/waits", Handler::PressWait),
         post(SignedIn, "/api/{factory}/say", Handler::Say),
         post(SignedIn, "/api/{factory}/control", Handler::Control),
@@ -356,9 +414,13 @@ fn chat() -> Vec<Route> {
 
 fn host() -> Vec<Route> {
     vec![
-        get(SignedIn, "/ticket/{n}", Handler::HostTicketPage),
-        get(SignedIn, "/api/ticket/{n}", Handler::TicketJson),
-        stream(SignedIn, "/api/ticket/{n}/events", Handler::TicketEvents),
+        get(FollowsRepository, "/ticket/{n}", Handler::HostTicketPage),
+        get(FollowsRepository, "/api/ticket/{n}", Handler::TicketJson),
+        stream(
+            FollowsRepository,
+            "/api/ticket/{n}/events",
+            Handler::TicketEvents,
+        ),
         post(SignedIn, "/api/ticket/{n}/say", Handler::TicketSay),
         post(SignedIn, "/api/ticket/{n}/act", Handler::TicketAct),
         post(Public, "/auth/signout", Handler::AuthSignout),

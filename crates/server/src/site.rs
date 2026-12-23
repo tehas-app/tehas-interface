@@ -87,8 +87,8 @@ pub enum BadTable {
     Extra(Box<Registration>),
     /// Two handlers are bound to this route.
     Repeated(Box<Registration>),
-    /// The route is for a repository's readers and its prefix has no
-    /// `{factory}`, so nobody could be let in.
+    /// The route is for a repository's readers, or follows the repository,
+    /// and its prefix has no `{factory}`, so nobody could be let in.
     NoFactory(Box<Registration>),
 }
 
@@ -145,8 +145,10 @@ where
         for route in table.routes() {
             let bad = if route.kind != Kind::Door && !self.handlers.bound.contains_key(route) {
                 BadTable::Unbound
-            } else if route.audience == Audience::RepositoryReaders
-                && !route.prefix.names("factory")
+            } else if matches!(
+                route.audience,
+                Audience::RepositoryReaders | Audience::FollowsRepository
+            ) && !route.prefix.names("factory")
             {
                 BadTable::NoFactory
             } else {
@@ -270,7 +272,10 @@ where
     ) -> Result<(), Refusal> {
         let (may, refusal) = match audience {
             Audience::Public | Audience::SignedIn => return Ok(()),
-            Audience::RepositoryReaders => {
+            // [`Sessions`] cannot say yet that a repository is public, so a
+            // route that follows its repository is held as a private one's:
+            // for its readers, signed in.
+            Audience::RepositoryReaders | Audience::FollowsRepository => {
                 let factory = factory.ok_or(Refusal::NotReader)?;
                 let reads = self.sessions.reads(person, factory).await;
                 (reads, Refusal::NotReader)

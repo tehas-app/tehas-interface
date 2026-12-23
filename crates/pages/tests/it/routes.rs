@@ -2,6 +2,10 @@
 //! copies three of its files here, and they are read as text: `web.rs`, which
 //! names every route, the recorded answers, and the cases that say what was
 //! asked for each, as the answers hold a name and no path.
+//!
+//! The table says what industry 2.2 says, and the copies are older. What 2.2
+//! changed is named here: [`AHEAD`], [`follows`] and [`RELEASES_WERE_OPEN`].
+//! The sync that brings 2.2's `web.rs` fails on [`AHEAD`] until it goes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +31,19 @@ const RECORDED_CHAT_CSS: &str = "/chat.c4943ef1.css";
 /// `ticket.css` as they name it, for the same reason: the rules of the
 /// ticket's chat left it here first (tehas-app/tehas-industry#3129).
 const RECORDED_TICKET_CSS: &str = "/ticket.5ee00acc.css";
+
+/// The routes 2.2 added, with the handler's line in its `web.rs`.
+const AHEAD: [(Site, &str, &str, &str); 1] =
+    [(Site::Landing, "GET", "/v/{}/{}", "async fn h_view_page(")];
+
+/// The recorded answers of the releases to who is not signed in. They were
+/// open to all; in 2.2 they follow their repository, whose own test names
+/// these records as out of date.
+const RELEASES_WERE_OPEN: [&str; 3] = [
+    "factory releases gate",
+    "factory releases page",
+    "factory releases.json",
+];
 
 /// A method, `*` for any, and a path with `{}` for each name. A path that
 /// ends in `/` is all below it.
@@ -195,6 +212,12 @@ fn industrys(site: Site) -> BTreeMap<Asked, String> {
             add(a, handler);
         }
     }
+    for (at, method, path, line) in AHEAD {
+        if at == site {
+            let before = asked.insert((method.to_owned(), path.to_owned()), line.to_owned());
+            assert_eq!(before, None, "{path} is in the copy now, and leaves AHEAD");
+        }
+    }
     asked
 }
 
@@ -216,6 +239,7 @@ fn called(handler: Handler) -> &'static str {
         Handler::ReleasesPage => ".releases_page(",
         Handler::ReleasesJson => ".releases_json(",
         Handler::ShellTicketPage => ".shell_ticket_page(",
+        Handler::ViewPage => "fn h_view_page(",
         Handler::ChatTicketPage => ".ticket_page(",
         Handler::HostTicketPage => ".host_ticket_page(",
         Handler::TicketJson => ".ticket_json(",
@@ -265,17 +289,85 @@ fn the_table_names_the_routes_and_handlers_of_industrys_source() {
     }
 }
 
+/// Whether a `GET` of these segments follows its repository: the arms of
+/// `page_factory` in 2.2's `web/reader.rs`, as they stand there.
+fn follows(site: Site, parts: &[&str]) -> bool {
+    match site {
+        Site::Landing => matches!(
+            parts,
+            ["factory", _]
+                | [
+                    "factory",
+                    _,
+                    "milestones"
+                        | "milestones.json"
+                        | "releases"
+                        | "releases.json"
+                        | "usage.json"
+                        | "live",
+                ]
+                | ["f", _, "t", _]
+                | ["chat", _]
+                | ["api", _, "ticket", _, ..]
+        ),
+        Site::Chat => matches!(
+            parts,
+            [_, "ticket", _]
+                | ["chat", _]
+                | ["api", _, "ticket", _, ..]
+                | ["api", _, "lines" | "events" | "queue" | "waits"]
+        ),
+        Site::Host => matches!(parts, ["ticket", _] | ["api", "ticket", _, ..]),
+    }
+}
+
+/// Each `GET` of industry's read gate follows its repository and nothing else
+/// does, but for the millwright's queue, which the gate lets by before it.
 #[test]
-fn the_sign_in_is_public_and_no_route_asks_more_than_a_session() {
-    use Audience::{Public, SignedIn};
+fn what_the_read_gate_answers_follows_its_repository() {
+    let get = Methods::from_iter([Method::Get]);
+    let mut seen = 0;
     for site in Site::ALL {
-        for route in core_routes(site).into_iter().map(|r| r.registration) {
-            let path = route.prefix.as_str();
-            let may: &[Audience] = match path == "/auth" || path.starts_with("/auth/") {
-                true => &[Public],
-                false => &[Public, SignedIn],
+        for route in core_routes(site) {
+            let is = &route.registration;
+            let path = is.prefix.as_str();
+            let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+            let gate = is.methods == get && follows(site, &parts);
+            let word = is.audience == Audience::FollowsRepository;
+            if route.handler == Handler::Queue {
+                assert!(gate && is.audience == Audience::Public, "{path}");
+                continue;
+            }
+            assert_eq!(word, gate, "{site:?} {}", asked(is));
+            seen += usize::from(word);
+            // On a host site the host names the factory.
+            assert!(!word || site == Site::Host || is.prefix.names("factory"));
+        }
+    }
+    assert_eq!(seen, 21);
+}
+
+/// A press is a person's: no route but a `GET` is open to more than the
+/// signed in, the sign-in's own and the programs' apart.
+#[test]
+fn the_sign_in_is_public_and_a_press_needs_a_person() {
+    use Audience::{FollowsRepository, Public, SignedIn};
+    let get = Methods::from_iter([Method::Get]);
+    let programs = [Handler::PostMessage, Handler::MoveQueue];
+    for site in Site::ALL {
+        for route in core_routes(site) {
+            let is = &route.registration;
+            let path = is.prefix.as_str();
+            let may: &[Audience] = if path == "/auth" || path.starts_with("/auth/") {
+                &[Public]
+            } else if is.methods == get {
+                &[Public, SignedIn, FollowsRepository]
+            } else if programs.contains(&route.handler) {
+                &[Public]
+            } else {
+                &[SignedIn]
             };
-            assert!(may.contains(&route.audience), "{site:?} {path}");
+            assert!(may.contains(&is.audience), "{site:?} {}", asked(is));
         }
     }
 }
@@ -528,6 +620,7 @@ fn each_recorded_answer_is_a_route_or_left_out() {
     let tables: BTreeMap<Site, Table> = Site::ALL.map(|s| (s, table(s))).into();
     let mut cases = cases();
     let (mut met, mut open) = (BTreeSet::new(), BTreeSet::new());
+    let mut were_open = BTreeSet::new();
     for answer in answers() {
         let name = answer.name.as_str();
         if name.starts_with("obeya f GET ") || name.starts_with("obeya f POST ") {
@@ -563,12 +656,20 @@ fn each_recorded_answer_is_a_route_or_left_out() {
         );
         // The sign-in's own routes are public and lead to the sign-in.
         if !case.signed_in && !case.path.starts_with("/auth") {
+            let releases = route.prefix.as_str().contains("/releases");
+            if releases && !answer.asks_to_sign_in() {
+                were_open.insert(name.to_owned());
+                continue;
+            }
+            // The recorded industry knows no repository, so what follows one
+            // asks for a sign-in there.
             let public = route.audience == Audience::Public;
             assert_eq!(answer.asks_to_sign_in(), !public, "{name}: the audience");
             open.insert((site, route.clone()));
         }
     }
     assert!(cases.is_empty(), "no answer: {:?}", cases.keys());
+    assert_eq!(were_open, RELEASES_WERE_OPEN.map(str::to_owned).into());
 
     // Industry records no answer for these, so its source alone speaks for
     // them. `/auth` is the sign-in's: the gate lets all of it by.
@@ -579,6 +680,7 @@ fn each_recorded_answer_is_a_route_or_left_out() {
             (Site::Landing, Handler::Room, "GET /room"),
             (Site::Landing, Handler::ChatRedirect, "GET /chat"),
             (Site::Landing, Handler::ChatRedirect, "GET /chat/{factory}"),
+            (Site::Landing, Handler::ViewPage, "GET /v/{part}/{view}"),
             (
                 Site::Landing,
                 Handler::TicketEvents,
