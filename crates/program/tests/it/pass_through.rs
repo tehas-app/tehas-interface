@@ -336,6 +336,8 @@ async fn a_factory_s_own_site_is_the_host_bridge_alone() {
         ("GET", "/host"),
         ("GET", "/host/"),
         ("GET", "/health"),
+        ("POST", "/health"),
+        ("OPTIONS", "/health"),
         ("GET", "/chat.css"),
         ("GET", "/auth/signin"),
         ("GET", "/usage.json"),
@@ -350,6 +352,18 @@ async fn a_factory_s_own_site_is_the_host_bridge_alone() {
         assert_eq!(got.header("set-cookie"), None, "{method} {path}");
     }
     assert_eq!(running.public_calls().len(), 3, "no other request went on");
+    // Elsewhere `/health` still names its methods.
+    let got = ask(
+        running.port,
+        "industry.example",
+        "POST",
+        "/health",
+        &[],
+        &[],
+    )
+    .await;
+    assert_eq!(got.status, 405);
+    assert_eq!(got.header("allow").as_deref(), Some("GET,HEAD"));
     running.stop().await;
 }
 

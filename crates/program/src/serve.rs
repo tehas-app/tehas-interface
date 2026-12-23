@@ -32,9 +32,9 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::http::StatusCode;
-use axum::http::header::{CONTENT_TYPE, HOST, HeaderName};
+use axum::http::header::{ALLOW, CONTENT_TYPE, HOST, HeaderName};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
+use axum::routing::any;
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use hyper::body::Frame;
@@ -222,13 +222,15 @@ pub fn router(state: Arc<State>) -> Router {
     Router::new()
         .route(
             "/health",
-            get(move |request: Request| {
+            any(move |request: Request| {
                 let state = Arc::clone(&health_state);
                 async move {
                     // A factory's own site has `/host/` and nothing else.
                     let site = sites::pick(&state.origins, &host_of(&request));
                     if matches!(site, Some(Site::Factory { .. })) {
                         answer(&state, request).await
+                    } else if !matches!(*request.method(), Method::GET | Method::HEAD) {
+                        (StatusCode::METHOD_NOT_ALLOWED, [(ALLOW, "GET,HEAD")]).into_response()
                     } else if state.healthy() {
                         (
                             StatusCode::OK,
