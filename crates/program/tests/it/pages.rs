@@ -1006,21 +1006,20 @@ async fn the_gate_answers_nobody_before_the_unit_pages() {
     seated.stop().await;
 }
 
-/// The page of one annex view is in the table and not drawn yet: past the
-/// sign-in it is the 501 of every other page that waits.
+/// A page that is in the table and not drawn yet is the 501 of a page that
+/// waits, past the sign-in.
 #[tokio::test]
-async fn the_page_of_a_view_waits_as_the_other_pages_do() {
+async fn a_page_that_has_not_landed_waits() {
     let seated = Seated::start().await;
     let cookie = seated.sign_in("good").await;
-    for path in ["/v/green/main", "/factory/acme-web/releases"] {
-        let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
-        super::hold_problem(
-            &got.line(),
-            501,
-            "not-implemented",
-            "the site's pages are not served yet",
-        );
-    }
+    let path = "/factory/acme-web/releases";
+    let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
+    super::hold_problem(
+        &got.line(),
+        501,
+        "not-implemented",
+        "the site's pages are not served yet",
+    );
     seated.stop().await;
 }
 

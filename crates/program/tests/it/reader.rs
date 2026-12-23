@@ -417,8 +417,7 @@ async fn a_press_and_a_head_open_nothing() {
 
 /// A public page drawn for nobody: the bar of who is signed out, as
 /// industry's (`CORE_MENU`, crates/workshop/src/web.rs lines 1277 to 1327),
-/// with no other factory's name, no person and no press. Signed in, the bar
-/// has the factories, as there.
+/// with no other factory's name, no person and no press.
 #[tokio::test]
 async fn a_public_page_for_nobody_names_no_other_factory() {
     let (run, cookies) = signed_in().await;
@@ -439,9 +438,101 @@ async fn a_public_page_for_nobody_names_no_other_factory() {
     }
     let person = Some(on(&cookies, LANDING));
     let got = run.get(LANDING, "/factory/acme", person).await;
-    for word in ["/factory/acme/releases", "/factory/beta", "person-1"] {
+    for word in ["/factory/acme/releases", "person-1"] {
         assert!(got.body.contains(word), "{word}: {}", got.body);
     }
+    run.stop().await;
+}
+
+/// The shell's bar of a page, whole.
+fn bar(got: &Got) -> &str {
+    let (_, rest) = got
+        .body
+        .split_once("<nav class=\"shell-nav\"")
+        .expect("a bar");
+    rest.split_once("</nav>").expect("its end").0
+}
+
+/// The bar names the factories the person may read and no other, on every
+/// page: beta is not in it where industry says no, cannot tell, answers
+/// nothing or takes too long, and no label tells of one left out. A name with
+/// no repository is there. Industry is asked once for each factory, also for
+/// the one whose page it is.
+#[tokio::test]
+async fn the_bar_names_the_factories_the_person_may_read() {
+    let (run, cookies) = signed_in().await;
+    let person = Some(on(&cookies, LANDING));
+    says(&run, "acme", "yes");
+    let word = |word: &str| Answer::json(&json!({ "reads": word }));
+    let cases = [
+        (word("yes"), true),
+        (word("no"), false),
+        (word("unsure"), false),
+        (Answer::problem(503, "not-now", "not now"), false),
+        (Answer::never(), false),
+    ];
+    for (answer, named) in cases {
+        run.fake().record("GET", "/v1/people/reads/beta", answer);
+        for path in ["/", "/room", "/factory/acme"] {
+            let before = run.fake().requests().len();
+            let got = run.get(LANDING, path, person).await;
+            assert_eq!(got.status, 200, "{path}");
+            assert_eq!(bar(&got).contains("beta"), named, "{path}: {}", bar(&got));
+            assert!(bar(&got).contains("\"/factory/acme\""), "{path}");
+            let several = bar(&got).contains("acme · Releases");
+            assert_eq!(several, named, "{path}: {}", bar(&got));
+            let mut asked = calls(&run, before);
+            asked.retain(|(path, _)| path.contains("/reads/"));
+            asked.sort();
+            let each = ["acme", "beta"].map(|f| {
+                let path = format!("/v1/people/reads/{f}");
+                (path, Some(handle('a')))
+            });
+            assert_eq!(asked, each, "{path}");
+        }
+    }
+    let known = json!({"factories": [], "repos": {"acme": "example/acme"}, "endpoints": []});
+    run.fake().record("GET", "/v1/known", Answer::json(&known));
+    says(&run, "beta", "unsure");
+    let got = run.get(LANDING, "/room", person).await;
+    assert!(bar(&got).contains("\"/factory/beta\""), "{}", bar(&got));
+    // Their sign-in is over at the provider: no name, and nobody from then on.
+    run.fake()
+        .record("GET", "/v1/people/reads/beta", signed_out());
+    let got = run.get(LANDING, "/room", person).await;
+    assert!(!bar(&got).contains("/factory/"), "{}", bar(&got));
+    hold_sign_in(&run.get(LANDING, "/room", person).await, "/room");
+    run.stop().await;
+}
+
+/// Twenty factories, each answered after three tenths of a second, are all in
+/// the bar, which one after the other would be six seconds, past its limit.
+/// One more that never answers takes no other out.
+#[tokio::test]
+async fn a_bar_with_many_factories_asks_for_them_side_by_side() {
+    let names: Vec<String> = (1..=21).map(|n| format!("plant-{n:02}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let run = Run::with(&names).await;
+    run.signs_in("person-1", &handle('a'));
+    let cookie = run.sign_in(LANDING).await;
+    let late = std::time::Duration::from_millis(300);
+    for name in &names {
+        let answer = match *name {
+            "plant-07" => Answer::never(),
+            _ => Answer::json(&json!({"reads": "yes"})).after(late),
+        };
+        let path = format!("/v1/people/reads/{name}");
+        run.fake().record("GET", &path, answer);
+    }
+    let before = run.fake().requests().len();
+    let got = run.get(LANDING, "/room", Some(&cookie)).await;
+    for name in &names {
+        let link = format!("\"/factory/{name}\"");
+        assert_eq!(bar(&got).contains(&link), *name != "plant-07", "{name}");
+    }
+    let asked = calls(&run, before);
+    let reads = asked.iter().filter(|(path, _)| path.contains("/reads/"));
+    assert_eq!(reads.count(), names.len());
     run.stop().await;
 }
 

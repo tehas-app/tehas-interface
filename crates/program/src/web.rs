@@ -1,9 +1,10 @@
 //! The pages of a people's site (N3a, the design's 1: the pages are the
 //! Interface's, the state is industry's). What the gate lets through on a
 //! known site is no longer the 501 of a site without pages: the site's
-//! route table answers it, and the unit's seven handlers answer from
-//! there — the landing page, the room's stub, `usage.json`, the landing's
-//! live stream, a factory's page, its usage file, and its live stream.
+//! route table answers it, and eight handlers answer from there — the
+//! landing page, the room's stub, `usage.json`, the landing's live stream,
+//! a factory's page, its usage file, its live stream, and the page of a
+//! view a plugin opens as a page.
 //!
 //! Every word a person reads here is the pages crate's, copied from
 //! industry: the handlers draw with `pages` and the panels, and the
@@ -18,7 +19,8 @@
 //! The checks a handler keeps are the ones the route table names beside
 //! its [`Handler`]: the factory's page, usage and stream answer 404 for a
 //! name that is no factory of `known`, plain as industry's `not_found`
-//! answers it; and a `GET` path no route of the site takes is what
+//! answers it; the page of a view answers 404 as [`crate::view_page`]
+//! says; and a `GET` path no route of the site takes is what
 //! industry's otherwise answers it — a page's plain "Not found.", a call
 //! path's the same said as a problem (#2093). A method a path does not
 //! name is never a route of it, so it is not found too: 404 and never
@@ -58,9 +60,11 @@ use tehas_interface_routes::{Table, build};
 use tehas_interface_views::annex_view;
 use tehas_interface_views::view_lists::PluginView;
 
-use crate::reader::{May, may_read};
+use crate::reader::{May, may_read, readable};
 use crate::serve::State;
 use crate::sites::Site;
+use crate::view_page::page_links;
+use crate::views::Read;
 
 /// How long a live stream may go without a line of the gate before the
 /// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
@@ -78,9 +82,10 @@ const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; i
 
 /// The pages this unit lands: the landing page, the room's stub,
 /// `usage.json`, the landing's live stream, a factory's page, its usage
-/// file, and its live stream. Every other handler of the table waits for
-/// its unit — N3b's presses and milestone pages, N5's ticket and chat
-/// pages, N6's and N8's sign-in and sender routes — and the 501 says so.
+/// file, its live stream, and the page of a view a plugin opens as a page.
+/// Every other handler of the table waits for its unit — N3b's presses and
+/// milestone pages, N5's ticket and chat pages, N6's and N8's sign-in and
+/// sender routes — and the 501 says so.
 fn landed(handler: Handler) -> bool {
     matches!(
         handler,
@@ -91,6 +96,7 @@ fn landed(handler: Handler) -> bool {
             | Handler::FactoryPage
             | Handler::FactoryUsage
             | Handler::FactoryLive
+            | Handler::ViewPage
     )
 }
 
@@ -216,15 +222,23 @@ pub(crate) async fn dispatch(
         .map(str::to_owned);
     let login = session.as_ref().map(|s| s.person.login.clone());
     let answer = match handler {
-        Handler::Landing => landing(state, &path, login.as_deref(), &host).await,
-        Handler::Room => room(state, &path, login.as_deref()).await,
+        Handler::Landing => landing(state, &path, session.as_ref(), &host).await,
+        Handler::Room => room(state, &path, session.as_ref()).await,
         Handler::UsageJson => usage_json(state).await,
         Handler::LandingLive => live_stream(state, None, last_event_id, session).await,
-        Handler::FactoryPage => factory_page(state, &path, login.as_deref(), binds).await,
+        Handler::FactoryPage => factory_page(state, &path, session.as_ref(), binds).await,
         Handler::FactoryUsage => factory_usage(state, binds).await,
         Handler::FactoryLive => factory_live(state, last_event_id, binds, session).await,
+        Handler::ViewPage => {
+            let [part, view] = binds.as_slice() else {
+                return not_found();
+            };
+            let query = request.uri().query().unwrap_or("");
+            let session = session.as_ref();
+            Ok(crate::view_page::view_page(state, part, view, query, session).await)
+        }
         // `landed` filtered every other handler out above.
-        _ => unreachable!("only the unit's seven handlers reach here"),
+        _ => unreachable!("only the handlers that have landed reach here"),
     };
     match answer {
         Ok(answer) => unless_held(if_none_match.as_ref(), answer),
@@ -245,9 +259,10 @@ pub(crate) async fn dispatch(
 async fn landing(
     state: &Arc<State>,
     path: &str,
-    login: Option<&str>,
+    session: Option<&Session>,
     host: &str,
 ) -> Result<Response, InsideError> {
+    let login = login_of(session);
     let call = Call::none();
     let now = (state.now)();
     let (status, known, use_read, activity, line) = tokio::join!(
@@ -273,8 +288,8 @@ async fn landing(
     };
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
     let line = ok(line)?;
-    let plugins = plugin_views(state, login).await;
-    let shell = bar(state, path, login, &plugins);
+    let plugins = plugin_views(state, session, None).await;
+    let shell = bar(state, path, login_of(session), &plugins);
     let policy = shell_policy(&shell);
     let opts = pages::Landing {
         now,
@@ -302,10 +317,10 @@ async fn landing(
 async fn room(
     state: &Arc<State>,
     path: &str,
-    login: Option<&str>,
+    session: Option<&Session>,
 ) -> Result<Response, InsideError> {
-    let plugins = plugin_views(state, login).await;
-    let shell = bar(state, path, login, &plugins);
+    let plugins = plugin_views(state, session, None).await;
+    let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
 }
 
@@ -343,7 +358,7 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
 async fn factory_page(
     state: &Arc<State>,
     path: &str,
-    login: Option<&str>,
+    session: Option<&Session>,
     binds: Vec<String>,
 ) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
@@ -359,8 +374,9 @@ async fn factory_page(
         state.inside.usage(&Call::none()).await,
         usage::section,
     )?;
-    let plugins = plugin_views(state, login).await;
-    let shell = bar(state, path, login, &plugins);
+    // The gate found out just now that this person may read this one.
+    let plugins = plugin_views(state, session, Some(&name)).await;
+    let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(
         &shell_policy(&shell),
         pages::factory(
@@ -675,20 +691,52 @@ fn ticket_links(state: &State, known: &Known) -> TicketLinks {
 /// industry that does not answer the annexes is none too — the page
 /// draws without frames, never stopped by a read that did not come
 /// (the design's 2.6, rule 4). The keeper says each fault once.
-async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView> {
-    if login.is_none() {
-        return Vec::new();
-    }
-    let read = crate::views::read(state).await;
+///
+/// With them come the factories the bar may name to this person, found out
+/// at the same time; `already` is the one the gate has let them read.
+pub(crate) async fn plugin_views(
+    state: &Arc<State>,
+    session: Option<&Session>,
+    already: Option<&str>,
+) -> Plugins {
+    let Some(session) = session else {
+        return Plugins {
+            read: Read::new(Default::default()),
+            views: Vec::new(),
+            readable: BTreeSet::new(),
+        };
+    };
+    let (read, readable) =
+        tokio::join!(crate::views::read(state), readable(state, session, already));
     let copies = crate::views::Copies::new(&state.copies, &read);
-    state.views.plugin_views(&read, &copies)
+    let views = state.views.plugin_views(&read, &copies);
+    Plugins {
+        read,
+        views,
+        readable,
+    }
+}
+
+/// The plugin views a page's bar is drawn from, and the read of the annexes
+/// they came of, so one page asks one answer of both.
+pub(crate) struct Plugins {
+    pub(crate) read: Read,
+    pub(crate) views: Vec<PluginView>,
+    /// The factories with a chat that the person may read, and no other: the
+    /// bar names these alone.
+    pub(crate) readable: BTreeSet<String>,
+}
+
+/// Whom a page is drawn for.
+pub(crate) fn login_of(session: Option<&Session>) -> Option<&str> {
+    session.map(|s| s.person.login.as_str())
 }
 
 /// The shell's bar over the unit's pages (industry's `shell_bar`, over
 /// its `shell_entries`, in this unit's slice of the core menu and its
 /// order): Industry, Sign in while no one is signed in, Chat always, one
-/// entry per factory with a chat once someone is signed in and labelled by
-/// the factory's own name, Room, and then Releases for each of those
+/// entry per factory with a chat that the signed-in person may read, labelled
+/// by the factory's own name, Room, and then Releases for each of those
 /// factories that has milestones, by the factory's name too where several
 /// have them. Then the plugin views the bar may frame (N5), each by its own number, labelled by its plugin — the id follows
 /// where a plugin has several views — and framing on its annex's view
@@ -697,21 +745,29 @@ async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Vec<PluginView
 /// `shell_entries` with the chat pages (N3b): until that table is the
 /// program's, the core's run keeps its own order and the views follow
 /// it, ordered among themselves as industry's sort of them orders them
-/// — order, annex, then the plugin before its view's id.
-fn bar(state: &State, path: &str, login: Option<&str>, views: &[PluginView]) -> pages::Shell {
+/// — order, annex, then the plugin before its view's id. A view its manifest
+/// opens as a page is linked and not framed ([`page_links`]).
+pub(crate) fn bar(
+    state: &State,
+    path: &str,
+    login: Option<&str>,
+    plugins: &Plugins,
+) -> pages::Shell {
+    let views = &plugins.views;
+    let may_name = |f: &str| plugins.readable.contains(f);
     let mut menu = vec![("Industry".to_owned(), "/".to_owned())];
     if login.is_none() {
         menu.push(("Sign in".to_owned(), "/signin".to_owned()));
     }
     menu.push(("Chat".to_owned(), "/chat".to_owned()));
     if login.is_some() {
-        for factory in &state.factories {
+        for factory in state.factories.iter().filter(|f| may_name(f)) {
             menu.push((factory.clone(), format!("/factory/{factory}")));
         }
     }
     menu.push(("Room".to_owned(), "/room".to_owned()));
     if login.is_some() {
-        let having = |f: &&String| state.milestones.contains(*f);
+        let having = |f: &&String| state.milestones.contains(*f) && may_name(f);
         let several = state.factories.iter().filter(having).count() > 1;
         for factory in state.factories.iter().filter(having) {
             let label = if several {
@@ -767,7 +823,7 @@ fn bar(state: &State, path: &str, login: Option<&str>, views: &[PluginView]) -> 
             }),
         });
     }
-    pages::Shell::bar(login, entries)
+    pages::Shell::bar(login, page_links(state, entries, plugins, path))
 }
 
 /// A factory the page cannot tell known from unknown because industry
@@ -800,10 +856,17 @@ fn ok<T>(read: Result<T, InsideError>) -> Result<Option<T>, InsideError> {
 /// views crate's own [`annex_view::scope`], the one way that path is
 /// built (N5).
 fn shell_policy(shell: &pages::Shell) -> String {
-    let paths: BTreeSet<String> = shell
-        .entries
-        .iter()
-        .filter_map(|e| e.view.as_ref())
+    framing_policy(shell.entries.iter().filter_map(|e| e.view.as_ref()))
+}
+
+/// [`POLICY`] with a `frame-src` naming the plugin path of each of
+/// `frames`, as [`shell_policy`] says, for a page that frames views beside
+/// its bar's (industry's `framing_policy`).
+pub(crate) fn framing_policy<'f>(
+    frames: impl IntoIterator<Item = &'f pages::PluginFrame>,
+) -> String {
+    let paths: BTreeSet<String> = frames
+        .into_iter()
         .map(|v| annex_view::scope(&v.origin, &v.version, &v.name))
         .collect();
     if paths.is_empty() {
@@ -816,7 +879,7 @@ fn shell_policy(shell: &pages::Shell) -> String {
 /// A page with `policy`: the workshop's headers, the policy, and an
 /// entity tag of its bytes, so `no-cache` costs a 304 and no body while
 /// the page reads the same (industry's `page_under` and `tag_of`).
-fn page_under(policy: &str, body: String) -> Response {
+pub(crate) fn page_under(policy: &str, body: String) -> Response {
     let tag = tag_of(body.as_bytes());
     let policy = HeaderValue::from_str(policy).unwrap_or(HeaderValue::from_static(POLICY));
     let mut answer = answered(StatusCode::OK, "text/html; charset=utf-8", body);
@@ -884,7 +947,7 @@ fn json_answer(v: &serde_json::Value) -> Response {
 
 /// A page's plain 404, as industry's `not_found` answers it: the two
 /// words and nothing else, with the workshop's headers.
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     answered(
         StatusCode::NOT_FOUND,
         "text/plain; charset=utf-8",

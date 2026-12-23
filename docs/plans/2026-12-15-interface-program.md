@@ -200,7 +200,7 @@ window as well.
 | 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"unsure"}` and no other field | new |
 | 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
 | 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}`; the challenge is a SHA-256 in base64url with no padding, 43 characters | new |
-| 30 | `GET annexes` | | names, origins, served, pins | new |
+| 30 | `GET annexes` | | names, origins, served, pins, the factories each is on for | new |
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
 
@@ -345,6 +345,11 @@ reads anything for the page:
   name that is no factory.
 - An open stream of a factory ends at its next check when the answer is no
   longer `yes`.
+- The bar names a signed-in person the factories they may read and no other,
+  its links to a view's page included. The page of a view answers for a factory
+  the person may not read as for one that does not exist. For this 27 is asked
+  once for every factory with a chat, side by side, on each page that has a
+  bar, within two seconds for all of them. What is not a yes by then is left out.
 
 ### 3.4 Frame sessions stay industry's
 

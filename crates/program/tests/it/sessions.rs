@@ -983,8 +983,10 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
         .await;
     assert_eq!(got.status, 303, "sign-out redirects home: {}", got.body);
     says_no_handle(&got);
-    // Industry never got the word either: no header and no body of any
-    // call it recorded carries it.
+    // Industry got the word where the design has it alone: in the person's
+    // header of the question whether they may read a factory (call 27), which
+    // the bar asks. No other header and no body of any call carries it.
+    let mut named = 0;
     let needle = HANDLE.as_bytes();
     for seen in seated.fake.requests() {
         assert!(
@@ -997,6 +999,11 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
             seen.path
         );
         for (name, value) in &seen.headers {
+            if name == "x-industry-person" && seen.path == "/v1/people/reads/acme" {
+                assert_eq!(value.as_ref() as &[u8], needle);
+                named += 1;
+                continue;
+            }
             assert!(
                 !value.windows(needle.len()).any(|w| w == needle),
                 "the handle reached industry on a {} of {}",
@@ -1005,6 +1012,7 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
             );
         }
     }
+    assert_eq!(named, 1, "the one page asked once");
     seated.stop().await;
 }
 

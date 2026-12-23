@@ -19,6 +19,7 @@ pub mod serve;
 pub mod sessions;
 pub mod sites;
 pub mod unix;
+mod view_page;
 pub mod views;
 mod web;
 

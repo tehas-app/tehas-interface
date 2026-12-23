@@ -8,9 +8,13 @@
 //! (`Tables::follows`). The question goes to industry, call 27, each time it
 //! comes up: industry keeps the answers, the program none.
 
+use std::collections::BTreeSet;
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use axum::response::Response;
 
+use futures_util::future::join_all;
 use tehas_interface_auth::{Reads, Session};
 use tehas_interface_inside::Call;
 use tehas_interface_server::Refusal;
@@ -18,6 +22,10 @@ use tehas_interface_server::Refusal;
 use crate::serve::State;
 use crate::sessions::Industry;
 use crate::web;
+
+/// How long a page waits to find out which factories its bar may name, for
+/// all of them together.
+const BAR_LIMIT: Duration = Duration::from_secs(2);
 
 /// Whether somebody may read what is a factory's, and else what they meet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +67,55 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
             _ => May::Unsure,
         },
     }
+}
+
+/// The factories with a chat that the person of `session` may read, by the
+/// rule of [`may_read`]: what a page may name to them beside its own subject.
+/// Industry is asked for all of them side by side, once for each, and once
+/// more for the repositories it knows where an answer was unsure. What is not
+/// a yes by [`BAR_LIMIT`] is left out, and nothing says that it was.
+///
+/// `already` is one that [`may_read`] said yes to for this same request, so it
+/// is not asked for again.
+pub(crate) async fn readable(
+    state: &State,
+    session: &Session,
+    already: Option<&str>,
+) -> BTreeSet<String> {
+    let until = tokio::time::Instant::now() + BAR_LIMIT;
+    let industry = Industry::over(&state.inside);
+    let asks = state.factories.iter().map(|factory| {
+        let industry = &industry;
+        async move {
+            if already == Some(factory.as_str()) {
+                return (factory, Some(Reads::Yes));
+            }
+            let asked = industry.may_read(Some(&session.person), factory);
+            (factory, tokio::time::timeout_at(until, asked).await.ok())
+        }
+    });
+    let answers = join_all(asks).await;
+    let is = |wanted: Reads| move |(_, reads): &&(&String, Option<Reads>)| *reads == Some(wanted);
+    if answers.iter().any(|a| is(Reads::SignedOut)(&a)) {
+        if let Some(seats) = &state.seats {
+            seats.end_login(&session.person.login);
+        }
+        return BTreeSet::new();
+    }
+    let mut may: BTreeSet<String> = answers
+        .iter()
+        .filter(is(Reads::Yes))
+        .map(|(factory, _)| (*factory).clone())
+        .collect();
+    let mut unsure = answers.iter().filter(is(Reads::Unsure)).peekable();
+    if unsure.peek().is_some()
+        && let Ok(Ok(known)) =
+            tokio::time::timeout_at(until, state.inside.known(&Call::none())).await
+    {
+        let unruled = unsure.filter(|(factory, _)| !known.repos.contains_key(*factory));
+        may.extend(unruled.map(|(factory, _)| (*factory).clone()));
+    }
+    may
 }
 
 /// The 403 of a person who may not read the repository, as industry's own page

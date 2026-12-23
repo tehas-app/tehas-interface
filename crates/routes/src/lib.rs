@@ -80,7 +80,7 @@ mod table;
 
 pub use door::{BODY_MAX, DOOR, DoorDocument, DoorRoute, DoorRule, ROUTES_MAX, Refused};
 pub use prefix::{BadPrefix, PREFIX_MAX, Prefix, is_plain};
-pub use table::{CoreClash, Dropped, Found, Reason, Table, build};
+pub use table::{BadCore, CoreClash, Dropped, Found, Reason, Table, build};
 
 /// One route as its owner registers it. The order of the fields is the order
 /// of the table: by prefix first.
@@ -126,8 +126,9 @@ pub enum Audience {
     RepositoryReaders,
     /// Whoever the repository of the path's factory lets read: anyone, signed
     /// in or not, while it is public, and its readers alone while it is
-    /// private or while nobody can say which it is. For `GET` alone: whoever
-    /// presses is a person. A door document may not say it.
+    /// private or while nobody can say which it is. For `GET` alone, since
+    /// whoever presses is a person: [`build`] takes it for no other method.
+    /// A door document may not say it.
     FollowsRepository,
     /// The instance's admins.
     Admins,

@@ -1,6 +1,7 @@
 //! The router over the table: the core's routes and their handlers.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use axum::Router;
 use axum::body::Body;
@@ -34,14 +35,18 @@ fn says(words: &'static str) -> MethodRouter {
 }
 
 fn site(handlers: Handlers) -> Arc<FakeSite> {
+    Arc::new(site_of(People::default(), handlers))
+}
+
+fn site_of(people: People, handlers: Handlers) -> FakeSite {
     let site = Site::new(
-        People::default(),
+        people,
         Registered::default(),
         HttpConnector::new(),
         given(limits()),
         handlers,
     );
-    Arc::new(site.expect("the site's origin"))
+    site.expect("the site's origin")
 }
 
 fn table(routes: &[Registration]) -> Table {
@@ -143,6 +148,79 @@ async fn a_route_that_follows_its_repository_is_held_as_a_private_ones() {
     nobody.headers_mut().remove("cookie");
     let answer = ask(&mut router, nobody).await;
     assert_eq!(answer.status(), 401);
+}
+
+/// Where nobody can tell whether the person is a reader, the route stays
+/// shut, to a reader too.
+#[tokio::test]
+async fn a_route_that_follows_its_repository_is_shut_while_nobody_can_tell() {
+    let get = &[Method::Get];
+    let route = core("/factory/{factory}", get, Audience::FollowsRepository);
+    let people = People::default();
+    let handlers = Handlers::new().bind(route.clone(), says("factory"));
+    let site = Arc::new(site_of(people.clone(), handlers));
+    site.serve(table(&[route])).expect("a good table");
+    let mut router = site.router();
+    people.unsure.store(true, Ordering::SeqCst);
+    for login in ["alice", "bob"] {
+        let answer = ask(&mut router, asks("GET", "/factory/f1", login, "")).await;
+        let status = Refusal::Unsure.status().as_u16();
+        assert!(status >= 500, "{status}");
+        assert_eq!(answer.status(), status, "{login}");
+        assert!(!text(answer).await.contains("factory f1"), "{login}");
+    }
+    people.unsure.store(false, Ordering::SeqCst);
+    let answer = ask(&mut router, asks("GET", "/factory/f1", "alice", "")).await;
+    assert_eq!(answer.status(), 200, "and it opens again");
+}
+
+/// Each people's table of the pages is served, a host site's by a site that
+/// is told its factory. There every route that follows the repository goes
+/// by that factory: its readers alone, though no path names it.
+#[tokio::test]
+async fn the_tables_of_the_pages_are_served_on_their_sites() {
+    use interface_pages::routes::{Site as Pages, core_routes};
+    for (pages, factory) in [
+        (Pages::Landing, None),
+        (Pages::Chat, None),
+        (Pages::Host, Some("f1")),
+        (Pages::Host, Some("f2")),
+    ] {
+        let routes: Vec<_> = core_routes(pages)
+            .into_iter()
+            .map(|r| r.registration)
+            .collect();
+        let bind = |h: Handlers, r: &Registration| h.bind(r.clone(), says("a page"));
+        let handlers = routes.iter().fold(Handlers::new(), bind);
+        let mut site = site_of(People::default(), handlers);
+        if let Some(factory) = factory {
+            let refused = site.serve(table(&routes)).unwrap_err();
+            assert!(matches!(refused, BadTable::NoFactory(_)), "{refused}");
+            site = site.of_factory(factory.to_owned());
+        }
+        let site = Arc::new(site);
+        site.serve(table(&routes)).expect("a table of the pages");
+        let mut router = site.router();
+        let mut followed = 0;
+        for route in &routes {
+            if route.audience != Audience::FollowsRepository {
+                continue;
+            }
+            followed += 1;
+            let path = route.prefix.as_str().replace("{n}", "7");
+            let path = path.replace("{factory}", "f1");
+            // `alice` reads f1 alone.
+            let own = if factory == Some("f2") { 403 } else { 200 };
+            for (login, status) in [("alice", own), ("bob", 403)] {
+                let answer = ask(&mut router, asks("GET", &path, login, "")).await;
+                assert_eq!(answer.status(), status, "{factory:?} {path} {login}");
+            }
+            let mut nobody = asks("GET", &path, "alice", "");
+            nobody.headers_mut().remove("cookie");
+            assert_eq!(ask(&mut router, nobody).await.status(), 401, "{path}");
+        }
+        assert!(followed >= 3, "{pages:?}: {followed}");
+    }
 }
 
 #[tokio::test]
