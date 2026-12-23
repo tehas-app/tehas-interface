@@ -448,6 +448,90 @@ check("another_person_does_not_get_the_text", async () => {
   assert(adding(other.root).box.value === "" && !session.m.size, "another person's text");
 });
 
+// A public repository's page is served signed out too, with no login: loading
+// it before the new sign-in costs the person nothing.
+check("a_signed_out_page_leaves_the_kept_text_to_its_person", async () => {
+  const session = memoryStorage();
+  const out = [401, { status: 401, title: "sign in first" }];
+  const first = await page("base", { ["POST " + BASE + "/act"]: lost }, null, null, session, "person-1");
+  write(first.root, "Try this");
+  await add(first.root);
+  const refused = await page("base", {}, null, out, session, "");
+  assert(await eventually(() => refused.root.querySelector(".tk-error")), "the refusal is not said");
+  assert(!refused.root.textContent.includes("Try this"), "the text is shown to nobody signed in");
+  // One whose stream is served has a box: nothing kept is in it, and what is
+  // written there does not take the kept text's place.
+  const open = await page("base", {}, null, null, session, "");
+  assert(adding(open.root).box.value === "" && adding(open.root).said.hidden, "the text is shown to nobody signed in");
+  write(open.root, "from nobody");
+  write(open.root, "");
+  const again = await page("base", {}, null, null, session, "person-1");
+  assert(adding(again.root).box.value === "Try this", "the text is gone: " + adding(again.root).box.value);
+  assert(adding(again.root).said.textContent === "No answer came." + DOUBT, "the warning is gone: " + adding(again.root).said.textContent);
+  await add(again.root);
+  assert(keys(first.server)[0] === keys(again.server)[0], "another key after the sign-in");
+});
+
+check("another_person_after_a_signed_out_page_gets_nothing", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session, "person-1");
+  write(first.root, "half a thought");
+  await page("base", {}, null, [401, { status: 401, title: "sign in first" }], session, "");
+  assert(session.m.size === 1, "the signed-out page dropped the text");
+  const other = await page("base", {}, null, null, session, "person-2");
+  assert(adding(other.root).box.value === "" && !session.m.size, "another person's text");
+});
+
+check("a_reload_while_somebody_types_keeps_the_text", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session);
+  write(first.root, "half a tho");
+  write(first.root, "half a thought\n");
+  const again = await page("base", {}, null, null, session);
+  assert(adding(again.root).box.value === "half a thought\n", "the text is gone: " + adding(again.root).box.value);
+  assert(adding(again.root).said.hidden, "a text never pressed is said to be posted");
+});
+
+check("a_text_written_again_in_an_emptied_box_is_a_new_one", async () => {
+  let reply = lost;
+  const session = memoryStorage();
+  const { root, server, streams } = await page("base", { ["POST " + BASE + "/act"]: () => reply() }, null, null, session);
+  write(root, "Try this");
+  await add(root);
+  // A redraw is not an emptying.
+  streams.all[0].send("logbook", PARTS.markdown.logbook);
+  assert(await eventually(() => root.querySelectorAll(".tk-logbook .tk-book > li").length === 1), "no fresh logbook came");
+  await add(root);
+  write(root, "");
+  await settle();
+  assert(adding(root).said.hidden && !session.m.size, "the warning or the key outlived the text");
+  write(root, "Try this");
+  reply = () => [409, { status: 409, title: "A cycle runs on it." }];
+  await add(root);
+  assert(adding(root).said.textContent === "A cycle runs on it.", "the new text has the old one's warning: " + adding(root).said.textContent);
+  const [first, second, fresh] = keys(server);
+  assert(first === second, "a redraw changed the key");
+  assert(fresh !== first, "the same words written again have the old key");
+});
+
+check("at_most_two_pressed_texts_are_kept_and_none_after_a_post", async () => {
+  let reply = lost;
+  const session = memoryStorage();
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: () => reply() }, null, null, session);
+  const kept = () => JSON.parse([...session.m.values()][0]).tries.map((t) => t.text).join(",");
+  for (const text of ["one", "two", "three"]) {
+    write(root, text);
+    await add(root);
+  }
+  assert(kept() === "two,three", "kept: " + kept());
+  reply = () => answer("base");
+  await add(root);
+  assert(!session.m.size, "a try is kept for a text that is not in the box");
+  write(root, "two");
+  await add(root);
+  assert(keys(server)[1] !== keys(server)[4], "an old text's key was used after a post");
+});
+
 check("adding_and_a_redraw_keep_a_hold_reason_and_the_place_in_the_box", async () => {
   const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
   root.querySelector('.tk-quick button[data-kind="hold"]').click();

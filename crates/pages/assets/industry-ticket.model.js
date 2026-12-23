@@ -88,6 +88,19 @@ export function parted(why, kept) {
  */
 
 /**
+ * The tries kept once `tried` is pressed: it and at most one other, so that a
+ * text changed, pressed and changed back still has its key. The other is the
+ * latest that may be posted, else the latest. Emptying the box or a post
+ * leaves none.
+ * @param {Try[]} tries @param {Try} tried
+ */
+export function openTries(tries, tried) {
+  const others = tries.filter((t) => t !== tried);
+  const other = others.filter((t) => t.unsure).pop() || others.pop();
+  return other ? [other, tried] : [tried];
+}
+
+/**
  * What the tab kept, read back: the text in the box and the tries. Nothing
  * when it is not a draft, or is another person's.
  * @param {unknown} stored @param {string} login

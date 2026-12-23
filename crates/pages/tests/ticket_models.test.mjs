@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { doubt, draftOf, parted, PARTS, refusal, took, unfit, when, whole } from "../assets/industry-ticket.model.js";
+import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, when, whole } from "../assets/industry-ticket.model.js";
 
 // A press's data reads in the wire module (industry-ticket.wire.js), the
 // page's one client. That module loads the kit's press; the test answers
@@ -60,6 +60,15 @@ test("what the tab kept is read back for its own person only", () => {
   assert.deepEqual(draftOf(kept, "person-2"), none);
   for (const bad of [null, "", "{", "null", "[]", '{"login":"person-1"}', '{"login":"person-1","text":1,"tries":[]}']) assert.deepEqual(draftOf(stored(bad), "person-1"), none, String(bad));
   assert.deepEqual(draftOf(stored('{"login":"person-1","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "person-1"), { text: "a", tries: [] });
+});
+
+test("a pressed text is kept with at most one other, one in doubt before one refused", () => {
+  const [a, b, c] = [true, false, true].map((unsure, i) => ({ text: "abc"[i], key: "k" + i, unsure }));
+  assert.deepEqual(openTries([], a), [a]);
+  assert.deepEqual(openTries([a], a), [a]);
+  assert.deepEqual(openTries([a, b], c), [a, c]);
+  assert.deepEqual(openTries([a, c], b), [c, b]);
+  assert.deepEqual(openTries([a, c], a), [c, a]);
 });
 
 test("a key is a new word each time, within the workshop's 200 bytes", () => {

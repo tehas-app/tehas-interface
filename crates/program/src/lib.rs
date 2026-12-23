@@ -249,7 +249,7 @@ async fn life(
         hello = hello(ui_sock) => hello?,
         _ = stop_word(stopping.clone()) => return Ok(()),
     };
-    check(&hello)?;
+    check_origins(&hello)?;
     sites::check(&hello).map_err(|why| Error::Hello(format!("ui.sock: {why}")))?;
     // The line of a life well begun: what industry said it is, once
     // (the design's 4.3).
@@ -315,24 +315,36 @@ async fn hello_round(ui_sock: &Path) -> Result<Hello, Error> {
         .await
         .map_err(|e| Error::Hello(format!("ui.sock: {e}")))?
         .to_bytes();
-    serde_json::from_slice(&body)
-        .map_err(|e| Error::Hello(format!("ui.sock: hello did not read: {e}")))
+    let unread = |e| Error::Hello(format!("ui.sock: hello did not read: {e}"));
+    // The versions first, and alone: a `hello` of another release may have
+    // another shape, and it is the versions that say why.
+    same_release(&serde_json::from_slice(&body).map_err(unread)?)?;
+    serde_json::from_slice(&body).map_err(unread)
 }
 
 /// The pair that must match, and only a broken install breaks: the tag
 /// `hello` pins and the API version, against what this binary is
 /// (the design's 2.6, 4.3). Industry's own version it names is not
 /// checked: it belongs to industry, and both sides come of its tarball.
-fn check(hello: &Hello) -> Result<(), Error> {
-    if hello.api != API_VERSION || hello.interface != INTERFACE_TAG {
+fn same_release(hello: &serde_json::Value) -> Result<(), Error> {
+    let (Some(interface), Some(api)) = (hello["interface"].as_str(), hello["api"].as_u64()) else {
+        return Err(Error::Hello(
+            "ui.sock: hello names no interface and api version".to_owned(),
+        ));
+    };
+    if api != u64::from(API_VERSION) || interface != INTERFACE_TAG {
         return Err(Error::Version {
-            got: format!("{} with api {}", hello.interface, hello.api),
+            got: format!("{interface} with api {api}"),
             wanted: format!("{INTERFACE_TAG} with api {API_VERSION}"),
         });
     }
-    // One word against a site that would silently never match: a host
-    // is a name, not a URL and not a host:port, and its origin is that
-    // name's, however well the peer is trusted (the design's 1).
+    Ok(())
+}
+
+/// One word against a site that would silently never match: a host
+/// is a name, not a URL and not a host:port, and its origin is that
+/// name's, however well the peer is trusted (the design's 1).
+fn check_origins(hello: &Hello) -> Result<(), Error> {
     for origin in &hello.origins {
         if origin.host.contains(['/', ':']) {
             return Err(Error::Hello(format!(

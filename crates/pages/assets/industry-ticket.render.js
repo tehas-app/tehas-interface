@@ -28,7 +28,7 @@ import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
+import { ADD, doubt, draftOf, HIDE_KEY, NO_ANSWER, NOT_OURS, openTries, parted, PARTS, refusal, took, unfit, when, whole } from "./industry-ticket.model.js";
 import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
 
 function readHidden(local) {
@@ -140,10 +140,13 @@ function page(deps) {
   let following = null;
   let kept = null;
   // What this tab kept of the logbook's box: the text that waits for its
-  // first box, and each text pressed and not known to be posted, with its
-  // key. One key belongs to one text.
+  // first box, and the texts pressed and not known to be posted, each with
+  // its key (`openTries`). One key belongs to one text. A page with nobody
+  // signed in has nothing of it, and leaves what is kept as it is: the
+  // person may be about to sign in again.
   const login = root.dataset.login || "";
-  const draft = readDraft(deps.session, draftKey(base), login);
+  const session = login ? deps.session : null;
+  const draft = readDraft(session, draftKey(base), login);
   // The page's clock, in seconds; a test may stand in for it.
   const clock = deps.now || (() => Math.floor(Date.now() / 1000));
   const narrow = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
@@ -198,7 +201,17 @@ function page(deps) {
   // Keeps what the box holds and the tries in this tab, and answers whether
   // it could.
   function keep() {
-    return writeDraft(deps.session, draftKey(base), login, bookBox()?.value ?? draft.text, draft.tries);
+    return writeDraft(session, draftKey(base), login, bookBox()?.value ?? draft.text, draft.tries);
+  }
+
+  // The person emptied the box: what was tried goes with it, key and
+  // warning. The same words written after that are a new comment. One posted
+  // twice can be seen; one taken for a repeat would be lost unseen.
+  function forget() {
+    draft.tries = [];
+    set((d) => {
+      d.unposted = "";
+    });
   }
 
   // The text stays in the box, locked, until the page has its own answer that
@@ -207,8 +220,8 @@ function page(deps) {
   // page says so. A further press of the text has the same key.
   const adding = action(async function* (/** @type {HTMLTextAreaElement} */ box, /** @type {string} */ text) {
     setPending(ADD);
-    let tried = draft.tries.find((t) => t.text === text);
-    if (!tried) draft.tries.push((tried = { text, key: newKey(), unsure: false }));
+    const tried = draft.tries.find((t) => t.text === text) || { text, key: newKey(), unsure: false };
+    draft.tries = openTries(draft.tries, tried);
     const before = tried.unsure;
     // Kept as unsure while it is on its way: the page may be left before the
     // answer.
@@ -218,7 +231,7 @@ function page(deps) {
     try {
       const v = yield post("/act", { kind: "log", text, key: tried.key });
       if (whole(v)) {
-        draft.tries = draft.tries.filter((t) => t !== tried);
+        draft.tries = [];
         box.value = "";
         take(v);
       } else words = doubt(NOT_OURS);
@@ -546,7 +559,10 @@ function page(deps) {
     if (b && !b.disabled && b.type !== "submit") clicked(b);
   });
   root.addEventListener("input", (e) => {
-    if (e.target === bookBox()) keep();
+    const box = bookBox();
+    if (!box || e.target !== box) return;
+    if (!box.value.trim()) forget();
+    keep();
   });
   root.addEventListener("submit", (e) => {
     const form = inChat(e, "form[data-form]");

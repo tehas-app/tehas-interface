@@ -23,23 +23,36 @@ crates' interface changes; both stand below.
   sites (tehas-app/tehas-interface#140). The menu and the chat links name the
   factories that have a chat, the menu has Releases for a factory with
   milestones, whose page links them, and the token panel says how old its
-  numbers are. Links, redirects, cookies and framing go by each site's whole
-  origin, port and scheme with it. A `signed-out` in industry's own spelling,
-  `urn:tehas:industry:signed-out`, ends the sessions of its login.
-- What the crates offer changes with it. In tehas-interface-model, `Hello`
-  gains `milestones` and `adapter` and loses `limits`, `Origin` gains `origin`,
-  and `OriginSite` gains `Factory`. In tehas-interface-inside there are calls
-  9 to 17, with a person or for nobody; `usage` answers the document with its
-  age; and a refusal carries its body.
+  numbers are.
+- Ticket links and framing go by the whole origin of the site they name, port
+  and scheme with it; sign-in, its redirects and its cookies go by the
+  landing site's. A `signed-out` in industry's own spelling,
+  `urn:tehas:industry:signed-out`, ends the sessions of its login. An industry
+  of another release stops the program with 78 and names both versions,
+  whatever the rest of its `hello` looks like.
+- What the crates offer changes with it.
+  - tehas-interface-model: `Hello` gains `milestones` and `adapter`, of the
+    new type `Adapter`; `Origin` gains `origin`; `OriginSite` gains `Factory`.
+    `Hello::limits` and the type `Limits` are gone.
+  - tehas-interface-inside: `Inside` has calls 9 to 17, two of them streams
+    (`Events`, and `Start` for where the chat's begins). `Call` has two new
+    public fields, `person` (a `PersonHandle`) and `window`, so a literal of
+    it no longer compiles without them. `usage` answers a `UsageRead`, the
+    document with its age. `Error::SignedOut` is no longer a unit variant: it
+    and `Error::Problem` have the refusal's `body`. On calls 9 to 17 a 503
+    with a JSON object as its body is an `Error::Problem`, not
+    `Error::Quiet`. `is_signed_out` is the one rule for that refusal.
 - The logbook's box keeps its text until the ticket page has its own answer
   that the comment is posted (tehas-app/tehas-interface#146). When a sign-in
   ends while a text is in the box, the page stands and says so, and the tab
-  keeps the text for the same person until the page is loaded again. When the
-  answer is lost, or is not the page's own, the page says that the comment may
-  be on the ticket already. The box now sends
-  `{"kind":"log","text":"...","key":"..."}`: one key for one text, kept for
-  every further press of it, so that the industry can post it once. A reason
-  typed for Hold stays while something is added to the logbook.
+  keeps the text, also when the page is loaded again, until it is posted or
+  emptied or another person opens the ticket there. When the answer is lost,
+  or is not the page's own, the page says that the comment may be on the
+  ticket already. The box now sends `{"kind":"log","text":"...","key":"..."}`:
+  one key for one text, so that the industry can post it once. A further press
+  of the same text sends the same key, until the box is emptied, another text
+  is posted, or two later ones are pressed. A reason typed for Hold stays while
+  something is added to the logbook.
 - After the update, load the open ticket pages again: in a tab that was open
   since before it, the box to write in no longer works.
 - The achievements panel is gone from the landing page and from a factory's
