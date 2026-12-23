@@ -408,7 +408,7 @@ impl<E: Exchange> SignIn<E> {
         // The provider's rule for a name is industry's to hold (`Exchange`).
         let odd = |c: char| c.is_whitespace() || c.is_control();
         if person.login.is_empty() || person.login.contains(odd) {
-            return Err("the answer of who signed in has no login".to_owned());
+            return Err("the sign-in's answer of who signed in has no login".to_owned());
         }
         let id = auth.open_session(person, self.now())?;
         Ok((id, finished.path))
