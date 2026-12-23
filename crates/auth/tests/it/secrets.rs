@@ -15,14 +15,14 @@ fn samples() -> Vec<String> {
 }
 
 #[test]
-fn a_person_prints_no_token() {
+fn a_person_prints_no_handle() {
     for value in samples() {
-        let p = Person::new("someone".into(), value.clone());
+        let p = Person::new("someone".into(), Secret::new(value.clone()), None);
         let shown = format!("{p:?}");
         assert!(!shown.contains(&value), "{shown}");
         assert!(shown.contains("Secret(..)"), "{shown}");
         assert!(shown.contains("someone"), "{shown}");
-        assert_eq!(p.token(), value);
+        assert_eq!(p.handle().expose(), value);
     }
 }
 
@@ -52,10 +52,26 @@ fn the_sign_in_prints_no_session() {
     let cookie = rig.landing("jules");
     let id = cookie.split_once('=').unwrap().1;
     let shown = format!("{:?}", rig.sign_in);
-    assert!(!shown.contains(id) && !shown.contains(crate::USER_TOKEN));
+    assert!(!shown.contains(id) && !shown.contains(crate::HANDLE));
     assert!(shown.contains("http://industry.tehas"), "{shown}");
     let auth = Auth::new(Sites {
         origin: "http://industry.tehas".into(),
     });
     assert!(!format!("{auth:?}").contains("sessions"));
+}
+
+#[test]
+fn a_sign_in_under_way_prints_neither_its_state_nor_its_nonce() {
+    let auth = Auth::new(Sites {
+        origin: "http://industry.tehas".into(),
+    });
+    let start = auth.start("http://industry.tehas", "/", 1_000).unwrap();
+    let shown = format!("{start:?} {start:#?}");
+    assert!(!shown.contains(start.state.expose()), "{shown}");
+    assert!(!shown.contains(&start.nonce), "{shown}");
+    let asked = auth.ask("http://chat.tehas", "/", 1_000).unwrap();
+    let state = asked.url.split("state=").nth(1).unwrap();
+    let shown = format!("{asked:?} {asked:#?}");
+    assert!(!shown.contains(state), "{shown}");
+    assert!(!shown.contains(&asked.nonce), "{shown}");
 }

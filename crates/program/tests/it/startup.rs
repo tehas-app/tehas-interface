@@ -345,3 +345,60 @@ async fn an_origin_that_is_not_its_host_s_is_a_plain_start_failure() {
         assert_eq!(exit_code(&error), 1, "{origin}");
     }
 }
+
+/// Over http a cookie has no mark that keeps it to its site, so a suffix that
+/// another name could set one for stops the start. So does an origin that is
+/// not the one the landing site's gives by the rule for names, which is where
+/// the sign-in sends a person. The line names the origin.
+#[tokio::test]
+async fn origins_that_do_not_agree_are_a_plain_start_failure() {
+    let https = |at: usize, to: &str| {
+        let mut document = super::hello_under("127.0.0.1:1", "https", "");
+        document["origins"][at]["origin"] = json!(to);
+        document
+    };
+    let renamed = |at: usize, host: &str| {
+        let mut document = hello_at(1);
+        document["origins"][at]["host"] = json!(host);
+        document["origins"][at]["origin"] = json!(format!("http://{host}"));
+        document
+    };
+    let mut long = hello_at(1);
+    for origin in long["origins"].as_array_mut().expect("the origins") {
+        let host = format!("{}.org", origin["host"].as_str().expect("a host"));
+        origin["origin"] = json!(format!("http://{host}"));
+        origin["host"] = json!(host);
+    }
+    for (document, named) in [
+        (long, "http://industry.example.org"),
+        (renamed(0, "industry"), "http://industry"),
+        (renamed(0, "front.example"), "http://front.example"),
+        (renamed(1, "talk.example"), "http://talk.example"),
+        (
+            renamed(2, "other-host.example"),
+            "http://other-host.example",
+        ),
+        (renamed(3, "other.example"), "http://other.example"),
+        (
+            renamed(4, "green-view.example.org"),
+            "http://green-view.example.org",
+        ),
+        (
+            https(1, "https://chat.example:8443"),
+            "https://chat.example:8443",
+        ),
+        (
+            https(2, "http://acme-host.example"),
+            "http://acme-host.example",
+        ),
+        (https(3, "https://acme.example:1"), "https://acme.example:1"),
+    ] {
+        let industry = FakeIndustry::new(document).await;
+        let error = run_from(&industry.path, std::future::pending())
+            .await
+            .expect_err("no such origins may stand");
+        assert!(matches!(error, Error::Hello(_)), "{named}: {error}");
+        assert_eq!(exit_code(&error), 1, "{named}");
+        assert!(error.to_string().contains(&format!("{named:?}")), "{error}");
+    }
+}

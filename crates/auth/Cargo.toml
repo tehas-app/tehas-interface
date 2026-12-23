@@ -22,6 +22,7 @@ unstable-routes = [
     "dep:sha2",
     "dep:tehas-interface-routes",
     "dep:tehas-interface-server",
+    "dep:tokio",
     "dep:tower-service",
 ]
 
@@ -37,6 +38,9 @@ serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 tehas-interface-routes = { path = "../routes", features = ["unstable-routes"], optional = true }
 tehas-interface-server = { path = "../server", features = ["unstable-routes"], optional = true }
+# The tasks that outlive a request: a trade whose browser went, and the word to
+# industry that a handle is used no more.
+tokio = { workspace = true, optional = true }
 tower-service = { workspace = true, optional = true }
 
 [dev-dependencies]
@@ -45,7 +49,7 @@ tower-service = { workspace = true, optional = true }
 tehas-interface-auth = { path = ".", features = ["unstable-routes"] }
 # The connector of the door the sessions are tried on.
 hyper-util = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

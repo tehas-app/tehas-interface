@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde_json::{Value, json};
 use sha2::Digest as _;
-use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, callback, form};
+use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, Told, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::views::{Copies, Read};
@@ -222,7 +222,8 @@ struct Provider {
 }
 
 impl Exchange for Provider {
-    fn link(&self, site: &str, state: &str) -> Result<String, String> {
+    async fn link(&self, site: &str, state: &Secret) -> Result<String, String> {
+        let state = state.expose();
         Ok(format!(
             "https://provider.example/sign-in?back={}&state={state}&more=1",
             form(&callback(site))
@@ -242,8 +243,13 @@ impl Exchange for Provider {
         };
         Ok(Person::new(
             login.to_owned(),
-            "made-up-user-token".to_owned(),
+            Secret::new("made-up-handle"),
+            None,
         ))
+    }
+
+    async fn sign_out(&self, _: &Person) -> Told {
+        Told::Done
     }
 }
 
@@ -306,7 +312,6 @@ impl Seated {
                 exchange: Provider::default(),
                 bar: tehas_interface_program::sessions::default_bar(),
                 clock: Arc::new(move || told.load(Ordering::SeqCst)),
-                obeya: None,
             };
             let life = tokio::spawn(async move {
                 run_with_copies(

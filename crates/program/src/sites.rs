@@ -3,7 +3,8 @@
 //! one, site. Caddy has already chosen which address the request came to;
 //! the `Host` is what says which person's site it is for.
 
-use tehas_interface_model::hello::{Hello, OriginSite};
+use tehas_interface_auth::names;
+use tehas_interface_model::hello::{self, Hello, OriginSite};
 
 /// The site a request's `Host` picks. The pages of each come with N3 and
 /// N5; N1 only picks.
@@ -84,6 +85,44 @@ pub(crate) fn is_origin_of(origin: &str, host: &str) -> bool {
     });
     let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'.';
     port_stands && !name.is_empty() && name.bytes().all(plain) && name == host.to_ascii_lowercase()
+}
+
+/// Whether the origins of `hello` are of one landing site, as the sign-in takes
+/// them to be. It makes the chat's, each host site's and each factory's origin
+/// from the landing site's by a rule for names, and it marks its cookies by the
+/// scheme: over http, where they have no mark, only a suffix of one label keeps
+/// another name from setting one. The answer names the first origin that is not
+/// so.
+pub(crate) fn check(hello: &Hello) -> Result<(), String> {
+    let landing = hello
+        .origins
+        .iter()
+        .find(|origin| origin.site == OriginSite::Landing)
+        .ok_or("hello names no landing site")?;
+    for hello::Origin { origin, site, .. } in &hello.origins {
+        let name = origin.strip_prefix("http://");
+        let suffix = name.and_then(|name| name.split_once('.')).map(|(_, s)| s);
+        if name.is_some() && suffix.is_none_or(|s| s.is_empty() || s.contains('.')) {
+            return Err(format!(
+                "hello names origin {origin:?}, which is http and not under a suffix of one label"
+            ));
+        }
+        let made = match site {
+            OriginSite::Landing => names::dashboard_origin(&landing.origin, names::INDUSTRY_NAME),
+            OriginSite::Chat => names::dashboard_origin(&landing.origin, names::CHAT_NAME),
+            OriginSite::Host { factory } => names::host_origin(&landing.origin, factory),
+            OriginSite::Factory { factory } => names::dashboard_origin(&landing.origin, factory),
+            OriginSite::AnnexView { .. } => continue,
+        };
+        if made.as_ref() != Some(origin) {
+            return Err(format!(
+                "hello names origin {origin:?}, which is not the one its landing site {:?} gives: {}",
+                landing.origin,
+                made.as_deref().unwrap_or("none"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The host as it matches: lowercase, and with the port left out.

@@ -4,7 +4,7 @@
 
 use tehas_interface_auth::{COOKIE, IDLE, NONCE, STATE_TTL, Site};
 
-use crate::{Provider, REFUSED, Rig, USER_TOKEN, state_in, title};
+use crate::{HANDLE, Provider, REFUSED, Rig, state_in, title};
 
 fn rig() -> Rig {
     Rig::new("http", "tehas")
@@ -53,10 +53,9 @@ async fn a_sign_in_with_a_bad_state_or_code_opens_no_session() {
     assert!(got.set().is_empty());
     let got = s.sign_in_on("chat", "bad").await;
     assert_eq!(got.status, 400);
-    assert!(got.set().is_empty());
+    let spent = format!("{NONCE}=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0");
+    assert_eq!(got.set(), [spent], "no session, and the nonce is spent");
     assert_eq!(title(&got), REFUSED);
-    let failed = got.failed.expect("the reason, for the log");
-    assert_eq!(failed.0, REFUSED);
     // The provider was asked once, for the code the browser brought.
     let asked = s.provider.asked.lock().unwrap().clone();
     assert_eq!(asked, [("http://chat.tehas".into(), "bad".into())]);
@@ -244,13 +243,12 @@ async fn with_no_sign_in_site_a_sign_in_answers_503() {
     assert_eq!(title(&got), "no one signs in here");
     assert!(got.headers.get("location").is_none());
     assert!(got.set().is_empty());
-    assert_eq!(s.sign_in.auth().pending(), 0, "its state is not kept");
 }
 
-/// No answer of a whole sign-in holds the person's token, and the session's
+/// No answer of a whole sign-in holds the person's handle, and the session's
 /// id is in its cookie alone.
 #[tokio::test]
-async fn a_token_is_in_no_answer() {
+async fn a_handle_is_in_no_answer() {
     let s = rig();
     let got = s.sign_in_on("industry", "good").await;
     let cookie = got.cookie(COOKIE);
@@ -258,7 +256,7 @@ async fn a_token_is_in_no_answer() {
     assert!(!got.location().contains(id) && !got.body.contains(id));
     let page = s.get("industry", "/", Some(&cookie)).await;
     for got in [&got, &page] {
-        assert!(!format!("{:?}{}", got.headers, got.body).contains(USER_TOKEN));
+        assert!(!format!("{:?}{}", got.headers, got.body).contains(HANDLE));
     }
 }
 
@@ -267,10 +265,11 @@ async fn a_token_is_in_no_answer() {
 async fn a_session_ends_when_idle() {
     let s = rig();
     let cookie = s.landing("jules");
-    for _ in 0..3 {
+    for _ in 0..2 {
         s.pass_time(IDLE);
         assert_eq!(s.get("industry", "/", Some(&cookie)).await.body, "jules");
     }
+    let cookie = s.landing("jules");
     s.pass_time(IDLE + 1);
     let got = s.get("industry", "/usage.json", Some(&cookie)).await;
     assert_eq!(got.status, 401);

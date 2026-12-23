@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde_json::Value;
-use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, callback, form};
+use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, Told, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::{Error, run_with};
@@ -27,9 +27,9 @@ use super::{Answer as Line, free_port, hello, wait_for};
 
 /// The time the clock keeps, until a test moves it.
 const NOW: i64 = 1_800_000_000;
-/// The token the fake provider gives everyone. It never reaches an
+/// The handle the fake provider gives everyone. It never reaches an
 /// answer: the crate keeps it in the session alone.
-const USER_TOKEN: &str = "made-up-user-token";
+const HANDLE: &str = "made-up-handle";
 /// The sentence the fake provider refuses a bad code with. It is the
 /// person's word, shown as it is (the crate's rule for refusals).
 const REFUSED: &str = "the provider refused the sign-in";
@@ -51,7 +51,8 @@ impl Provider {
 }
 
 impl Exchange for Provider {
-    fn link(&self, site: &str, state: &str) -> Result<String, String> {
+    async fn link(&self, site: &str, state: &Secret) -> Result<String, String> {
+        let state = state.expose();
         Ok(format!(
             "https://provider.example/sign-in?back={}&state={state}&more=1",
             form(&callback(site))
@@ -69,7 +70,11 @@ impl Exchange for Provider {
             "again" => "person-2",
             _ => return Err(REFUSED.to_owned()),
         };
-        Ok(Person::new(login.to_owned(), USER_TOKEN.to_owned()))
+        Ok(Person::new(login.to_owned(), Secret::new(HANDLE), None))
+    }
+
+    async fn sign_out(&self, _: &Person) -> Told {
+        Told::Done
     }
 }
 
@@ -113,7 +118,6 @@ impl Seated {
                 exchange: provider.clone(),
                 bar: tehas_interface_program::sessions::default_bar(),
                 clock: Arc::new(move || told.load(Ordering::SeqCst)),
-                obeya: None,
             };
             let life = tokio::spawn(async move {
                 run_with(
@@ -146,44 +150,8 @@ impl Seated {
     /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
     /// closed at the answer.
     async fn ask(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
-        let mut stream = TcpStream::connect(("127.0.0.1", self.port))
-            .await
-            .expect("no people's listener");
-        let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n").into_bytes();
-        for (name, value) in with {
-            request.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
-        }
-        request.extend_from_slice(b"Connection: close\r\n\r\n");
-        stream.write_all(&request).await.expect("no write");
-        let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).await.expect("no read");
-        let at = bytes
-            .windows(4)
-            .position(|w| w == b"\r\n\r\n")
-            .expect("no end of headers");
-        let head = String::from_utf8_lossy(&bytes[..at]).into_owned();
-        let body = String::from_utf8_lossy(&bytes[at + 4..]).into_owned();
-        let status: u16 = head
-            .split_whitespace()
-            .nth(1)
-            .expect("no status line")
-            .parse()
-            .expect("no status code");
-        let headers = head
-            .lines()
-            .skip(1)
-            .filter_map(|line| {
-                let (name, value) = line.split_once(':')?;
-                Some((name.trim().to_ascii_lowercase(), value.trim().to_owned()))
-            })
-            .collect();
-        Got {
-            status,
-            headers,
-            body,
-        }
+        ask(self.port, host, method, path, with).await
     }
-
     async fn get(&self, host: &str, path: &str, with: &[(&str, &str)]) -> Got {
         self.ask(host, "GET", path, with).await
     }
@@ -226,16 +194,58 @@ impl Seated {
     }
 }
 
+/// One request as Caddy writes it: raw HTTP/1.1, the named headers,
+/// closed at the answer.
+pub async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("no people's listener");
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n").into_bytes();
+    for (name, value) in with {
+        request.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+    }
+    request.extend_from_slice(b"Connection: close\r\n\r\n");
+    stream.write_all(&request).await.expect("no write");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).await.expect("no read");
+    let at = bytes
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("no end of headers");
+    let head = String::from_utf8_lossy(&bytes[..at]).into_owned();
+    let body = String::from_utf8_lossy(&bytes[at + 4..]).into_owned();
+    let status: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .expect("no status line")
+        .parse()
+        .expect("no status code");
+    let headers = head
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            Some((name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+        })
+        .collect();
+    Got {
+        status,
+        headers,
+        body,
+    }
+}
+
 /// One answer of the listener: the status, every header in its order,
 /// and the body as text.
-struct Got {
-    status: u16,
+#[derive(Debug)]
+pub struct Got {
+    pub status: u16,
     headers: Vec<(String, String)>,
-    body: String,
+    pub body: String,
 }
 
 impl Got {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
@@ -254,17 +264,22 @@ impl Got {
     /// The cookie `name` it sets, as a whole pair. No cookie that names
     /// itself empty: an ended session is a cleared one, and a test that
     /// wants the pair wants a live one.
-    fn cookie(&self, name: &str) -> String {
+    ///
+    /// On https the name has the `__Host-` prefix.
+    pub fn cookie(&self, name: &str) -> String {
         let set = self.set();
         set.iter()
             .filter_map(|c| c.split(';').next())
-            .find(|pair| pair.starts_with(&format!("{name}=")) && !pair.ends_with('='))
+            .find(|pair| {
+                let plain = pair.strip_prefix("__Host-").unwrap_or(pair);
+                plain.starts_with(&format!("{name}=")) && !pair.ends_with('=')
+            })
             .unwrap_or_else(|| panic!("no live {name} in {set:?}"))
             .to_owned()
     }
 
     /// Whether it set a live cookie under `name` at all.
-    fn sets_cookie(&self, name: &str) -> bool {
+    pub fn sets_cookie(&self, name: &str) -> bool {
         self.set()
             .iter()
             .filter_map(|c| c.split(';').next())
@@ -282,7 +297,7 @@ impl Got {
 }
 
 /// The state in a sign-in or hand-off address.
-fn state_in(url: &str) -> String {
+pub fn state_in(url: &str) -> String {
     let rest = url.split("state=").nth(1).expect("a state");
     rest.split('&').next().expect("a state end").to_owned()
 }
@@ -291,7 +306,7 @@ fn state_in(url: &str) -> String {
 /// word: the one problem shape, the title as it was written. The type
 /// of the crate's refusals names industry on purpose (the 2.x contract
 /// keeps them), so it is not held to the program's own prefix.
-fn hold_refusal(got: &Got, status: u16, title: &str) {
+pub fn hold_refusal(got: &Got, status: u16, title: &str) {
     assert_eq!(got.status, status, "wrong status: {}", got.body);
     assert_eq!(
         got.header("content-type"),
@@ -812,8 +827,8 @@ async fn only_the_exact_signed_out_ends_a_riding_login() {
 
 /// The sign-in and the redirects go by the whole origins of `hello`: with
 /// http and a port, the port is in each address and no cookie is `Secure`;
-/// with https and none, each cookie is, and a host site's has the
-/// `__Host-` prefix. Industry's own rule, by the scheme alone.
+/// with https and none, each cookie is, and has the `__Host-` prefix on
+/// every site. Industry's own rule, by the scheme alone.
 #[tokio::test]
 async fn the_sign_in_goes_by_the_whole_origin() {
     for (scheme, at) in [("http", ":8490"), ("https", "")] {
@@ -823,7 +838,7 @@ async fn the_sign_in_goes_by_the_whole_origin() {
         let marked = |got: &Got| {
             let set = got.header("set-cookie").expect("a cookie");
             assert_eq!(set.contains("; Secure"), secure, "{set}");
-            set.to_owned()
+            assert_eq!(set.starts_with("__Host-"), secure, "{set}");
         };
         let (landing, chat, host) = (
             format!("industry.example{at}"),
@@ -836,10 +851,9 @@ async fn the_sign_in_goes_by_the_whole_origin() {
         let to = got.header("location").unwrap_or_default();
         assert!(to.contains(&format!("back={back}&")), "{to}");
         let one = seated.sign_in(&landing, "good").await;
-        for (site, prefixed) in [(&chat, false), (&host, secure)] {
+        for site in [&chat, &host] {
             let got = seated.get(site, "/room", &[]).await;
-            let set = marked(&got);
-            assert_eq!(set.starts_with("__Host-"), prefixed, "{site}: {set}");
+            marked(&got);
             let to = got.header("location").unwrap_or_default().to_owned();
             assert!(
                 to.starts_with(&format!("{scheme}://{landing}/auth/pass?")),
@@ -914,19 +928,19 @@ async fn a_401_longer_than_the_head_cap_rides_back_whole() {
     seated.stop().await;
 }
 
-/// The provider's token is the session's private word: the crate keeps
+/// The person's handle is the session's private word: the crate keeps
 /// it in its table alone (the design's 3.2), so no answer the person
-/// reads ever speaks it, in a body or in a header, and no call to
-/// industry ever carries it either. A whole sign-in, a signed-in page,
+/// reads ever speaks it, in a body or in a header, and no public
+/// call it passes on carries it either. A whole sign-in, a signed-in page,
 /// a riding public call and a sign-out, held to that word by word.
 #[tokio::test]
-async fn the_provider_token_never_rides_on_an_answer() {
+async fn the_person_s_handle_never_rides_on_an_answer() {
     let seated = Seated::start().await;
     let got = seated
         .get("industry.example", "/auth/signin?back=%2F", &[])
         .await;
     assert_eq!(got.status, 303, "the button redirects: {}", got.body);
-    says_no_token(&got);
+    says_no_handle(&got);
     let state = state_in(got.header("location").unwrap_or_default());
     let nonce = got.cookie(NONCE);
     let got = seated
@@ -937,12 +951,12 @@ async fn the_provider_token_never_rides_on_an_answer() {
         )
         .await;
     assert_eq!(got.status, 303, "the sign-in opens: {}", got.body);
-    says_no_token(&got);
+    says_no_handle(&got);
     let cookie = got.cookie(COOKIE);
     let got = seated
         .get("industry.example", "/", &[("cookie", &cookie)])
         .await;
-    says_no_token(&got);
+    says_no_handle(&got);
     seated.fake.record(
         "GET",
         "/v1/public/host/token.json",
@@ -956,7 +970,7 @@ async fn the_provider_token_never_rides_on_an_answer() {
         )
         .await;
     assert_eq!(got.status, 200, "the call rides: {}", got.body);
-    says_no_token(&got);
+    says_no_handle(&got);
     let got = seated
         .ask(
             "industry.example",
@@ -966,10 +980,10 @@ async fn the_provider_token_never_rides_on_an_answer() {
         )
         .await;
     assert_eq!(got.status, 303, "sign-out redirects home: {}", got.body);
-    says_no_token(&got);
+    says_no_handle(&got);
     // Industry never got the word either: no header and no body of any
     // call it recorded carries it.
-    let needle = USER_TOKEN.as_bytes();
+    let needle = HANDLE.as_bytes();
     for seen in seated.fake.requests() {
         assert!(
             !seen
@@ -977,13 +991,13 @@ async fn the_provider_token_never_rides_on_an_answer() {
                 .as_ref()
                 .windows(needle.len())
                 .any(|w| w == needle),
-            "the token reached industry on a call body of {}",
+            "the handle reached industry on a call body of {}",
             seen.path
         );
         for (name, value) in &seen.headers {
             assert!(
                 !value.windows(needle.len()).any(|w| w == needle),
-                "the token reached industry on a {} of {}",
+                "the handle reached industry on a {} of {}",
                 name,
                 seen.path
             );
@@ -1015,20 +1029,20 @@ async fn a_view_site_that_holds_no_session_answers_the_crate_404() {
     seated.stop().await;
 }
 
-/// No part of an answer speaks the provider's token, in a body or in a
+/// No part of an answer speaks the person's handle, in a body or in a
 /// header: the crate keeps it in the session table alone, and the
-/// person's calls carry the session's own cookie, never the credential
+/// browser holds the session's own cookie, never the handle
 /// (the design's 3.2).
-fn says_no_token(got: &Got) {
+fn says_no_handle(got: &Got) {
     assert!(
-        !got.body.contains(USER_TOKEN),
-        "the token rides on a body: {}",
+        !got.body.contains(HANDLE),
+        "the handle rides on a body: {}",
         got.body
     );
     for (name, value) in &got.headers {
         assert!(
-            !value.contains(USER_TOKEN),
-            "the token rides on a {name}: {value}"
+            !value.contains(HANDLE),
+            "the handle rides on a {name}: {value}"
         );
     }
 }

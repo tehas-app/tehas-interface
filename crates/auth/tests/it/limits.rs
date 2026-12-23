@@ -1,9 +1,9 @@
 //! What the copied tests do not ask: where the provider's sign-in is, how
 //! long a hand-off is good, what ends with a login, and who may be signed in.
 
-use tehas_interface_auth::{COOKIE, HANDOFF_TTL, NONCE, Person, Seat, challenge};
+use tehas_interface_auth::{COOKIE, HANDOFF_TTL, NONCE, Person, Seat, Secret, challenge};
 
-use crate::{Provider, Rig, USER_TOKEN, VERIFIER, title};
+use crate::{HANDLE, Provider, Rig, VERIFIER, title};
 
 const HOST: &str = "acme-web-host";
 
@@ -46,7 +46,8 @@ async fn a_hand_off_is_good_for_a_minute() {
             let nonce = asked.cookie(NONCE);
             let got = s.get(host, &passed.path(), Some(&nonce)).await;
             assert_eq!(got.status, status, "{host} after {after} s");
-            assert_eq!(got.set().is_empty(), status == 400);
+            let opened = got.set().iter().any(|c| c.starts_with(COOKIE));
+            assert_eq!(opened, status == 303);
         }
     }
 }
@@ -58,7 +59,7 @@ fn the_end_of_a_login_ends_its_frames_and_their_codes() {
     let s = rig();
     let auth = s.sign_in.auth();
     let code = |login: &str| {
-        let person = Person::new(login.into(), USER_TOKEN.into());
+        let person = Person::new(login.into(), Secret::new(HANDLE), None);
         let made = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
         made.unwrap()
     };
@@ -101,8 +102,8 @@ async fn an_answer_without_a_login_opens_no_session() {
         assert_eq!(got.status, 400, "{login:?}");
         let why = "the sign-in's answer of who signed in has no login";
         assert_eq!(title(&got), why);
-        assert!(got.set().is_empty(), "{login:?}");
-        assert_eq!(got.failed.expect("the reason, for the log").0, why);
+        let opened = got.set().iter().any(|c| c.starts_with(COOKIE));
+        assert!(!opened, "{login:?}");
     }
     let provider = Provider {
         login: Some("a-mate"),

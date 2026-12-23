@@ -69,6 +69,8 @@ sha2 = { workspace = true }
 # `ui.sock`, which records every public call and answers what it is
 # shown.
 flate2 = { workspace = true }
+# The time a sweep waits for is the tests' own.
+tokio = { workspace = true, features = ["test-util"] }
 tehas-interface-fake-industry = { path = "../fake-industry", features = ["unstable-routes"] }
 
 [lints]

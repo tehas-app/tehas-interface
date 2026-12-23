@@ -72,7 +72,7 @@ struct Bench {
     reached: Arc<AtomicUsize>,
 }
 
-fn sessions(rig: &Rig, reads: &Arc<Mutex<Reads>>) -> SiteSessions<Provider, Read> {
+pub(crate) fn sessions(rig: &Rig, reads: &Arc<Mutex<Reads>>) -> SiteSessions<Provider, Read> {
     let readers = Read(Arc::clone(reads));
     let given = given(rig.origin("industry"));
     SiteSessions::new(Arc::clone(&rig.sign_in), SITE, readers, &given).unwrap()
@@ -226,7 +226,7 @@ async fn to_ask_whether_a_session_is_live_is_no_use_of_it() {
     assert!(s.signed_in(&cookie).await.unwrap().is_some());
     rig.pass_time(IDLE);
     assert!(s.live(&session));
-    rig.sign_in.auth().end_login("jules");
+    rig.sign_in.end_login("jules");
     assert!(!s.live(&session), "a session that was ended");
 }
 
@@ -248,11 +248,19 @@ async fn a_session_is_of_its_site_and_is_never_printed() {
         .unwrap();
     let shown = format!("{session:?}");
     let id = cookie.split_once('=').unwrap().1;
-    assert!(!shown.contains(id) && !shown.contains(crate::USER_TOKEN));
+    assert!(!shown.contains(id) && !shown.contains(crate::HANDLE));
     assert!(shown.contains("jules"), "{shown}");
-    // The landing site's cookie is none of a host site's.
-    let host = on(Site::Host(FACTORY.to_owned()), "acme-web-host").unwrap();
-    assert!(host.signed_in(&sent).await.unwrap().is_none());
+    // A cookie without the prefix, as another name could set it, is no
+    // session on any site.
+    let plain = headers(&format!("{COOKIE}={id}"));
+    for (site, first) in [
+        (SITE, "industry"),
+        (Site::Chat, "chat"),
+        (Site::Host(FACTORY.to_owned()), "acme-web-host"),
+    ] {
+        let on = on(site, first).unwrap();
+        assert!(on.signed_in(&plain).await.unwrap().is_none(), "{first}");
+    }
     // The sessions are of the origin the server crate's site has, and of a
     // site that holds any.
     for (site, first) in [

@@ -43,6 +43,7 @@ use bytes::Bytes;
 use hyper::body::Frame;
 use tokio::sync::mpsc;
 
+use tehas_interface_auth::Session;
 use tehas_interface_inside::{Call, Error as InsideError, Live, UsageRead};
 use tehas_interface_model::activity::Kept as ActivityKept;
 use tehas_interface_model::usage::{Book, LiveLine, Usage};
@@ -62,6 +63,10 @@ use crate::serve::State;
 /// How long a live stream may go without a line of the gate before the
 /// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
 const STREAM_TICK: Duration = Duration::from_secs(15);
+
+/// How often a live stream asks whether its session still lives, as the door
+/// of the server crate asks it.
+const STREAM_CHECK: Duration = Duration::from_secs(5);
 
 /// A page: no script, style, connection or form target but the site's
 /// own, and no frame (industry's `POLICY`, copied whole).
@@ -122,7 +127,7 @@ impl Tables {
 pub(crate) async fn dispatch(
     state: &Arc<State>,
     site: &crate::sites::Site,
-    person: Option<String>,
+    session: Option<Session>,
     // Whole, not by reference: an answer of a person's call that says the
     // credential is gone ends the login and asks the gate again with the
     // cookies as they came, and axum's body is not `Sync` — the request
@@ -165,15 +170,15 @@ pub(crate) async fn dispatch(
         .get("last-event-id")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let login = person;
+    let login = session.as_ref().map(|s| s.person.login.clone());
     let answer = match handler {
         Handler::Landing => landing(state, &path, login.as_deref(), &host).await,
         Handler::Room => room(state, &path, login.as_deref()).await,
         Handler::UsageJson => usage_json(state).await,
-        Handler::LandingLive => live_stream(state, None, last_event_id).await,
+        Handler::LandingLive => live_stream(state, None, last_event_id, session).await,
         Handler::FactoryPage => factory_page(state, &path, login.as_deref(), binds).await,
         Handler::FactoryUsage => factory_usage(state, binds).await,
-        Handler::FactoryLive => factory_live(state, last_event_id, binds).await,
+        Handler::FactoryLive => factory_live(state, last_event_id, binds, session).await,
         // `landed` filtered every other handler out above.
         _ => unreachable!("only the unit's seven handlers reach here"),
     };
@@ -353,6 +358,7 @@ async fn live_stream(
     state: &Arc<State>,
     factory: Option<String>,
     last_event_id: Option<String>,
+    session: Option<Session>,
 ) -> Result<Response, InsideError> {
     let call = Call::none();
     let live = state
@@ -363,7 +369,14 @@ async fn live_stream(
     // alone.
     let numbers = ok(state.inside.usage(&call).await)?.map(|read| read.usage);
     let (tx, rx) = mpsc::channel(4);
-    tokio::spawn(live_task(Arc::clone(state), factory, live, tx, numbers));
+    tokio::spawn(live_task(
+        Arc::clone(state),
+        factory,
+        live,
+        tx,
+        numbers,
+        session,
+    ));
     let mut answer = Response::new(Body::new(Sse(rx)));
     let h = answer.headers_mut();
     h.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
@@ -378,6 +391,7 @@ async fn factory_live(
     state: &Arc<State>,
     last_event_id: Option<String>,
     binds: Vec<String>,
+    session: Option<Session>,
 ) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found());
@@ -386,13 +400,13 @@ async fn factory_live(
     if !known.factories.contains(&name) {
         return Ok(not_found());
     }
-    live_stream(state, Some(name), last_event_id).await
+    live_stream(state, Some(name), last_event_id, session).await
 }
 
 /// The stream's task, industry's own shape: the first block at once, then
 /// one per line of the gate, a comment per quiet tick, and an end when
-/// the window goes or the stream does. A slow page skips a second rather
-/// than holding the rest. The numbers are the read the stream holds: the
+/// the window goes, the stream does or the session. A slow page skips a second
+/// rather than holding the rest. The numbers are the read the stream holds: the
 /// usage read at the open and again at every keep, and the last line of
 /// the gate that read.
 async fn live_task(
@@ -401,7 +415,18 @@ async fn live_task(
     mut live: Live,
     tx: mpsc::Sender<Bytes>,
     mut numbers: Option<Usage>,
+    session: Option<Session>,
 ) {
+    // The stream ends with the session it was opened in, and has nothing to
+    // say when that ended before it began. Without the sign-in, as in a test
+    // of the pages alone, nobody has a session.
+    let over = || {
+        let seats = state.seats.as_ref();
+        seats.is_some_and(|seats| !session.as_ref().is_some_and(|s| seats.alive(s)))
+    };
+    if over() {
+        return;
+    }
     let call = Call::none();
     let mut held: Option<LiveLine> = None;
     let send = |tx: &mpsc::Sender<Bytes>, block: Option<(String, String)>| {
@@ -426,10 +451,19 @@ async fn live_task(
     {
         return;
     }
+    let mut check = tokio::time::interval(STREAM_CHECK);
+    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut quiet_until = tokio::time::Instant::now() + STREAM_TICK;
     loop {
         let block = tokio::select! {
             () = tx.closed() => return,
-            r = tokio::time::timeout(STREAM_TICK, live.next()) => match r {
+            _ = check.tick() => {
+                if over() {
+                    return;
+                }
+                continue;
+            }
+            r = tokio::time::timeout_at(quiet_until, live.next()) => match r {
                 // A tick with no line: the keep comment, and the numbers
                 // fresh again for the second the next line brings. A
                 // refresh that fails keeps the last read, as the board
@@ -452,11 +486,12 @@ async fn live_task(
                 }
             },
         };
+        quiet_until = tokio::time::Instant::now() + STREAM_TICK;
         // A slow page skips a second rather than holding the rest.
         if tx.capacity() == 0 {
             continue;
         }
-        if !send(&tx, block).await {
+        if over() || !send(&tx, block).await {
             return;
         }
     }

@@ -1,0 +1,351 @@
+//! How a session ends, what ends with it, and that industry hears of each
+//! handle that is used no more.
+
+use std::sync::Arc;
+
+use tehas_interface_auth::{COOKIE, IDLE, NONCE, Reads, SESSION_MAX, Seat, Session, challenge};
+use tokio::sync::Semaphore;
+
+use crate::{HANDLE, Provider, Rig, VERIFIER, title};
+
+const HOST: &str = "acme-web-host";
+
+fn rig() -> Rig {
+    Rig::new("http", "tehas")
+}
+
+/// A hand-off to `host` that is waiting to be taken: the take's path and the
+/// browser's nonce.
+async fn handed(s: &Rig, host: &str, landing: &str) -> (String, String) {
+    let asked = s.get(host, "/ticket/1", None).await;
+    let passed = s.get("industry", &asked.path(), Some(landing)).await;
+    assert_eq!(passed.status, 303, "{}", passed.body);
+    (passed.path(), asked.cookie(NONCE))
+}
+
+/// The session of `host` from `landing`.
+async fn session_on(s: &Rig, host: &str, landing: &str) -> String {
+    let (take, nonce) = handed(s, host, landing).await;
+    s.get(host, &take, Some(&nonce)).await.cookie(COOKIE)
+}
+
+async fn sign_out(s: &Rig, host: &str, cookie: &str) {
+    let origin = s.origin(host);
+    let with = [("cookie", cookie), ("origin", origin.as_str())];
+    let got = s.on(host, "POST", "/auth/signout", &with).await;
+    assert_eq!(got.status, 303);
+}
+
+async fn is_in(s: &Rig, host: &str, cookie: &str) -> bool {
+    s.get(host, "/api/x", Some(cookie)).await.status == 200
+}
+
+/// A sign-out, on whichever site, ends the hand-offs of its sign-in that no
+/// site has taken yet, and no other person's.
+#[tokio::test]
+async fn a_hand_off_ends_with_the_sign_out() {
+    for from in ["industry", "chat"] {
+        for host in ["chat", HOST] {
+            let s = rig();
+            let landing = s.landing("jules");
+            let mate = s.landing_as("mate", "h-2");
+            let (take, nonce) = handed(&s, host, &landing).await;
+            let theirs = handed(&s, host, &mate).await;
+            let out = match from {
+                "chat" => session_on(&s, "chat", &landing).await,
+                _ => landing.clone(),
+            };
+            sign_out(&s, from, &out).await;
+            let got = s.get(host, &take, Some(&nonce)).await;
+            assert_eq!(got.status, 400, "{from} {host}");
+            assert!(!got.set().iter().any(|c| c.starts_with(COOKIE)));
+            let got = s.get(host, &theirs.0, Some(&theirs.1)).await;
+            assert_eq!(got.status, 303, "the other person's");
+        }
+    }
+}
+
+/// So does the end of a login, however its case is written.
+#[tokio::test]
+async fn a_hand_off_ends_with_the_login() {
+    for host in ["chat", HOST] {
+        let s = rig();
+        let (landing, mate) = (s.landing("jules"), s.landing_as("mate", "h-2"));
+        let (take, nonce) = handed(&s, host, &landing).await;
+        let theirs = handed(&s, host, &mate).await;
+        s.sign_in.end_login("Jules");
+        assert!(!is_in(&s, "industry", &landing).await);
+        // Signed in again, the person's old hand-off stays dead.
+        s.landing_as("jules", "h-3");
+        let got = s.get(host, &take, Some(&nonce)).await;
+        assert_eq!(got.status, 400, "{host}");
+        assert!(!got.set().iter().any(|c| c.starts_with(COOKIE)));
+        let got = s.get(host, &theirs.0, Some(&theirs.1)).await;
+        assert_eq!(got.status, 303, "{host}");
+    }
+}
+
+/// The end of the sign-in at the provider ends every session of it, a
+/// handed-on one and a frame's too, when it comes before the day is over. A
+/// hand-off under way opens nothing after it.
+#[tokio::test]
+async fn a_session_ends_with_the_sign_in_at_the_provider() {
+    let (start, hour) = (rig().now(), 3600);
+    let provider = Provider {
+        ends_at: Some(start + hour),
+        ..Provider::default()
+    };
+    let s = Rig::with("http", "tehas", provider, None);
+    let landing = s.sign_in_on("industry", "good").await.cookie(COOKIE);
+    let chat = session_on(&s, "chat", &landing).await;
+    let host = session_on(&s, HOST, &landing).await;
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("cookie", chat.parse().unwrap());
+    let open = s
+        .sign_in
+        .session(&tehas_interface_auth::Site::Chat, &headers);
+    let open = open.unwrap();
+    let auth = s.sign_in.auth();
+    let person = auth.person(Some(&landing), s.now()).unwrap();
+    let code = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
+    let frame = auth.frame_take(Seat::Obeya, &code.unwrap(), VERIFIER, s.now());
+    let frame = frame.unwrap();
+    s.pass_time(hour - 1);
+    let (take, nonce) = handed(&s, "chat", &landing).await;
+    for (site, cookie) in [("industry", &landing), ("chat", &chat), (HOST, &host)] {
+        assert!(is_in(&s, site, cookie).await, "{site}");
+    }
+    assert!(s.sign_in.alive(&open) && auth.frame_alive(Seat::Obeya, &frame, s.now()));
+    s.pass_time(1);
+    assert!(!s.sign_in.alive(&open) && !auth.frame_alive(Seat::Obeya, &frame, s.now()));
+    assert_eq!(s.get("chat", &take, Some(&nonce)).await.status, 400);
+    for (site, cookie) in [("industry", &landing), ("chat", &chat), (HOST, &host)] {
+        assert!(!is_in(&s, site, cookie).await, "{site}");
+    }
+    assert_eq!(s.told().await, [HANDLE]);
+}
+
+/// An end that has passed already signs nobody in, and one that is far off
+/// makes no session longer.
+#[tokio::test]
+async fn an_end_that_has_passed_is_a_failed_sign_in() {
+    let start = rig().now();
+    let with = |end| {
+        let provider = Provider {
+            ends_at: Some(end),
+            ..Provider::default()
+        };
+        Rig::with("http", "tehas", provider, None)
+    };
+    for end in [start, start - 1, 0, i64::MIN] {
+        let s = with(end);
+        let got = s.sign_in_on("industry", "good").await;
+        assert_eq!(got.status, 400, "{end}");
+        assert_eq!(title(&got), "the sign-in is over at the provider already");
+        assert!(!got.set().iter().any(|c| c.starts_with(COOKIE)));
+        assert_eq!(s.told().await, [HANDLE]);
+    }
+    let s = with(i64::MAX);
+    let cookie = s.sign_in_on("industry", "good").await.cookie(COOKIE);
+    s.pass_time(IDLE);
+    assert!(is_in(&s, "industry", &cookie).await);
+    s.pass_time(IDLE + 1);
+    assert!(!is_in(&s, "industry", &cookie).await);
+}
+
+/// And with the session it comes from/// And with the session it comes from, when that is past its time.
+#[tokio::test]
+async fn a_hand_off_ends_with_its_session_s_time() {
+    let s = rig();
+    let landing = s.landing("jules");
+    s.pass_time(IDLE);
+    let _ = s.get("industry", "/", Some(&landing)).await;
+    s.pass_time(IDLE);
+    let (take, nonce) = handed(&s, "chat", &landing).await;
+    s.pass_time(1);
+    assert_eq!(s.get("chat", &take, Some(&nonce)).await.status, 400);
+}
+
+/// A session ends [`SESSION_MAX`] after its sign-in however much it is used,
+/// and one handed to another site with it.
+#[tokio::test]
+async fn a_session_ends_a_day_after_its_sign_in() {
+    assert_eq!(SESSION_MAX, 24 * 3600);
+    let s = rig();
+    let landing = s.landing("jules");
+    s.pass_time(SESSION_MAX / 2);
+    let chat = session_on(&s, "chat", &landing).await;
+    for _ in 0..12 {
+        assert!(is_in(&s, "industry", &landing).await);
+        assert!(is_in(&s, "chat", &chat).await);
+        s.pass_time(SESSION_MAX / 24);
+    }
+    assert!(is_in(&s, "industry", &landing).await);
+    assert!(is_in(&s, "chat", &chat).await);
+    assert!(s.told().await.is_empty());
+    s.pass_time(1);
+    assert!(!is_in(&s, "chat", &chat).await);
+    assert!(!is_in(&s, "industry", &landing).await);
+    assert_eq!(s.told().await, [HANDLE], "industry hears of it once");
+}
+
+/// A frame's session ends with the sign-in it came from.
+#[test]
+fn a_frame_session_ends_a_day_after_the_sign_in() {
+    let s = rig();
+    let auth = s.sign_in.auth();
+    let cookie = s.landing("jules");
+    s.pass_time(IDLE);
+    let person = auth.person(Some(&cookie), s.now()).unwrap();
+    let code = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
+    let id = auth.frame_take(Seat::Obeya, &code.unwrap(), VERIFIER, s.now());
+    let id = id.unwrap();
+    s.pass_time(IDLE);
+    assert!(auth.frame_person(Seat::Obeya, &id, s.now()).is_some());
+    s.pass_time(1);
+    assert!(!auth.frame_alive(Seat::Obeya, &id, s.now()));
+    assert!(auth.frame_person(Seat::Obeya, &id, s.now()).is_none());
+}
+
+/// An open stream that asks learns that the day is over, and industry too.
+#[tokio::test]
+async fn an_open_stream_ends_with_the_day() {
+    let s = rig();
+    let cookie = s.landing("jules");
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("cookie", cookie.parse().unwrap());
+    let site = tehas_interface_auth::Site::Industry;
+    s.pass_time(IDLE);
+    let session: Session = s.sign_in.session(&site, &headers).unwrap();
+    s.pass_time(IDLE);
+    assert!(s.sign_in.alive(&session));
+    s.pass_time(1);
+    assert!(!s.sign_in.alive(&session));
+    assert_eq!(s.told().await, [HANDLE]);
+}
+
+/// A sign-out tells industry of the one handle all its sessions had, and only
+/// of that. Another browser of the login stays signed in.
+#[tokio::test]
+async fn industry_hears_of_a_sign_out_once() {
+    let s = rig();
+    let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
+    let chat = session_on(&s, "chat", &one).await;
+    sign_out(&s, "chat", &chat).await;
+    assert_eq!(s.told().await, ["h-1"]);
+    assert!(!is_in(&s, "industry", &one).await);
+    assert!(is_in(&s, "industry", &two).await);
+    // The cookie of a session that is over signs nobody out.
+    sign_out(&s, "chat", &chat).await;
+    assert_eq!(s.told().await, ["h-1"]);
+}
+
+/// The end of a login tells industry of every handle the login had.
+#[tokio::test]
+async fn industry_hears_of_each_handle_of_a_login_that_ends() {
+    let s = rig();
+    let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("Jules", "h-2"));
+    let mate = s.landing_as("mate", "h-3");
+    s.sign_in.end_login("jules");
+    let mut told = s.told().await;
+    told.sort();
+    assert_eq!(told, ["h-1", "h-2"]);
+    assert!(!is_in(&s, "industry", &one).await);
+    assert!(!is_in(&s, "industry", &two).await);
+    assert!(is_in(&s, "industry", &mate).await);
+}
+
+/// When industry answers a sign-out with the login's end, the login's other
+/// sessions end too, and each handle is told of once.
+#[tokio::test]
+async fn a_sign_out_may_learn_that_the_login_is_over() {
+    let provider = Provider {
+        gone: true,
+        ..Provider::default()
+    };
+    let s = Rig::with("http", "tehas", provider, None);
+    let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
+    let mate = s.landing_as("mate", "h-3");
+    sign_out(&s, "industry", &one).await;
+    assert_eq!(s.told().await, ["h-1", "h-2"]);
+    assert!(!is_in(&s, "industry", &two).await);
+    assert!(is_in(&s, "industry", &mate).await);
+}
+
+/// A session nobody comes back with is found by the sweep.
+#[tokio::test]
+async fn a_sweep_ends_what_is_past_its_time_and_tells_industry() {
+    let s = rig();
+    s.landing_as("jules", "h-1");
+    s.pass_time(IDLE);
+    s.landing_as("mate", "h-2");
+    s.sign_in.sweep();
+    assert!(s.told().await.is_empty());
+    s.pass_time(1);
+    s.sign_in.sweep();
+    assert_eq!(s.told().await, ["h-1"]);
+}
+
+/// A person this crate refuses has their handle given back.
+#[tokio::test]
+async fn a_refused_person_s_handle_is_given_back() {
+    let provider = Provider {
+        login: Some("ju les"),
+        ..Provider::default()
+    };
+    let s = Rig::with("http", "tehas", provider, None);
+    let got = s.sign_in_on("industry", "good").await;
+    assert_eq!(got.status, 400);
+    let why = "the sign-in's answer of who signed in has no login";
+    assert_eq!(title(&got), why);
+    assert_eq!(s.told().await, [HANDLE]);
+    // One who is let in keeps it, and a refused code made none.
+    let s = rig();
+    assert_eq!(s.sign_in_on("chat", "good").await.status, 303);
+    assert_eq!(s.sign_in_on("chat", "bad").await.status, 400);
+    assert!(s.told().await.is_empty());
+}
+
+/// The browser goes while industry works on the code: the answer is waited for
+/// all the same, no session opens, and the handle is given back.
+#[tokio::test]
+async fn a_browser_that_goes_leaves_no_handle_behind() {
+    let held = Arc::new(Semaphore::new(0));
+    let provider = Provider {
+        held: Some(Arc::clone(&held)),
+        ..Provider::default()
+    };
+    let s = Rig::with("http", "tehas", provider, None);
+    let (state, nonce) = s.start_sign_in("industry").await;
+    let path = format!("/auth/callback?code=good&state={state}");
+    {
+        let asking = s.get("industry", &path, Some(&nonce));
+        let gone = tokio::time::timeout(std::time::Duration::from_millis(50), asking);
+        assert!(gone.await.is_err(), "industry is still at it");
+    }
+    assert_eq!(s.provider.asked.lock().unwrap().len(), 1);
+    assert!(s.told().await.is_empty());
+    held.add_permits(1);
+    assert_eq!(s.told().await, [HANDLE]);
+}
+
+/// Whether somebody may read is asked anew each time, and `signed-out` ends
+/// the login with word to industry.
+#[tokio::test]
+async fn a_reader_who_is_signed_out_is_told_of() {
+    use std::sync::Mutex;
+    use tehas_interface_server::Sessions;
+
+    let s = rig();
+    let reads = Arc::new(Mutex::new(Reads::Yes));
+    let on = crate::door::sessions(&s, &reads);
+    let cookie = s.landing("jules");
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("cookie", cookie.parse().unwrap());
+    let session = on.signed_in(&headers).await.unwrap().unwrap();
+    assert_eq!(on.reads(&session, crate::FACTORY).await.ok(), Some(true));
+    *reads.lock().unwrap() = Reads::SignedOut;
+    assert!(on.reads(&session, crate::FACTORY).await.is_err());
+    assert!(!is_in(&s, "industry", &cookie).await);
+    assert_eq!(s.told().await, [HANDLE]);
+}

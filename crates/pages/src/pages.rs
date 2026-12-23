@@ -250,6 +250,21 @@ pub fn signin(href: &str, shell: Option<&Shell>) -> String {
     render(&Signin { href, shell })
 }
 
+/// The page of a sign-in that failed.
+#[derive(Template)]
+#[template(path = "signin-failed.html")]
+struct SigninFailed<'a> {
+    why: &'a str,
+    href: &'a str,
+}
+
+/// The page of a sign-in that failed: `why`, a clause with no full stop, and
+/// a link to `href`, where another begins.
+pub fn signin_failed(why: &str, href: &str) -> String {
+    let why = why.trim_end_matches('.');
+    render(&SigninFailed { why, href })
+}
+
 /// The room's stub (#2098): the shell's own answer where spec 7.2's list
 /// names the room. Plain and not available, never a pretence of content:
 /// the room's view is #2103's to draw.

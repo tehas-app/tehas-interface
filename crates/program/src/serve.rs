@@ -74,7 +74,7 @@ pub struct State {
     /// no sessions: [`crate::run_from`] keeps the listener of N1, where
     /// the sign-in family is not asked and every page path of a known
     /// site still waits for its pages with the 501.
-    seats: Option<Arc<dyn Seats>>,
+    pub(crate) seats: Option<Arc<dyn Seats>>,
     /// The route table of each people's site, and the handlers beside
     /// them (N3a): the pages crate's table, which its tests hold against
     /// industry's `web.rs` at the sync commit.
@@ -306,8 +306,8 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
                 // cookie rides in the headers.
                 let riding = state.seats.as_ref().and_then(|seats| {
                     seats
-                        .person(&auth_site(site), request.headers())
-                        .map(|person| person.login)
+                        .session(&auth_site(site), request.headers())
+                        .map(|session| session.person.login)
                 });
                 return through(state, &host, riding, request).await;
             }
@@ -388,8 +388,8 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
             Site::Landing => {
                 // A live use of the session, so its clock starts again,
                 // and the name the page shows beside Sign out.
-                let person = seats.person(&here, request.headers()).map(|p| p.login);
-                web::dispatch(state, site, person, request).await
+                let session = seats.session(&here, request.headers());
+                web::dispatch(state, site, session, request).await
             }
             _ => pages_not_served(),
         },

@@ -41,16 +41,14 @@ async fn main() -> ExitCode {
     // with the design's pause rather than a spin (the design's 4.2).
     // The people's sessions are mounted from the first word (N6a, the
     // design's 3.1): the sign-in family, the gate and the cookies answer
-    // while the pages are still industry's. The provider of sign-in is
-    // the refusing one until N6b brings the people's endpoints, so a
-    // press of the button says there is no provider yet and nothing
-    // else. No setting and no secret ride in besides the socket path
-    // compiled in (the design's 4.1, the E6 condition).
+    // while the pages are still industry's. People sign in through industry,
+    // over the same socket. No setting and no secret ride in besides the
+    // socket path compiled in (the design's 4.1, the E6 condition).
     loop {
         match run_with(
             std::path::Path::new(UI_SOCK),
             stop_word(stopping.clone()),
-            sessions::refusing(),
+            sessions::through_industry(std::path::Path::new(UI_SOCK)),
         )
         .await
         {

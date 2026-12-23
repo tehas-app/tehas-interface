@@ -106,7 +106,7 @@ async fn a_cookie_another_name_could_set_is_not_a_host_site_s_session() {
     // more than one label, can set a cookie without the prefix for the whole
     // suffix. Even one that holds a live session id is nothing here.
     let s = rig();
-    let tossed = s.landing("jules");
+    let tossed = s.landing("jules").replace(HOST_COOKIE, COOKIE);
     let got = s.get(HOST, "/api/ticket/398", Some(&tossed)).await;
     assert_eq!(got.status, 401);
     let got = s.get(HOST, "/ticket/398", Some(&tossed)).await;

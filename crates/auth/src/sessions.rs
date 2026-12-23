@@ -61,7 +61,7 @@ impl<E: Exchange, R: Readers> SiteSessions<E, R> {
             Reads::No => Ok(false),
             Reads::Unsure => Err(Unsure),
             Reads::SignedOut => {
-                self.sign_in.auth().end_login(&session.person.login);
+                self.sign_in.end_login(&session.person.login);
                 Err(Unsure)
             }
         }

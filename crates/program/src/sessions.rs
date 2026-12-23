@@ -1,20 +1,18 @@
 //! The people's sessions and the gate, held by the program (N6a, the
-//! design's 3.1 and 3.2). The sessions live in the program's memory, as
-//! they live in industry's today: a random id in the cookie, nothing
-//! signed, no cookie key (the design's 3.1), and a restart signs everyone
-//! out, as it does today. The rules of cookies, states and hand-offs are
-//! the auth crate's, copied from industry; the program adds none (rule 1,
-//! AGENTS.md). What the program owns is who holds them: its `State`, so
-//! every site's listener reads one table of sessions and a `signed-out`
-//! answer ends a login everywhere at once (the design's 2.6).
+//! design's 3.1 and 3.2), and the sign-in through industry (S1, the design's
+//! 3.3). The sessions live in the program's memory: a random id in the
+//! cookie, and nothing signed in it. A restart signs everyone out. The rules
+//! of cookies, states and hand-offs are the auth crate's; the program adds
+//! none. What the program owns is who holds them: its `State`, so every
+//! site's listener reads one table of sessions and a `signed-out` answer ends
+//! a login everywhere at once (the design's 2.6).
 //!
-//! The real provider of sign-in is industry's people family (endpoints
-//! 25 to 28), and that client is N6b's work: it waits on RipHub. Until
-//! then the binary mounts [`Refusing`], whose every word says there is no
-//! provider yet, and the tests mount one of their own through
-//! [`crate::run_with`]. Nothing here holds a provider's address, request,
-//! answer or credential (the design's 3.3).
+//! [`Industry`] is who signs a person in: the calls 25 to 28 on `ui.sock`.
+//! It holds no provider's address, request, answer or credential, and no
+//! token. A test may mount an exchange of its own through
+//! [`crate::run_with`].
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -24,62 +22,126 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::MethodRouter;
 
-use tehas_interface_auth::{Auth, Bar, Exchange, Person, Secret, SignIn, Site as People, Sites};
+use tehas_interface_auth::{
+    Auth, Bar, Exchange, Person, Readers, Reads, Secret, Session, SignIn, Site as People, Sites,
+    Told,
+};
+use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads as Answered};
 use tehas_interface_model::hello::{Hello, OriginSite};
+use tehas_interface_model::people::Secret as Sent;
 use tehas_interface_pages::pages::{MenuEntry, Shell};
 use tehas_interface_server::Clock;
 
 use crate::Error;
 
-/// What the refusing provider answers everywhere, until the people's
-/// endpoints land with N6b. The words are shown as they are, so they say
-/// who is missing and what brings it.
-const NO_PROVIDER: &str = "there is no sign-in provider yet: it arrives with N6b";
+/// What a person reads when industry does not answer the start of a sign-in.
+const NO_INDUSTRY: &str = "industry is not answering, so nobody can sign in just now";
+/// The same at its end. The code is spent by then, so another has to begin.
+const LOST: &str = "industry did not answer, so the sign-in did not come through";
+/// What a person reads of a refusal that says nothing itself.
+const REFUSED: &str = "industry refused the sign-in";
 
-/// The provider the binary mounts until N6b brings the real one: every
-/// word is the same refusal. Sign-in pages, gate hand-offs and cookies
-/// all work without a provider, so the refusal is heard only where a
-/// person would reach one: the sign-in button and the callback.
-pub struct Refusing;
+/// The sign-in through industry, over the calls 25 to 28 of the internal API.
+/// Each question is one call. Nothing of an answer is kept here: industry
+/// keeps what a person may read for as long as it may be kept.
+#[derive(Clone)]
+pub struct Industry {
+    inside: Arc<Inside>,
+}
 
-impl Exchange for Refusing {
-    fn link(&self, _site: &str, _state: &str) -> Result<String, String> {
-        Err(NO_PROVIDER.to_owned())
+impl Industry {
+    /// The industry that answers on `ui_sock`.
+    pub fn at(ui_sock: &Path) -> Industry {
+        Industry {
+            inside: Arc::new(Inside::new(ui_sock)),
+        }
+    }
+}
+
+/// A call to industry for `person`, named by their handle.
+pub fn call_for(person: &Person) -> Call {
+    Call::none().person(PersonHandle::new(person.handle().expose()))
+}
+
+/// The sentence for the person, and a line in the log, which has none of what
+/// was sent or answered. Industry's own title goes to the page alone, and only
+/// when the client finds it fit to show ([`Refusal::title`]).
+///
+/// [`Refusal::title`]: tehas_interface_inside::Refusal::title
+fn sentence(error: &PeopleError, quiet: &str) -> String {
+    eprintln!("industry-interface: {error}");
+    match error {
+        PeopleError::Refused(r) => r.title().unwrap_or(REFUSED).to_owned(),
+        _ => quiet.to_owned(),
+    }
+}
+
+impl Exchange for Industry {
+    async fn link(&self, site: &str, state: &Secret) -> Result<String, String> {
+        let state = Sent::new(state.expose());
+        // Named by the hello this run began with. Before it nobody signs in.
+        let host = crate::SHOWN_ADAPTER.get().map_or("", |a| &a.web_host);
+        let call = Call::none();
+        let link = self.inside.sign_in_link(host, site, &state, &call).await;
+        link.map(|url| url.expose().to_owned())
+            .map_err(|e| sentence(&e, NO_INDUSTRY))
     }
 
-    async fn person(&self, _site: &str, _code: &Secret) -> Result<Person, String> {
-        Err(NO_PROVIDER.to_owned())
+    async fn person(&self, site: &str, code: &Secret) -> Result<Person, String> {
+        let code = Sent::new(code.expose());
+        let who = self.inside.exchange(site, &code, &Call::none()).await;
+        let who = who.map_err(|e| sentence(&e, LOST))?;
+        let handle = Secret::new(who.handle.expose());
+        Ok(Person::new(who.login, handle, who.ends_at))
+    }
+
+    async fn sign_out(&self, person: &Person) -> Told {
+        match self.inside.sign_out(&call_for(person)).await {
+            Ok(()) => Told::Done,
+            Err(PeopleError::SignedOut { .. }) => Told::SignedOut,
+            Err(e) => {
+                eprintln!("industry-interface: {e}");
+                Told::Done
+            }
+        }
+    }
+}
+
+impl Readers for Industry {
+    async fn reads(&self, person: &Person, factory: &str) -> Reads {
+        match self.inside.reads(factory, &call_for(person)).await {
+            Answered::Yes => Reads::Yes,
+            Answered::No => Reads::No,
+            Answered::Unsure => Reads::Unsure,
+            Answered::SignedOut => Reads::SignedOut,
+        }
     }
 }
 
 /// What a start of the mounted program hands in besides the socket and
-/// the stop: the provider, the landing site's bar, the clock, and Obeya's
-/// origin if there is one to frame. The sessions themselves are made
-/// from `hello`, which is the only source of the origins and the
-/// factories (the design's 4.1: no setting names anything).
+/// the stop: who signs people in, the landing site's bar and the clock. The
+/// sessions themselves are made from `hello`, which is the only source of the
+/// origins and the factories (the design's 4.1: no setting names anything).
+///
+/// The frame half of the auth crate has no place here: frame codes and
+/// sessions are industry's (the design's 3.4).
 pub struct Mount<E> {
-    /// Who signs a person in: the test's own until N6b, [`Refusing`] in
-    /// the binary.
+    /// Who signs a person in: [`Industry`] in the binary.
     pub exchange: E,
     /// The shell's bar of the landing site's page at a path, for nobody
     /// signed in.
     pub bar: Bar,
     /// The time now, in seconds since 1970.
     pub clock: Clock,
-    /// Obeya's origin, as a browser writes it. Without it nothing signs
-    /// in inside a frame, and the frame half of the crate stays dark
-    /// (the design's 3.4: the program does not mount it).
-    pub obeya: Option<String>,
 }
 
-/// The parts the binary mounts: no provider but the refusal, no Obeya,
-/// the system's clock, and the bar the pages draw themselves.
-pub fn refusing() -> Mount<Refusing> {
+/// The parts the binary mounts: the sign-in through the industry of
+/// `ui_sock`, the system's clock, and the bar the pages draw themselves.
+pub fn through_industry(ui_sock: &Path) -> Mount<Industry> {
     Mount {
-        exchange: Refusing,
+        exchange: Industry::at(ui_sock),
         bar: default_bar(),
         clock: system_clock(),
-        obeya: None,
     }
 }
 
@@ -157,13 +219,17 @@ pub trait Seats: Send + Sync + 'static {
     /// no page of the site answers.
     fn sign_in(&self, site: People, past: MethodRouter) -> Router;
 
-    /// Who signed in on `site` with the request's cookie, if anyone. A
-    /// use of the session: its clock starts again.
-    fn person(&self, site: &People, headers: &HeaderMap) -> Option<Person>;
+    /// The session on `site` of the request's cookie, with its person, if
+    /// anyone signed in. A use of the session: its idle time starts again.
+    fn session(&self, site: &People, headers: &HeaderMap) -> Option<Session>;
 
-    /// Ends every session of `login`, on every site, as the crate's
-    /// `end_login` does: the answer a person's call gets from a provider
-    /// that no longer takes their credential (the design's 2.6).
+    /// Whether the session still lives, for an open stream to ask. Not a use
+    /// of it.
+    fn alive(&self, session: &Session) -> bool;
+
+    /// Ends every session of `login`, on every site, and tells industry of
+    /// each handle, as the crate's `end_login` does. It is for the `signed-out`
+    /// answer to a person's call (the design's 2.6).
     fn end_login(&self, login: &str);
 }
 
@@ -185,11 +251,15 @@ impl<E: Exchange> Seats for Mounted<E> {
         self.0.router(site, past)
     }
 
-    fn person(&self, site: &People, headers: &HeaderMap) -> Option<Person> {
-        self.0.person(site, headers)
+    fn session(&self, site: &People, headers: &HeaderMap) -> Option<Session> {
+        self.0.session(site, headers)
+    }
+
+    fn alive(&self, session: &Session) -> bool {
+        self.0.alive(session)
     }
 
     fn end_login(&self, login: &str) {
-        self.0.auth().end_login(login);
+        self.0.end_login(login);
     }
 }
