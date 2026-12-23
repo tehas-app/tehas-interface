@@ -247,12 +247,14 @@ a new setting); industry keeping a TCP listener of its own (a port).
     does not know 28 answers 204. The answer speaks of the handle the call was
     made with. The program counts the sign-ins in the order in which their
     answers of 26 reached it, with no clock, and ends those of that login up to
-    and with the one of that handle, and none that came after it. A page's call
-    that names nobody, and one of 32, counts as one with the handle of whoever
-    sent the request. Not so 30: any refusal of it means that there are no
-    views. Of two handles of one login the later one lives until a call with
-    it, or with a still later one, is answered so. A session handed to another
-    site is of the sign-in it came from, and so is a hand-off.
+    and with the one of that handle, and none that came after it. Two sign-ins
+    of one person that cross can so be numbered the other way round; the bound
+    of 3.2 holds for both. A page's call that names nobody, and one of 32,
+    counts as one with the handle of whoever sent the request. Not so 30: any
+    refusal of it means that there are no views. Of two handles of one login
+    the later one lives until a call with it, or with a still later one, is
+    answered so. A session handed to another site is of the sign-in it came
+    from, and so is a hand-off.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
@@ -340,10 +342,11 @@ session of each.
   takes. It does so for 24 hours after the sign-in at the most (`SESSION_MAX`),
   or until the end that 26 named, when that is earlier. The program holds both
   by its own clock and asks nobody for them, so they hold too when industry is
-  never asked or never answers. An open live stream ends at its next check,
-  five seconds later at the most. Before that such a sign-in ends when a call
-  with its handle, or with one of a later sign-in of that login, is answered
-  `signed-out`, or after 12 hours without a request.
+  never asked or never answers. The hours are those of the computer's clock:
+  one that is set back makes them longer by as much. An open live stream ends
+  at its next check, five seconds later at the most. Before that such a sign-in
+  ends when a call with its handle, or with one of a later sign-in of that
+  login, is answered `signed-out`, or after 12 hours without a request.
 - The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
   Where a stream asks 27 at each of its checks, that is every five seconds, and
   industry may answer for five minutes from what it kept (3.3): so about five
