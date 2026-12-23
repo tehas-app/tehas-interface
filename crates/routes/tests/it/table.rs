@@ -145,6 +145,9 @@ fn a_door_keeps_the_documents_rules() {
         set.push(r);
     };
     broken(DoorRule::Public, |r| r.audience = Audience::Public);
+    broken(DoorRule::Public, |r| {
+        r.audience = Audience::FollowsRepository;
+    });
     broken(DoorRule::AnyMethod, |r| r.methods = Methods::Any);
     broken(DoorRule::NoMethod, |r| r.methods = Methods::Only([].into()));
     broken(DoorRule::NoPath, |r| {
@@ -264,6 +267,7 @@ fn a_nested_core_route_that_can_be_missed_may_not_be_stricter() {
     };
     let (admins, readers) = (Audience::Admins, Audience::RepositoryReaders);
     let (public, signed_in) = (Audience::Public, Audience::SignedIn);
+    let follows = Audience::FollowsRepository;
     for (strict, wide) in [
         (signed_in, public),
         (admins, public),
@@ -271,6 +275,14 @@ fn a_nested_core_route_that_can_be_missed_may_not_be_stricter() {
         (readers, signed_in),
         (admins, readers),
         (readers, admins),
+        // A private repository keeps out some who are signed in, and a
+        // public one lets in who is not.
+        (follows, public),
+        (follows, signed_in),
+        (follows, admins),
+        (signed_in, follows),
+        (readers, follows),
+        (admins, follows),
     ] {
         let said = set("/files/{name}", strict, wide, &[Get]).unwrap_err();
         assert!(said.to_string().contains("lets in more people"), "{said}");
@@ -278,7 +290,14 @@ fn a_nested_core_route_that_can_be_missed_may_not_be_stricter() {
         assert!(set("/files/all", strict, wide, &[Get]).is_ok());
         assert!(set("/files/{name}", strict, wide, &[Post]).is_ok());
     }
-    for (nested, wide) in [(public, signed_in), (signed_in, admins), (admins, admins)] {
+    for (nested, wide) in [
+        (public, signed_in),
+        (signed_in, admins),
+        (admins, admins),
+        (public, follows),
+        (follows, readers),
+        (follows, follows),
+    ] {
         let t = set("/files/{name}", nested, wide, &[Get]).expect("no stricter");
         let at = |path| t.find("GET", path).unwrap().route.prefix.as_str();
         assert_eq!(at("/files/a"), "/files/{name}");

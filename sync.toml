@@ -528,7 +528,7 @@ industry = "prototype/index.html"
 here = "prototype/index.html"
 sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
 mode = "edited"
-reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129), of two rows (tehas-app/tehas-interface#146); the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
+reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129), of two rows (tehas-app/tehas-interface#146); industry 2.2's one changed comment, of the sign-in, ported ahead of the sync; the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
 
 [[file]]
 industry = "prototype/oracle/kit.sha256"
@@ -1153,7 +1153,7 @@ industry = "crates/workshop/tests/it/activity.rs"
 here = "crates/pages/tests/it/activity.rs"
 sha256 = "a74952368bec5ce08d0d9b0e2a7a2d14d0c59b55cfb3d8e3d477e9ff4f0c3173"
 mode = "edited"
-reason = "the panel tests and those of latest, use paths and an owned TicketLinks; the four tests of the memory's read stay in industry"
+reason = "the panel tests and those of latest, use paths and an owned TicketLinks; the tests of the memory's read stay in industry"
 
 # The constants both sides of a panel read: the [[const]] law holds each copy.
 

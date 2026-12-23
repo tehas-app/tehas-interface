@@ -123,6 +123,28 @@ async fn a_bound_route_is_held_to_its_audience() {
     refused(answer, Refusal::NoRoute, 404, "not-found").await;
 }
 
+/// Nobody here can say that a repository is public, so a route that follows
+/// its repository opens to its readers alone, and never without a sign-in.
+#[tokio::test]
+async fn a_route_that_follows_its_repository_is_held_as_a_private_ones() {
+    let route = core(
+        "/factory/{factory}",
+        &[Method::Get],
+        Audience::FollowsRepository,
+    );
+    let site = site(Handlers::new().bind(route.clone(), says("factory")));
+    site.serve(table(&[route])).expect("a good table");
+    let mut router = site.router();
+    let answer = ask(&mut router, asks("GET", "/factory/f1", "alice", "")).await;
+    assert_eq!(text(answer).await, "factory f1");
+    let answer = ask(&mut router, asks("GET", "/factory/f1", "bob", "")).await;
+    refused(answer, Refusal::NotReader, 403, "forbidden").await;
+    let mut nobody = asks("GET", "/factory/f1", "alice", "");
+    nobody.headers_mut().remove("cookie");
+    let answer = ask(&mut router, nobody).await;
+    assert_eq!(answer.status(), 401);
+}
+
 #[tokio::test]
 async fn a_table_is_taken_whole_or_not_at_all() {
     let site = site(handlers());
@@ -137,10 +159,12 @@ async fn a_table_is_taken_whole_or_not_at_all() {
     let refused = site.serve(table(&more));
     assert_eq!(refused, Err(BadTable::Unbound(Box::new(unbound))));
 
-    let readers = core("/new", &[Method::Get], Audience::RepositoryReaders);
-    let bound = self::site(Handlers::new().bind(readers.clone(), says("new")));
-    let refused = bound.serve(table(std::slice::from_ref(&readers)));
-    assert_eq!(refused, Err(BadTable::NoFactory(Box::new(readers))));
+    for audience in [Audience::RepositoryReaders, Audience::FollowsRepository] {
+        let readers = core("/new", &[Method::Get], audience);
+        let bound = self::site(Handlers::new().bind(readers.clone(), says("new")));
+        let refused = bound.serve(table(std::slice::from_ref(&readers)));
+        assert_eq!(refused, Err(BadTable::NoFactory(Box::new(readers))));
+    }
 
     let fewer = site.serve(table(&routes()[1..]));
     let front_route = Box::new(routes()[0].clone());

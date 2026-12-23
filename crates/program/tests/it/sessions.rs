@@ -17,8 +17,10 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use serde_json::Value;
 use tehas_interface_auth::{COOKIE, Exchange, NONCE, Person, Secret, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
+use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::{Error, run_with};
+use tehas_interface_routes::{Audience, Method, Methods};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
@@ -1031,4 +1033,47 @@ fn says_no_token(got: &Got) {
             "the token rides on a {name}: {value}"
         );
     }
+}
+
+/// The program cannot ask yet whether a factory's repository is public, so
+/// a route that follows its repository is no more open than one for the
+/// signed in: on every site, who has no session gets the sign-in's answer,
+/// the same as for a name that is no factory's. The chat's queue, in the
+/// table as public for one program alone, is held here too.
+#[tokio::test]
+async fn a_page_that_follows_its_repository_still_asks_for_a_sign_in() {
+    let seated = Seated::start().await;
+    let get = Methods::from_iter([Method::Get]);
+    let mut followed = 0;
+    for (site, host) in [
+        (Site::Landing, "industry.example"),
+        (Site::Chat, "chat.example"),
+        (Site::Host, "acme-host.example"),
+    ] {
+        for route in core_routes(site) {
+            let is = &route.registration;
+            let follows = is.audience == Audience::FollowsRepository;
+            let held = follows || is.audience == Audience::SignedIn;
+            if is.methods != get || !(held || route.handler == Handler::Queue) {
+                continue;
+            }
+            followed += usize::from(follows);
+            for factory in ["acme", "nosuch"] {
+                let path = is.prefix.as_str();
+                let path = path.replace("{factory}", factory).replace("{n}", "7");
+                let path = path.replace("{part}", "green").replace("{view}", "main");
+                let got = seated.get(host, &path, &[]).await;
+                let to = got.header("location").unwrap_or_default();
+                let asks = match got.status {
+                    200 => got.body.contains("href=\"/auth/signin?back="),
+                    303 => to.contains("/auth/pass?state="),
+                    401 => got.body.contains("\"title\":\"sign in first\""),
+                    _ => false,
+                };
+                assert!(asks, "{host}{path}: {} {}", got.status, got.body);
+            }
+        }
+    }
+    assert_eq!(followed, 21);
+    seated.stop().await;
 }
