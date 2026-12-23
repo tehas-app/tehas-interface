@@ -34,12 +34,13 @@ crates' interface changes; both stand below.
 - The logbook's box keeps its text until the ticket page has its own answer
   that the comment is posted (tehas-app/tehas-interface#146). When a sign-in
   ends while a text is in the box, the page stands and says so, and the tab
-  keeps the text for the same person until the page is loaded again. When the
-  answer is lost, or is not the page's own, the page says that the comment may
-  be on the ticket already. The box now sends
-  `{"kind":"log","text":"...","key":"..."}`: one key for one text, kept for
-  every further press of it, so that the industry can post it once. A reason
-  typed for Hold stays while something is added to the logbook.
+  keeps the text, also when the page is loaded again, until it is posted or
+  emptied or another person opens the ticket there. When the answer is lost,
+  or is not the page's own, the page says that the comment may be on the
+  ticket already. The box now sends `{"kind":"log","text":"...","key":"..."}`:
+  one key for one text, kept for every further press of it, so that the
+  industry can post it once. A reason typed for Hold stays while something is
+  added to the logbook.
 - After the update, load the open ticket pages again: in a tab that was open
   since before it, the box to write in no longer works.
 - The achievements panel is gone from the landing page and from a factory's
