@@ -203,7 +203,7 @@ impl TicketHome {
 
 /// The ticket page of `factory`'s issue `issue` on the chat site: the
 /// skeleton of its parts, which its stream fills with the parts the server
-/// renders (`ticket_parts`), chat included; `login` is who is signed in.
+/// renders (`ticket_parts`); `login` is who is signed in.
 pub fn ticket(factory: &str, issue: u64, login: Option<&str>, shell: Option<&Shell>) -> String {
     ticket_at(TicketHome::Chat, factory, issue, login, shell)
 }

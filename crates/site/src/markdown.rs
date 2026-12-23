@@ -1,6 +1,6 @@
 //! Markdown as a GitHub comment writes it, rendered to HTML on the server:
 //! the one Markdown renderer of the workshop's pages. The chat page shows
-//! replies with it, the ticket page its logbook and the assistant's answers.
+//! replies with it, the ticket page its logbook.
 //!
 //! The sanitiser is the renderer itself. Every run of text goes through
 //! the site's one escape, so markup in the text is shown as that text; the

@@ -39,8 +39,8 @@
 //! name of the constant; `check` compares the constant's doc comments and
 //! definition, byte for byte, industry at the tag against the copy here.
 //! A constant missing on either side, or different, is an error line, so
-//! drift fails the gate instead of waiting for B1 (decision 200, the
-//! attach limits `ticket_parts.rs` carries).
+//! drift fails the gate instead of waiting for B1 (decision 200; today the
+//! logbook's limit `ticket_parts.rs` carries).
 
 use std::fs;
 use std::io::Write as _;

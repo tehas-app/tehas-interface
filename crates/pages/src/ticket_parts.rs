@@ -1,6 +1,6 @@
 //! The ticket page's parts, rendered here from the page's JSON: its head,
-//! its progress line, the person's chat and the logbook. The server is the
-//! only renderer of them (plan `docs/plans/2026-11-09-refactoring.md`, part
+//! its progress line, its activity (the presses and the ticket's history) and
+//! the logbook. The server is the only renderer of them (plan `docs/plans/2026-11-09-refactoring.md`, part
 //! 4a): the page's skeleton is the template `ticket.html`, the stream sends
 //! each part as HTML in an event named after it, a press answers with them,
 //! and the page puts each in place with `Swap.part` (assets/swap.js).
@@ -8,8 +8,7 @@
 //! changed.
 //!
 //! Every value from GitHub, the factory or a person goes through the site
-//! crate's one escape; the Markdown of the logbook and the assistant is
-//! the one renderer's
+//! crate's one escape; the Markdown of the logbook is the one renderer's
 //! (`interface_site::markdown`), which escapes its text itself. A link goes out only to
 //! an address of the web, and a link to a ticket of the same factory is the
 //! relative `N`, as in the Markdown, so one part serves every site the page
@@ -26,67 +25,21 @@ use serde_json::Value;
 
 use crate::pages::adapter_label as label;
 
-/// The parts the server renders, in the order a stream sends them.
+/// The parts the server renders, in the order a stream sends them. The
+/// activity's is named `chat`: the name is the stream's event and the answer's
+/// field, which others read.
 pub const PARTS: [&str; 4] = ["head", "progress", "chat", "logbook"];
 
-// The chat box's file limits, as the page draws them into its file input.
-// The server that reads the files stays in industry (`attach.rs`), and
-// checks the same limits again there; these are its constants at
-// v2.1.0-beta.2, copied so the page's bytes do not change with the move.
-/// The largest file, as sent.
-pub const FILE_MAX: usize = 10 << 20;
-/// The most files on one message.
-pub const FILES_MAX: usize = 5;
-/// The most bytes of files on one message.
-pub const FILES_TOTAL: usize = 20 << 20;
+// How much the logbook's box takes: the server that posts it stays in
+// industry (`web.rs`) and checks the same limit again there.
+/// The most text one "Add to logbook" posts, in characters: under
+/// GitHub's limit for a comment, and under `BODY_MAX` as JSON.
+pub const LOG_MAX: usize = 60_000;
 
-/// The extensions the chat box takes, as its file input's `accept`. The
-/// page checks a file against it before sending; the server checks again.
-pub const ACCEPT: &[&str] = &[
-    ".txt",
-    ".md",
-    ".markdown",
-    ".csv",
-    ".tsv",
-    ".json",
-    ".yaml",
-    ".yml",
-    ".toml",
-    ".xml",
-    ".html",
-    ".htm",
-    ".log",
-    ".ini",
-    ".conf",
-    ".diff",
-    ".patch",
-    ".sql",
-    ".sh",
-    ".rs",
-    ".py",
-    ".js",
-    ".ts",
-    ".go",
-    ".java",
-    ".c",
-    ".h",
-    ".cpp",
-    ".pdf",
-    ".docx",
-    ".xlsx",
-    ".xlsm",
-    ".xls",
-    ".ods",
-    ".pptx",
-    ".odt",
-    ".odp",
-    ".rtf",
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".gif",
-    ".webp",
-];
+/// The kinds of row the ticket's chat with the assistant kept, gone in 2.3
+/// (tehas-app/tehas-industry#3129). Old ones stay in the store, and none is
+/// drawn.
+const GONE: [&str; 5] = ["say", "assistant", "file", "propose", "edit"];
 
 /// The stages of the progress line, by place: their colour's key.
 const STAGE_KEYS: [&str; 6] = ["idea", "line", "plan", "prod", "review", "ship"];
@@ -470,14 +423,13 @@ fn part(p: &Value, ask: bool) -> String {
     }
 }
 
-// ---- the chat ----
+// ---- the activity ----
 //
-// The person's own chat about the ticket, with everything it may show: the
-// form for Hold is here, hidden, and the page shows it when the person
-// opens it (ticket.js). A button says what it does in data attributes the
-// page reads: `data-press` the press as JSON, `data-open` the form it
-// opens, `data-close` closes it, `data-send` sends the message, `data-log`
-// opens "Add to logbook" on a row.
+// The person's own presses, everyone else's and the ticket's history, with
+// the question that waits and the quick actions: the form for Hold is here,
+// hidden, and the page shows it when the person opens it (ticket.js). A
+// button says what it does in data attributes the page reads: `data-press`
+// the press as JSON, `data-open` the form it opens, `data-close` closes it.
 
 /// A button's `disabled` and `title` from whether it may be pressed and why
 /// not.
@@ -492,23 +444,23 @@ fn barred(enabled: bool, why: &Value) -> String {
     out
 }
 
-/// Plain text of the chat, escaped, its `#N` links to tickets.
+/// Plain text of the activity, escaped, its `#N` links to tickets.
 fn linked(text: &str) -> String {
     markdown::text(text, Refs::Tickets)
 }
 
-/// The person's chat about the ticket: its banners, its thread and the
-/// place to write.
+/// The ticket's activity: its banners, its rows and the quick actions. Its
+/// part, its field and its class keep the name `chat` ([`PARTS`]).
 pub fn chat(v: &Value) -> String {
     let n = v["issue"].as_u64().unwrap_or(0);
     let mut out = format!(
-        "<section class=\"tk-pane tk-chat\" data-part=\"chat\"{} aria-label=\"Your chat\"><div class=\"tk-ph\"><h2>Your chat about #{n}</h2><span>only you see this</span></div>",
+        "<section class=\"tk-pane tk-chat\" data-part=\"chat\"{} aria-label=\"Activity\"><div class=\"tk-ph\"><h2>Activity on #{n}</h2><span>presses and history</span></div>",
         partial(v)
     );
     if let Some(lock) = v["lock"].as_str() {
         let _ = write!(
             out,
-            "<div class=\"tk-banner lock\" role=\"status\"><b>Being worked on. </b>{} You can still talk here.</div>",
+            "<div class=\"tk-banner lock\" role=\"status\"><b>Being worked on. </b>{}</div>",
             escape(lock)
         );
     }
@@ -519,7 +471,7 @@ pub fn chat(v: &Value) -> String {
             linked(&format!("{waits} The logbook stays open."))
         );
     }
-    out.push_str(&thread(v, n));
+    out.push_str(&thread(v));
     out.push_str(&compose(v, n));
     out.push_str("</section>");
     out
@@ -529,19 +481,16 @@ fn actions(v: &Value) -> &[Value] {
     v["actions"].as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 
-fn thread(v: &Value, n: u64) -> String {
-    let rows = v["chat"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+fn thread(v: &Value) -> String {
+    let rows: Vec<&Value> = v["chat"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| !GONE.contains(&text(row, "kind")))
+        .collect();
     let mut out = String::from("<div class=\"tk-thread\" aria-live=\"polite\">");
     if rows.is_empty() && !v["question"].is_object() {
-        let ask = if v["assistant"]["on"] == true {
-            " Ask the assistant anything about it."
-        } else {
-            ""
-        };
-        let _ = write!(
-            out,
-            "<p class=\"tk-empty\">Only you see this chat.{ask} Write a note, then press \"Add to logbook\" on it to post it to #{n} as you.</p>"
-        );
+        out.push_str("<p class=\"tk-empty\">No presses and no history yet.</p>");
     }
     for row in rows {
         out.push_str(&match text(row, "kind") {
@@ -557,15 +506,8 @@ fn thread(v: &Value, n: u64) -> String {
                     when("span", &row["at"], "")
                 )
             }
-            "assistant" => reply(row, v),
-            "file" => attached(row),
-            "propose" => proposed(row),
-            "edit" => edited(row),
-            _ => bubble(row, v),
+            _ => bubble(row),
         });
-    }
-    if v["assistant"]["thinking"] == true {
-        out.push_str("<div class=\"tk-thinking\" role=\"status\"><span class=\"dots\" aria-hidden=\"true\"><i></i><i></i><i></i></span><span>The assistant is reading the ticket…</span></div>");
     }
     // A question's or a stop's answers as buttons, each pressing the answer
     // press of its choice's word as the person signed in, all greyed out
@@ -621,42 +563,11 @@ fn filed(logged: &str, who: &str) -> String {
     }
 }
 
-/// Why an answer a plugin shaped has no "Add to logbook": on GitHub its
-/// links would be live, and the logbook is read by everyone.
-pub const SHAPED_NO_LOG: &str = "Shaped by a plugin, so it stays in this chat";
-
-/// "Add to logbook" on a row: its id, and its text for the dialog to edit.
-/// It is shut while the work runs. An answer a plugin shaped has none, and
-/// says why where the button would be.
-fn log_button(row: &Value, v: &Value) -> String {
-    if row["shaped"] == true {
-        return format!("<span class=\"tk-nolog\">{SHAPED_NO_LOG}</span>");
-    }
-    let mine = if row["kind"] == "say" {
-        " data-mine"
-    } else {
-        ""
-    };
-    let lock = v["lock"].as_str();
-    format!(
-        "<button class=\"tk-log\" type=\"button\" data-log=\"{}\"{mine} data-text=\"{}\"{} title=\"{}\">Add to logbook</button>",
-        row["id"].as_i64().unwrap_or(0),
-        escape(text(row, "text")),
-        if lock.is_some() { " disabled" } else { "" },
-        escape(lock.unwrap_or(&format!(
-            "Read and edit it, then post it to the ticket on {} as you",
-            label()
-        )))
-    )
-}
-
-/// A person's message or press, as they wrote it.
-fn bubble(row: &Value, v: &Value) -> String {
+/// A person's press, or a row of a kind this does not know, by its text.
+fn bubble(row: &Value) -> String {
     let mut meta = when("span", &row["at"], "");
     if let Some(logged) = row["logged"].as_str() {
         meta.push_str(&filed(logged, text(row, "who")));
-    } else if row["kind"] == "say" {
-        meta.push_str(&log_button(row, v));
     }
     format!(
         "<div class=\"tk-msg me\"><div class=\"tk-who\">{}</div><p>{}</p><div class=\"tk-meta\">{meta}</div></div>",
@@ -665,108 +576,8 @@ fn bubble(row: &Value, v: &Value) -> String {
     )
 }
 
-/// A file the person attached: a chip with its name, kind, size and how an
-/// image was read. Its text is for the assistant and is not shown.
-fn attached(row: &Value) -> String {
-    let how = match row["how"].as_str() {
-        Some("vision") => " · described by the vision model",
-        Some("ocr") => " · text read by OCR",
-        _ => "",
-    };
-    format!(
-        "<div class=\"tk-msg me tk-file\"><div class=\"tk-who\">{}</div><p class=\"tk-chip\"><b>{}</b> <span>{} · {}{how}</span></p><div class=\"tk-meta\">{} · for the assistant only</div></div>",
-        escape(text(row, "who")),
-        escape(text(row, "name")),
-        escape(text(row, "file_kind")),
-        size(row["size"].as_u64().unwrap_or(0)),
-        when("span", &row["at"], "")
-    )
-}
-
-/// A file's size in plain units.
-pub fn size(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if bytes < 1024 * 1024 {
-        format!("{} KB", bytes.div_ceil(1024))
-    } else {
-        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
-    }
-}
-
-/// The assistant's answer, its Markdown as the one renderer wrote it.
-fn reply(row: &Value, v: &Value) -> String {
-    let mut meta = when("span", &row["at"], "");
-    if let Some(logged) = row["logged"].as_str() {
-        meta.push_str(&filed(logged, text(v, "you")));
-    } else if row["may_log"] == true {
-        meta.push_str(&log_button(row, v));
-    }
-    // The one Markdown renderer's, which escaped every run of text.
-    format!(
-        "<div class=\"tk-msg them\"><div class=\"tk-who\">Assistant</div><div class=\"md tk-md\">{}</div><div class=\"tk-meta\">{meta}</div></div>",
-        text(row, "html")
-    )
-}
-
-/// A press the assistant proposed, as a button that sends the same press a
-/// quick action would; the server checks it the same way.
-fn proposed(row: &Value) -> String {
-    let why = row["why"].as_str();
-    format!(
-        "<div class=\"tk-propose\"><button type=\"button\" class=\"tk-choice\" data-press=\"{}\"{}>{}</button><div class=\"tk-note\">{}</div></div>",
-        escape(&row["press"].to_string()),
-        barred(row["enabled"] == true, &row["why"]),
-        escape(text(row, "text")),
-        escape(
-            why.unwrap_or("Proposed by the assistant. Pressing writes it in the logbook as you.")
-        )
-    )
-}
-
-/// A new title and text the assistant proposed, shown whole. This page
-/// saves none: one saved elsewhere says so.
-fn edited(row: &Value) -> String {
-    let body = text(row, "body");
-    let mut out = format!(
-        "<div class=\"tk-msg them tk-edit\"><div class=\"tk-who\">Proposed change{}</div><p class=\"tk-edit-title\"><b>{}</b></p><p class=\"tk-edit-body\">{}</p>",
-        escape(&shaped_with(row)),
-        escape(text(row, "title")),
-        escape(if body.is_empty() { "(no text)" } else { body })
-    );
-    if row["saved"] == true {
-        let _ = write!(
-            out,
-            "<div class=\"tk-note\">Saved to {}.</div></div>",
-            escape(label())
-        );
-        return out;
-    }
-    let _ = write!(
-        out,
-        "<button type=\"button\" class=\"tk-choice\" disabled title=\"It cannot be changed now.\">Save to {}</button><div class=\"tk-note\">It cannot be changed now.</div></div>",
-        escape(label())
-    );
-    out
-}
-
-/// " · Shaped with <labels>" when plugin skills shaped a proposed change.
-fn shaped_with(row: &Value) -> String {
-    let labels: Vec<&str> = row["shaped_with"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    if labels.is_empty() {
-        String::new()
-    } else {
-        format!(" · Shaped with {}", labels.join(", "))
-    }
-}
-
-/// The place to write: the quick actions, the forms they open, the box and
-/// what the page says about them.
+/// The place to act: the quick actions, the forms they open and what the
+/// page says about them.
 fn compose(v: &Value, n: u64) -> String {
     let actions = actions(v);
     let mut out = String::from("<div class=\"tk-compose\">");
@@ -798,46 +609,17 @@ fn compose(v: &Value, n: u64) -> String {
     if actions.iter().any(|a| a["kind"] == "hold") {
         out.push_str("<form class=\"tk-reason\" data-form=\"hold\" hidden><input type=\"text\" maxlength=\"300\" placeholder=\"Why is it held?\" aria-label=\"Why is it held?\"><button type=\"submit\">Hold</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></form>");
     }
-    let asks = format!("Message about #{n}");
-    // Files are read for the assistant, so the box takes them only when
-    // it answers here. The page lists the chosen ones in `.tk-files`.
-    let attach = if v["assistant"]["on"] == true {
-        format!(
-            "<input type=\"file\" class=\"tk-file-input\" multiple hidden accept=\"{}\" data-max=\"{}\" data-count=\"{}\" data-total=\"{}\"><button type=\"button\" class=\"tk-attach\" data-attach title=\"Attach files: text, PDF, Office, OpenDocument or images\" aria-label=\"Attach files\">Attach</button>",
-            ACCEPT.join(","),
-            FILE_MAX,
-            FILES_MAX,
-            FILES_TOTAL
-        )
-    } else {
-        String::new()
-    };
-    let _ = write!(
-        out,
-        "<ul class=\"tk-files\" aria-label=\"Files to send\" hidden></ul><div class=\"tk-row\">{attach}<textarea rows=\"1\" placeholder=\"{asks}\" aria-label=\"{asks}\" data-ask=\"{asks}\"></textarea><button type=\"button\" data-send>Send</button></div><div class=\"tk-said\" role=\"alert\" hidden></div>"
-    );
-    let hint = if v["lock"].is_string() {
-        "Locked while the work runs: logging opens again when it stops.".to_owned()
-    } else {
-        format!(
-            "Messages stay in the chat. Press \"Add to logbook\" on one to post it to #{n} as you.{}",
-            if v["assistant"]["on"] == true {
-                " Attached files are read for the assistant and never go to the logbook."
-            } else {
-                ""
-            }
-        )
-    };
-    let _ = write!(out, "<div class=\"tk-hint\">{}</div></div>", escape(&hint));
+    out.push_str("<div class=\"tk-said\" role=\"alert\" hidden></div></div>");
     out
 }
 
-/// The logbook: the issue and its comments on GitHub, read only. It says
-/// how many entries it has, for the switch that shows it on a phone.
+/// The logbook: the issue and its comments on GitHub, and the box that adds
+/// one. It says how many entries it has, for the switch that shows it on a
+/// phone.
 pub fn logbook(v: &Value) -> String {
     let entries = v["logbook"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let mut out = format!(
-        "<section class=\"tk-pane tk-logbook\" data-part=\"logbook\"{} data-count=\"{}\" aria-label=\"Logbook\"><div class=\"tk-ph\"><h2>Logbook</h2><span>the record on {} · read only</span></div><ul class=\"tk-book\">",
+        "<section class=\"tk-pane tk-logbook\" data-part=\"logbook\"{} data-count=\"{}\" aria-label=\"Logbook\"><div class=\"tk-ph\"><h2>Logbook</h2><span>the record on {}</span></div><ul class=\"tk-book\">",
         partial(v),
         entries.len(),
         escape(label())
@@ -884,12 +666,30 @@ pub fn logbook(v: &Value) -> String {
         }
         out.push_str("</li>");
     }
-    let _ = write!(
-        out,
-        "</ul><div class=\"tk-ro\">A reference: every entry is a comment on {}. Entries come from the chat, one press each.</div></section>",
-        escape(label())
-    );
+    out.push_str("</ul>");
+    out.push_str(&add(v));
+    out.push_str("</section>");
     out
+}
+
+/// The box that adds to the logbook: what the person writes there is a
+/// comment on the ticket, posted as them. While the work runs its button is
+/// shut (`data-shut`) and says why, and the text may still be written.
+fn add(v: &Value) -> String {
+    let n = v["issue"].as_u64().unwrap_or(0);
+    let lock = v["lock"].as_str();
+    let shut = match lock {
+        Some(why) => format!(" disabled data-shut title=\"{}\"", escape(why)),
+        None => String::new(),
+    };
+    let hint = match lock {
+        Some(_) => "Locked while the work runs: the logbook opens again when it stops.".to_owned(),
+        None => format!("It posts a comment to #{n} on {} as you.", label()),
+    };
+    format!(
+        "<div class=\"tk-compose tk-add\"><div class=\"tk-row\"><textarea rows=\"2\" placeholder=\"Write a comment\" aria-label=\"Comment for the logbook\" data-max=\"{LOG_MAX}\"></textarea><button type=\"button\" data-add{shut}>Add to logbook</button></div><div class=\"tk-said\" role=\"alert\" hidden></div><div class=\"tk-hint\">{}</div></div>",
+        escape(&hint)
+    )
 }
 
 /// What one stream sent last: each part's HTML, so the next view sends
