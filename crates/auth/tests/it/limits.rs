@@ -69,7 +69,7 @@ fn the_end_of_a_login_ends_its_frames_and_their_codes() {
     let (jules, mate) = (jules.unwrap(), mate.unwrap());
     let (hers, his) = (code("jules"), code("mate"));
     assert!(alive(&jules) && alive(&mate));
-    auth.end_login("Jules");
+    auth.end_login("Jules", auth.asked());
     assert!(!alive(&jules));
     assert_eq!(take(&hers), None);
     assert!(alive(&mate));
@@ -114,4 +114,27 @@ async fn an_answer_without_a_login_opens_no_session() {
     let cookie = got.cookie(COOKIE);
     let page = s.get("industry", "/", Some(&cookie)).await;
     assert_eq!(page.body, "a-mate");
+}
+
+/// A frame of a sign-in that came after the question stays, and so does a code
+/// for one.
+#[test]
+fn a_frame_of_a_later_sign_in_outlives_the_answer() {
+    let s = rig();
+    let auth = s.sign_in.auth();
+    let code = |handle: &str| {
+        let person = Person::new("jules".into(), Secret::new(handle), None);
+        auth.session_for(person.clone(), s.now()).unwrap();
+        let made = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
+        made.unwrap()
+    };
+    let take = |code: &str| auth.frame_take(Seat::Obeya, code, VERIFIER, s.now());
+    let (old, old_code) = (take(&code("h-1")).unwrap(), code("h-2"));
+    let asked = auth.asked();
+    let (new, new_code) = (take(&code("h-3")).unwrap(), code("h-4"));
+    auth.end_login("jules", asked);
+    assert!(!auth.frame_alive(Seat::Obeya, &old, s.now()));
+    assert_eq!(take(&old_code), None);
+    assert!(auth.frame_alive(Seat::Obeya, &new, s.now()));
+    assert!(take(&new_code).is_some());
 }

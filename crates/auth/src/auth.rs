@@ -138,8 +138,31 @@ impl Sites {
     }
 }
 
+/// How many sign-ins there had been when a call to industry went out. An
+/// answer `signed-out` speaks of the provider's credentials as they were then,
+/// so it ends the sessions of those sign-ins and of none after them
+/// ([`Auth::end_login`]). It is counted here, and no clock has a part in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asked(u64);
+
+/// The sessions by their ids, and the count of the sign-ins, under one lock.
+#[derive(Default)]
+struct Sessions {
+    kept: HashMap<String, Kept>,
+    sign_ins: u64,
+}
+
+impl Sessions {
+    fn asked(&self) -> Asked {
+        Asked(self.sign_ins)
+    }
+}
+
 struct Kept {
     person: Person,
+    /// Which sign-in it comes from, counted from one. One handed to another
+    /// site has the number of the one it was handed from.
+    sign_in: u64,
     /// When the person signed in.
     opened: i64,
     last: i64,
@@ -182,7 +205,8 @@ struct FrameCode {
     seat: Seat,
     challenge: String,
     person: Person,
-    /// When the person signed in.
+    /// The sign-in it comes from ([`Kept`]), and when that was.
+    sign_in: u64,
     opened: i64,
 }
 
@@ -190,6 +214,7 @@ struct FrameCode {
 struct Frame {
     seat: Seat,
     person: Person,
+    sign_in: u64,
     opened: i64,
     last: i64,
 }
@@ -198,10 +223,10 @@ struct Frame {
 pub struct Auth {
     pub sites: Sites,
     marks: Marks,
-    sessions: Mutex<HashMap<String, Kept>>,
+    sessions: Mutex<Sessions>,
     /// Who has no session left under their handle, until the caller has told
     /// industry ([`Auth::dropped`]).
-    dropped: Mutex<Vec<Person>>,
+    dropped: Mutex<Vec<(Person, Asked)>>,
     /// Locked after `sessions` where both are held.
     handoffs: Mutex<HashMap<String, Handoff>>,
     frame_codes: Mutex<HashMap<String, FrameCode>>,
@@ -297,7 +322,7 @@ impl Auth {
         Auth {
             sites,
             marks: Marks::default(),
-            sessions: Mutex::new(HashMap::new()),
+            sessions: Mutex::default(),
             dropped: Mutex::new(Vec::new()),
             handoffs: Mutex::new(HashMap::new()),
             frame_codes: Mutex::new(HashMap::new()),
@@ -384,7 +409,7 @@ impl Auth {
     pub fn person_at(&self, site: &str, cookie_header: Option<&str>, now: i64) -> Option<Person> {
         let id = session_of(site, cookie_header?)?;
         let mut sessions = lock(&self.sessions);
-        let kept = sessions.get_mut(id)?;
+        let kept = sessions.kept.get_mut(id)?;
         if !kept.live(now) {
             self.end(&mut sessions, |k| !k.live(now));
             return None;
@@ -395,8 +420,16 @@ impl Auth {
 
     /// Ends the sessions `gone` names. Whoever has no session left under
     /// their handle is among [`Auth::dropped`] from then on.
-    fn end(&self, sessions: &mut HashMap<String, Kept>, gone: impl Fn(&Kept) -> bool) {
+    fn end(&self, sessions: &mut Sessions, gone: impl Fn(&Kept) -> bool) {
+        let asked = sessions.asked();
+        self.end_as_of(sessions, asked, gone);
+    }
+
+    /// [`Auth::end`], for an answer to what was asked at `asked`: what industry
+    /// then says of these handles reaches no later sign-in either.
+    fn end_as_of(&self, sessions: &mut Sessions, asked: Asked, gone: impl Fn(&Kept) -> bool) {
         let ended: Vec<Kept> = sessions
+            .kept
             .extract_if(|_, k| gone(k))
             .map(|(_, k)| k)
             .collect();
@@ -404,21 +437,30 @@ impl Auth {
             return;
         }
         let mut held: HashSet<&str> = sessions
+            .kept
             .values()
             .map(|k| k.person.handle.expose())
             .collect();
         let mut dropped = lock(&self.dropped);
         for k in &ended {
             if held.insert(k.person.handle.expose()) {
-                dropped.push(k.person.clone());
+                dropped.push((k.person.clone(), asked));
             }
         }
     }
 
     /// Who has no session left under their handle since the last call: the
-    /// caller tells industry that each handle is used no more.
-    pub fn dropped(&self) -> Vec<Person> {
+    /// caller tells industry that each handle is used no more. With each is what
+    /// had been signed in when it lost its last session, or before the question
+    /// whose answer ended that, for an answer `signed-out` to that call.
+    pub fn dropped(&self) -> Vec<(Person, Asked)> {
         std::mem::take(&mut *lock(&self.dropped))
+    }
+
+    /// What has been signed in by now: to note before a call to industry goes
+    /// out, for [`Auth::end_login`].
+    pub fn asked(&self) -> Asked {
+        lock(&self.sessions).asked()
     }
 
     /// GitHub's sign-in for someone on `site` who will come back to `path`
@@ -507,6 +549,7 @@ impl Auth {
             return Ok(None);
         }
         let family = lock(&self.sessions)
+            .kept
             .get(id)
             .map(|k| k.family.clone())
             .ok_or_else(refused)?;
@@ -558,16 +601,18 @@ impl Auth {
         // is no family, or after it, and ends the new session too.
         let mut sessions = lock(&self.sessions);
         let from = sessions
+            .kept
             .values()
             .find(|k| k.family == handoff.family && k.live(now))
             .ok_or_else(refused)?;
         let kept = Kept {
             person: from.person.clone(),
+            sign_in: from.sign_in,
             opened: from.opened,
             last: now,
             family: handoff.family,
         };
-        sessions.insert(id.clone(), kept);
+        sessions.kept.insert(id.clone(), kept);
         Ok((id, path))
     }
 
@@ -575,18 +620,35 @@ impl Auth {
     /// [`Auth::finish`] gave was traded for them, or a test with a person
     /// had some other way. Returns the session id the cookie carries.
     pub fn open_session(&self, person: Person, now: i64) -> Result<String, String> {
+        self.open(person, now, &self.sites.site(false), None)
+    }
+
+    /// [`Auth::open_session`] on `site` in a browser that brought this `Cookie`
+    /// header: the new session's cookie takes the place of the one there, so
+    /// what that one names ends as with [`Auth::sign_out_at`]. Both are done
+    /// under one hold of the lock, and only once nothing can go wrong. The old
+    /// session is of an earlier sign-in, so what industry says of its handle
+    /// does not reach the new one.
+    pub(crate) fn open(
+        &self,
+        person: Person,
+        now: i64,
+        site: &str,
+        cookie_header: Option<&str>,
+    ) -> Result<String, String> {
         let id = self.ids.next_id()?;
         let mut sessions = lock(&self.sessions);
+        self.end_named(&mut sessions, site, cookie_header);
         self.end(&mut sessions, |k| !k.live(now));
-        sessions.insert(
-            id.clone(),
-            Kept {
-                person,
-                opened: now,
-                last: now,
-                family: id.clone(),
-            },
-        );
+        sessions.sign_ins += 1;
+        let kept = Kept {
+            person,
+            sign_in: sessions.sign_ins,
+            opened: now,
+            last: now,
+            family: id.clone(),
+        };
+        sessions.kept.insert(id.clone(), kept);
         Ok(id)
     }
 
@@ -641,40 +703,47 @@ impl Auth {
     /// cookies with that name, which sign nobody in, each one's session ends:
     /// whoever is told that they are signed out is.
     pub fn sign_out_at(&self, site: &str, cookie_header: Option<&str>) {
+        self.end_named(&mut lock(&self.sessions), site, cookie_header);
+    }
+
+    /// Ends what the session cookies of `site` name: [`Auth::sign_out_at`].
+    fn end_named(&self, sessions: &mut Sessions, site: &str, cookie_header: Option<&str>) {
         let name = cookie_names(site).0;
         for id in cookie_header.iter().flat_map(|h| cookies_of(h, name)) {
-            let mut sessions = lock(&self.sessions);
             let Some((family, login)) = sessions
+                .kept
                 .get(id)
                 .map(|k| (k.family.clone(), k.person.login.clone()))
             else {
                 continue;
             };
-            self.end(&mut sessions, |k| k.family == family);
+            self.end(sessions, |k| k.family == family);
             lock(&self.handoffs).retain(|_, h| h.family != family);
-            drop(sessions);
-            self.end_frames(&login);
+            self.end_frames(&login, sessions.asked());
         }
     }
 
-    /// Ends every session of `login`, the hand-offs of those sessions and its
-    /// frames: GitHub no longer takes its token, so the next press has to go
-    /// through the sign-in again.
-    pub fn end_login(&self, login: &str) {
+    /// Ends the sessions of `login`, with the hand-offs of those sessions and
+    /// its frames: GitHub no longer takes its token, so the next press has to
+    /// go through the sign-in again. `asked` is from before the call that said
+    /// so ([`Auth::asked`]): whoever signed in after it has a newer token, and
+    /// stays.
+    pub fn end_login(&self, login: &str, asked: Asked) {
         let mut sessions = lock(&self.sessions);
-        self.end(&mut sessions, |k| {
-            k.person.login.eq_ignore_ascii_case(login)
+        self.end_as_of(&mut sessions, asked, |k| {
+            k.sign_in <= asked.0 && k.person.login.eq_ignore_ascii_case(login)
         });
-        let left: HashSet<&str> = sessions.values().map(|k| k.family.as_str()).collect();
+        let left: HashSet<&str> = sessions.kept.values().map(|k| k.family.as_str()).collect();
         lock(&self.handoffs).retain(|_, h| left.contains(h.family.as_str()));
-        drop(sessions);
-        self.end_frames(login);
+        self.end_frames(login, asked);
     }
 
-    /// Ends `login`'s frame sessions and the frame codes made for it.
-    fn end_frames(&self, login: &str) {
-        lock(&self.frame_codes).retain(|_, c| !c.person.login.eq_ignore_ascii_case(login));
-        lock(&self.frames).retain(|_, f| !f.person.login.eq_ignore_ascii_case(login));
+    /// Ends `login`'s frame sessions of the sign-ins until `asked`, and the
+    /// frame codes made for them.
+    fn end_frames(&self, login: &str, asked: Asked) {
+        let ends = |p: &Person, sign_in| sign_in <= asked.0 && p.login.eq_ignore_ascii_case(login);
+        lock(&self.frame_codes).retain(|_, c| !ends(&c.person, c.sign_in));
+        lock(&self.frames).retain(|_, f| !ends(&f.person, f.sign_in));
     }
 
     /// A one-use code for `seat`'s frame, for `person`, bound to the
@@ -688,10 +757,14 @@ impl Auth {
     ) -> Result<String, String> {
         let code = self.ids.next_id()?;
         // The frame ends with the sign-in it comes from.
-        let opened = lock(&self.sessions)
-            .values()
-            .find(|k| k.person.handle == person.handle)
-            .map_or(now, |k| k.opened);
+        let (sign_in, opened) = {
+            let sessions = lock(&self.sessions);
+            let from = sessions
+                .kept
+                .values()
+                .find(|k| k.person.handle == person.handle);
+            from.map_or((sessions.sign_ins, now), |k| (k.sign_in, k.opened))
+        };
         let mut codes = lock(&self.frame_codes);
         codes.retain(|_, c| now - c.at <= HANDOFF_TTL);
         while codes.len() >= STATES_MAX {
@@ -711,6 +784,7 @@ impl Auth {
                 seat,
                 challenge: challenge.to_owned(),
                 person: person.clone(),
+                sign_in,
                 opened,
             },
         );
@@ -738,6 +812,7 @@ impl Auth {
             Frame {
                 seat,
                 person: c.person,
+                sign_in: c.sign_in,
                 opened: c.opened,
                 last: now,
             },
@@ -771,7 +846,7 @@ impl Auth {
     /// time ends here.
     pub(crate) fn alive(&self, id: &str, now: i64) -> bool {
         let mut sessions = lock(&self.sessions);
-        let live = sessions.get(id).is_some_and(|k| k.live(now));
+        let live = sessions.kept.get(id).is_some_and(|k| k.live(now));
         if !live {
             self.end(&mut sessions, |k| !k.live(now));
         }

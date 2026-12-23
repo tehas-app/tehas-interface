@@ -79,7 +79,7 @@ pub(crate) fn sessions(rig: &Rig, reads: &Arc<Mutex<Reads>>) -> SiteSessions<Pro
 }
 
 /// What the server crate's site of `origin` is handed.
-fn given(origin: String) -> server::Given {
+pub(crate) fn given(origin: String) -> server::Given {
     server::Given {
         origin,
         apis: HeaderValue::from_static("door=1.0"),
@@ -226,7 +226,7 @@ async fn to_ask_whether_a_session_is_live_is_no_use_of_it() {
     assert!(s.signed_in(&cookie).await.unwrap().is_some());
     rig.pass_time(IDLE);
     assert!(s.live(&session));
-    rig.sign_in.end_login("jules");
+    rig.sign_in.end_login("jules", rig.sign_in.asked());
     assert!(!s.live(&session), "a session that was ended");
 }
 

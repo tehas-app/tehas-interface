@@ -432,6 +432,14 @@ impl FakeIndustry {
         self.state.accepted.load(Ordering::Relaxed)
     }
 
+    /// Connections that are served now: a caller that hangs up is among them no
+    /// more.
+    pub fn open(&self) -> usize {
+        let serving = self.state.serving.lock();
+        let serving = serving.expect("the handles are held, not poisoned");
+        serving.iter().filter(|h| !h.is_finished()).count()
+    }
+
     /// Close the fake: the accept loop ends, the socket file goes away
     /// now (not when the loop task next runs), and every connection being
     /// served is cut — a client that pools keep-alive connections finds

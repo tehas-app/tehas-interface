@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use tehas_interface_server::{self as server, Sessions, Unsure};
 
-use crate::{Exchange, Person, Readers, Reads, Secret, SignIn, Site};
+use crate::{Asked, Exchange, Person, Readers, Reads, Secret, SignIn, Site};
 
 /// One site's sessions: what [`SignIn`] opened there, and no other.
 pub struct SiteSessions<E, R> {
@@ -55,13 +55,14 @@ impl<E: Exchange, R: Readers> SiteSessions<E, R> {
         })
     }
 
-    fn judged(&self, session: &Session, reads: Reads) -> Result<bool, Unsure> {
+    /// `asked` is from before the question that `reads` answers.
+    fn judged(&self, session: &Session, reads: Reads, asked: Asked) -> Result<bool, Unsure> {
         match reads {
             Reads::Yes => Ok(true),
             Reads::No => Ok(false),
             Reads::Unsure => Err(Unsure),
             Reads::SignedOut => {
-                self.sign_in.end_login(&session.person.login);
+                self.sign_in.end_login(&session.person.login, asked);
                 Err(Unsure)
             }
         }
@@ -86,12 +87,14 @@ impl<E: Exchange, R: Readers> Sessions for SiteSessions<E, R> {
     }
 
     async fn reads(&self, session: &Session, factory: &str) -> Result<bool, Unsure> {
+        let asked = self.sign_in.asked();
         let reads = self.readers.reads(&session.person, factory).await;
-        self.judged(session, reads)
+        self.judged(session, reads, asked)
     }
 
     async fn admin(&self, session: &Session) -> Result<bool, Unsure> {
+        let asked = self.sign_in.asked();
         let reads = self.readers.admin(&session.person).await;
-        self.judged(session, reads)
+        self.judged(session, reads, asked)
     }
 }

@@ -157,8 +157,9 @@ pub async fn run_from(
 /// [`Mount`]: who signs people in, the bar and the clock. The sessions
 /// themselves are made of `hello`, which names the landing origin and the
 /// factories, so nothing but the socket and the mount's parts is known before
-/// `hello` answers (the design's 4.1: no setting, no secret). The binary and the tests of the sessions
-/// share this one start; the binary brings [`sessions::through_industry`].
+/// `hello` answers (the design's 4.1: no setting, no secret). The binary and
+/// the tests of the sessions share this one start; the binary brings
+/// [`sessions::through_industry`].
 pub async fn run_with<E: Exchange>(
     ui_sock: &Path,
     stop: impl Future<Output = ()> + Send + 'static,

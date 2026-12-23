@@ -23,8 +23,8 @@ use axum::response::Response;
 use axum::routing::MethodRouter;
 
 use tehas_interface_auth::{
-    Auth, Bar, Exchange, Person, Readers, Reads, Secret, Session, SignIn, Site as People, Sites,
-    Told,
+    Asked, Auth, Bar, Exchange, Person, Readers, Reads, Secret, Session, SignIn, Site as People,
+    Sites, Told,
 };
 use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads as Answered};
 use tehas_interface_model::hello::{Hello, OriginSite};
@@ -230,10 +230,14 @@ pub trait Seats: Send + Sync + 'static {
     /// of it.
     fn alive(&self, session: &Session) -> bool;
 
-    /// Ends every session of `login`, on every site, and tells industry of
+    /// What has been signed in by now, to note before a call goes out.
+    fn asked(&self) -> Asked;
+
+    /// Ends the sessions of `login`, on every site, and tells industry of
     /// each handle, as the crate's `end_login` does. It is for the `signed-out`
-    /// answer to a person's call (the design's 2.6).
-    fn end_login(&self, login: &str);
+    /// answer to a person's call (the design's 2.6), and `asked` is from before
+    /// that call.
+    fn end_login(&self, login: &str, asked: Asked);
 }
 
 /// The sign-in of one mounted run, ready for the listener's `State`.
@@ -262,7 +266,11 @@ impl<E: Exchange> Seats for Mounted<E> {
         self.0.alive(session)
     }
 
-    fn end_login(&self, login: &str) {
-        self.0.end_login(login);
+    fn asked(&self) -> Asked {
+        self.0.asked()
+    }
+
+    fn end_login(&self, login: &str, asked: Asked) {
+        self.0.end_login(login, asked);
     }
 }

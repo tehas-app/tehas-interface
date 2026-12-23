@@ -416,6 +416,63 @@ async fn a_signed_out_answer_to_a_sign_out_ends_the_login() {
     run.stop().await;
 }
 
+/// Industry takes its time over a page or over a call that rides along, and
+/// then answers `signed-out`. Whoever signed in meanwhile stays, and the
+/// sessions of before end, another browser's too.
+#[tokio::test]
+async fn a_slow_answer_ends_no_sign_in_that_came_after_the_call() {
+    for (host, path, call) in [
+        (LANDING, "/", "/v1/status"),
+        (HOST, "/host/x.json", "/v1/public/host/x.json"),
+    ] {
+        let run = Run::start().await;
+        run.signs_in("person-1", &handle('a'));
+        let one = run.sign_in(LANDING).await;
+        let here = match host {
+            LANDING => one.clone(),
+            _ => run.session_on(host, &one).await,
+        };
+        run.signs_in("person-1", &handle('b'));
+        let two = run.sign_in(CHAT).await;
+        run.signs_in("person-1", &handle('c'));
+        let late = signed_out().after(Duration::from_millis(600));
+        run.fake().record("GET", call, late);
+        let new = async {
+            while !run.fake().requests().iter().any(|c| c.path == call) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let new = run.sign_in(LANDING).await;
+            assert!(run.is_in(LANDING, &one).await, "{path}: not answered yet");
+            new
+        };
+        let (_, new) = tokio::join!(run.get(host, path, Some(&here)), new);
+        assert!(!run.is_in(LANDING, &one).await, "{path}");
+        assert!(!run.is_in(CHAT, &two).await, "{path}");
+        assert!(run.is_in(LANDING, &new).await, "{path}");
+        run.hears_of(&[handle('a'), handle('b')]).await;
+        run.stop().await;
+    }
+}
+
+/// Signing in again where the old session was, when industry answers
+/// `signed-out` for the old handle.
+#[tokio::test]
+async fn a_new_sign_in_outlives_the_answer_about_the_old_handle() {
+    let run = Run::start().await;
+    run.signs_in("person-1", &handle('a'));
+    let old = run.sign_in(LANDING).await;
+    run.signs_in("person-1", &handle('b'));
+    let (state, nonce) = run.begin(LANDING).await;
+    run.fake().record("DELETE", "/v1/people", signed_out());
+    let begun = (state, format!("{old}; {nonce}"));
+    let got = run.come_back(LANDING, "made-up-code", &begun).await;
+    assert_eq!(got.status, 303, "{}", got.body);
+    run.hears_of(&[handle('a')]).await;
+    assert!(run.is_in(LANDING, &got.cookie(COOKIE)).await);
+    assert!(!run.is_in(LANDING, &old).await);
+    run.stop().await;
+}
+
 /// The browser closes its connection while industry works on the code: the
 /// handle of the answer that comes later is given back.
 #[tokio::test]
@@ -510,6 +567,39 @@ async fn a_stream_that_waits_for_industry_ends_with_its_session() {
     assert_eq!(reads(), before + 1, "the stream waits for this one");
     run.sign_out(LANDING, &cookie).await;
     assert!(ends(&mut s).await);
+    run.stop().await;
+}
+
+/// A window that closes ends its stream, also while industry is slow: nothing
+/// is left open at industry for it.
+#[tokio::test]
+async fn a_closed_window_leaves_nothing_open_at_industry() {
+    let run = Run::start().await;
+    run.is_quiet();
+    let cookie = run.sign_in(LANDING).await;
+    let s = run.stream(&cookie, "/live").await;
+    run.fake().record("GET", "/v1/usage", Answer::never());
+    let reads = || {
+        let calls = run.fake().requests().into_iter();
+        calls.filter(|c| c.path == "/v1/usage").count()
+    };
+    let before = reads();
+    tokio::time::pause();
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    tokio::time::resume();
+    assert_eq!(reads(), before + 1, "the stream waits for this one");
+    // The stream's own connection, and the one of the read.
+    let open = run.fake().open();
+    drop(s);
+    for _ in 0..300 {
+        if run.fake().open() + 2 <= open {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(run.fake().open() + 2 <= open, "{open}");
     run.stop().await;
 }
 

@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use tehas_interface_auth::{COOKIE, IDLE, NONCE, Reads, SESSION_MAX, Seat, Session, challenge};
+use tehas_interface_auth::{
+    COOKIE, IDLE, NONCE, Person, Readers, Reads, SESSION_MAX, Seat, Session, SiteSessions,
+    challenge,
+};
 use tokio::sync::Semaphore;
 
 use crate::{HANDLE, Provider, Rig, VERIFIER, title};
@@ -73,7 +76,7 @@ async fn a_hand_off_ends_with_the_login() {
         let (landing, mate) = (s.landing("jules"), s.landing_as("mate", "h-2"));
         let (take, nonce) = handed(&s, host, &landing).await;
         let theirs = handed(&s, host, &mate).await;
-        s.sign_in.end_login("Jules");
+        s.sign_in.end_login("Jules", s.sign_in.asked());
         assert!(!is_in(&s, "industry", &landing).await);
         // Signed in again, the person's old hand-off stays dead.
         s.landing_as("jules", "h-3");
@@ -306,6 +309,152 @@ async fn a_new_sign_in_ends_the_one_the_browser_brought() {
     }
 }
 
+/// How the clock may stand between two things: still, on, or back.
+const CLOCKS: [i64; 3] = [0, 5, -3600];
+
+/// A `signed-out` ends what was signed in before the question went out, on each
+/// site, and nothing of a sign-in after it, whatever the clock did meanwhile.
+/// A hand-off belongs to the sign-in it came from, whenever it is taken.
+#[tokio::test]
+async fn an_answer_ends_no_sign_in_that_came_after_the_question() {
+    for clock in CLOCKS {
+        let s = rig();
+        let (old, mate) = (s.landing_as("jules", "h-1"), s.landing_as("mate", "h-2"));
+        let chat = session_on(&s, "chat", &old).await;
+        let early = handed(&s, "chat", &old).await;
+        let late = handed(&s, HOST, &old).await;
+        let asked = s.sign_in.asked();
+        s.pass_time(clock);
+        let taken = s.get(HOST, &late.0, Some(&late.1)).await.cookie(COOKIE);
+        assert!(is_in(&s, HOST, &taken).await);
+        let new = s.landing_as("jules", "h-3");
+        let new_chat = session_on(&s, "chat", &new).await;
+        let new_handed = handed(&s, HOST, &new).await;
+        s.sign_in.end_login("Jules", asked);
+        for (host, cookie) in [("industry", &old), ("chat", &chat), (HOST, &taken)] {
+            assert!(!is_in(&s, host, cookie).await, "{clock} {host}");
+        }
+        assert_eq!(s.get("chat", &early.0, Some(&early.1)).await.status, 400);
+        for (host, cookie) in [("industry", &new), ("chat", &new_chat), ("industry", &mate)] {
+            assert!(is_in(&s, host, cookie).await, "{clock} {host}");
+        }
+        let got = s.get(HOST, &new_handed.0, Some(&new_handed.1)).await;
+        assert_eq!(got.status, 303, "{clock}");
+        assert_eq!(s.told().await, ["h-1"], "{clock}");
+    }
+}
+
+/// Signing in again, when industry answers `signed-out` for the old handle: the
+/// new session lives, and another browser's older one ends.
+#[tokio::test]
+async fn a_new_sign_in_outlives_what_is_said_of_the_old_handle() {
+    for clock in CLOCKS {
+        let provider = Provider {
+            gone: true,
+            ..Provider::default()
+        };
+        let s = Rig::with("http", "tehas", provider, None);
+        let (old, other) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
+        let (state, nonce) = s.start_sign_in("industry").await;
+        s.pass_time(clock);
+        let path = format!("/auth/callback?code=good&state={state}");
+        let cookies = format!("{old}; {nonce}");
+        // A state made after the clock went back is as good as another.
+        let got = s.get("industry", &path, Some(&cookies)).await;
+        assert_eq!(got.status, 303, "{clock}: {}", got.body);
+        let new = got.cookie(COOKIE);
+        assert_eq!(s.told().await, ["h-1", "h-2"], "{clock}");
+        assert!(is_in(&s, "industry", &new).await, "{clock}");
+        assert!(!is_in(&s, "industry", &old).await, "{clock}");
+        assert!(!is_in(&s, "industry", &other).await, "{clock}");
+        // A sign-out at last ends its own, and the answer nothing later.
+        sign_out(&s, "industry", &new).await;
+        let next = s.landing_as("jules", "h-9");
+        assert_eq!(s.told().await, ["h-1", "h-2", HANDLE], "{clock}");
+        assert!(is_in(&s, "industry", &next).await, "{clock}");
+    }
+}
+
+/// Signing in again ends the session of each of two cookies the browser brought,
+/// and a cookie of a session that is over is no hindrance.
+#[tokio::test]
+async fn a_new_sign_in_ends_each_session_the_browser_brought() {
+    let s = rig();
+    let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("mate", "h-2"));
+    let (state, nonce) = s.start_sign_in("industry").await;
+    let path = format!("/auth/callback?code=good&state={state}");
+    let got = s
+        .get("industry", &path, Some(&format!("{one}; {two}; {nonce}")))
+        .await;
+    assert_eq!(got.status, 303, "{}", got.body);
+    let new = got.cookie(COOKIE);
+    assert!(!is_in(&s, "industry", &one).await && !is_in(&s, "industry", &two).await);
+    let mut told = s.told().await;
+    told.sort();
+    assert_eq!(told, ["h-1", "h-2"]);
+
+    s.pass_time(IDLE + 1);
+    let (state, nonce) = s.start_sign_in("industry").await;
+    let path = format!("/auth/callback?code=good&state={state}");
+    let got = s
+        .get("industry", &path, Some(&format!("{new}; {nonce}")))
+        .await;
+    assert_eq!(got.status, 303, "{}", got.body);
+    assert!(is_in(&s, "industry", &got.cookie(COOKIE)).await);
+    assert_eq!(s.told().await.len(), 3);
+}
+
+/// Industry that takes its time to say who may read, and then says that the
+/// person is signed out.
+struct Slow(Arc<Semaphore>);
+
+impl Readers for Slow {
+    async fn reads(&self, _: &Person, _: &str) -> Reads {
+        self.0.acquire().await.unwrap().forget();
+        Reads::SignedOut
+    }
+
+    async fn admin(&self, person: &Person) -> Reads {
+        self.reads(person, "").await
+    }
+}
+
+/// A slow answer about who may read ends the session that asked, and not one
+/// that was signed in while it was out.
+#[tokio::test]
+async fn a_slow_answer_about_a_reader_ends_what_was_there_when_it_was_asked() {
+    use tehas_interface_server::Sessions;
+    for admin in [false, true] {
+        let s = rig();
+        let answers = Arc::new(Semaphore::new(0));
+        let given = crate::door::given(s.origin("industry"));
+        let slow = Slow(Arc::clone(&answers));
+        let site = tehas_interface_auth::Site::Industry;
+        let on = SiteSessions::new(Arc::clone(&s.sign_in), site, slow, &given).unwrap();
+        let old = s.landing_as("jules", "h-1");
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("cookie", old.parse().unwrap());
+        let session = on.signed_in(&headers).await.unwrap().unwrap();
+        let ask = async {
+            if admin {
+                on.admin(&session).await
+            } else {
+                on.reads(&session, crate::FACTORY).await
+            }
+        };
+        let meanwhile = async {
+            tokio::task::yield_now().await;
+            let new = s.landing_as("jules", "h-2");
+            answers.add_permits(1);
+            new
+        };
+        let (answer, new) = tokio::join!(ask, meanwhile);
+        assert!(answer.is_err());
+        assert!(!is_in(&s, "industry", &old).await, "{admin}");
+        assert!(is_in(&s, "industry", &new).await, "{admin}");
+    }
+}
+
 /// The browser keeps the session's cookie as long as the session can live.
 #[tokio::test]
 async fn the_cookie_lasts_as_long_as_the_session_can() {
@@ -351,7 +500,7 @@ async fn industry_hears_of_each_handle_of_a_login_that_ends() {
     let s = rig();
     let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("Jules", "h-2"));
     let mate = s.landing_as("mate", "h-3");
-    s.sign_in.end_login("jules");
+    s.sign_in.end_login("jules", s.sign_in.asked());
     let mut told = s.told().await;
     told.sort();
     assert_eq!(told, ["h-1", "h-2"]);

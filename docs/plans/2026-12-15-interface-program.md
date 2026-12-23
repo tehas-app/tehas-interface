@@ -242,8 +242,16 @@ a new setting); industry keeping a TCP listener of its own (a port).
     provider no longer takes the person's credential. The program ends **every** session of that login on
     every site, as industry's `end_login` does today (`web.rs` lines 2985,
     4479, 5362 and 5815), and industry drops the handle. 27 and 29 answer
-    this for a handle industry does not know, too. On 28 it does the same: the
-    login ends. For a handle industry does not know 28 answers 204.
+    this for a handle industry does not know, too. On 28 it does the same. For
+    a handle industry does not know 28 answers 204.
+    The answer speaks of the credential as it was when the call went out. So it
+    ends the sessions of that login whose sign-in came before the call, and none
+    after. The program counts the sign-ins and goes by the count, not by a clock:
+    it notes the count before each call. A session handed to another site is of
+    the sign-in it came from, and so is a hand-off under way. For 28 the count is
+    from the moment the handle lost its last session. When a new sign-in in the
+    same browser is what ended that session, it is not counted in. When an
+    answer `signed-out` ended it, the count is the one of that answer's call.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
@@ -283,9 +291,10 @@ short-lived cookie carry the site, the browser's nonce, the path to go back to
 and the time, under a mark made with a key that the program makes in memory at
 each start. The program keeps only which states were used. The first way back
 with a state, good or bad, drops that state's cookie. A browser has one such
-cookie on a site, that of the sign-in it began last: when an earlier one comes
-back, it is refused and the cookie stays, so the later one still gets in. After
-a restart a sign-in under way fails with a sentence and a link to begin again.
+cookie on a site, for all its tabs, and the last answer to reach it says which
+sign-in the cookie is of. A way back of another one is refused and leaves the
+cookie, so the one it is of still gets in. After a restart a sign-in under way
+fails with a sentence and a link to begin again.
 
 A sign-in that succeeds ends the session whose cookie the browser brought with
 it, and what was handed from that session to other sites, as a sign-out does. It
@@ -322,7 +331,7 @@ session of each.
   sessions past their time every minute. It sends 28 too for a handle that got
   no session, because the program refused the person or the browser had gone.
   Nobody waits for the answer. Only `signed-out` changes anything here: it ends
-  the login (2.6). A 28 that is lost is not sent again, and a program that stops
+  the login's sessions of before (2.6), and not one signed in since. A 28 that is lost is not sent again, and a program that stops
   sends none.
 - So industry ends by itself a handle that nobody gives back: that of a 26 whose
   answer was lost, of a 28 that was lost, and of a program that stopped. No
