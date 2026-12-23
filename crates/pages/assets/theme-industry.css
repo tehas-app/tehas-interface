@@ -52,6 +52,10 @@ button[aria-busy="true"]::after {
 .shell-user i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--stage-proto-soft); color: var(--stage-proto); }
 @media (max-width: 900px) { .shell-bar { gap: 16px; padding: 0 16px; } .shell-mark .shell-logo { width: 32px; height: 32px; } .shell-mark .shell-wordmark { height: 20px; } }
 
+/* Why a press of a framed view did nothing, said by the page and not the frame. */
+.shell-said { margin: 0; padding: 9px 28px; background: var(--stage-stop-soft); color: var(--text); overflow-wrap: anywhere; }
+.shell-said[hidden] { display: none; }
+
 /* A view an annex's embedded plugin opens as a page (#2587): one frame the
    size of the page below the bar. The element sizes its frame to itself. */
 .plugin-page { display: block; padding: 0; }

@@ -2,7 +2,8 @@
 // the kit's stream and press. The page signs in by its cookie alone. Every
 // way the page names who it is lives here, in these few functions, and
 // nowhere else.
-import { PressError, press } from "../../../vendor/tehas/host/fun/kit/press.js";
+import { PressError } from "../../../vendor/tehas/host/fun/kit/press.js";
+import { press } from "./page-press.wire.js";
 
 /**
  * A press's body: the JSON the server wrote into a button's `data-press`,

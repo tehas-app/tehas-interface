@@ -1116,7 +1116,8 @@ fn a_view_page_frames_the_view_with_its_context() {
         html.contains("<title>Room · tehas industry</title>"),
         "{html}"
     );
-    assert!(html.contains("<header class=\"shell-bar\">"), "{html}");
+    let header = "<header class=\"shell-bar\" data-login=\"jules\">";
+    assert!(html.contains(header), "{html}");
     // The bar frames nothing, so the page loads the element's script and
     // the relay itself, once each.
     for script in [assets::PLUGIN_VIEW_JS, assets::SHELL_RELAY_WIRE_JS] {

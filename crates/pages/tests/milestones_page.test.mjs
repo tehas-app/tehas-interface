@@ -19,6 +19,9 @@ function node() {
     setAttribute(k, v) {
       this.attrs[k] = v;
     },
+    removeAttribute(k) {
+      delete this.attrs[k];
+    },
     addEventListener(name, heard) {
       this.heard[name] = heard;
     },
@@ -30,6 +33,9 @@ function node() {
     },
     querySelector() {
       return node();
+    },
+    get children() {
+      return this.kids;
     },
   };
   n.classList = {
@@ -53,7 +59,7 @@ async function opened(answer, more = {}) {
   const parts = { "main.milestones": main, "#ms-target": node(), ...more };
   globalThis.document = {
     body: { dataset: { adapter: "Forge" } },
-    querySelector: (sel) => parts[sel] ?? node(),
+    querySelector: (sel) => (sel === "[data-login]" ? { dataset: { login: "person-1" } } : (parts[sel] ?? node())),
     getElementById: (id) => (id === "ms-note" ? note : node()),
     createElement: () => node(),
     createTextNode: (text) => ({ text }),
@@ -138,4 +144,46 @@ test("a drop asks first, and says where the milestone is closed by the label", a
   assert.ok(drop, "no button to drop an empty milestone");
   drop.heard.click();
   assert.deepEqual(asked, ["Drop 2.3? It is closed on Forge."]);
+});
+
+// A press answered 409, as one is once another person has signed in to the
+// browser: its sentence stays, past the read that follows and past a release
+// that waits, and so does the milestone the person had picked.
+test("a refused press names the page's person, says why and keeps what was picked", async () => {
+  const why = "You are signed in as person-2 now, so nothing was posted. Load the page again to go on as person-2.";
+  const pad = node();
+  const at = (number, title) => ({ number, title, open_issues: 1, closed_issues: 0, epics: [] });
+  const shown = view({
+    next: at(5, "2.4"),
+    later: [at(6, "2.5")],
+    epics: [{ number: 12, title: "Maps" }],
+    pending: { version: "2.3.0", pull: 7, pressed_by: "person-3" },
+  });
+  const note = await opened({ view: shown }, { "#ms-epics .pad": pad });
+  assert.match(note.textContent, /^Release 2.3.0 waits/);
+  const pick = () => under(pad).find((n) => n.className === "ms-pick");
+  const button = () => under(pad).find((n) => n.textContent === "Pull in");
+  pick().value = "6";
+  pick().heard.change();
+  globalThis.document.querySelectorAll = () => [button()];
+  const posts = [];
+  let refuse = true;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method !== "POST") return { json: async () => ({ view: shown }) };
+    posts.push({ url, headers: init.headers, body: init.body });
+    return refuse ? { ok: false, status: 409, json: async () => ({ title: why, status: 409 }) } : { ok: true, status: 200, json: async () => ({ said: "Moved." }) };
+  };
+  const pressed = async () => {
+    button().heard.click();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  await pressed();
+  assert.equal(posts.length, 1, "it pressed again by itself");
+  assert.equal(posts[0].headers["x-industry-login"], "person-1");
+  assert.equal(note.textContent, why);
+  assert.equal(pick().value, "6", "the pick is gone");
+  refuse = false;
+  await pressed();
+  assert.equal(posts[1].body, JSON.stringify({ action: "pull", epic: 12, into: { milestone: 6 } }));
+  assert.match(note.textContent, /^Release 2.3.0 waits/);
 });

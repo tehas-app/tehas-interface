@@ -18,6 +18,12 @@
 // body. A `reload` draws the element's note; its press loads the page
 // again, which frames the version the view site serves now, never the old
 // one again.
+//
+// A write of the view names the person this page was drawn for, by the page's
+// own way out (page-press.wire.js). When somebody else is signed in by then the
+// server answers 409 and the relay's `refused`. The view is told that word and
+// no more; the 409's own sentence, which names a person, is this page's to show.
+import { send } from "./page-press.wire.js";
 
 // The route the landing site relays on, before the annex's name.
 const ROUTE = "/relay/";
@@ -54,7 +60,8 @@ export const TIMEOUT_MS = 35000;
  * @typedef {{ status: number, body: unknown } | { why: string }} Reply
  * @typedef {{ event: (name: string, data: string) => void, end: (why: string) => void }} Sink
  * @typedef {{ request: (call: Call) => Promise<Reply>, subscribe: (watch: Watch, sink: Sink) => (() => void) }} Relay
- * @typedef {(url: string, init: RequestInit) => Promise<Response>} Fetch
+ * @typedef {(url: string, init: RequestInit & { headers?: Record<string, string> }) => Promise<Response>} Fetch
+ * @typedef {(words: string) => void} Say
  */
 
 /**
@@ -158,12 +165,27 @@ export function sseReader(emit) {
 }
 
 /**
- * The relay of `annex`'s framed views over the landing site's route.
+ * The sentence of the relay's own 409: why a write was refused, for the page
+ * to show.
+ * @param {Response} res
+ * @returns {Promise<string>}
+ */
+async function sentence(res) {
+  /** @type {{ title?: unknown } | null} */
+  const problem = await res.json().catch(() => null);
+  const title = problem?.title;
+  return typeof title === "string" && title ? title : "The press was refused, so nothing was posted.";
+}
+
+/**
+ * The relay of `annex`'s framed views over the landing site's route. `say`
+ * shows words on the page, outside the frame, and takes them away with "".
  * @param {string} annex
  * @param {Fetch} fetch
+ * @param {Say} [say]
  * @returns {Relay}
  */
-export function relayOf(annex, fetch) {
+export function relayOf(annex, fetch, say = () => {}) {
   const base = `${ROUTE}${annex}/`;
 
   /**
@@ -220,6 +242,7 @@ export function relayOf(annex, fetch) {
         signal: ctl.signal,
       });
       const word = outcome(res);
+      if (method !== "GET") say(word === "refused" && res.status === 409 ? await sentence(res) : "");
       if (word !== null) return { why: word };
       const text = await res.text();
       /** @type {unknown} */
@@ -334,12 +357,32 @@ export function takeReload(doc, reload) {
 }
 
 /**
+ * Shows `words` in a line of the page's own, under the bar, and takes the line
+ * away with "".
+ * @param {string} words
+ */
+function sayOnPage(words) {
+  let line = /** @type {HTMLElement | null} */ (document.querySelector(".shell-said"));
+  if (!line) {
+    if (!words) return;
+    line = document.createElement("p");
+    line.className = "shell-said";
+    line.setAttribute("role", "alert");
+    const bar = document.querySelector(".shell-bar");
+    if (bar) bar.after(line);
+    else document.body.prepend(line);
+  }
+  line.textContent = words;
+  line.hidden = !words;
+}
+
+/**
  * Gives each `<tehas-plugin-view>` of the page that names its annex in
  * `data-annex` the relay of that annex, once the element is defined, so the
  * element's own field does not take the place of the relay set before, and
  * takes over their reload press ([`takeReload`]).
  * @param {{ querySelectorAll: (selector: string) => Iterable<{ getAttribute: (name: string) => string | null, relay: unknown }>, addEventListener?: (type: string, listener: (e: { target: unknown, preventDefault: () => void }) => void) => void }} doc
- * @param {{ fetch: Fetch, defined?: () => Promise<unknown>, reload?: () => void }} with_
+ * @param {{ fetch: Fetch, say?: Say, defined?: () => Promise<unknown>, reload?: () => void }} with_
  */
 export async function install(doc, with_) {
   takeReload(doc, with_.reload ?? (() => location.reload()));
@@ -347,10 +390,10 @@ export async function install(doc, with_) {
   await defined();
   for (const el of doc.querySelectorAll("tehas-plugin-view")) {
     const annex = el.getAttribute("data-annex");
-    if (typeof annex === "string" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch);
+    if (typeof annex === "string" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say);
   }
 }
 
 if (typeof document !== "undefined" && typeof customElements !== "undefined") {
-  install(document, { fetch: (url, init) => globalThis.fetch(url, init) });
+  install(document, { fetch: send, say: sayOnPage });
 }

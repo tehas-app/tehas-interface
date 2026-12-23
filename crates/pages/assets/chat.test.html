@@ -153,6 +153,7 @@ async function page(opts = {}) {
   const stage = document.getElementById("stage");
   stage.replaceChildren();
   const root = document.createElement("div");
+  if (opts.login) root.dataset.login = opts.login;
   stage.append(root);
   const server = fakeServer(
     Object.assign(
@@ -949,6 +950,61 @@ const tests = {
     check(box.disabled, "the page is not a reader after a 423");
     check(box.value === "hello", "the message was lost");
     check(p.root.querySelector(".presence").textContent.includes("Viewer 3 has control"), p.root.querySelector(".presence").textContent);
+  },
+
+  // The page was drawn for person-1 and the browser's session is person-2's by
+  // now (tehas-app/tehas-interface#149): the server compares the two, so each
+  // press does nothing, says why and keeps what was typed.
+  async no_press_of_the_chat_is_made_as_another_person() {
+    const why = "You are signed in as person-2 now, so nothing was posted. Load the page again to go on as person-2.";
+    const row = { issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes", "No"] };
+    const paths = ["say", "waits", "queue", "control"].map((p) => "/api/acme-web/" + p);
+    const done = [];
+    const routes = { "GET /api/acme-web/waits": [200, [row]] };
+    for (const path of paths) {
+      routes["POST " + path] = (call) => {
+        const named = call.headers["x-industry-login"];
+        if (named && named.toLowerCase() !== "person-2") return [409, { status: 409, title: why }];
+        done.push(path);
+        return [200, path.endsWith("queue") ? queue() : { ok: true, holder: "Viewer 2" }];
+      };
+    }
+    const all = async (login) => {
+      const p = await page({ routes, login });
+      const notes = () => [...p.root.querySelectorAll(".stream .note")].filter((n) => n.textContent.includes(why)).length;
+      at(p, null);
+      p.stream().send("queue", queue());
+      p.stream().send("waits", [row]);
+      await settle();
+      const box = p.root.querySelector(".compose textarea");
+      box.value = "hello";
+      p.root.querySelector(".compose").requestSubmit();
+      await settle();
+      const typed = box.value;
+      p.root.querySelector(".waits-panel .waits button").click();
+      await settle();
+      drag(p.root.querySelector('.item[data-kind="issue"][data-n="10"]'), p.root.querySelector('[data-list="prio"]'));
+      await settle();
+      at(p, "Viewer 1", "Viewer 2");
+      await settle();
+      p.root.querySelector(".take").click();
+      await settle();
+      const sent = p.server.calls.filter((c) => c.method === "POST");
+      return { typed, notes: notes(), sent };
+    };
+    const other = await all("person-1");
+    check(done.length === 0, "done as another person: " + done);
+    check(other.sent.map((c) => c.url).join() === paths.join(), "sent: " + other.sent.map((c) => c.url));
+    check(other.sent.every((c) => c.headers["x-industry-login"] === "person-1" && c.headers["X-Viewer"]), "a press names nobody");
+    check(other.notes === 4, "said " + other.notes + " times");
+    check(other.typed === "hello", "the message was lost");
+    // The same person in other letters, and a page drawn for nobody: done.
+    for (const login of ["Person-2", ""]) {
+      done.length = 0;
+      const own = await all(login);
+      check(paths.every((p) => done.includes(p)) && own.notes === 0 && own.typed === "", JSON.stringify(login) + " did " + done);
+      check(own.sent.every((c) => c.headers["x-industry-login"] === (login || undefined)), "the wrong name went out");
+    }
   },
 
   // A message that never reached the workshop says so in the words the

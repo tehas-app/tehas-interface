@@ -18,7 +18,7 @@
   <a class="mark" href="/"><img src="/favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26"><small>{{factory}}</small></a>
   <nav class="links tk-links">{% if let Some(login) = login %}<span class="who">{{ login }}</span>{% endif %}<form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out</button></form></nav>
 </header>
-<main id="ticket" class="tk" data-factory="{{factory}}" data-issue="{{issue}}" data-login="{{ login.unwrap_or_default() }}" data-api="{{api}}" aria-busy="true">
+<main id="ticket" class="tk" data-factory="{{factory}}" data-issue="{{issue}}"{% if shell.is_none() %} data-login="{{ login.unwrap_or_default() }}"{% endif %} data-api="{{api}}" aria-busy="true">
   <noscript><p class="noscript">The ticket page needs JavaScript.</p></noscript>
   <div class="tk-head" data-part="head" data-partial><h1>#{{issue}}</h1></div>
   <section class="tk-progress tk-pending" data-part="progress" data-partial aria-label="Where the ticket is in the factory" aria-busy="true"></section>

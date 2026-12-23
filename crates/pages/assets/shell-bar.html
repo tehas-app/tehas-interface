@@ -10,7 +10,7 @@
    links to its own route, /v/<annex>/<view>, once for each factory the
    annex is on for, and the link names the factory. #}
 {% if let Some(sh) = shell -%}
-<header class="shell-bar"{% if let Some(h) = &sh.handed %} data-flags="{{ h.flags }}" data-apis="{{ h.apis }}"{% endif %}>
+<header class="shell-bar"{% if let Some(login) = &sh.login %} data-login="{{ login }}"{% endif %}{% if let Some(h) = &sh.handed %} data-flags="{{ h.flags }}" data-apis="{{ h.apis }}"{% endif %}>
   <a class="shell-mark" href="/" aria-label="tehas industry">
     <img class="shell-logo" src="/favicon.svg" alt="" width="44" height="44">
     <img class="shell-wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26">

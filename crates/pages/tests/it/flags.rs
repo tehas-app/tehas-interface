@@ -202,7 +202,7 @@ fn the_shell_carries_the_values_only_when_they_are_handed_in() {
     let with = every_page(Some(&bar().handing(handed)));
     for (without, with) in without.iter().zip(&with) {
         assert!(
-            without.contains("<header class=\"shell-bar\">\n"),
+            without.contains("<header class=\"shell-bar\" data-login=\"ann\">\n"),
             "{without}"
         );
         assert_eq!(with.matches(written).count(), 1, "{with}");
@@ -251,7 +251,8 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// Without the hand-in the shell's bar is industry's file byte for byte:
+/// Without the hand-in and the page's person
+/// (tehas-app/tehas-interface#149) the shell's bar is industry's file byte for byte:
 /// industry 2.2's, and with what 2.2 changed undone, the one at the commit
 /// sync.toml names. B4 and B6 prove the move on that.
 #[test]
@@ -261,7 +262,9 @@ fn the_shells_bar_without_the_hand_in_is_industrys() {
                    data-apis=\"{{ h.apis }}\"{% endif %}";
     let text = std::fs::read_to_string(root().join(here)).unwrap();
     assert_eq!(text.matches(hand_in).count(), 1);
-    let mut text = text.replacen(hand_in, "", 1);
+    let person = "{% if let Some(login) = &sh.login %} data-login=\"{{ login }}\"{% endif %}";
+    assert_eq!(text.matches(person).count(), 1);
+    let mut text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
     assert_eq!(sha256(&text), INDUSTRY_22_BAR);
     for (ported, before) in PORTED_AHEAD {
         assert_eq!(text.matches(ported).count(), 1, "{ported}");
