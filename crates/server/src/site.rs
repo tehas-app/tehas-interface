@@ -88,7 +88,8 @@ pub enum BadTable {
     /// Two handlers are bound to this route.
     Repeated(Box<Registration>),
     /// The route is for a repository's readers, or follows the repository,
-    /// and its prefix has no `{factory}`, so nobody could be let in.
+    /// and neither its prefix nor the site ([`Site::of_factory`]) names a
+    /// factory, so nobody could be let in.
     NoFactory(Box<Registration>),
 }
 
@@ -98,6 +99,8 @@ pub struct Site<S, P, C> {
     plants: P,
     door: Door<C>,
     handlers: Handlers,
+    /// The factory whose own site this is, and none on a site of them all.
+    factory: Option<String>,
     table: RwLock<Arc<Table>>,
 }
 
@@ -123,8 +126,20 @@ where
             plants,
             door: Door::new(connector, given)?,
             handlers,
+            factory: None,
             table: RwLock::new(Arc::new(none)),
         })
+    }
+
+    /// The same site as one factory's own, as its host site is: the host
+    /// names the factory and no path does. A route here that is for a
+    /// repository's readers, or follows the repository, and has no
+    /// `{factory}` in its prefix is held for this factory's.
+    pub fn of_factory(self, factory: String) -> Site<S, P, C> {
+        Site {
+            factory: Some(factory),
+            ..self
+        }
     }
 
     /// Takes `table` in place of the one before, from the next request on:
@@ -148,7 +163,8 @@ where
             } else if matches!(
                 route.audience,
                 Audience::RepositoryReaders | Audience::FollowsRepository
-            ) && !route.prefix.names("factory")
+            ) && self.factory.is_none()
+                && !route.prefix.names("factory")
             {
                 BadTable::NoFactory
             } else {
@@ -206,7 +222,7 @@ where
         let may = match found.route.audience {
             Audience::Public => Ok(()),
             audience => match self.person(request.headers()).await {
-                Ok(person) => self.allow(&person, audience, factory(&found)).await,
+                Ok(person) => self.allow(&person, audience, self.factory(&found)).await,
                 Err(refusal) => Err(refusal),
             },
         };
@@ -233,7 +249,8 @@ where
     ) -> Result<Response, Refusal> {
         let route = found.route;
         let person = Arc::new(self.person(request.headers()).await?);
-        self.allow(&person, route.audience, factory(&found)).await?;
+        self.allow(&person, route.audience, self.factory(&found))
+            .await?;
         if changes(request.method()) && !self.door.came_from_here(request.headers()) {
             return Err(Refusal::Elsewhere);
         }
@@ -253,6 +270,13 @@ where
         };
         let (parts, body) = request.into_parts();
         self.door.forward(pass, &parts, body, reading).await
+    }
+
+    /// The factory a request is about: the one its path names, and else the
+    /// one whose own site this is.
+    fn factory<'a>(&'a self, found: &Found<'a>) -> Option<&'a str> {
+        let bound = found.binds.iter().find(|(name, _)| *name == "factory");
+        bound.map(|(_, got)| *got).or(self.factory.as_deref())
     }
 
     async fn person(&self, headers: &HeaderMap) -> Result<S::Session, Refusal> {
@@ -288,11 +312,6 @@ where
             Err(Unsure) => Err(Refusal::Unsure),
         }
     }
-}
-
-fn factory<'a>(found: &Found<'a>) -> Option<&'a str> {
-    let bound = found.binds.iter().find(|(name, _)| *name == "factory");
-    bound.map(|(_, got)| *got)
 }
 
 async fn run(handler: &MethodRouter, request: Request) -> Response {
@@ -334,7 +353,7 @@ where
         }
         let may = self
             .site
-            .allow(&self.person, self.route.audience, factory(&found));
+            .allow(&self.person, self.route.audience, self.site.factory(&found));
         may.await.is_ok()
     }
 }
@@ -345,7 +364,7 @@ impl fmt::Display for BadTable {
             BadTable::Unbound(route) => (route, "has no handler"),
             BadTable::Extra(route) => (route, "has a handler that would never be called"),
             BadTable::Repeated(route) => (route, "has two handlers"),
-            BadTable::NoFactory(route) => (route, "is for a repository's readers and names none"),
+            BadTable::NoFactory(route) => (route, "goes by a factory's repository, and nothing names one"),
         };
         write!(f, "{} of {} {why}", route.prefix, route.part)
     }

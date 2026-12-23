@@ -1,7 +1,7 @@
 //! What the internal API answers of the annexes on `ui.sock`, `GET
 //! /v1/annexes` (the design's 2.4 endpoint 30): the names industry
 //! registers, the origins they are at, whether their view site is served,
-//! and the release each is pinned at. Industry fills it from the settings
+//! the release each is pinned at, and the factories each is on for. Industry fills it from the settings
 //! and from the folder of the copies; the Interface reads it and asks
 //! nothing else. The `views` crate draws its `Registry` and `Vouched`
 //! seams of these (U2a: name, url, served, view site, pin), and the
@@ -41,4 +41,13 @@ pub struct Annex {
     /// an empty version.
     #[serde(deserialize_with = "crate::present")]
     pub pinned: Option<String>,
+    /// The factories the annex is on for, by name, in industry's order.
+    /// Read when the workshop started, as [`Annex::served`] is, and not at
+    /// each ask as the pin is. They are not told by `served`: that is about
+    /// the view site alone, so an annex may have factories and serve no view
+    /// (it runs no release of industry's), or serve its view and have none
+    /// here. Industry 2.2 can say this of Obeya alone, and only while it has
+    /// Obeya's key; of any other annex it says none. Always written: with
+    /// the field left out the answer does not read.
+    pub factories: Vec<String>,
 }

@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use tehas_interface_routes::{
-    Audience, DoorDocument, Kind, Method, Methods, Prefix, Reason, Registration, Table, build,
+    Audience, BadCore, DoorDocument, Kind, Method, Methods, Prefix, Reason, Registration, Table, build,
     is_plain,
 };
 
@@ -60,7 +60,19 @@ fn registration(rng: &mut Rng) -> Registration {
     if prefix.is_empty() || rng.below(2) == 0 {
         prefix += "/";
     }
-    let methods = if rng.below(6) == 0 {
+    let audience = rng.one(&[
+        Audience::SignedIn,
+        Audience::SignedIn,
+        Audience::Admins,
+        Audience::Admins,
+        Audience::Public,
+        Audience::RepositoryReaders,
+        Audience::FollowsRepository,
+    ]);
+    // A route that follows its repository on anything else has its own test.
+    let methods = if audience == Audience::FollowsRepository {
+        Methods::from_iter([Method::Get])
+    } else if rng.below(6) == 0 {
         Methods::Any
     } else {
         METHODS.into_iter().filter(|_| rng.below(2) == 0).collect()
@@ -70,15 +82,7 @@ fn registration(rng: &mut Rng) -> Registration {
         part: part(name),
         kind,
         methods,
-        audience: rng.one(&[
-            Audience::SignedIn,
-            Audience::SignedIn,
-            Audience::Admins,
-            Audience::Admins,
-            Audience::Public,
-            Audience::RepositoryReaders,
-            Audience::FollowsRepository,
-        ]),
+        audience,
         stream: rng.below(2) == 0,
     }
 }
@@ -96,7 +100,8 @@ fn each_table(mut check: impl FnMut(&mut Rng, &[Registration], &Table)) {
                 tables += 1;
                 check(rng, &set, &table);
             }
-            Err(clash) => {
+            Err(BadCore::FollowsNotGet(route)) => panic!("case {case}: {route:?}"),
+            Err(BadCore::Clash(clash)) => {
                 let (a, b) = *clash.0;
                 assert!(
                     a != b && set.contains(&a) && set.contains(&b),
@@ -198,6 +203,7 @@ fn every_registration_is_kept_or_reported_and_no_core_route_is_lost() {
             let named = match &d.reason {
                 Reason::Outside => true,
                 Reason::NotADoor { .. } => door,
+                Reason::FollowsNotGet => false,
                 Reason::Core { prefix } => set
                     .iter()
                     .any(|r| r.kind == Kind::Core && r.prefix == *prefix),
