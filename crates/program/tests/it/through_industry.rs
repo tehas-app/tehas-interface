@@ -51,21 +51,27 @@ impl Run {
 
     /// With `factories` for the ones that have a chat and milestones.
     pub(super) async fn with(factories: &[&str]) -> Run {
-        Run::of(factories, super::ADAPTER_HOST).await
+        Run::of(factories, factories, super::ADAPTER_HOST).await
+    }
+
+    /// With `factories` that have a chat, and `milestones` for those of them
+    /// with milestones.
+    pub(super) async fn with_milestones(factories: &[&str], milestones: &[&str]) -> Run {
+        Run::of(factories, milestones, super::ADAPTER_HOST).await
     }
 
     /// The program over an industry whose code host is `web_host`.
     async fn on(web_host: &str) -> Run {
-        Run::of(&["acme"], web_host).await
+        Run::of(&["acme"], &["acme"], web_host).await
     }
 
-    async fn of(factories: &[&str], web_host: &str) -> Run {
+    async fn of(factories: &[&str], milestones: &[&str], web_host: &str) -> Run {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello(&format!("127.0.0.1:{port}"));
             hello["factories"] = json!(factories);
-            hello["milestones"] = json!(factories);
+            hello["milestones"] = json!(milestones);
             hello["adapter"]["web_host"] = json!(web_host);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");

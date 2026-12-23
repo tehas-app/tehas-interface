@@ -9,6 +9,7 @@ mod how_old;
 mod named;
 mod pages;
 mod pass_through;
+mod plans;
 mod reader;
 mod sessions;
 mod sites;

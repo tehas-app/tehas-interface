@@ -787,7 +787,7 @@ industry = "crates/workshop/assets/milestones.js"
 here = "crates/pages/assets/milestones.js"
 sha256 = "a060120ecdd32c46145330bd1823be46e2d7a3ef049008a7ab2e63927ffda1cf"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; and a refusal's title said as its reason, of industry v2.1.1 (tehas-app/tehas-industry#2952): then byte for byte industry v2.2.0-rc.1's; a press goes by page-press.wire.js, a 409's sentence stays past the next read, and so does the milestone picked (tehas-app/tehas-interface#149)"
+reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; and a refusal's title said as its reason, of industry v2.1.1 (tehas-app/tehas-industry#2952): then byte for byte industry v2.2.0-rc.1's; a press goes by page-press.wire.js, a 409's sentence stays past the next read, and so does the milestone picked (tehas-app/tehas-interface#149); a release and a patch name the version the page showed, and the page says of a press whether it may have been done (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/assets/room.html"
 here = "crates/pages/assets/room.html"
@@ -1756,6 +1756,13 @@ here = "crates/program/src/web/front.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
 reason = "h_shell_signin and h_chat_redirect, over the program's state, and the prefix of shell_bar's links; the tests are written here"
+
+[[file]]
+industry = "crates/workshop/src/web.rs"
+here = "crates/program/src/web/plans.rs"
+sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+mode = "edited"
+reason = "h_milestones_page and releases_page over the program's state, and the paths of milestones_json and releases_json, whose answers come from the internal API as they are"
 
 # What else the program holds of industry's code: the reading of the annexes'
 # copies, the page of a view, the rule of a plain path, and the tests of them.

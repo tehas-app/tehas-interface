@@ -62,7 +62,7 @@ pub const LANDING_JS: &str = "/landing.508d89cb.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.d1d8dd76.js";
 /// `milestones.js` as the pages name it.
-pub const MILESTONES_JS: &str = "/milestones.67ebb65a.js";
+pub const MILESTONES_JS: &str = "/milestones.9746b03d.js";
 /// `page-press.wire.js` as the pages name it.
 pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.2287bd3d.js";
 /// `pages.css` as the pages name it.

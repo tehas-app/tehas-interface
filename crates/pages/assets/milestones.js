@@ -21,9 +21,11 @@ import { send } from "./page-press.wire.js";
   const read = frame ? "/factory/" + encodeURIComponent(factory) + "/releases.json" : base + ".json";
   const note = document.getElementById("ms-note");
   let repo = "";
-  // Whether the note holds the answer to a press that did nothing (a 409):
-  // no read takes its place, only the next press.
-  let held = false;
+  // What the note says of the last press while no read may take its place, only
+  // the next press: why it did nothing (a 409), or that it may have been done.
+  let held = "";
+  // Whether that press may have been done.
+  let unsure = false;
   // The milestone picked for an epic, by its number, until the epic is moved:
   // the lists are drawn anew at each read.
   /** @type {Map<number, string>} */
@@ -52,6 +54,22 @@ import { send } from "./page-press.wire.js";
     note.classList.toggle("bad", !!bad);
   }
 
+  // What a person is told of a press that may have been done. A second one could
+  // release the next version too.
+  function doubt(why) {
+    const said = /[.!?]$/.test(why) ? why : why + ".";
+    return said + " It is not known whether this was done: look at the milestones before you press again.";
+  }
+
+  // What an answer that is not the page's own yes says of its press. A refusal,
+  // and a 503 that says why, did nothing. Any other may have been done, or
+  // began.
+  function failed(status, v) {
+    const title = typeof v.title === "string" ? v.title : "";
+    if (status < 300) return { unsure: true, why: "The answer was not this page's own, as when your sign-in has ended." };
+    return { unsure: status >= 500 && !(status === 503 && title), why: title || "The press failed (" + status + ")." };
+  }
+
   // A press greys every release button out until the page is read again,
   // and the one pressed turns (theme-industry.css).
   async function press(body, button) {
@@ -59,19 +77,29 @@ import { send } from "./page-press.wire.js";
     const was = [...buttons].map((b) => /** @type {[HTMLButtonElement, boolean]} */ ([b, b.disabled]));
     for (const [b] of was) b.disabled = true;
     if (button) button.setAttribute("aria-busy", "true");
+    held = "";
+    unsure = false;
     try {
-      held = false;
       const r = await send(base, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const v = await r.json().catch(() => ({}));
-      held = r.status === 409;
-      if (r.ok && body.action === "pull") picked.delete(body.epic);
-      say(r.ok ? v.said : v.title || "The press failed (" + r.status + ").", !r.ok);
+      const v = (await r.json().catch(() => null)) || {};
+      if (r.ok && typeof v.said === "string") {
+        if (body.action === "pull") picked.delete(body.epic);
+        say(v.said, false);
+      } else {
+        const f = failed(r.status, v);
+        unsure = f.unsure;
+        const words = unsure ? doubt(f.why) : f.why;
+        if (unsure || r.status === 409 || r.status === 503) held = words;
+        say(words, true);
+      }
     } catch (e) {
-      say("The press did not reach the server.", true);
+      unsure = true;
+      held = doubt("No answer came.");
+      say(held, true);
     }
     await load();
     // A read that failed left the old buttons: they come back as they were.
@@ -169,7 +197,7 @@ import { send } from "./page-press.wire.js";
       btn.type = "button";
       btn.addEventListener("click", () => {
         if (confirm("Open a pull request that bumps the version to " + b.patch + "?")) {
-          press({ action: "patch" }, btn);
+          press({ action: "patch", version: b.patch }, btn);
         }
       });
       btns.append(btn);
@@ -183,7 +211,7 @@ import { send } from "./page-press.wire.js";
       }
       btn.addEventListener("click", () => {
         if (confirm("Open a pull request that bumps the version to " + b.minor + "?")) {
-          press({ action: "release" }, btn);
+          press({ action: "release", version: b.minor }, btn);
         }
       });
       btns.append(btn);
@@ -272,9 +300,12 @@ import { send } from "./page-press.wire.js";
     }
     const view = v.view;
     repo = view.repo;
-    if (view.pending && !held) {
-      say("Release " + view.pending.version + " waits on pull request #" + view.pending.pull +
-        ", pressed by " + view.pending.pressed_by + ". Industry tags it once it is merged.", false);
+    if (view.pending) {
+      const waits = "Release " + view.pending.version + " waits on pull request #" + view.pending.pull +
+        ", pressed by " + view.pending.pressed_by + ". Industry tags it once it is merged.";
+      // Beside a press that may have been done it is what to look for.
+      if (!held) say(waits, false);
+      else if (unsure) say(held + " " + waits, true);
     }
     target(view);
     milestone("ms-current", view.current, view, "current");

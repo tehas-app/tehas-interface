@@ -187,3 +187,122 @@ test("a refused press names the page's person, says why and keeps what was picke
   assert.equal(posts[1].body, JSON.stringify({ action: "pull", epic: 12, into: { milestone: 6 } }));
   assert.match(note.textContent, /^Release 2.3.0 waits/);
 });
+
+// The page with both releases to press, over a server that answers each press
+// with the next of `answers` and each read with what `shown` is then. A press
+// that has no answer is an Error.
+async function pressing(answers) {
+  const [current, next] = [node(), node()];
+  const at = (number, title) => ({ number, title, open_issues: 0, closed_issues: 1, epics: [] });
+  const page = { shown: view({ current: at(1, "0.10"), next: at(2, "0.11"), buttons: { patch: "0.10.4", minor: "0.11.0" } }) };
+  const parts = (pad) => ({ querySelector: (sel) => (sel === ".pad" ? pad : node()) });
+  const note = await opened({ view: page.shown });
+  const old = globalThis.document.getElementById;
+  const byId = { "ms-current": parts(current), "ms-next": parts(next), "ms-note": note };
+  globalThis.document.getElementById = (id) => byId[id] ?? old(id);
+  globalThis.document.querySelectorAll = () => [];
+  globalThis.confirm = () => true;
+  const posts = [];
+  let read = null;
+  globalThis.setInterval = (load) => ((read = load), 0);
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method !== "POST") {
+      if (page.shown instanceof Error) throw page.shown;
+      return { json: async () => ({ view: page.shown }) };
+    }
+    posts.push(JSON.parse(init.body));
+    const answer = answers.shift();
+    if (answer instanceof Error) throw answer;
+    const { status, body } = answer;
+    return { ok: status < 300, status, json: async () => JSON.parse(body) };
+  };
+  cases += 1;
+  await import(new URL("../assets/milestones.js?case=" + cases, import.meta.url).href);
+  const settled = async () => {
+    for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  await settled();
+  const click = async (pad, label) => {
+    const button = under(pad).find((n) => n.textContent.startsWith(label));
+    assert.ok(button, "no button " + label);
+    button.heard.click();
+    await settled();
+  };
+  return {
+    note,
+    page,
+    posts,
+    patch: () => click(current, "Release a patch"),
+    minor: () => click(next, "Release the minor"),
+    buttons: () => under(next).map((n) => n.textContent),
+    read: async () => (read(), settled()),
+  };
+}
+
+const LOOK = " It is not known whether this was done: look at the milestones before you press again.";
+const problem = (status, title) => ({ status, body: JSON.stringify({ type: "about:blank", title, status }) });
+
+test("a release and a patch name the version their page showed", async () => {
+  const said = { status: 200, body: JSON.stringify({ ok: true, said: "Done." }) };
+  const p = await pressing([said, said]);
+  await p.patch();
+  assert.equal(p.note.textContent, "Done.");
+  await p.minor();
+  assert.deepEqual(p.posts, [
+    { action: "patch", version: "0.10.4" },
+    { action: "release", version: "0.11.0" },
+  ]);
+});
+
+test("a version that is no longer the one shown is refused, said and drawn anew", async () => {
+  const why = "The next release is 0.12.0 now.";
+  const p = await pressing([problem(409, why), { status: 200, body: '{"ok":true,"said":"Done."}' }]);
+  p.page.shown = view({ next: { ...p.page.shown.next }, buttons: { minor: "0.12.0" } });
+  await p.minor();
+  assert.equal(p.note.textContent, why);
+  assert.ok(p.buttons().includes("Release the minor (0.12.0)"), p.buttons().join("|"));
+  await p.read();
+  assert.equal(p.note.textContent, why, "a read took the sentence away");
+  await p.minor();
+  assert.equal(p.posts[1].version, "0.12.0");
+  assert.equal(p.note.textContent, "Done.");
+});
+
+test("a press that may have been done says so, and to look first", async () => {
+  for (const [answer, words] of [
+    [new TypeError("Failed to fetch"), "No answer came."],
+    [problem(500, "It broke"), "It broke."],
+    [problem(502, "The pull request was not opened."), "The pull request was not opened."],
+    [problem(504, "Industry's answer was lost."), "Industry's answer was lost."],
+    [{ status: 502, body: "<p>bad gateway</p>" }, "The press failed (502)."],
+    [{ status: 503, body: "" }, "The press failed (503)."],
+    [{ status: 200, body: "<p>Sign in</p>" }, "The answer was not this page's own, as when your sign-in has ended."],
+    [{ status: 200, body: "null" }, "The answer was not this page's own, as when your sign-in has ended."],
+  ]) {
+    const p = await pressing([answer]);
+    const { shown } = p.page;
+    await p.minor();
+    assert.equal(p.note.textContent, words + LOOK);
+    assert.equal(p.posts.length, 1, "it pressed again by itself");
+    // It stays while the server is quiet, and beside what to look for.
+    p.page.shown = new TypeError("Failed to fetch");
+    await p.read();
+    assert.equal(p.note.textContent, words + LOOK);
+    p.page.shown = { ...shown, pending: { version: "0.11.0", pull: 7, pressed_by: "person-1" } };
+    for (let i = 0; i < 2; i++) {
+      await p.read();
+      assert.equal(
+        p.note.textContent,
+        words + LOOK + " Release 0.11.0 waits on pull request #7, pressed by person-1. Industry tags it once it is merged.",
+      );
+    }
+  }
+});
+
+test("a press that did nothing says why and no more", async () => {
+  for (const [status, title] of [[400, "Load the page again."], [403, "Not yours."], [429, "Nothing was done."], [503, "Industry could not be reached. Nothing was done."]]) {
+    const p = await pressing([problem(status, title)]);
+    await p.patch();
+    assert.equal(p.note.textContent, title);
+  }
+});

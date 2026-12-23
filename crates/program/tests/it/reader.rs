@@ -322,7 +322,7 @@ async fn only_a_name_industry_does_not_know_is_the_page_s_to_answer() {
         hold_sign_in(&run.get(LANDING, path, None).await, path);
     }
     let got = run.get(LANDING, "/factory/none/releases", person).await;
-    assert_eq!(got.status, 501);
+    assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
 
     says(&run, "acme", "unsure");
     for repos in [json!({"acme": "example/acme"}), json!({})] {
