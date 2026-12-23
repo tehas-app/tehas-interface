@@ -1,9 +1,10 @@
 //! The pages of a people's site (N3a, the design's 1: the pages are the
 //! Interface's, the state is industry's). What the gate lets through on a
 //! known site is no longer the 501 of a site without pages: the site's
-//! route table answers it, and the unit's seven handlers answer from
-//! there — the landing page, the room's stub, `usage.json`, the landing's
-//! live stream, a factory's page, its usage file, and its live stream.
+//! route table answers it, and eight handlers answer from there — the
+//! landing page, the room's stub, `usage.json`, the landing's live stream,
+//! a factory's page, its usage file, its live stream, and the page of a
+//! view a plugin opens as a page.
 //!
 //! Every word a person reads here is the pages crate's, copied from
 //! industry: the handlers draw with `pages` and the panels, and the
@@ -75,9 +76,9 @@ const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; i
 /// The pages this unit lands: the landing page, the room's stub,
 /// `usage.json`, the landing's live stream, a factory's page, its usage
 /// file, its live stream, and the page of a view a plugin opens as a page.
-/// Every other handler of the table waits for
-/// its unit — N3b's presses and milestone pages, N5's ticket and chat
-/// pages, N6's and N8's sign-in and sender routes — and the 501 says so.
+/// Every other handler of the table waits for its unit — N3b's presses and
+/// milestone pages, N5's ticket and chat pages, N6's and N8's sign-in and
+/// sender routes — and the 501 says so.
 fn landed(handler: Handler) -> bool {
     matches!(
         handler,

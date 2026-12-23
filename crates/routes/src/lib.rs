@@ -126,8 +126,9 @@ pub enum Audience {
     RepositoryReaders,
     /// Whoever the repository of the path's factory lets read: anyone, signed
     /// in or not, while it is public, and its readers alone while it is
-    /// private or while nobody can say which it is. For `GET` alone, or
-    /// [`build`] refuses it: whoever presses is a person. A door document may not say it.
+    /// private or while nobody can say which it is. For `GET` alone, since
+    /// whoever presses is a person: [`build`] takes it for no other method.
+    /// A door document may not say it.
     FollowsRepository,
     /// The instance's admins.
     Admins,
