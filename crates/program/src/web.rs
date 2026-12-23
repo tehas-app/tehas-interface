@@ -31,6 +31,7 @@ mod chat_presses;
 mod data;
 mod front;
 mod plans;
+pub(crate) mod press;
 mod stream;
 mod tickets;
 
@@ -43,11 +44,11 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::StatusCode;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, HOST, HeaderValue, IF_NONE_MATCH,
     X_CONTENT_TYPE_OPTIONS,
 };
+use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bytes::Bytes;
 use hyper::body::Frame;
@@ -61,7 +62,7 @@ use tehas_interface_model::usage::{Book, LiveLine, Usage};
 use tehas_interface_model::{Known, TicketLinks};
 use tehas_interface_pages::routes::{Handler, Route, Site as PagesSite, core_routes};
 use tehas_interface_pages::{activity_panel, pages, usage};
-use tehas_interface_routes::{Table, build};
+use tehas_interface_routes::{Audience, Table, build};
 // N5: the views, in the program. The bar frames the plugin views the
 // views crate reads of the vouched copies, and the view site's own
 // `frame-src` is the views crate's `scope` — the one way the versioned
@@ -198,6 +199,13 @@ impl Tables {
             factory: factory.unwrap_or_default().to_owned(),
             wants_person: route.wants_person(),
         })
+    }
+
+    /// Whether the request is for a route that takes a person's press.
+    pub(crate) fn takes_press(&self, site: &Site, request: &Request) -> bool {
+        let table = self.of(site).filter(|_| request.method() == Method::POST);
+        let route = table.and_then(|table| table.find("POST", request.uri().path()));
+        route.is_some_and(|(route, _)| route.registration.audience == Audience::SignedIn)
     }
 }
 
@@ -387,6 +395,7 @@ async fn landing(
         shell: Some(shell),
     };
     Ok(page_under(
+        state,
         &policy,
         // The chat links are the factories with a chat, as industry's
         // board's tabs are, not every known one.
@@ -404,7 +413,11 @@ async fn room(
 ) -> Result<Response, InsideError> {
     let plugins = plugin_views(state, session, None).await?;
     let shell = bar(state, path, login_of(session), &plugins);
-    Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
+    Ok(page_under(
+        state,
+        &shell_policy(&shell),
+        pages::room(Some(&shell)),
+    ))
 }
 
 /// What `/usage.json` answers (industry's `usage_json`): when the gate's
@@ -462,6 +475,7 @@ async fn factory_page(
     let plugins = plugin_views(state, session, Some(&name)).await?;
     let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(
+        state,
         &shell_policy(&shell),
         pages::factory(
             &name,
@@ -1034,8 +1048,12 @@ pub(crate) fn framing_policy<'f>(
 
 /// A page with `policy`: the workshop's headers, the policy, and an
 /// entity tag of its bytes, so `no-cache` costs a 304 and no body while
-/// the page reads the same (industry's `page_under` and `tag_of`).
-pub(crate) fn page_under(policy: &str, body: String) -> Response {
+/// the page reads the same (industry's `page_under` and `tag_of`). Its first
+/// element has the mark of this run of the program, with which the ids of its
+/// presses begin ([`press`]): here, so that no page is without it.
+pub(crate) fn page_under(state: &State, policy: &str, body: String) -> Response {
+    let marked = format!("<html data-run=\"{}\"", state.presses.run());
+    let body = body.replacen("<html", &marked, 1);
     let tag = tag_of(body.as_bytes());
     let policy = HeaderValue::from_str(policy).unwrap_or(HeaderValue::from_static(POLICY));
     let mut answer = answered(StatusCode::OK, "text/html; charset=utf-8", body);

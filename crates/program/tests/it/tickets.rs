@@ -10,6 +10,7 @@ use tokio::net::TcpStream;
 
 use super::sessions::{Got, ask};
 use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
+use super::unmarked;
 
 /// Each site with the paths of a ticket's page and of its data there.
 const SITES: [(&str, &str, &str); 3] = [
@@ -116,7 +117,7 @@ async fn the_page_is_the_recorded_one_on_every_site() {
         let record = recorded(records[i]);
         assert_eq!(got.status, record.status, "{site}");
         assert_eq!(headers(&got), headers(&record), "{site}");
-        let (is, was) = (plain(&got.body), plain(&pages[i]));
+        let (is, was) = (plain(&unmarked(&got.body)), plain(&pages[i]));
         for (is, was) in is.lines().zip(was.lines()) {
             assert_eq!(is, was, "{site}");
         }

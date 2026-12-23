@@ -207,6 +207,16 @@ impl Seated {
 /// One request as Caddy writes it: raw HTTP/1.1, the named headers,
 /// closed at the answer.
 pub async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+    ask_with(port, (host, method, path), with, "").await
+}
+
+/// [`ask`], with `body` after the headers.
+pub async fn ask_with(
+    port: u16,
+    (host, method, path): (&str, &str, &str),
+    with: &[(&str, &str)],
+    body: &str,
+) -> Got {
     let mut stream = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("no people's listener");
@@ -214,8 +224,17 @@ pub async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str,
     for (name, value) in with {
         request.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
     }
+    if !body.is_empty() {
+        request.extend_from_slice(format!("Content-Length: {}\r\n", body.len()).as_bytes());
+    }
     request.extend_from_slice(b"Connection: close\r\n\r\n");
+    request.extend_from_slice(body.as_bytes());
     stream.write_all(&request).await.expect("no write");
+    answer_on(stream).await
+}
+
+/// The answer that comes on `stream`, which ends with it.
+pub async fn answer_on(mut stream: TcpStream) -> Got {
     let mut bytes = Vec::new();
     stream.read_to_end(&mut bytes).await.expect("no read");
     let at = bytes

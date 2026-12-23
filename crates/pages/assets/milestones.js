@@ -4,7 +4,11 @@
 // it says. Every text goes in by textContent.
 
 import { Kit } from "./kit.js";
-import { send } from "./page-press.wire.js";
+import { PRESS_MS, send } from "./page-press.wire.js";
+
+// How long a read may take. A press ends with a read, and until then none of the
+// page's buttons presses.
+const READ_MS = 30000;
 
 (function () {
   const main = /** @type {HTMLElement | null} */ (document.querySelector("main.milestones"));
@@ -26,6 +30,10 @@ import { send } from "./page-press.wire.js";
   let held = "";
   // Whether that press may have been done.
   let unsure = false;
+  // One press at a time: whether one is under way, and the number of the last
+  // read, since a read from before a press would draw its buttons again.
+  let under = false;
+  let reads = 0;
   // The milestone picked for an epic, by its number, until the epic is moved:
   // the lists are drawn anew at each read.
   /** @type {Map<number, string>} */
@@ -58,6 +66,7 @@ import { send } from "./page-press.wire.js";
   // release the next version too.
   function doubt(why) {
     const said = /[.!?]$/.test(why) ? why : why + ".";
+    if (/\bnot known (whether|how much)\b/.test(said)) return said;
     return said + " It is not known whether this was done: look at the milestones before you press again.";
   }
 
@@ -73,6 +82,9 @@ import { send } from "./page-press.wire.js";
   // A press greys every release button out until the page is read again,
   // and the one pressed turns (theme-industry.css).
   async function press(body, button) {
+    if (under) return;
+    under = true;
+    reads += 1;
     const buttons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll("button.btn"));
     const was = [...buttons].map((b) => /** @type {[HTMLButtonElement, boolean]} */ ([b, b.disabled]));
     for (const [b] of was) b.disabled = true;
@@ -84,6 +96,7 @@ import { send } from "./page-press.wire.js";
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(PRESS_MS),
       });
       const v = (await r.json().catch(() => null)) || {};
       if (r.ok && typeof v.said === "string") {
@@ -101,7 +114,12 @@ import { send } from "./page-press.wire.js";
       held = doubt("No answer came.");
       say(held, true);
     }
-    await load();
+    try {
+      await load(true);
+    } catch (e) {
+      // An answer with nothing to draw. It ends the press all the same.
+    }
+    under = false;
     // A read that failed left the old buttons: they come back as they were.
     for (const [b, off] of was) b.disabled = off;
     if (button) button.removeAttribute("aria-busy");
@@ -283,14 +301,18 @@ import { send } from "./page-press.wire.js";
     body.append(ul);
   }
 
-  async function load() {
+  // Until a press has its answer only its own read draws the page.
+  async function load(own = false) {
+    if (under && !own) return;
+    const mine = (reads += 1);
     let v;
     try {
-      const r = await fetch(read);
+      const r = await fetch(read, { signal: AbortSignal.timeout(READ_MS) });
       v = await r.json();
     } catch (e) {
       return;
     }
+    if (mine !== reads) return;
     // A failed answer says why in one of two shapes: a refusal in the one
     // problem shape (#2093), whose reason is its `title`, or the older
     // `error` field. The page always says why it is empty.
@@ -315,5 +337,5 @@ import { send } from "./page-press.wire.js";
   }
 
   load();
-  setInterval(load, 60000);
+  setInterval(() => load(), 60000);
 })();

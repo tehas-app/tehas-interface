@@ -94,4 +94,4 @@ pub use crate::error::{Error, is_signed_out};
 pub use crate::live::{Event, Events, Live};
 pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
-pub use crate::public::{LOGIN_HEADER, PublicBody, PublicRequest, PublicResponse};
+pub use crate::public::{LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse};

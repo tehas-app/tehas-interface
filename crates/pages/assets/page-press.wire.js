@@ -6,20 +6,40 @@
 // server that holds the session refuses with a 409 when it is not who is signed
 // in now. The header gives no right to anything.
 //
+// A browser may send a press again by itself when the connection ends before the
+// answer. So a page of the Interface's program, which has the mark of the
+// program's run in `data-run`, gives each press an id in a second header. The
+// program knows a press that comes twice by it and does it once.
+//
 // Every request of a page's script that is no read goes through `press` or
-// `send`, which add the header; tests/it/presses.rs holds that none goes past
+// `send`, which add the headers; tests/it/presses.rs holds that none goes past
 // them.
 import { PressError, press as kitPress } from "../../../vendor/tehas/host/fun/kit/press.js";
 
 export { PressError };
 
 export const LOGIN_HEADER = "x-industry-login";
+export const PRESS_HEADER = "x-industry-press";
+
+// How long a page waits for the answer to a press: a little longer than the
+// program works on one. A connection may end with no sign to the browser, and
+// then the press is one of which nothing is known.
+export const PRESS_MS = 160000;
 
 /** Whom the page was drawn for, or "" for nobody. @returns {string} */
 export function pageLogin() {
   if (typeof document === "undefined") return "";
   const part = /** @type {HTMLElement | null} */ (document.querySelector("[data-login]"));
   return part?.dataset?.login ?? "";
+}
+
+/** A new id for one press, or no header on a page with no mark. @returns {Record<string, string>} */
+function numbered() {
+  if (typeof document === "undefined") return {};
+  const run = /** @type {HTMLElement | null} */ (document.querySelector("[data-run]"))?.dataset?.run;
+  if (!run) return {};
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return { [PRESS_HEADER]: run + "-" + id };
 }
 
 /** The header that names the page's person, or none for a page drawn for nobody. @returns {Record<string, string>} */
@@ -35,7 +55,7 @@ function named() {
 export function press(src, options = {}) {
   const { headers } = options;
   const own = typeof headers === "function" ? headers() : headers;
-  return kitPress(src, { ...options, headers: { ...own, ...named() } });
+  return kitPress(src, { signal: AbortSignal.timeout(PRESS_MS), ...options, headers: { ...own, ...named(), ...numbered() } });
 }
 
 /**
@@ -46,5 +66,5 @@ export function press(src, options = {}) {
  */
 export function send(url, init = {}) {
   const read = ["GET", "HEAD"].includes((init.method ?? "GET").toUpperCase());
-  return globalThis.fetch(url, read ? init : { ...init, headers: { ...init.headers, ...named() } });
+  return globalThis.fetch(url, read ? init : { ...init, headers: { ...init.headers, ...named(), ...numbered() } });
 }

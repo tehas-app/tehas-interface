@@ -70,6 +70,7 @@ async fn page(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, 
         _ => TicketHome::Chat,
     };
     Ok(page_under(
+        asked.state,
         &shell_policy(&shell),
         pages::ticket_at(home, factory, number, login, Some(&shell)),
     ))

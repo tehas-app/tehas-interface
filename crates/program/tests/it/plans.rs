@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::pages;
 
-use super::hold_problem;
 use super::sessions::Got;
 use super::through_industry::{LANDING, Run, handle, signed_out};
+use super::{hold_problem, unmarked};
 
 const TICKETS: &str = "http://industry.example/f/acme/t/";
 
@@ -110,7 +110,7 @@ async fn the_releases_page_is_as_recorded_for_everybody() {
     for who in [None, Some(cookie.as_str())] {
         let got = run.get(LANDING, "/factory/acme/releases", who).await;
         hold_as_recorded(&got, "factory releases page");
-        assert_eq!(got.body, want);
+        assert_eq!(unmarked(&got.body), want);
     }
     run.stop().await;
 }

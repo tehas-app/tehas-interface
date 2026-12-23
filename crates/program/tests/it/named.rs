@@ -203,7 +203,7 @@ fn the_named_person_is_read_in_one_place() {
     assert_eq!(
         found,
         [
-            "inside/src/public.rs: const STRIPPED: [&str; 3] = [\"x-industry-person\", \"x-industry-viewer\", LOGIN_HEADER];",
+            "inside/src/public.rs: LOGIN_HEADER,",
             "inside/src/public.rs: pub const LOGIN_HEADER: &str = \"x-industry-login\";",
             "program/src/named.rs: let named = request.headers().get(LOGIN_HEADER)?;",
         ]

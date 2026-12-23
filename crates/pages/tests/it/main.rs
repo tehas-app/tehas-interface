@@ -15,6 +15,7 @@ mod markdown_shown;
 mod node;
 mod page_scripts;
 mod pages;
+mod press_again;
 mod presses;
 mod prototype_kit;
 mod record;

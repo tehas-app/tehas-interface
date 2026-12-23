@@ -229,7 +229,7 @@ pub fn find_browser() -> Option<PathBuf> {
     })
 }
 
-fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Child {
+pub fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Child {
     Command::new(browser)
         .args([
             "--headless",
@@ -255,7 +255,7 @@ fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Child {
 
 /// Ends the browser and every process of its group: TERM first, so it removes
 /// its temporary profile, then KILL.
-fn stop(child: &mut Child) {
+pub fn stop(child: &mut Child) {
     let group = format!("-{}", child.id());
     let _ = Command::new("kill")
         .args(["-TERM", "--", &group])

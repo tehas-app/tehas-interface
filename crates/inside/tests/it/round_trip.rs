@@ -476,11 +476,12 @@ async fn the_public_family_passes_bytes_both_ways() {
     );
     let request = PublicRequest::new(Method::GET, "chat.example.org", "/host/message/7?seen=1")
         .headers(vec![
-            // The three the program owns: a caller cannot push them through a
+            // The four the program owns: a caller cannot push them through a
             // public route (the design's 2.3)…
             ("x-industry-person".to_owned(), b"person-1".to_vec()),
             ("x-industry-viewer".to_owned(), b"window-1".to_vec()),
             ("X-Industry-Login".to_owned(), b"person-1".to_vec()),
+            ("X-Industry-Press".to_owned(), b"an-id".to_vec()),
             // …and one that belongs to its caller, and goes on whole.
             ("x-industry-door".to_owned(), b"sig-3".to_vec()),
         ]);
@@ -504,7 +505,7 @@ async fn the_public_family_passes_bytes_both_ways() {
     );
     // What left the client: the route under the family's head, the
     // people's Host, the caller's own header, and none of the program's
-    // three (the design's 2.3, 2.5).
+    // four (the design's 2.3, 2.5).
     let seen = fake.requests();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].method, "GET");
@@ -515,6 +516,7 @@ async fn the_public_family_passes_bytes_both_ways() {
     assert_eq!(seen[0].header("x-industry-person"), None);
     assert_eq!(seen[0].header("x-industry-viewer"), None);
     assert_eq!(seen[0].header("x-industry-login"), None);
+    assert_eq!(seen[0].header("x-industry-press"), None);
     assert!(seen[0].header("x-request-id").is_some(), "made when absent");
 }
 

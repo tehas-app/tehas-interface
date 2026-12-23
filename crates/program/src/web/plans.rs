@@ -1,20 +1,22 @@
-//! A factory's milestones and releases: the two pages and their data. The
-//! presses wait (tehas-app/tehas-interface#108).
+//! A factory's milestones and releases: the two pages, their data, and what is
+//! pressed on the milestones.
 //!
-//! The gate has asked who may read the factory's repository. A name that is no
-//! factory with milestones, by `hello`, is 404 on each path, and industry is not
-//! asked about it.
+//! Before a page or its data the gate has asked who may read the factory's
+//! repository. Before a press nothing is asked: industry judges who may. A name
+//! that is no factory with milestones, by `hello`, is 404 on each path, and
+//! industry is not asked about it.
 
 use std::sync::Arc;
 
 use axum::response::Response;
 
 use tehas_interface_auth::Session;
-use tehas_interface_inside::Call;
+use tehas_interface_inside::{Call, PRESS_BODY_MAX};
 use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
+use super::press::{Takes, press};
 use super::{
     Asked, InsideError, POLICY, bar, login_of, not_found_of, ok, page_under, plugin_views,
     shell_policy, ticket_links,
@@ -37,8 +39,22 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
         Handler::ReleasesPage => releases(state, path, factory).await,
         Handler::MilestonesJson => as_written(state.inside.milestones(factory, &call).await),
         Handler::ReleasesJson => as_written(state.inside.releases(factory, &call).await),
+        Handler::PressMilestone => Ok(press_milestone(asked, factory.clone()).await),
         _ => Ok(pages_not_served()),
     }
+}
+
+/// A release, a patch, an epic moved or a milestone dropped, as the page wrote
+/// it, with the version it showed.
+async fn press_milestone(asked: Asked<'_>, factory: String) -> Response {
+    let takes = Takes {
+        body: PRESS_BODY_MAX,
+        window: false,
+    };
+    press(asked, takes, |inside, body, call| async move {
+        inside.press_milestone(&factory, body, &call).await
+    })
+    .await
 }
 
 /// The Milestones view. Its script draws it from the data beside it.
@@ -53,6 +69,7 @@ async fn milestones(
     let plugins = plugin_views(state, session, Some(factory)).await?;
     let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(
+        state,
         &shell_policy(&shell),
         pages::milestones(factory, tickets.as_deref(), Some(&shell)),
     ))
@@ -71,6 +88,7 @@ async fn releases(state: &Arc<State>, path: &str, factory: &str) -> Result<Respo
     let policy = POLICY.replace("frame-ancestors 'none'", &framed);
     let tickets = tickets_of(state, factory).await?;
     Ok(page_under(
+        state,
         &policy,
         pages::releases(factory, tickets.as_deref(), None),
     ))

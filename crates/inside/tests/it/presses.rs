@@ -257,7 +257,7 @@ async fn a_press_that_reached_nobody_says_so() {
 /// What industry wrote, as it wrote it.
 fn is_whole(answer: &PressAnswer, status: u16, title: &str, body: &str) {
     assert_eq!(answer.status().as_u16(), status);
-    assert_eq!(answer.title().as_deref(), Some(title));
+    assert_eq!(answer.title(), Some(title));
     assert_eq!(answer.body(), body);
     let kind = answer.content_type().map(|k| k.as_bytes());
     assert_eq!(kind, Some(&b"application/problem+json"[..]));
@@ -332,8 +332,63 @@ async fn a_press_that_has_begun_keeps_its_sentence() {
             panic!("{}: {got:?}", kind.0);
         };
         assert_eq!(answer.status().as_u16(), 502);
-        assert_eq!(answer.title().as_deref(), Some(title));
+        assert_eq!(answer.title(), Some(title));
         once(&industry, kind);
+    }
+}
+
+/// What is none to show is in no `title` and no `holder`, and the answer is not
+/// `shown`. What the press came to is told all the same.
+#[tokio::test]
+async fn words_that_are_none_to_show_are_kept_back() {
+    let industry = fake().await;
+    let inside = caller(&industry);
+    let problem = |status: u16, more: Value| {
+        let mut body = json!({"title": "Hush now.", "status": status});
+        body.as_object_mut()
+            .expect("an object")
+            .extend(more.as_object().expect("an object").clone());
+        Answer::bytes(status, "application/problem+json", body.to_string())
+    };
+    let long = |n: usize| "\u{e9}".repeat(n);
+    let named = format!("Not with {}.", made_up::HANDLE);
+    for (more, title, holder, shown) in [
+        (json!({}), true, None, true),
+        (json!({"title": long(1000)}), true, None, true),
+        (json!({"title": long(1001)}), false, None, false),
+        (json!({"title": "one\ntwo"}), false, None, false),
+        (json!({"title": "\u{1b}[2J"}), false, None, false),
+        (json!({"title": named}), false, None, false),
+        (json!({"detail": named}), false, None, false),
+        (json!({"title": " "}), false, None, false),
+        (json!({"title": 5}), false, None, false),
+        (json!({"holder": null}), true, None, true),
+        (json!({"holder": "Viewer 2"}), true, Some("Viewer 2"), true),
+        (json!({"holder": "Viewer\t2"}), true, None, false),
+        (json!({"holder": long(1001)}), true, None, false),
+        (json!({"holder": {"name": "x"}}), true, None, false),
+    ] {
+        for status in [423, 409, 503, 502] {
+            let answer = problem(status, more.clone());
+            industry.record("POST", SAY.1, answer);
+            let got = unspoken(SAY, press(&inside, SAY).await.expect_err(SAY.0));
+            // Any title says that a 503 did nothing, but for one that is none.
+            let titled = !matches!(&more["title"], Value::Number(_)) && more["title"] != " ";
+            let refused = status < 500 || (status == 503 && titled);
+            let answer = match got {
+                PressError::Refused(answer) if refused => answer,
+                PressError::NotKnown {
+                    answer: Some(answer),
+                    ..
+                } if !refused => answer,
+                got => panic!("{more} {status}: {got:?}"),
+            };
+            assert_eq!(answer.title().is_some(), title, "{more} {status}");
+            let locks = holder.filter(|_| status == 423);
+            assert_eq!(answer.holder(), locks, "{more} {status}");
+            assert_eq!(answer.shown().is_some(), shown, "{more} {status}");
+            assert!(answer.shown().is_none_or(|body| body == answer.body()));
+        }
     }
 }
 
@@ -348,7 +403,7 @@ async fn a_lock_names_its_holder() {
             panic!("{got:?}");
         };
         assert_eq!(answer.status().as_u16(), 423);
-        assert_eq!(answer.holder().as_deref(), Some("Viewer hush"));
+        assert_eq!(answer.holder(), Some("Viewer hush"));
     }
 }
 

@@ -190,7 +190,7 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "industry-chat.wire.js: const r = await env.fetch(\"/api/factories\", { headers: { \"X-Viewer\": me } });",
         "industry-chat.wire.js: const r = await env.fetch(api(current, \"waits\"), { headers: { \"X-Viewer\": me } });",
         "landing.js: const response = await fetch(answerAt, {",
-        "milestones.js: const r = await fetch(read);",
+        "milestones.js: const r = await fetch(read, { signal: AbortSignal.timeout(READ_MS) });",
         // The sign-out's forms: under /auth/, where nobody is compared.
         "industry-chat-bar.render.js: the sign-out",
         "landing.html: the sign-out",
