@@ -93,7 +93,9 @@ pub fn auth_from(hello: &Hello) -> Result<Arc<Auth>, Error> {
         .iter()
         .find(|origin| origin.site == OriginSite::Landing)
         .ok_or_else(|| Error::Hello("ui.sock: hello names no landing site".to_owned()))?;
-    let origin = landing_origin(&landing.host);
+    // Its scheme is what marks the cookies `Secure` and gives the host
+    // sites' the `__Host-` prefix, in the crate as in industry.
+    let origin = landing.origin.clone();
     let host_sites = hello
         .origins
         .iter()
@@ -103,19 +105,6 @@ pub fn auth_from(hello: &Hello) -> Result<Arc<Auth>, Error> {
             .with_factories(hello.factories.clone())
             .with_host_sites(host_sites),
     ))
-}
-
-/// The landing site's origin as a browser writes it. https, except under
-/// a suffix of one label, where the settings allow http and a browser
-/// would refuse the `__Host-` prefix anyway (the rule the auth crate
-/// holds its caller to). The pages link a ticket's shell page from this
-/// one origin too (the pages crate's `TicketLinks`).
-pub(crate) fn landing_origin(host: &str) -> String {
-    let suffix_of_one_label = host
-        .split_once('.')
-        .is_none_or(|(_, suffix)| !suffix.contains('.'));
-    let scheme = if suffix_of_one_label { "http" } else { "https" };
-    format!("{scheme}://{host}")
 }
 
 /// The clock the binary hands the sign-in: the system's, in seconds

@@ -493,7 +493,7 @@ industry = "crates/workshop/src/usage.rs"
 here = "crates/site/src/numbers.rs"
 sha256 = "0a2a60b1eb5019316345440cc5955a911389ab28dc0b9c748fe1d40b4f200bc0"
 mode = "edited"
-reason = "full, compact, plural, ago taken from usage.rs (docs 189-245); pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry; full's comment no longer names the achievements panel (tehas-app/tehas-industry#3128)"
+reason = "full, compact, plural, ago taken from usage.rs (docs 189-245); pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry; full's comment no longer names the achievements panel (tehas-app/tehas-industry#3128); a test of two bands of ago added"
 
 [[file]]
 industry = "crates/site/src/theme.rs"

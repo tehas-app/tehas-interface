@@ -9,8 +9,8 @@
 //!
 //! The program reads no setting and no secret (decision 1, the E6
 //! condition, the design's 4.1): the socket path is compiled in, and
-//! everything else — the listener, the origins, the factories, the caps —
-//! comes from `hello` (the design's 2.4 endpoint 1). Industry owns the
+//! everything else — the listener, the origins, the factories, the code
+//! host — comes from `hello` (the design's 2.4 endpoint 1). Industry owns the
 //! other end of `ui.sock` and checks who calls it; the program owns the
 //! people's listener and nothing public of its own (the design's 1).
 
@@ -34,7 +34,7 @@ use http_body_util::{BodyExt, Empty};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use tehas_interface_auth::{Exchange, SignIn};
-use tehas_interface_model::hello::Hello;
+use tehas_interface_model::hello::{Adapter, Hello};
 use tehas_interface_pages::pages;
 use tokio::sync::watch;
 
@@ -209,6 +209,9 @@ pub async fn run_with_copies<E: Exchange>(
 /// 3), and what `hello` says industry is is what the pages say.
 static SHOWN_VERSION: OnceLock<String> = OnceLock::new();
 
+/// The code host the pages name, kept as [`SHOWN_VERSION`] is.
+static SHOWN_ADAPTER: OnceLock<Adapter> = OnceLock::new();
+
 /// The shape of a life, shared by every start: hear the stop from the
 /// first moment, read `hello`, hold the versions to this binary's own,
 /// and bind what `hello` says to. `router` says what the listener
@@ -242,12 +245,10 @@ async fn life(
     // from `hello` alone (the design's 2.4 endpoint 1).
     let shown = SHOWN_VERSION.get_or_init(|| hello.industry.clone());
     pages::set_version(shown);
-    // The pages name the adapter by the label industry hands in (industry
-    // calls `set_adapter` from its shipped entry). `hello` names no adapter
-    // yet, and the sign-in the program runs is GitHub's web flow, so the
-    // program names GitHub, as the sign-in page did before the label came
-    // in. With no call the sign-in button would say "the adapter".
-    pages::set_adapter("GitHub", "github.com");
+    // The code host is industry's shipped entry, so the pages name and link
+    // what `hello` says it is.
+    let adapter = SHOWN_ADAPTER.get_or_init(|| hello.adapter.clone());
+    pages::set_adapter(&adapter.label, &adapter.web_host);
     let listener = tokio::net::TcpListener::bind(&hello.listen)
         .await
         .map_err(Error::Bind)?;
@@ -313,14 +314,20 @@ fn check(hello: &Hello) -> Result<(), Error> {
             wanted: format!("{INTERFACE_TAG} with api {API_VERSION}"),
         });
     }
-    // One word against a site that would silently never match: an
-    // origin is a host name, not a URL and not a host:port, however
-    // well the peer is trusted (the design's 1).
+    // One word against a site that would silently never match: a host
+    // is a name, not a URL and not a host:port, and its origin is that
+    // name's, however well the peer is trusted (the design's 1).
     for origin in &hello.origins {
         if origin.host.contains(['/', ':']) {
             return Err(Error::Hello(format!(
                 "ui.sock: hello names origin {}, which is no host name",
                 origin.host
+            )));
+        }
+        if !sites::is_origin_of(&origin.origin, &origin.host) {
+            return Err(Error::Hello(format!(
+                "ui.sock: hello names origin {:?} for {}, which is none a browser writes for it",
+                origin.origin, origin.host
             )));
         }
     }

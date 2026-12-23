@@ -198,12 +198,12 @@ fn version(manifest: &[u8]) -> String {
 }
 
 /// The origins that may frame a view: the landing site and the
-/// factory's site, as `hello` names them and the program derives the
+/// factory's dashboard, as `hello` names them and the program derives the
 /// ancestors from them (what the answers' policy is held to).
 fn ancestors() -> Vec<String> {
     vec![
         "http://industry.example".to_owned(),
-        "http://acme-host.example".to_owned(),
+        "http://acme.example".to_owned(),
     ]
 }
 
@@ -619,7 +619,7 @@ async fn a_vouched_file_is_served_as_the_views_crate_renders_it() {
         "{csp}"
     );
     assert!(
-        csp.contains("frame-ancestors http://industry.example http://acme-host.example"),
+        csp.contains("frame-ancestors http://industry.example http://acme.example"),
         "the site frames only the landing and the factory: {csp}"
     );
     held_to_the_views_crate(&got, "/plugin/room/dist/main.js", d.path(), &[]).await;
