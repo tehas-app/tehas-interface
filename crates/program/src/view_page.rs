@@ -85,9 +85,9 @@ pub(crate) async fn view_page(
 
 /// `entries`, the bar's, with each frame of a view that its manifest opens
 /// as a page, one of `plugins`, put as links to its own route in its place:
-/// one for each factory the annex is on for and the person may read, which the link names, so the
-/// page tells the view its factory. A page view is never drawn inline in the
-/// bar, and with no factory it has no link.
+/// one for each factory that the annex is on for and that the person may read.
+/// The link names the factory, and the page tells it to the view. A page view is
+/// never drawn inline in the bar, and with no factory it has no link.
 pub(crate) fn page_links(
     state: &State,
     entries: Vec<pages::MenuEntry>,

@@ -467,13 +467,19 @@ async fn factory_live(
 /// The stream's task, industry's own shape: the first block at once, then
 /// one per line of the gate, a comment per quiet tick, and an end when
 /// the window goes, the stream does, the session, or the right to read what is
-/// the factory's. A slow page skips a second
-/// rather than holding the rest. The numbers are the read the stream holds: the
-/// usage read at the open and again at every keep, and the last line of
-/// the gate that read.
+/// the factory's. A slow page skips a second rather than holding the rest. The
+/// numbers are the read the stream holds: the usage read at the open and again
+/// at every keep, and the last line of the gate that read.
 ///
 /// Whether the window or the session has gone is watched beside all of it, so
-/// that a slow answer of industry's holds no stream open.
+/// that a slow answer of industry's holds no stream open. An ended session ends
+/// it at the next look, five seconds later at the most. The right to read is
+/// asked for at the same looks, and an answer that does not come within the
+/// limit of its call is none: industry is asked twice at the most, ten seconds
+/// each, so a right that ended is noticed after 25 seconds at the most. The
+/// first of these looks is five seconds after the stream begins. Between the
+/// gate's question and that beginning stand three reads of ten seconds at the
+/// most, so a right that ends there is asked for again within 35.
 async fn live_task(
     state: Arc<State>,
     factory: Option<String>,
@@ -501,18 +507,29 @@ async fn live_task(
         }
         _ => false,
     };
-    let gone = async {
+    // Beside each other: the look at the session waits for no answer. The gate
+    // has just asked for the right to read, so the first look is for the session
+    // alone.
+    let looks = || {
         let mut check = tokio::time::interval(STREAM_CHECK);
         check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        // The gate has just asked for the right to read, so the first look is
-        // for the session alone.
-        check.tick().await;
-        if over() {
-            return;
-        }
+        check
+    };
+    let ended = async {
+        let mut check = looks();
         loop {
             check.tick().await;
-            if over() || shut().await {
+            if over() {
+                return;
+            }
+        }
+    };
+    let lost = async {
+        let mut check = looks();
+        check.tick().await;
+        loop {
+            check.tick().await;
+            if shut().await {
                 return;
             }
         }
@@ -521,7 +538,8 @@ async fn live_task(
         // Asked first, so that a stream whose session is over says nothing.
         biased;
         () = tx.closed() => {}
-        () = gone => {}
+        () = ended => {}
+        () = lost => {}
         () = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &over) => {}
     }
 }

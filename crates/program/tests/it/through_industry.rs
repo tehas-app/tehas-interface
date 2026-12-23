@@ -45,7 +45,7 @@ pub(super) struct Run {
 }
 
 impl Run {
-    async fn start() -> Run {
+    pub(super) async fn start() -> Run {
         Run::with(&["acme"]).await
     }
 
@@ -154,7 +154,7 @@ impl Run {
         self.get(host, &take, Some(&nonce)).await.cookie(COOKIE)
     }
 
-    async fn sign_out(&self, host: &str, cookie: &str) {
+    pub(super) async fn sign_out(&self, host: &str, cookie: &str) {
         let origin = format!("http://{host}");
         let with = [("cookie", cookie), ("origin", origin.as_str())];
         let got = ask(self.port, host, "POST", "/auth/signout", &with).await;
@@ -207,7 +207,7 @@ impl Run {
     }
 
     /// Industry has a live stream that says nothing, and no usage to read.
-    fn is_quiet(&self) {
+    pub(super) fn is_quiet(&self) {
         let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
         self.fake().record("GET", "/v1/live", quiet);
         let nothing = Answer::problem(500, "internal", "No.");
@@ -657,7 +657,7 @@ async fn a_stream_that_waits_for_industry_ends_with_its_session() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..30 {
+    for _ in 0..16 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();
@@ -682,7 +682,7 @@ async fn a_closed_window_leaves_nothing_open_at_industry() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..20 {
+    for _ in 0..16 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();

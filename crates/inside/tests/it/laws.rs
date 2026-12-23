@@ -26,21 +26,82 @@ async fn a_socket_that_takes_no_connection_is_quiet() {
     }
 }
 
+/// std5 R6, the timeout way: industry takes a read and does not answer it, or
+/// stops in the middle of the answer. The read ends by itself, and says so.
 #[tokio::test]
-async fn a_quiet_industry_holds_the_call_until_the_caller_gives_up() {
-    // std5 R6, the timeout way: the fake accepts and never answers, and
-    // the client holds no clock of its own — the caller's timeout ends
-    // the call. That the wait was real is shown by the reach: the fake
-    // took the connection.
-    let fake = FakeIndustry::silent().await.expect("the fake binds");
+async fn a_read_that_is_not_answered_ends_by_itself() {
+    for n in 0..17 {
+        for begins in [false, true] {
+            // A stream may stay open once it has begun.
+            if begins && [3, 11, 14].contains(&n) {
+                continue;
+            }
+            let answer = match begins {
+                true => Answer::json(&json!({})).left_open(),
+                false => Answer::never(),
+            };
+            let fake = FakeIndustry::start().await.expect("the fake binds");
+            fake.record_prefix("GET /v1/", answer);
+            let inside = caller(&fake);
+            // Once the fake has the call, the clock runs ahead.
+            let heard = async {
+                while fake.requests().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                tokio::time::pause();
+            };
+            let began = tokio::time::Instant::now();
+            let (got, ()) = tokio::join!(read(&inside, n), heard);
+            let took = began.elapsed().as_secs();
+            tokio::time::resume();
+            let path = &fake.requests()[0].path;
+            assert!(
+                matches!(&got, Err(Error::Quiet(why)) if why.ends_with("within 10 seconds")),
+                "{path}: {got:?}"
+            );
+            assert!((10..15).contains(&took), "{path}: {took} s");
+        }
+    }
+}
+
+/// Each of the reads by its place, 17 with the annexes.
+async fn read(inside: &Inside, n: usize) -> Result<(), Error> {
+    let call = &Call::none();
+    match n {
+        0 => inside.hello(call).await.map(drop),
+        1 => inside.status(call).await.map(drop),
+        2 => inside.usage(call).await.map(drop),
+        3 => inside.live(None, None, call).await.map(drop),
+        4 => inside.known(call).await.map(drop),
+        5 => inside.activity(call).await.map(drop),
+        6 => inside.line(call).await.map(drop),
+        7 => inside.factories(call).await.map(drop),
+        8 => inside.milestones("acme", call).await.map(drop),
+        9 => inside.releases("acme", call).await.map(drop),
+        10 => inside.ticket("acme", 9, call).await.map(drop),
+        11 => {
+            let opened = inside.ticket_events("acme", 9, None, call).await;
+            opened.map(drop)
+        }
+        12 => inside.lines("acme", None, call).await.map(drop),
+        13 => inside.queue("acme", call).await.map(drop),
+        14 => inside.events("acme", None, None, call).await.map(drop),
+        15 => inside.waits("acme", call).await.map(drop),
+        _ => inside.annexes(call).await.map(drop),
+    }
+}
+
+/// A stream that has begun may say nothing for as long as it likes.
+#[tokio::test]
+async fn an_open_stream_has_no_limit() {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
+    fake.record("GET", "/v1/live", quiet);
     let inside = caller(&fake);
-    let waited =
-        tokio::time::timeout(Duration::from_millis(500), inside.known(&Call::none())).await;
-    assert!(
-        waited.is_err(),
-        "a call into silence is ended by the caller, not the client"
-    );
-    assert_eq!(fake.connections(), 1, "the quiet call did reach the socket");
+    let mut live = inside.live(None, None, &Call::none()).await.expect("4");
+    tokio::time::pause();
+    let hour = Duration::from_secs(3600);
+    assert!(tokio::time::timeout(hour, live.next()).await.is_err());
 }
 
 #[tokio::test]
