@@ -996,7 +996,13 @@ mod tests {
         let v = version_of(&copy);
         let serves = |pinned: &str, annex: &str, v: &str| serves_version(&views, pinned, annex, v);
         assert!(serves(PINNED, ANNEX, &v));
-        for other in ["", "_", &v[..15], &v.to_ascii_uppercase(), "0000000000000000"] {
+        for other in [
+            "",
+            "_",
+            &v[..15],
+            &v.to_ascii_uppercase(),
+            "0000000000000000",
+        ] {
             assert!(!serves(PINNED, ANNEX, other), "{other:?}");
         }
         assert!(!serves("v0.0.1", ANNEX, &v), "another pin");
