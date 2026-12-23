@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use serde_json::Value;
 use tehas_interface_auth::{COOKIE, Exchange, Framed, NONCE, Person, Secret, Told, callback, form};
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
-use tehas_interface_pages::routes::{Handler, Site, core_routes};
+use tehas_interface_pages::routes::{Site, core_routes};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::{Error, run_with};
 use tehas_interface_routes::{Audience, Method, Methods};
@@ -297,7 +297,7 @@ impl Got {
     }
 
     /// The answer as `hold_problem` reads one.
-    fn line(&self) -> Line {
+    pub(super) fn line(&self) -> Line {
         Line {
             status: self.status,
             content_type: self.header("content-type").unwrap_or_default().to_owned(),
@@ -521,17 +521,12 @@ async fn the_hand_off_carries_a_sign_in_made_on_the_landing_to_the_chat() {
     assert_eq!(got.status, 303, "the take answers: {}", got.body);
     let chat = got.cookie(COOKIE);
     assert_ne!(chat, landing, "the chat holds a cookie of its own");
-    // And it is the same person: the chat's own cookie passes its gate,
-    // and the page waits with the site's pages.
+    // And it is the same person: the chat's own cookie passes its gate, to
+    // the answer of a path that is no page of the site.
     let got = seated
         .get("chat.example", "/room", &[("cookie", &chat)])
         .await;
-    super::hold_problem(
-        &got.line(),
-        501,
-        "not-implemented",
-        "the site's pages are not served yet",
-    );
+    assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
     seated.stop().await;
 }
 
@@ -1084,7 +1079,7 @@ async fn without_industry_s_word_every_page_asks_for_a_sign_in() {
             let is = &route.registration;
             let follows = is.audience == Audience::FollowsRepository;
             let held = follows || is.audience == Audience::SignedIn;
-            if is.methods != get || !(held || route.handler == Handler::Queue) {
+            if is.methods != get || !(held) {
                 continue;
             }
             followed += usize::from(follows);
@@ -1104,6 +1099,6 @@ async fn without_industry_s_word_every_page_asks_for_a_sign_in() {
             }
         }
     }
-    assert_eq!(followed, 21);
+    assert_eq!(followed, 22);
     seated.stop().await;
 }

@@ -57,16 +57,13 @@ impl Followed {
     }
 }
 
-/// Every one of them, by the route table alone. The queue is one of them for
-/// everybody but the millwright, who never comes this way.
+/// Every one of them, by the route table alone.
 fn followed() -> Vec<Followed> {
     let mut all = Vec::new();
     for (site, host) in SITES {
         for route in core_routes(site) {
             let is = &route.registration;
-            let queue = is.prefix.as_str() == "/api/{factory}/queue"
-                && is.methods == Methods::from_iter([Method::Get]);
-            if is.audience == Audience::FollowsRepository || queue {
+            if is.audience == Audience::FollowsRepository {
                 let path = is.prefix.as_str().replace("{factory}", "acme");
                 all.push(Followed {
                     host,
@@ -142,7 +139,7 @@ fn seen(got: &Got) -> (u16, Vec<(String, String)>, String) {
 /// The ordinary answer of the site for nobody: the sign-in page of the
 /// landing site, the hand-off of the others, and 401 for data
 /// (crates/workshop/src/web.rs lines 3206 to 3237).
-fn hold_sign_in(got: &Got, at: &str) {
+pub(super) fn hold_sign_in(got: &Got, at: &str) {
     match got.status {
         200 => assert!(got.body.contains("href=\"/auth/signin?back="), "{at}"),
         303 => {
@@ -154,17 +151,16 @@ fn hold_sign_in(got: &Got, at: &str) {
     }
 }
 
-/// What stands behind the gate: a page that is drawn, or the 501 of one that
-/// waits for its unit. Neither is the sign-in's.
+/// What stands behind the gate: a page, the way to the chat's site, or the 501
+/// of a page that waits (`waiting.rs` has those). It is no answer of the
+/// sign-in's or of the gate's.
 fn hold_through(got: &Got, page: &Followed) {
     let at = format!("{}{}", page.host, page.path);
-    let drawn = matches!(
-        page.handler,
-        Handler::FactoryPage | Handler::FactoryUsage | Handler::FactoryLive
-    );
-    let status = if drawn { 200 } else { 501 };
-    assert_eq!(got.status, status, "{at}: {}", got.body);
+    assert!(!matches!(got.status, 401 | 403), "{at}: {}", got.body);
+    assert!(!got.body.contains(UNSURE), "{at}: {}", got.body);
     assert!(!got.body.contains("/auth/signin?back="), "{at}");
+    let to = got.header("location").unwrap_or_default();
+    assert!(!to.contains("/auth/"), "{at}: {to}");
 }
 
 /// The headers of a refusal: crates/site/src/lib.rs line 47, with those of
@@ -400,8 +396,7 @@ async fn a_press_and_a_head_open_nothing() {
         for route in core_routes(site) {
             let is = &route.registration;
             let post = is.methods == Methods::from_iter([Method::Post]);
-            let own = is.audience == Audience::SignedIn || route.handler == Handler::MoveQueue;
-            if !post || !own {
+            if !post || is.audience != Audience::SignedIn {
                 continue;
             }
             presses += 1;
@@ -412,7 +407,7 @@ async fn a_press_and_a_head_open_nothing() {
             hold_sign_in(&got, &path);
         }
     }
-    assert_eq!(presses, 11);
+    assert_eq!(presses, 8);
     for page in followed() {
         for method in ["HEAD", "POST", "PUT"] {
             let got = ask(run.port, page.host, method, &page.path, &[]).await;

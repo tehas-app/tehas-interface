@@ -468,3 +468,22 @@ async fn the_page_is_there_while_the_session_is() {
     );
     seated.stop().await;
 }
+
+/// The bar over the sign-in's page has no annex's view, framed or linked, while
+/// every other page's has.
+#[tokio::test]
+async fn the_sign_in_s_page_has_no_view() {
+    let d = TestDir::new("y3-sign-in");
+    copy_in_manifest(d.path(), MIXED);
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    for (path, has) in [("/room", true), ("/signin", false)] {
+        let got = seated.get(LANDING, path, &with).await;
+        assert_eq!(got.status, 200, "{path}");
+        let html = got.text();
+        assert_eq!(html.contains("<tehas-plugin-view"), has, "{path}: {html}");
+        assert_eq!(!links(&html).is_empty(), has, "{path}: {html}");
+    }
+    seated.stop().await;
+}

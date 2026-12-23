@@ -46,8 +46,8 @@
 //!
 //! The table only says so: whoever serves it asks. A site that cannot ask must
 //! want a signed-in person on such a route, and never take it for a public one.
-//! Two handlers say more than their audience, and [`Route`] answers for them:
-//! [`Route::follows_repository`] and [`Route::wants_person`].
+//! Two handlers say more than their audience, and [`Route::wants_person`]
+//! answers for them.
 //!
 //! # Two factory names
 //!
@@ -142,10 +142,9 @@ pub struct Route {
 
 impl Route {
     /// Whether the factory's repository says who of the people may ask this
-    /// route: every one of [`Audience::FollowsRepository`], and the queue's
-    /// `GET`, which is public for one program alone.
+    /// route: every one of [`Audience::FollowsRepository`].
     pub fn follows_repository(&self) -> bool {
-        self.registration.audience == FollowsRepository || self.handler == Handler::Queue
+        self.registration.audience == FollowsRepository
     }
 
     /// Whether a route that follows a repository wants a signed-in person of a
@@ -214,8 +213,6 @@ pub enum Handler {
     /// `ticket_events`. Keeps: the session's person, as
     /// [`Handler::TicketJson`] does.
     TicketEvents,
-    /// `ticket_say`. Keeps: same origin, and the session's person.
-    TicketSay,
     /// `ticket_act`. Keeps: same origin, the session's person, and the
     /// checks of each press (`act_as`). The table's tests hold the first
     /// two, not those of the press: `act_as` and what it calls are too much
@@ -229,14 +226,10 @@ pub enum Handler {
     Lines,
     /// `events`: a factory's chat as it goes on.
     Events,
-    /// `queue_json`. **Public only for the millwright**, a program on the
-    /// same machine with no sign-in. Keeps the gate: the connection is from
-    /// the loopback and there is no `x-viewer`, and for everyone else the
-    /// route is as [`Audience::FollowsRepository`].
+    /// `queue_json`: a factory's queue, for who may read its repository.
     Queue,
-    /// `move_queue`. **Public only for the millwright**, as
-    /// [`Handler::Queue`]. Keeps the gate: a live session for everyone else,
-    /// with the operator and the control lock.
+    /// `move_queue`: a person's move in the queue. Keeps: operator, and the
+    /// control lock.
     MoveQueue,
     /// `waits_json`.
     Waits,
@@ -355,11 +348,6 @@ fn landing() -> Vec<Route> {
         ),
         post(
             SignedIn,
-            "/api/{factory}/ticket/{n}/say",
-            Handler::TicketSay,
-        ),
-        post(
-            SignedIn,
             "/api/{factory}/ticket/{n}/act",
             Handler::TicketAct,
         ),
@@ -397,11 +385,6 @@ fn chat() -> Vec<Route> {
         ),
         post(
             SignedIn,
-            "/api/{factory}/ticket/{n}/say",
-            Handler::TicketSay,
-        ),
-        post(
-            SignedIn,
             "/api/{factory}/ticket/{n}/act",
             Handler::TicketAct,
         ),
@@ -413,8 +396,8 @@ fn chat() -> Vec<Route> {
         ),
         get(FollowsRepository, "/api/{factory}/lines", Handler::Lines),
         stream(FollowsRepository, "/api/{factory}/events", Handler::Events),
-        get(Public, "/api/{factory}/queue", Handler::Queue),
-        post(Public, "/api/{factory}/queue", Handler::MoveQueue),
+        get(FollowsRepository, "/api/{factory}/queue", Handler::Queue),
+        post(SignedIn, "/api/{factory}/queue", Handler::MoveQueue),
         get(FollowsRepository, "/api/{factory}/waits", Handler::Waits),
         post(SignedIn, "/api/{factory}/waits", Handler::PressWait),
         post(SignedIn, "/api/{factory}/say", Handler::Say),
@@ -438,7 +421,6 @@ fn host() -> Vec<Route> {
             "/api/ticket/{n}/events",
             Handler::TicketEvents,
         ),
-        post(SignedIn, "/api/ticket/{n}/say", Handler::TicketSay),
         post(SignedIn, "/api/ticket/{n}/act", Handler::TicketAct),
         post(Public, "/auth/signout", Handler::AuthSignout),
         get(Public, "/auth/take", Handler::AuthTake),

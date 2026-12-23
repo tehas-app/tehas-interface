@@ -80,12 +80,16 @@ pub struct TicketLinks {
 impl TicketLinks {
     /// The address of `factory`'s ticket `issue`, if it has one.
     pub fn href(&self, factory: &str, issue: u64) -> Option<String> {
+        let base = self.base(factory)?;
+        Some(format!("{base}{issue}"))
+    }
+
+    /// The address of `factory`'s tickets, which a ticket's number ends, if
+    /// it has one.
+    pub fn base(&self, factory: &str) -> Option<String> {
         self.repos.get(factory)?;
-        let landing = self.landing.as_deref()?;
-        is_name(factory).then(|| {
-            let path = shell_ticket_path(factory, &issue.to_string());
-            format!("{}{path}", landing.trim_end_matches('/'))
-        })
+        let landing = self.landing.as_deref()?.trim_end_matches('/');
+        is_name(factory).then(|| format!("{landing}{}", shell_ticket_path(factory, "")))
     }
 }
 

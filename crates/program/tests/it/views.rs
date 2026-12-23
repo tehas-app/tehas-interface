@@ -8,10 +8,7 @@
 //! rather than the crate's testing fakes. Where an answer is a page the
 //! views draw, it is held to what the views crate renders of the very
 //! same inputs: the program composes no view answer of its own (rule 1,
-//! AGENTS.md). What needs a person, a window or the bridge's door is
-//! not landed here — endpoints 9 to 29 and 31 are N2b's — and the
-//! `the_waiting_paths_stay_501` case says so in the listener's own
-//! words.
+//! AGENTS.md).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1317,29 +1314,5 @@ async fn the_bar_draws_no_frames_for_nobody() {
         "a bar for nobody frames nothing: {}",
         got.text()
     );
-    seated.stop().await;
-}
-
-/// What the unit does not land stays the 501 it was, and says so: the
-/// pages that need a person or a window (endpoints 9 to 29, N2b and
-/// N3b), the door's own family (endpoint 31, N7), and the list poll
-/// that asks annexes through the bridge's door the program has no
-/// endpoint for yet — the chat's and the host's pages behind the gate
-/// are the plain 501 still.
-#[tokio::test]
-async fn the_waiting_paths_stay_501() {
-    let d = TestDir::new("n5-view-waiting");
-    copy_in(d.path());
-    let seated = Seated::start(d.path()).await;
-    let cookie = seated.sign_in("good").await;
-    for host in ["chat.example", "acme-host.example"] {
-        let got = seated.get(host, "/", &[("cookie", &cookie)]).await;
-        hold_problem(
-            &got.line(),
-            501,
-            "not-implemented",
-            "the site's pages are not served yet",
-        );
-    }
     seated.stop().await;
 }

@@ -58,3 +58,13 @@ fn only_a_name_that_can_be_a_dns_label_links() {
         assert_eq!(href.is_some(), is_name, "{name:?}");
     }
 }
+
+#[test]
+fn the_tickets_of_a_factory_have_one_address_that_a_number_ends() {
+    let known = links(Some("https://industry.example.org/"), "acme-web");
+    let base = known.base("acme-web").expect("an address");
+    assert_eq!(base, "https://industry.example.org/f/acme-web/t/");
+    assert_eq!(known.href("acme-web", 12), Some(format!("{base}12")));
+    assert_eq!(known.base("acme-api"), None);
+    assert_eq!(links(None, "acme-web").base("acme-web"), None);
+}

@@ -63,7 +63,7 @@ use crate::web::{self, Tables};
 /// `hello` answers (the design's 2.5): it says the program reached
 /// industry once and nothing since has said it cannot.
 pub struct State {
-    origins: Vec<Origin>,
+    pub(crate) origins: Vec<Origin>,
     /// Set when `hello` answered at the start, and every time the internal
     /// API is reached after it (N2a brings the calls that say so).
     hello_answered: AtomicBool,
@@ -382,8 +382,8 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// gate's place ([`crate::reader`]), before anything is read for it and
 /// before the 501 of a page that waits. What either lets through is the
 /// site's pages (N3a, [`web`]): the site's own route table answers the
-/// person, and what no route of it takes — or takes with a handler whose
-/// unit has not landed yet — waits with the 501 it waited with before.
+/// person. What no route of it takes is 404, and a route whose unit has not
+/// landed yet waits with the 501.
 async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     // Asked only of a start that mounted the sessions; were it ever
     // asked without them, the answer is what a seatless start gives
@@ -393,7 +393,7 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     };
     let here = auth_site(site);
     if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
-        let mut router = seats.sign_in(here, pages_are_not_served());
+        let mut router = seats.sign_in(here, nothing_else());
         // The crate's routers do not fail their own calls; a failure is
         // the one quiet line, like every word that cannot be spoken.
         return router.call(request).await.unwrap_or_else(|_| quiet_line());
@@ -429,22 +429,15 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     }
 }
 
-/// What is past the gate, for the person of `session` or for nobody. The
-/// landing's pages are the unit's (N3a): its own table answers, and what no
-/// route of it takes — or takes with a handler whose unit has not landed yet —
-/// waits with the 501 it waited with before. The other sites' pages are their
-/// units' (the chat's N5, the host's N8): they still wait, as they did before
-/// N3a.
+/// What is past the gate, for the person of `session` or for nobody: the
+/// site's own route table answers ([`web`]).
 async fn past(
     state: &Arc<State>,
     site: &Site,
     session: Option<Session>,
     request: Request,
 ) -> Response {
-    match site {
-        Site::Landing => web::dispatch(state, site, session, request).await,
-        _ => pages_not_served(),
-    }
+    web::dispatch(state, site, session, request).await
 }
 
 /// A read of a person's page found the credential is no longer taken: the
@@ -482,10 +475,11 @@ fn auth_site(site: &Site) -> tehas_interface_auth::Site {
     }
 }
 
-/// The site is known and this path answers nothing yet: the pages of
-/// this unit land, and the rest land with N3b, N5, N6 and N8 behind
-/// ui-program. A known site that is asked before a page lands is not a
-/// wrong address, so it is 501 and not 404.
+/// The route is one of the site's, and nothing answers it yet
+/// (tehas-app/tehas-interface#108): 501 and not 404, as the address is not
+/// wrong. The files of [`web`] whose pages wait answer it, and `waiting.rs` of
+/// the tests lists the routes. A start without sessions, which only tests
+/// make, answers it on every path that is no file.
 pub(crate) fn pages_not_served() -> Response {
     problem(
         StatusCode::NOT_IMPLEMENTED,
@@ -494,11 +488,10 @@ pub(crate) fn pages_not_served() -> Response {
     )
 }
 
-/// The same 501 as the handler the sign-in router hands its signed-in
-/// people: what is past the gate and past every sign-in arm is still
-/// what is past every other path of the site.
-fn pages_are_not_served() -> axum::routing::MethodRouter {
-    any(|| async { pages_not_served() })
+/// What a signed-in person meets under `/auth` where the sign-in has no
+/// route: nothing is there.
+fn nothing_else() -> axum::routing::MethodRouter {
+    any(|request: Request| async move { web::not_found_of(request.uri().path()) })
 }
 
 /// Which of U1a's two arms answers this request: `Some` when it is a
