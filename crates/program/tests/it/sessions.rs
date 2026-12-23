@@ -644,7 +644,7 @@ async fn a_signed_out_answer_ends_every_session_of_that_login() {
     let got = seated
         .get("industry.example", "/", &[("cookie", &one)])
         .await;
-    assert_eq!(got.status, 200, "nobody rode there: {}", got.body);
+    assert!(got.body.contains("person-1"), "nobody rode there");
     // The person's own call: they rode on it, the provider let go, and
     // the answer still carries back as industry wrote it.
     let got = seated
