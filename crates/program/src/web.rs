@@ -221,7 +221,6 @@ pub(crate) async fn dispatch(
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let person = session.as_ref().map(|s| s.person.clone());
-    let login = person.as_ref().map(|p| p.login.clone());
     let answer = match handler {
         Handler::Landing => landing(state, &path, session.as_ref(), &host).await,
         Handler::Room => room(state, &path, session.as_ref()).await,
