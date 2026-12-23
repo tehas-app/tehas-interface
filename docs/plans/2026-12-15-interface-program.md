@@ -280,11 +280,12 @@ a random id, with nothing signed in it (`crates/auth/src/lib.rs`; industry
 `crates/workshop-auth/src/auth.rs` lines 4 to 6). A restart signs everyone out,
 as today.
 
-A session ends after 12 hours without a request, 24 hours after the sign-in
-(`SESSION_MAX`), and when the sign-in ends at the provider (`ends_at` of 26),
-whichever comes first. One handed to another site counts from the same
-sign-in. The gate asks this on every request, and every open stream at its
-regular check, every five seconds.
+A session ends after 12 hours without a request on any of the sites, 24 hours
+after the sign-in (`SESSION_MAX`), and when the sign-in ends at the provider
+(`ends_at` of 26), whichever comes first. A request on one site counts for
+every session of the same sign-in, so they run out together. One handed to
+another site counts from the same sign-in. The gate asks this on every request,
+and every open stream at its regular check, every five seconds.
 
 A sign-in under way is held by the browser, for ten minutes: the state and a
 short-lived cookie carry the site, the browser's nonce, the path to go back to

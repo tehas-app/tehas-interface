@@ -244,26 +244,99 @@ async fn industry_hears_of_a_sign_out_once() {
 }
 
 /// Industry hears of a handle when the last session under it has ended, and not
-/// when one of them has: the chat's, not used for a while, leaves the landing
-/// site's as it was.
+/// when one of them has.
 #[tokio::test]
 async fn a_handle_is_given_back_with_its_last_session() {
     let s = rig();
-    let landing = s.landing("jules");
-    let chat = session_on(&s, "chat", &landing).await;
-    s.pass_time(IDLE / 2);
-    assert!(is_in(&s, "industry", &landing).await);
-    s.pass_time(IDLE / 2 + 1);
-    s.sign_in.sweep();
-    assert!(!is_in(&s, "chat", &chat).await);
-    assert!(is_in(&s, "industry", &landing).await);
-    assert!(
-        s.told().await.is_empty(),
-        "the landing session has it still"
-    );
-    s.pass_time(IDLE + 1);
-    s.sign_in.sweep();
+    let (one, two) = (s.landing("jules"), s.landing("jules"));
+    sign_out(&s, "industry", &one).await;
+    assert!(is_in(&s, "industry", &two).await);
+    assert!(s.told().await.is_empty(), "the other session has it still");
+    sign_out(&s, "industry", &two).await;
     assert_eq!(s.told().await, [HANDLE]);
+}
+
+/// Thirteen hours on one site alone: the others are signed in still, and a
+/// sign-out or a new sign-in, on whichever site, finds them all.
+#[tokio::test]
+async fn a_use_on_one_site_is_a_use_on_all() {
+    let sites = ["industry", "chat", HOST];
+    for used in sites {
+        for (left, again) in [
+            ("industry", false),
+            ("chat", false),
+            (HOST, false),
+            ("industry", true),
+            ("chat", true),
+        ] {
+            let s = rig();
+            let landing = s.landing("jules");
+            let chat = session_on(&s, "chat", &landing).await;
+            let host = session_on(&s, HOST, &landing).await;
+            let of = |site: &str| match site {
+                "industry" => &landing,
+                "chat" => &chat,
+                _ => &host,
+            };
+            for _ in 0..13 {
+                s.pass_time(3600);
+                s.sign_in.sweep();
+                assert!(is_in(&s, used, of(used)).await, "{used}");
+            }
+            assert!(s.told().await.is_empty(), "{used}");
+            let mut new = None;
+            if again {
+                let (state, nonce) = s.start_sign_in(left).await;
+                let path = format!("/auth/callback?code=good&state={state}");
+                let cookies = format!("{}; {nonce}", of(left));
+                let got = s.get(left, &path, Some(&cookies)).await;
+                assert_eq!(got.status, 303, "{}", got.body);
+                new = Some(got.cookie(COOKIE));
+            } else {
+                assert!(is_in(&s, left, of(left)).await, "{used} {left}");
+                sign_out(&s, left, of(left)).await;
+            }
+            for site in sites {
+                assert!(!is_in(&s, site, of(site)).await, "{used} {left} {site}");
+            }
+            if let Some(new) = new {
+                assert!(is_in(&s, left, &new).await, "{used} {left}");
+            }
+            assert_eq!(s.told().await, [HANDLE], "{used} {left}");
+        }
+    }
+}
+
+/// Taking a hand-off is a use too, and another sign-in's use is none of these.
+/// What nobody uses is gone after the idle time, on every site at once.
+#[tokio::test]
+async fn a_sign_in_nobody_uses_is_gone_on_every_site() {
+    let s = rig();
+    let (landing, other) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
+    let host = session_on(&s, HOST, &landing).await;
+    let (take, nonce) = handed(&s, "chat", &landing).await;
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("cookie", landing.parse().unwrap());
+    let site = tehas_interface_auth::Site::Industry;
+    let open = s.sign_in.session(&site, &headers).unwrap();
+    s.pass_time(30);
+    let chat = s.get("chat", &take, Some(&nonce)).await.cookie(COOKIE);
+    s.pass_time(IDLE - 10);
+    // The last use was the take: the idle time of all three counts from it.
+    s.sign_in.sweep();
+    assert!(s.sign_in.alive(&open), "the landing session's too");
+    assert_eq!(s.told().await, ["h-2"]);
+    assert!(!is_in(&s, "industry", &other).await);
+    s.pass_time(10);
+    s.sign_in.sweep();
+    assert_eq!(s.told().await, ["h-2"]);
+    let third = s.landing_as("jules", "h-3");
+    s.pass_time(1);
+    assert!(is_in(&s, "industry", &third).await);
+    for (site, cookie) in [("industry", &landing), ("chat", &chat), (HOST, &host)] {
+        assert!(!is_in(&s, site, cookie).await, "{site}");
+    }
+    assert_eq!(s.told().await, ["h-2", "h-1"]);
 }
 
 /// A sign-in that succeeds ends the session the same browser brought, with

@@ -153,6 +153,13 @@ struct Sessions {
 }
 
 impl Sessions {
+    /// A use of one session of `family` at `now` is a use of each: the idle time
+    /// is the sign-in's, not a site's, and so they run out together.
+    fn used(&mut self, family: &str, now: i64) {
+        let ours = self.kept.values_mut().filter(|k| k.family == family);
+        ours.for_each(|k| k.last = now);
+    }
+
     fn asked(&self) -> Asked {
         Asked(self.sign_ins)
     }
@@ -165,6 +172,7 @@ struct Kept {
     sign_in: u64,
     /// When the person signed in.
     opened: i64,
+    /// When a session of the family was used last.
     last: i64,
     /// The session this one was handed from, or its own id: sign-out ends
     /// every session of a family, so signing out on one site signs out on both.
@@ -399,7 +407,8 @@ impl Auth {
     }
 
     /// The person a request's `Cookie` header names on the landing site, if
-    /// their session is live; a live session's idle time starts again.
+    /// their session is live; its idle time starts again, on every site it was
+    /// handed to.
     pub fn person(&self, cookie_header: Option<&str>, now: i64) -> Option<Person> {
         self.person_at(&self.sites.site(false), cookie_header, now)
     }
@@ -409,13 +418,14 @@ impl Auth {
     pub fn person_at(&self, site: &str, cookie_header: Option<&str>, now: i64) -> Option<Person> {
         let id = session_of(site, cookie_header?)?;
         let mut sessions = lock(&self.sessions);
-        let kept = sessions.kept.get_mut(id)?;
+        let kept = sessions.kept.get(id)?;
         if !kept.live(now) {
             self.end(&mut sessions, |k| !k.live(now));
             return None;
         }
-        kept.last = now;
-        Some(kept.person.clone())
+        let (person, family) = (kept.person.clone(), kept.family.clone());
+        sessions.used(&family, now);
+        Some(person)
     }
 
     /// Ends the sessions `gone` names. Whoever has no session left under
@@ -612,6 +622,7 @@ impl Auth {
             last: now,
             family: handoff.family,
         };
+        sessions.used(&kept.family, now);
         sessions.kept.insert(id.clone(), kept);
         Ok((id, path))
     }

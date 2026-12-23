@@ -31,12 +31,13 @@
 //!
 //! # When a session ends
 //!
-//! [`IDLE`] seconds after its last use, [`SESSION_MAX`] after its sign-in, with
-//! a sign-out on any site it was handed to, and with its login
-//! ([`SignIn::end_login`]), which ends no session of a sign-in that came after
-//! the question ([`SignIn::asked`]). When the last session under a handle ends, industry
-//! is told ([`Exchange::sign_out`]), and nobody waits for it. This needs the
-//! tokio runtime the routes run on, and [`SignIn::sweep`] called now and then.
+//! [`IDLE`] seconds after the last use of any session of its sign-in, on
+//! whichever site, [`SESSION_MAX`] after its sign-in, with a sign-out on any
+//! site it was handed to, and with its login ([`SignIn::end_login`]), which
+//! ends no session of a sign-in that came after the question
+//! ([`SignIn::asked`]). When the last session under a handle ends, industry is
+//! told ([`Exchange::sign_out`]), and nobody waits for it. This needs the tokio
+//! runtime the routes run on, and [`SignIn::sweep`] called now and then.
 //!
 //! The crate reads no setting, file or environment variable, and writes to no
 //! log but [`Given::log`].
