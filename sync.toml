@@ -492,7 +492,7 @@ industry = "crates/workshop/src/usage.rs"
 here = "crates/site/src/numbers.rs"
 sha256 = "0a2a60b1eb5019316345440cc5955a911389ab28dc0b9c748fe1d40b4f200bc0"
 mode = "edited"
-reason = "full, compact, plural, ago taken from usage.rs (docs 189-245); pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry"
+reason = "full, compact, plural, ago taken from usage.rs (docs 189-245); pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry; full's comment no longer names the achievements panel (tehas-app/tehas-industry#3128)"
 
 [[file]]
 industry = "crates/site/src/theme.rs"
@@ -527,7 +527,7 @@ industry = "prototype/index.html"
 here = "prototype/index.html"
 sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
 mode = "edited"
-reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; the rest is the tag byte for byte; the next sync onto a tag carrying the fix returns this file to verbatim — do not let this stay edited once upstream is fixed"
+reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
 
 [[file]]
 industry = "prototype/oracle/kit.sha256"
@@ -630,7 +630,8 @@ mode = "verbatim"
 industry = "prototype/oracle/scenarios.js"
 here = "prototype/oracle/scenarios.js"
 sha256 = "642a6e1caa09e4b17300ba8172dbc5c6d2be83f30da44c420cec915e2cc60ff3"
-mode = "verbatim"
+mode = "edited"
+reason = "the checks of the achievements panel left out of three scenarios, nothing else (tehas-app/tehas-industry#3128)"
 
 # The pages crate (A5): the moving half of industry's workshop pages code.
 [[file]]
@@ -649,7 +650,8 @@ reason = "the escaper path site::Html to interface_site::Html, the comment word 
 industry = "crates/workshop/assets/chat.css"
 here = "crates/pages/assets/chat.css"
 sha256 = "c4943ef19cc7a5737424b17ffb36f39cb1dc0943587ab162c1474898a1802d27"
-mode = "verbatim"
+mode = "edited"
+reason = "the rules of the achievements panel left out, nothing else (tehas-app/tehas-industry#3128)"
 [[file]]
 industry = "crates/workshop/assets/chat.html"
 here = "crates/pages/assets/chat.html"
@@ -671,7 +673,8 @@ reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of t
 industry = "crates/workshop/assets/factory.html"
 here = "crates/pages/assets/factory.html"
 sha256 = "1c6dfb9d7ddc5cd4ead18671e8ea515b4b68fba76c9cca129edee74fabeb89f9"
-mode = "verbatim"
+mode = "edited"
+reason = "the achievements panel's slot left out, nothing else (tehas-app/tehas-industry#3128)"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-bar.js"
 here = "crates/pages/assets/industry-chat-bar.js"
@@ -761,7 +764,8 @@ mode = "verbatim"
 industry = "crates/workshop/assets/landing.js"
 here = "crates/pages/assets/landing.js"
 sha256 = "ad217b42414275b05007bfd4036f90bccdfdbff155d37387a07816a7552ca919"
-mode = "verbatim"
+mode = "edited"
+reason = "the swap and the tabs of the achievements panel left out, nothing else (tehas-app/tehas-industry#3128)"
 [[file]]
 industry = "crates/workshop/assets/landing.wire.js"
 here = "crates/pages/assets/landing.wire.js"
@@ -857,7 +861,7 @@ industry = "crates/workshop/src/pages.rs"
 here = "crates/pages/src/pages.rs"
 sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
 mode = "edited"
-reason = "interface_site and interface_model paths, ObeyaLinks and TicketLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock, landing_page, and Shell::handed with Shell::handing (F2); set_adapter, adapter_label and adapter_host over a OnceLock, the label and web host industry 2.2 reads from port_site::entry; PluginFrame's annex and view, VIEW_THEME, VIEW_LOCALE and view_page of industry v2.1.1"
+reason = "interface_site and interface_model paths, ObeyaLinks and TicketLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock, landing_page, and Shell::handed with Shell::handing (F2); set_adapter, adapter_label and adapter_host over a OnceLock, the label and web host industry 2.2 reads from port_site::entry; PluginFrame's annex and view, VIEW_THEME, VIEW_LOCALE and view_page of industry v2.1.1; the achievements panel is out (tehas-app/tehas-industry#3128)"
 [[file]]
 industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
@@ -952,7 +956,7 @@ industry = "crates/workshop/tests/it/pages.rs"
 here = "crates/pages/tests/it/pages.rs"
 sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
 mode = "edited"
-reason = "the tests that call pages:: directly kept, with interface_model paths and the line table computed by support/line.rs; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9; industry 2.2's three adapter-label tests and one for the milestones' reading line, over set_adapter; the framed view's and the view page's tests, from industry v2.1.1's web.rs and web/view_lists.rs tests over the pages drawn here"
+reason = "the tests that call pages:: directly kept, with interface_model paths and the line table computed by support/line.rs; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9; industry 2.2's three adapter-label tests and one for the milestones' reading line, over set_adapter; the framed view's and the view page's tests, from industry v2.1.1's web.rs and web/view_lists.rs tests over the pages drawn here; the achievements panel is out (tehas-app/tehas-industry#3128), with a test that no page draws it"
 
 [[file]]
 industry = "crates/workshop/tests/it/prototype_kit.rs"
@@ -965,7 +969,7 @@ industry = "crates/workshop/tests/it/support.rs"
 here = "crates/pages/tests/it/support.rs"
 sha256 = "8d75d73b443686da5dc03bcf081ce1449c9597f639d7d9ae01ba489a4c060e51"
 mode = "edited"
-reason = "the module list of the runners, of line.rs (P1) and of achievements.rs (P2); the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745); the adapter the tests hand in with set_adapter"
+reason = "the module list of the runners and of line.rs (P1); the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745); the adapter the tests hand in with set_adapter"
 
 [[file]]
 industry = "crates/testing/src/browser.rs"
@@ -1120,8 +1124,8 @@ here = "api/status.sample.json"
 sha256 = "84f0d9bc0a6bf46a2ec9d525c6d5e480fe41bc22ae2094d5cbf8b3eac5403fee"
 mode = "verbatim"
 
-# The activity and achievements panels (P2, plan 2): the models industry
-# fills from its own state, and the panels over them with their tests.
+# The activity panel (P2, plan 2): the model industry fills from its own
+# state, and the panel over it with its tests.
 
 [[file]]
 industry = "crates/workshop-sync/src/activity.rs"
@@ -1129,20 +1133,6 @@ here = "crates/model/src/activity.rs"
 sha256 = "60b4f3c489fe711a320b92e03ee58fc150ddcf7cdb9c66fe803a1321c99bc5ef"
 mode = "edited"
 reason = "LATEST, NOT_ACTIONS, Act, is_action, latest and Kept, with serde derives; the read of millwright's memory stays in industry"
-
-[[file]]
-industry = "crates/workshop-sync/src/achievements.rs"
-here = "crates/model/src/achievements.rs"
-sha256 = "5a5e6a4ef77858acb3a3a185f07d89acf29eb252bd15b51b19191a00d8f53bb4"
-mode = "edited"
-reason = "RATE_WHOLE, Mark, Tokens, Head, Card and Cards, with serde derives; Head without its private count, which only the rule reads; the rule and its reads stay in industry"
-
-[[file]]
-industry = "crates/workshop-sync/src/achievements_kept.rs"
-here = "crates/model/src/achievements.rs"
-sha256 = "56a3b5abcd18cd2e347c3de13b913697b584666523b68d0389dfc874f1dbeaf2"
-mode = "edited"
-reason = "Kept and Factory: each read's time and its failure, which the panel draws, in place of the read itself, whose tickets and cycles are industry's types"
 
 [[file]]
 industry = "crates/settings/src/lib.rs"
@@ -1163,20 +1153,7 @@ industry = "crates/workshop/src/activity_panel.rs"
 here = "crates/pages/src/activity_panel.rs"
 sha256 = "d856930dab2bb3f4d279386a03179ee384f0b6ec3050e675ce8eae245f650047"
 mode = "edited"
-reason = "use paths workshop_sync to interface_model, TicketLinks without its lifetime, nothing else"
-
-[[file]]
-industry = "crates/workshop/src/achievements_panel.rs"
-here = "crates/pages/src/achievements_panel.rs"
-sha256 = "6ab695994ac9b5d0c443fd8c5a5c0dc49bcadcd0596a42c781df25e8a6a1eac7"
-mode = "edited"
-reason = "use paths to interface_model and interface_site::numbers, TicketLinks by reference, a failure read from the model's closed_failed and history_failed"
-
-[[file]]
-industry = "crates/workshop/tests/fixtures/achievements-panel.json"
-here = "crates/pages/tests/fixtures/achievements-panel.json"
-sha256 = "f32943da4c7715fea93a89d3c5c69f203d79b3e034afbf87614b14f0c1cbf688"
-mode = "verbatim"
+reason = "use paths workshop_sync to interface_model, TicketLinks without its lifetime, two comments no longer name the achievements cards (tehas-app/tehas-industry#3128), nothing else"
 
 [[file]]
 industry = "crates/workshop/tests/it/activity.rs"
@@ -1184,34 +1161,6 @@ here = "crates/pages/tests/it/activity.rs"
 sha256 = "a74952368bec5ce08d0d9b0e2a7a2d14d0c59b55cfb3d8e3d477e9ff4f0c3173"
 mode = "edited"
 reason = "the panel tests and those of latest, use paths and an owned TicketLinks; the four tests of the memory's read stay in industry"
-
-[[file]]
-industry = "crates/workshop/tests/it/achievements_panel.rs"
-here = "crates/pages/tests/it/achievements_panel.rs"
-sha256 = "bdbce77012fa42342f03a38e3f672ababe864a8445a8cfbf4514854d57b391c2"
-mode = "edited"
-reason = "the tests that draw the panel, over support/achievements.rs; the thirteen that only ask workshop_sync::cards stay in industry with it"
-
-[[file]]
-industry = "crates/workshop-sync/src/achievements.rs"
-here = "crates/pages/tests/it/support/achievements.rs"
-sha256 = "5a5e6a4ef77858acb3a3a185f07d89acf29eb252bd15b51b19191a00d8f53bb4"
-mode = "edited"
-reason = "cards and what it calls, over stand-ins for the ports' ticket and factory_api's cycle, which the panel tests build their Cards with"
-
-[[file]]
-industry = "crates/workshop-sync/src/achievements_kept.rs"
-here = "crates/pages/tests/it/support/achievements.rs"
-sha256 = "56a3b5abcd18cd2e347c3de13b913697b584666523b68d0389dfc874f1dbeaf2"
-mode = "edited"
-reason = "Kept's setters, Closed and Lines cut to what the panel tests use, and the conversion to the page's model"
-
-[[file]]
-industry = "crates/workshop/tests/it/ports_fake.rs"
-here = "crates/pages/tests/it/support/achievements.rs"
-sha256 = "f65ae2ee599a43e0f52131cff278bd6579200c47c4dc196a3caaf0abed36f2c9"
-mode = "edited"
-reason = "closed_by and closed_items, reading the fixture's issues into the stand-in"
 
 # The constants both sides of a panel read: the [[const]] law holds each copy.
 
@@ -1224,11 +1173,6 @@ name = "LATEST"
 industry = "crates/workshop-sync/src/activity.rs"
 here = "crates/model/src/activity.rs"
 name = "NOT_ACTIONS"
-
-[[const]]
-industry = "crates/workshop-sync/src/achievements.rs"
-here = "crates/model/src/achievements.rs"
-name = "RATE_WHOLE"
 
 # The page models (P1, plan 2): industry's public records, the fields the
 # pages draw, and the panels over them with their tests.
@@ -1378,7 +1322,7 @@ industry = "crates/wire/src/usage.rs"
 here = "crates/model/src/usage.rs"
 sha256 = "eb9fe194d108fbc33d3c6bb4b1b3c276c251c54f23cd794b7bccc75a83e3a654"
 mode = "edited"
-reason = "whole; the module doc says what else is here, and the use of chrono for it"
+reason = "whole; the module doc says what else is here, and the use of chrono for it; two comments no longer speak of the achievements cards (tehas-app/tehas-industry#3128)"
 
 [[file]]
 industry = "crates/workshop-sync/src/board.rs"
@@ -1626,7 +1570,7 @@ industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/server/tests/it/files.rs"
 sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
 mode = "edited"
-reason = "the five asset cases with case, read_answer and the comparison, over this crate's router; the JSON, HTML and stream arms and the other routes' cases stay in industry"
+reason = "the five asset cases with case, read_answer and the comparison, over this crate's router; the JSON, HTML and stream arms and the other routes' cases stay in industry; chat.css is compared with the recorded one less the achievements panel's rules, which left here first (tehas-app/tehas-industry#3128)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
@@ -1808,7 +1752,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1; the achievements panel is out (tehas-app/tehas-industry#3128)"
 
 # The checks of the pages that industry's gate had and this one had not, taken
 # over when industry's pages came from here (B6, #22).

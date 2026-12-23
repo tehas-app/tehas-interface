@@ -61,8 +61,8 @@ pattern = "\\b(?:innerHTML|outerHTML|insertAdjacentHTML)\\b|\\bdocument\\.write\
 comment = "//"
 files = ["crates/pages/assets/*.js", "crates/pages/assets/*.html", "crates/pages/tests/*.js", "crates/pages/tests/*.mjs"]
 allowed = ["crates/pages/assets/kit.js"]
-max = 19
-why = "19 at the copy, measured here, equal to industry's 19 for the same files: the two test pages name raw HTML 14 times (eleven reads of innerHTML or outerHTML in chat.test.html's failure messages, two wrappers of the Element.prototype setters, one skeleton write in ticket.test.html), and landing.js and swap.js draw with innerHTML instead of the kit's Solid (5). The kit's own home is not copied here; this repository's kit.js is allowed: it holds the page helpers, and it writes no raw HTML today. The front-end clean-up (tehas-industry#2374) takes these down. The aim: 0."
+max = 18
+why = "18 since the achievements panel left landing.js (tehas-app/tehas-industry#3128), which now draws with innerHTML in three places. Before: 19 at the copy, measured here, equal to industry's 19 for the same files: the two test pages name raw HTML 14 times (eleven reads of innerHTML or outerHTML in chat.test.html's failure messages, two wrappers of the Element.prototype setters, one skeleton write in ticket.test.html), and landing.js and swap.js draw with innerHTML instead of the kit's Solid (5). The kit's own home is not copied here; this repository's kit.js is allowed: it holds the page helpers, and it writes no raw HTML today. The front-end clean-up (tehas-industry#2374) takes these down. The aim: 0."
 
 [[check]]
 id = "vendor-unlisted"
@@ -144,8 +144,8 @@ pattern = '''\b(createElement|createElementNS|appendChild|insertBefore|replaceCh
 files = ["crates/pages/assets/*.js"]
 allowed = ["crates/pages/assets/*.render.js", "crates/pages/assets/kit.js"]
 comment = "//"
-max = 44
-why = "At the std5 move (v2.2.0-alpha.1), measured: the pages copied verbatim from tehas-industry's workshop draw by hand where industry's do (milestones.js, chat.js, landing.js, swap.js; industry holds 44 too). The front-end clean-up (tehas-industry#2374) moves the draws into render files; a ratchet that only falls."
+max = 43
+why = "43 since the achievements panel left landing.js (tehas-app/tehas-industry#3128). Before, 44: at the std5 move (v2.2.0-alpha.1), measured: the pages copied verbatim from tehas-industry's workshop draw by hand where industry's do (milestones.js, chat.js, landing.js, swap.js; industry holds 44 too). The front-end clean-up (tehas-industry#2374) moves the draws into render files; a ratchet that only falls."
 
 [[check]]
 id = "model-imports"

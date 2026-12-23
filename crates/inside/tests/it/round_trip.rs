@@ -12,7 +12,6 @@ use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame};
 use tehas_interface_model::Endpoint;
 use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
-use tehas_interface_model::achievements::{Cards, Head, Mark, Tokens};
 use tehas_interface_model::activity::Act;
 use tehas_interface_model::annexes::{Annex, Annexes};
 use tehas_interface_model::hello::{Hello, Limits, Origin, OriginSite};
@@ -174,30 +173,6 @@ fn live_line(at: &str, requests: u64) -> usage::LiveLine {
     }
 }
 
-fn card_value() -> tehas_interface_model::achievements::Card {
-    tehas_interface_model::achievements::Card {
-        factory: "acme".to_owned(),
-        issue: 101,
-        title: "The Interface as its own program".to_owned(),
-        description: "People meet one program.".to_owned(),
-        closed_at: 1_797_000_000,
-        epic: false,
-        parts: Vec::new(),
-        parts_done: 0,
-        hours: Some(3.4),
-        seconds: Some(12_240),
-        throughput: Some(420.0),
-        lines: Some(1_428),
-        parts_per_day: None,
-        success: Some(66),
-        mark: Mark::Silver,
-        tokens: Some(Tokens {
-            input: 1_200,
-            output: 300,
-        }),
-    }
-}
-
 #[tokio::test]
 async fn the_start_round_trips_over_the_fake() {
     let fake = FakeIndustry::start().await.expect("the fake binds");
@@ -332,37 +307,6 @@ async fn the_activity_round_trips() {
         .activity(&tehas_interface_inside::Call::none())
         .await;
     assert_eq!(got.expect("the acts read"), wanted);
-}
-
-#[tokio::test]
-async fn the_achievements_round_trips() {
-    let fake = FakeIndustry::start().await.expect("the fake binds");
-    let wanted = Cards {
-        epics: Vec::new(),
-        tickets: vec![card_value()],
-        heads: vec![Head {
-            factory: Some("acme".to_owned()),
-            epics: 1,
-            tickets: 2,
-            uncredited: Some(1),
-            hours: Some(3.4),
-            tokens: Some(Tokens {
-                input: 1_200,
-                output: 300,
-            }),
-            success: Some(66),
-            unreadable: None,
-        }],
-    };
-    fake.record(
-        "GET",
-        "/v1/achievements",
-        Answer::json(&on_the_wire(&wanted)),
-    );
-    let got = caller(&fake)
-        .achievements(&tehas_interface_inside::Call::none())
-        .await;
-    assert_eq!(got.expect("the cards read"), wanted);
 }
 
 #[tokio::test]

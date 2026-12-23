@@ -367,12 +367,11 @@ pub fn ticket_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
 /// `s` as HTML text, safe in an element and in a quoted attribute.
 pub use interface_site::escape;
 
-/// A moment as a `<time>`, with how long ago it was: the one rendering the
-/// activity rows and the achievements cards share, so a page cannot hold two
-/// ideas of what "three hours ago" looks like. `at` and `now` are seconds since
-/// the epoch. A moment that will not format is drawn as a plain age in a
+/// A moment as a `<time>`, with how long ago it was: one rendering, so a
+/// page cannot hold two ideas of what "three hours ago" looks like. `at` and
+/// `now` are seconds since the epoch. A moment that will not format is drawn as a plain age in a
 /// `<span>`: an empty `datetime` beside an age that still prints would read as
-/// a card whose moment was known.
+/// a row whose moment was known.
 pub fn when(at: i64, now: i64) -> String {
     let Some(t) = chrono::DateTime::from_timestamp(at, 0) else {
         return format!(
@@ -571,30 +570,22 @@ fn pool_panel(
 /// One factory's page: its name and `usage`, the token panel, drawn already
 /// from what that factory may see. No link: it opens in a frame on the
 /// factory's own dashboard, where no other page of this site can show.
-pub fn factory(
-    name: &str,
-    usage: &str,
-    achievements: &str,
-    milestones: bool,
-    shell: Option<&Shell>,
-) -> String {
+pub fn factory(name: &str, usage: &str, milestones: bool, shell: Option<&Shell>) -> String {
     render(&FactoryPage {
         name,
         milestones,
         usage,
-        achievements,
         shell,
     })
 }
 
-/// One factory's page. `usage` and `achievements` are panels drawn here.
+/// One factory's page. `usage` is a panel drawn here.
 #[derive(Template)]
 #[template(path = "factory.html")]
 struct FactoryPage<'a> {
     name: &'a str,
     milestones: bool,
     usage: &'a str,
-    achievements: &'a str,
     shell: Option<&'a Shell>,
 }
 
@@ -777,7 +768,7 @@ fn disk_panel(status: &View) -> String {
 /// (`alerts::banners`): the disk guard's when a hold is on or not known,
 /// and one per factory with alerts. Then the pools with their
 /// factories and the token panel, then the line's record and the workshop's
-/// liveness side by side, then millwright's activity and the achievements.
+/// liveness side by side, then millwright's activity.
 /// The panels of `opts` come drawn already. The endpoints, the features
 /// industry runs and the disk guard's panel come last.
 pub struct Landing {
@@ -787,7 +778,6 @@ pub struct Landing {
     pub domain: Option<String>,
     pub usage: String,
     pub activity: String,
-    pub achievements: String,
     /// The GitHub login of who is signed in, shown beside Sign out.
     pub login: Option<String>,
     /// The line's table, which industry computes from the status's `lines`
@@ -841,7 +831,6 @@ pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Lan
         let _ = write!(body, "<div class=\"pair\">\n{line}{liveness}</div>\n");
     }
     body.push_str(&opts.activity);
-    body.push_str(&opts.achievements);
     body.push_str(&endpoints(&known.endpoints));
     body.push_str(&features(status));
     // Last: the banner at the top says when a hold is on.

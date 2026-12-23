@@ -3,9 +3,7 @@
 //! are in `crates/workshop/src/usage.rs`, crate-visible; the pages that
 //! print them move here, so they are `pub`.
 
-/// `1,234,567`. Crate-visible because the achievements panel prints the same
-/// counts of the same gate rows, and two panels of one page must not round a
-/// number two ways.
+/// `1,234,567`.
 pub fn full(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);

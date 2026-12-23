@@ -13,9 +13,8 @@ pub const LINE: usize = 160;
 
 /// `detail` as one line of at most `LINE` characters: its first line, its
 /// spaces run together, cut at a word with an ellipsis when it is longer.
-/// The second is true when something was left out. The cut is the one the
-/// achievements cards make too, through [`pages::cut_to_words`], so the two
-/// panels round the same words the same way.
+/// The second is true when something was left out. The cut is
+/// [`pages::cut_to_words`]'s.
 pub fn line(detail: &str) -> (String, bool) {
     let first = detail.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     let words: Vec<&str> = first.split_whitespace().collect();
@@ -31,8 +30,7 @@ pub fn line(detail: &str) -> (String, bool) {
     (out, true)
 }
 
-/// A moment as a `<time>`, with how long ago it was: the achievements cards
-/// print theirs through the same [`pages::when`].
+/// A moment as a `<time>`, with how long ago it was, through [`pages::when`].
 fn when(at: i64, now: i64) -> String {
     pages::when(at, now)
 }

@@ -290,11 +290,6 @@ impl Seated {
             fake.record("GET", "/v1/activity", Answer::json(&json!([])));
             fake.record(
                 "GET",
-                "/v1/achievements",
-                Answer::json(&json!({"epics": [], "tickets": [], "heads": []})),
-            );
-            fake.record(
-                "GET",
                 "/v1/line",
                 Answer::json(&json!({
                     "head": "all current",

@@ -32,8 +32,8 @@ pub struct Group {
     /// factory's own (spec `2026-11-02-developer-callers.md`, "Totals").
     #[serde(default)]
     pub person: String,
-    /// The issue the request worked on, from `X-Tehas-Issue` (spec
-    /// `2026-11-03-achievements.md`, "Tokens"). `None` for a person's work,
+    /// The issue the request worked on, from `X-Tehas-Issue`. `None` for a
+    /// person's work,
     /// which names no ticket, and for a record with no header, which is
     /// every line an older gateway wrote.
     pub issue: Option<u64>,
@@ -116,20 +116,13 @@ pub struct Answer {
     pub hours: Vec<Group>,
     pub days: Vec<Group>,
     /// What the one factory the request named spent on each issue it worked
-    /// on, over the last eight days (spec `2026-11-03-achievements.md`,
-    /// "Tokens"), keyed by that factory's name: `{"acme-web": {"101":
-    /// {"input": 1200, "output": 300}}}`. There is one key at the top because
-    /// `usage_db::answer_at` answers for one factory only (`gate::parse`), and
-    /// the key names it: a reader that kept the whole answer has to say which
-    /// factory's rows it is taking, so a factory's card cannot be drawn from
-    /// another's. `workshop`'s `usage::narrow` drops that outer key when it
-    /// narrows an answer to one factory, and what is left — the object of
-    /// issue numbers, `{"101": {"input": 1200, "output": 300}}` — is exactly
-    /// what `achievements::read_tokens` reads, so a card is built from the
-    /// narrowed answer and never from the mesh's. An issue with nothing
-    /// recorded is no key, which an Achievements card shows as no tokens line
-    /// rather than a 0. A person's work is never in it: their tokens count
-    /// toward their project and no ticket.
+    /// on, over the last eight days, keyed by that factory's name:
+    /// `{"acme-web": {"101": {"input": 1200, "output": 300}}}`. There is one
+    /// key at the top because `usage_db::answer_at` answers for one factory
+    /// only (`gate::parse`), and the key names it: a reader that kept the
+    /// whole answer has to say which factory's rows it is taking. An issue
+    /// with nothing recorded is no key. A person's work is never in it: their
+    /// tokens count toward their project and no ticket.
     #[serde(default)]
     pub by_issue: BTreeMap<String, BTreeMap<u64, IssueTokens>>,
     pub unreadable: u64,

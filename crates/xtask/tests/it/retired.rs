@@ -79,13 +79,12 @@ impl Pattern {
 
 /// The names industry retired, or is about to, because their code moved here
 /// (#22), each in use here.
-const MOVED_HERE: [&str; 16] = [
+const MOVED_HERE: [&str; 14] = [
     "pool_panel",
     "factory_row",
     "disk_panel",
     "cut_to_words",
     "annex_state",
-    "mark_class",
     "safe_link",
     "log_button",
     "status_box",
@@ -95,7 +94,6 @@ const MOVED_HERE: [&str; 16] = [
     "biggest_rows",
     "font_file",
     "theme_at",
-    "RATE_WHOLE",
 ];
 
 /// The names of `text` to look for here: all but those that moved here.

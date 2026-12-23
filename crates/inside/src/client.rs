@@ -19,7 +19,6 @@ use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
-use tehas_interface_model::achievements;
 use tehas_interface_model::activity;
 use tehas_interface_model::annexes;
 use tehas_interface_model::hello::Hello;
@@ -166,15 +165,6 @@ impl Inside {
         read(
             "6 activity",
             self.ask("6 activity", "/v1/activity", call).await?,
-        )
-    }
-
-    /// Endpoint 7, `GET achievements`: the cards and the heads, in the
-    /// order the panel draws them.
-    pub async fn achievements(&self, call: &Call) -> Result<achievements::Cards, Error> {
-        read(
-            "7 achievements",
-            self.ask("7 achievements", "/v1/achievements", call).await?,
         )
     }
 
