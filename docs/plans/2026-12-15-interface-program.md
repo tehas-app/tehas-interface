@@ -406,6 +406,10 @@ it, and what was handed from that session to other sites, as a sign-out does. It
 does so once the new session stands, so a sign-in that fails ends nothing. The
 browser keeps the session's cookie for 24 hours, as long as a session can live.
 
+A page or data that is still being made when its session ends is not handed over:
+the program looks at the session again once the answer is there, and gives what
+nobody signed in gets. A write is told in its own way, as it may have been done.
+
 On https the names of both cookies have the `__Host-` prefix, on every site. A
 cookie that is not ASCII is left out, and the others count. Two session cookies
 with one name and different values sign nobody in; a sign-out then ends the

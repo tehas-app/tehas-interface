@@ -4,6 +4,8 @@
 //! rules beside them: nobody who is not signed in learns anything here, and
 //! an answer that does not come opens nothing.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::{assets, pages};
@@ -466,6 +468,43 @@ async fn the_page_is_there_while_the_session_is() {
         &seated.get(LANDING, page, &with).await,
         "after the sign-out",
     );
+    seated.stop().await;
+}
+
+/// A sign-out while the page is made: the sign-in page goes out in its place.
+#[tokio::test]
+async fn a_sign_out_while_the_page_is_made_gives_the_sign_in() {
+    let d = TestDir::new("y3-page-late");
+    copy_in_manifest(d.path(), PAGE_VIEW);
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let path = "/v/green/main?factory=acme";
+    let got = seated.get(LANDING, path, &with).await;
+    assert!(
+        got.status == 200 && got.text().contains("tehas-plugin-view"),
+        "no view"
+    );
+    let late = on_for(&["acme"]).after(Duration::from_millis(1500));
+    seated.fake.record("GET", "/v1/annexes", late);
+    let before = seated.fake.arrived("GET", "/v1/annexes");
+    let press = [
+        ("cookie", cookie.as_str()),
+        ("origin", "http://industry.example"),
+    ];
+    let out = async {
+        while seated.fake.arrived("GET", "/v1/annexes") == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        seated.ask(LANDING, "POST", "/auth/signout", &press).await
+    };
+    let both = async { tokio::join!(seated.get(LANDING, path, &with), out) };
+    let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+    let (got, out) = both.expect("industry was not asked, or no answer came");
+    assert_eq!(out.status, 303, "{}", out.text());
+    let text = got.text();
+    assert!(got.status == 200 && text.contains("href=\"/auth/signin?back="));
+    assert!(!text.contains("tehas-plugin-view"), "{text}");
     seated.stop().await;
 }
 

@@ -407,6 +407,12 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         } else {
             may_read(state, session.as_ref(), &page.factory).await
         };
+        // Nothing is read for a person who signed out during that question, and
+        // they are not told what they may read.
+        let over = session.as_ref();
+        if let Some(nobodys) = over.and_then(|_| signed_out_since(state, site, &request)) {
+            return nobodys;
+        }
         return match may {
             May::Read => past(state, site, session, request).await,
             May::SignIn => seats
@@ -422,10 +428,13 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         Some(answer) => answer,
         // The person is through the gate: the name the page shows beside
         // Sign out.
-        None => {
-            let session = seats.session(&here, request.headers());
-            past(state, site, session, request).await
-        }
+        None => match seats.session(&here, request.headers()) {
+            Some(session) => past(state, site, Some(session), request).await,
+            // It ended between the two looks: they are nobody now.
+            None => seats
+                .gate(&here, request.uri().path(), request.headers())
+                .unwrap_or_else(quiet_line),
+        },
     }
 }
 
@@ -459,6 +468,26 @@ pub(crate) fn ended(
     seats
         .gate(&auth_site(site), request.uri().path(), request.headers())
         .unwrap_or_else(quiet_line)
+}
+
+/// What nobody signed in gets for this read, when the session that `request`
+/// came with has ended since: the gate asked again with the cookies as they
+/// came. So it is for a browser that has signed in anew meanwhile, whose new
+/// cookie the request does not have. None while the session lives.
+///
+/// It is asked of an answer that was made for a person, before it goes out: a
+/// page, data, or the head of a stream. A write is not asked about, as it may
+/// have been done, and the plain 401 would say that it was not.
+pub(crate) fn signed_out_since(
+    state: &Arc<State>,
+    site: &Site,
+    request: &Request,
+) -> Option<Response> {
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return None;
+    }
+    let seats = state.seats.as_ref()?;
+    seats.gate(&auth_site(site), request.uri().path(), request.headers())
 }
 
 /// The site as the auth crate names it. A factory's own site is answered
