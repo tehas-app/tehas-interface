@@ -723,9 +723,28 @@ impl Auth {
     /// with the hand-offs of those sessions and its frames, so the next press
     /// has to go through the sign-in again. A later sign-in has a newer token,
     /// and stays until it is said of its own handle.
+    ///
+    /// This is for the answer to a sign-out, which is asked when the handle has
+    /// no session left. For any other question it is [`Auth::end_login_in`].
     pub fn end_login(&self, person: &Person) {
+        self.end_login_of(&mut lock(&self.sessions), person);
+    }
+
+    /// [`Auth::end_login`], when a session with the handle of `person` still
+    /// lives at `now`, and nothing else. A handle whose sessions have ended was
+    /// given back, and industry says `signed-out` of one it does not know too:
+    /// that tells nothing of the login's other sign-ins. The look and the end
+    /// are under one hold of the lock.
+    pub fn end_login_in(&self, person: &Person, now: i64) {
         let mut sessions = lock(&self.sessions);
-        self.end(&mut sessions, |k| {
+        let mut kept = sessions.kept.values();
+        if kept.any(|k| k.person.handle == person.handle && k.live(now)) {
+            self.end_login_of(&mut sessions, person);
+        }
+    }
+
+    fn end_login_of(&self, sessions: &mut Sessions, person: &Person) {
+        self.end(sessions, |k| {
             k.person.sign_in <= person.sign_in && k.person.login.eq_ignore_ascii_case(&person.login)
         });
         let left: HashSet<&str> = sessions.kept.values().map(|k| k.family.as_str()).collect();

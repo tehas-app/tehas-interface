@@ -13,10 +13,11 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use axum::response::Response;
+use bytes::Bytes;
 
 use futures_util::future::join_all;
 use tehas_interface_auth::{Reads, Session};
-use tehas_interface_inside::Call;
+use tehas_interface_inside::{Call, Error as InsideError};
 use tehas_interface_server::Refusal;
 
 use crate::serve::State;
@@ -75,12 +76,13 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
 /// left out, whatever the reason, and nothing says that it was.
 ///
 /// `already` is one that [`may_read`] said yes to for this same request, so it
-/// is not asked for again.
+/// is not asked for again. An answer `signed-out` is an error here, as in any
+/// call of a page.
 pub(crate) async fn readable(
     state: &State,
     session: &Session,
     already: Option<&str>,
-) -> BTreeSet<String> {
+) -> Result<BTreeSet<String>, InsideError> {
     let until = tokio::time::Instant::now() + BAR_LIMIT;
     let asks = state.factories.iter().map(|factory| async move {
         if already == Some(factory.as_str()) {
@@ -92,16 +94,15 @@ pub(crate) async fn readable(
     let answers = join_all(asks).await;
     let is = |wanted: Reads| move |(_, reads): &&(&String, Option<Reads>)| *reads == Some(wanted);
     if answers.iter().any(|a| is(Reads::SignedOut)(&a)) {
-        if let Some(seats) = &state.seats {
-            seats.end_login(&session.person);
-        }
-        return BTreeSet::new();
+        let body = Bytes::new();
+        return Err(InsideError::SignedOut { body });
     }
-    answers
+    let yes = answers
         .iter()
         .filter(is(Reads::Yes))
         .map(|(factory, _)| (*factory).clone())
-        .collect()
+        .collect();
+    Ok(yes)
 }
 
 /// The 403 of a person who may not read the repository, as industry's own page

@@ -249,7 +249,12 @@ a new setting); industry keeping a TCP listener of its own (a port).
     answers of 26 reached it, with no clock, and ends those of that login up to
     and with the one of that handle, and none that came after it. Two sign-ins
     of one person that cross can so be numbered the other way round; the bound
-    of 3.2 holds for both. A page's call that names nobody, and one of 32,
+    of 3.2 holds for both. The answer counts only while a session with that
+    handle still lives. Where that one has ended meanwhile, by a sign-out, by
+    its time or by a new sign-in in its place, industry may know the handle no
+    more: the answer then ends nothing, and the page that asked is answered as
+    for nobody. 28 is asked after the end, so its answer always counts. A page's
+    call that names nobody, and one of 32,
     counts as one with the handle of whoever sent the request. Not so 30: any
     refusal of it means that there are no views. Of two handles of one login
     the later one lives until a call with it, or with a still later one, is
@@ -352,8 +357,8 @@ session of each.
   stream, there at each check, so every five seconds; and for the bar of every
   page, the landing page, the room and the page of an annex's view too, once for
   each factory with a chat (3.3). Industry may answer for five minutes from what
-  it kept: so about five minutes for whoever uses one of these. The page whose
-  bar was answered so is still drawn, with no factory in the bar. The landing
+  it kept: so about five minutes for whoever uses one of these. A page
+  whose bar is answered so meets the sign-in. The landing
   page's numbers and its live stream ask nothing for a person, and 32 carries no
   handle. Whoever uses these alone is signed in for the whole time, and so is
   whoever uses the landing page or the room where no factory has a chat.

@@ -235,7 +235,7 @@ pub(crate) async fn dispatch(
             };
             let query = request.uri().query().unwrap_or("");
             let session = session.as_ref();
-            Ok(crate::view_page::view_page(state, part, view, query, session).await)
+            crate::view_page::view_page(state, part, view, query, session).await
         }
         // `landed` filtered every other handler out above.
         _ => unreachable!("only the handlers that have landed reach here"),
@@ -289,7 +289,7 @@ async fn landing(
     };
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
     let line = ok(line)?;
-    let plugins = plugin_views(state, session, None).await;
+    let plugins = plugin_views(state, session, None).await?;
     let shell = bar(state, path, login_of(session), &plugins);
     let policy = shell_policy(&shell);
     let opts = pages::Landing {
@@ -320,7 +320,7 @@ async fn room(
     path: &str,
     session: Option<&Session>,
 ) -> Result<Response, InsideError> {
-    let plugins = plugin_views(state, session, None).await;
+    let plugins = plugin_views(state, session, None).await?;
     let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
 }
@@ -376,7 +376,7 @@ async fn factory_page(
         usage::section,
     )?;
     // The gate found out just now that this person may read this one.
-    let plugins = plugin_views(state, session, Some(&name)).await;
+    let plugins = plugin_views(state, session, Some(&name)).await?;
     let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(
         &shell_policy(&shell),
@@ -715,23 +715,23 @@ pub(crate) async fn plugin_views(
     state: &Arc<State>,
     session: Option<&Session>,
     already: Option<&str>,
-) -> Plugins {
+) -> Result<Plugins, InsideError> {
     let Some(session) = session else {
-        return Plugins {
+        return Ok(Plugins {
             read: Read::new(Default::default()),
             views: Vec::new(),
             readable: BTreeSet::new(),
-        };
+        });
     };
     let (read, readable) =
         tokio::join!(crate::views::read(state), readable(state, session, already));
     let copies = crate::views::Copies::new(&state.copies, &read);
     let views = state.views.plugin_views(&read, &copies);
-    Plugins {
+    Ok(Plugins {
         read,
         views,
-        readable,
-    }
+        readable: readable?,
+    })
 }
 
 /// The plugin views a page's bar is drawn from, and the read of the annexes

@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use axum::response::Response;
 use tehas_interface_auth::Session;
+use tehas_interface_inside::Error as InsideError;
 use tehas_interface_pages::pages;
 use tehas_interface_views::view_lists::PluginView;
 
@@ -50,17 +51,17 @@ pub(crate) async fn view_page(
     view: &str,
     query: &str,
     session: Option<&Session>,
-) -> Response {
+) -> Result<Response, InsideError> {
     let login = login_of(session);
     let path = address(part, view);
-    let plugins = plugin_views(state, session, None).await;
+    let plugins = plugin_views(state, session, None).await?;
     let Some(v) = page_view(&plugins.views, part, view) else {
-        return not_found_of(&path);
+        return Ok(not_found_of(&path));
     };
     let factory = match param(query, "factory") {
         None => None,
         Some(f) if annex_on_for(state, &plugins, part, f) => Some(f),
-        Some(_) => return not_found_of(&path),
+        Some(_) => return Ok(not_found_of(&path)),
     };
     let frame = pages::PluginFrame {
         name: v.plugin.clone(),
@@ -76,10 +77,10 @@ pub(crate) async fn view_page(
         .iter()
         .filter_map(|e| e.view.as_ref())
         .chain(std::iter::once(&frame));
-    page_under(
+    Ok(page_under(
         &framing_policy(frames),
         pages::view_page(&frame, &v.label, factory, Some(&shell)),
-    )
+    ))
 }
 
 /// `entries`, the bar's, with each frame of a view that its manifest opens

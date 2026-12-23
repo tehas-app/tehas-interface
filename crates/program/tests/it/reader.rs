@@ -490,11 +490,10 @@ async fn the_bar_names_the_factories_the_person_may_read() {
             assert_eq!(asked, each, "{path}");
         }
     }
-    // Their sign-in is over at the provider: no name, and nobody from then on.
+    // Their sign-in is over at the provider: nobody, at once and from then on.
     run.fake()
         .record("GET", "/v1/people/reads/beta", signed_out());
-    let got = run.get(LANDING, "/room", person).await;
-    assert!(!bar(&got).contains("/factory/"), "{}", bar(&got));
+    hold_sign_in(&run.get(LANDING, "/room", person).await, "/room");
     hold_sign_in(&run.get(LANDING, "/room", person).await, "/room");
     run.stop().await;
 }

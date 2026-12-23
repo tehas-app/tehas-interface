@@ -362,9 +362,10 @@ impl<E: Exchange> SignIn<E> {
     /// Industry was asked with the handle of `person` and answered that the
     /// provider no longer takes their credential: ends the sessions of their
     /// login up to that sign-in, on every site, and tells industry of each
-    /// handle they had. A later sign-in stays.
+    /// handle they had. A later sign-in stays. When no session with that handle
+    /// lives any more, the answer ends nothing ([`Auth::end_login_in`]).
     pub fn end_login(self: &Arc<Self>, person: &Person) {
-        self.auth().end_login(person);
+        self.auth().end_login_in(person, self.now());
         self.tell();
     }
 
@@ -391,7 +392,8 @@ impl<E: Exchange> SignIn<E> {
         let me = Arc::clone(self);
         runtime.spawn(async move {
             if me.given.exchange.sign_out(&person).await == Told::SignedOut {
-                me.end_login(&person);
+                me.auth().end_login(&person);
+                me.tell();
             }
         });
     }
