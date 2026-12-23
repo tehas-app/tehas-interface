@@ -113,7 +113,8 @@ pub enum Kind {
     AnnexView,
 }
 
-/// Who may ask a route: the view list's words, and `public`.
+/// Who may ask a route: the view list's words, `public`, and
+/// `follows-repository`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", try_from = "String")]
 pub enum Audience {
@@ -123,6 +124,11 @@ pub enum Audience {
     SignedIn,
     /// Those who may read the repository of the path's `{factory}`.
     RepositoryReaders,
+    /// Whoever the repository of the path's factory lets read: anyone, signed
+    /// in or not, while it is public, and its readers alone while it is
+    /// private or while nobody can say which it is. For `GET` alone: whoever
+    /// presses is a person. A door document may not say it.
+    FollowsRepository,
     /// The instance's admins.
     Admins,
 }
@@ -133,7 +139,14 @@ impl Audience {
     fn asks_more_than(self, other: Audience) -> bool {
         match self {
             Audience::Public => false,
-            Audience::SignedIn => other == Audience::Public,
+            Audience::SignedIn => {
+                matches!(other, Audience::Public | Audience::FollowsRepository)
+            }
+            // A public repository lets every reader in, and more.
+            Audience::FollowsRepository => !matches!(
+                other,
+                Audience::FollowsRepository | Audience::RepositoryReaders
+            ),
             Audience::RepositoryReaders | Audience::Admins => other != self,
         }
     }
@@ -147,6 +160,7 @@ impl TryFrom<String> for Audience {
             "public" => Ok(Audience::Public),
             "signed-in" => Ok(Audience::SignedIn),
             "repository-readers" => Ok(Audience::RepositoryReaders),
+            "follows-repository" => Ok(Audience::FollowsRepository),
             "admins" => Ok(Audience::Admins),
             _ => Err("not an audience"),
         }

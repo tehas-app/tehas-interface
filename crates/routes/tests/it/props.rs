@@ -77,6 +77,7 @@ fn registration(rng: &mut Rng) -> Registration {
             Audience::Admins,
             Audience::Public,
             Audience::RepositoryReaders,
+            Audience::FollowsRepository,
         ]),
         stream: rng.below(2) == 0,
     }
@@ -298,11 +299,20 @@ fn no_two_routes_overlap_but_core_in_core_and_the_lookup_agrees() {
 /// and never to one that lets in somebody the nested does not.
 #[test]
 fn an_escape_never_lets_in_more_people() {
-    let who = |r: &Registration| match r.audience {
-        Audience::Public => vec!["anyone", "person", "reader", "admin"],
-        Audience::SignedIn => vec!["person", "reader", "admin"],
-        Audience::RepositoryReaders => vec!["reader"],
-        Audience::Admins => vec!["admin"],
+    let all = ["anyone", "person", "reader", "admin"];
+    // Each with whether the repository is public.
+    let who = |r: &Registration| {
+        let of = |public| {
+            let these: &[&str] = match r.audience {
+                Audience::Public => &all,
+                Audience::SignedIn => &all[1..],
+                Audience::FollowsRepository if public => &all,
+                Audience::FollowsRepository | Audience::RepositoryReaders => &["reader"],
+                Audience::Admins => &["admin"],
+            };
+            these.iter().map(move |who| (*who, public))
+        };
+        of(true).chain(of(false)).collect::<Vec<_>>()
     };
     let mut moved = 0;
     each_table(|rng, _, table| {

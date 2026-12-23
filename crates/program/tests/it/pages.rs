@@ -1003,6 +1003,24 @@ async fn the_gate_answers_nobody_before_the_unit_pages() {
     seated.stop().await;
 }
 
+/// The page of one annex view is in the table and not drawn yet: past the
+/// sign-in it is the 501 of every other page that waits.
+#[tokio::test]
+async fn the_page_of_a_view_waits_as_the_other_pages_do() {
+    let seated = Seated::start().await;
+    let cookie = seated.sign_in("good").await;
+    for path in ["/v/green/main", "/factory/acme-web/releases"] {
+        let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
+        super::hold_problem(
+            &got.line(),
+            501,
+            "not-implemented",
+            "the site's pages are not served yet",
+        );
+    }
+    seated.stop().await;
+}
+
 /// A page whose read says the credential is no longer taken ends the
 /// login on every site at once (the design's 2.6), and what the person
 /// meets is what nobody meets: the sign-in again.

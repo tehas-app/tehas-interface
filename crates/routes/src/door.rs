@@ -46,8 +46,8 @@ pub struct DoorRoute {
     /// One at least, and none twice.
     #[serde(deserialize_with = "each_once")]
     pub methods: BTreeSet<Method>,
-    /// Never [`Audience::Public`]. [`Audience::RepositoryReaders`] needs a
-    /// `{factory}` in the prefix.
+    /// Never [`Audience::Public`] or [`Audience::FollowsRepository`].
+    /// [`Audience::RepositoryReaders`] needs a `{factory}` in the prefix.
     #[serde(rename = "for")]
     pub audience: Audience,
     pub stream: bool,
@@ -84,7 +84,7 @@ pub enum DoorRule {
     NoMethod,
     /// It takes every method, and names none.
     AnyMethod,
-    /// It is open to anyone.
+    /// It is open to anyone, or it is while a repository is public.
     Public,
     /// It is for a repository's readers, and no `{factory}` says which.
     NoFactory,
@@ -99,7 +99,7 @@ impl DoorRule {
             Some(DoorRule::AnyMethod)
         } else if r.methods == Methods::Only(BTreeSet::new()) {
             Some(DoorRule::NoMethod)
-        } else if r.audience == Audience::Public {
+        } else if matches!(r.audience, Audience::Public | Audience::FollowsRepository) {
             Some(DoorRule::Public)
         } else if r.audience == Audience::RepositoryReaders && !r.prefix.names("factory") {
             Some(DoorRule::NoFactory)
