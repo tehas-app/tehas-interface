@@ -5,6 +5,7 @@
 
 mod auth;
 mod door;
+mod endings;
 mod frame;
 mod host_site;
 mod limits;
@@ -12,6 +13,7 @@ mod presence;
 mod secrets;
 mod sign_in;
 mod snapshots;
+mod under_way;
 
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,9 +24,10 @@ use axum::routing::{MethodRouter, any};
 use http_body_util::BodyExt;
 use interface_pages::pages::{MenuEntry, Shell, asset, ticket_asset};
 use serde_json::Value;
+use tehas_interface_auth::Told;
 use tehas_interface_auth::{
-    Auth, COOKIE, Exchange, Given, Person, Readers, Reads, Secret, SignIn, Site, Sites, callback,
-    form,
+    Auth, Exchange, Given, Person, Readers, Reads, Secret, SignIn, Site, Sites, callback,
+    cookie_names, form,
 };
 use tower_service::Service;
 
@@ -35,8 +38,8 @@ const NOW: i64 = 1_800_000_000;
 /// What the pages' foot says: industry's version where it was copied from, as
 /// the route snapshots hold a page's length.
 const VERSION: &str = "2.1.0-rc.1";
-/// The token the fake provider gives everyone.
-const USER_TOKEN: &str = "made-up-user-token";
+/// The handle the fake provider gives everyone.
+const HANDLE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 /// A provider that signs in whoever brings the code `good`, as `jules` unless
 /// told otherwise. It notes each code it was asked, with its site.
@@ -46,12 +49,22 @@ struct Provider {
     closed: Option<&'static str>,
     login: Option<&'static str>,
     asked: Arc<Mutex<Vec<(String, String)>>>,
+    /// The handles it was told are used no more.
+    told: Arc<Mutex<Vec<String>>>,
+    /// Whether it says then that the login is signed out.
+    gone: bool,
+    /// What a trade waits for, if it is to wait.
+    held: Option<Arc<tokio::sync::Semaphore>>,
+    /// The end of the sign-in it answers.
+    ends_at: Option<i64>,
 }
 
 const REFUSED: &str = "the provider refused the sign-in";
 
 impl Exchange for Provider {
-    fn link(&self, site: &str, state: &str) -> Result<String, String> {
+    async fn link(&self, site: &str, state: &Secret) -> Result<String, String> {
+        tokio::task::yield_now().await;
+        let state = state.expose();
         match self.closed {
             Some(why) => Err(why.to_owned()),
             None => Ok(format!(
@@ -65,11 +78,24 @@ impl Exchange for Provider {
         tokio::task::yield_now().await;
         let asked = (site.to_owned(), code.expose().to_owned());
         self.asked.lock().unwrap().push(asked);
+        if let Some(held) = &self.held {
+            held.acquire().await.unwrap().forget();
+        }
         if code.expose() == "good" {
             let login = self.login.unwrap_or("jules");
-            Ok(Person::new(login.into(), USER_TOKEN.into()))
+            Ok(Person::new(login.into(), Secret::new(HANDLE), self.ends_at))
         } else {
             Err(REFUSED.to_owned())
+        }
+    }
+
+    async fn sign_out(&self, person: &Person) -> Told {
+        let handle = person.handle().expose().to_owned();
+        self.told.lock().unwrap().push(handle);
+        if self.gone {
+            Told::SignedOut
+        } else {
+            Told::Done
         }
     }
 }
@@ -112,12 +138,13 @@ struct Rig {
     sign_in: Arc<SignIn<Provider>>,
     provider: Provider,
     clock: Arc<AtomicI64>,
+    /// The steps at which the crate said it refused a sign-in.
+    log: Arc<Mutex<Vec<&'static str>>>,
 }
 
 struct Got {
     status: u16,
     headers: HeaderMap,
-    failed: Option<tehas_interface_auth::Failed>,
     body: String,
 }
 
@@ -173,12 +200,15 @@ impl Rig {
             .with_host_sites(true);
         let clock = Arc::new(AtomicI64::new(NOW));
         let told = Arc::clone(&clock);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let written = Arc::clone(&log);
         let sign_in = SignIn::new(Given {
             auth: Arc::new(auth),
             exchange: provider.clone(),
             obeya: obeya.map(str::to_owned),
             bar: Box::new(bar),
             clock: Arc::new(move || told.load(Ordering::SeqCst)),
+            log: Box::new(move |step| written.lock().unwrap().push(step)),
         });
         Rig {
             scheme,
@@ -186,6 +216,7 @@ impl Rig {
             sign_in,
             provider,
             clock,
+            log,
         }
     }
 
@@ -199,9 +230,24 @@ impl Rig {
 
     /// A landing session of `login`, as its cookie.
     fn landing(&self, login: &str) -> String {
-        let person = Person::new(login.to_owned(), USER_TOKEN.to_owned());
+        self.landing_as(login, HANDLE)
+    }
+
+    /// [`Rig::landing`], under a handle of its own.
+    fn landing_as(&self, login: &str, handle: &str) -> String {
+        let person = Person::new(login.to_owned(), Secret::new(handle), None);
         let id = self.sign_in.auth().session_for(person, self.now());
-        format!("{COOKIE}={}", id.unwrap())
+        let name = cookie_names(&self.origin("industry")).0;
+        format!("{name}={}", id.unwrap())
+    }
+
+    /// The handles industry was told of, once what goes on beside the
+    /// requests is done.
+    async fn told(&self) -> Vec<String> {
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        self.provider.told.lock().unwrap().clone()
     }
 
     fn host(&self, first: &str) -> String {
@@ -288,7 +334,7 @@ impl Rig {
         assert!(got.location().contains(&back), "{}", got.location());
         (
             state_in(got.location()),
-            got.cookie(tehas_interface_auth::NONCE),
+            got.cookie(cookie_names(&self.origin(host)).1),
         )
     }
 
@@ -312,7 +358,6 @@ async fn read(r: Response<Body>) -> Got {
     Got {
         status: parts.status.as_u16(),
         headers: parts.headers,
-        failed: parts.extensions.get().cloned(),
         body: String::from_utf8(body.to_vec()).unwrap(),
     }
 }

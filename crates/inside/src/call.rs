@@ -65,8 +65,8 @@ impl PersonHandle {
         PersonHandle(handle.into())
     }
 
-    /// The handle, for the one place that sends it.
-    pub(crate) fn expose(&self) -> &str {
+    /// The handle, for the places that send it or keep it.
+    pub fn expose(&self) -> &str {
         &self.0
     }
 }

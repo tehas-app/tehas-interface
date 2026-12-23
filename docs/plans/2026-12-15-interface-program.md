@@ -2,7 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
-Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -195,14 +195,25 @@ window as well.
 | 22 | `POST f/{f}/waits` | P, W | a wait pressed | new |
 | 23 | `POST f/{f}/queue` | P, W | a move by a person | new |
 | 24 | `POST f/{f}/control` | P, W | control taken | new |
-| 25 | `POST people/link` `{"site","state"}` | | sign-in: the provider's address, `{"url"}`, https | new |
-| 26 | `POST people/exchange` `{"site","code"}` | | sign-in: the person, for a code, `{"login","handle"}` and no other field | new |
-| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"unsure"}` | new |
+| 25 | `POST people/link` `{"site","state"}` | | sign-in: the provider's address, `{"url"}`, https and on the web host of `hello` | new |
+| 26 | `POST people/exchange` `{"site","code"}` | | sign-in: the person, for a code, `{"login","handle","ends_at"}` and no other field; `ends_at` is when the sign-in ends at the provider, in seconds since 1970, or `null` | new |
+| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"unsure"}` and no other field | new |
 | 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
-| 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}` | new |
+| 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}`; the challenge is a SHA-256 in base64url with no padding, 43 characters | new |
 | 30 | `GET annexes` | | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says | new |
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
+
+On 25 to 29:
+
+- The program waits 10 seconds for an answer, and on 26 it waits 100. It sends
+  at most 8 KiB and reads at most 16 KiB.
+- A 200 is `application/json` on 25, 26, 27 and 29, or it is no answer.
+- The address of 25 begins with `https://` and the web host of `hello`, with no
+  user part and no port, goes on with `/` or `?`, and is printable ASCII with no
+  space. It has the state as the program sent it, and sends the browser back to
+  `<site>/auth/callback` with the code and that state, `<site>` being the whole
+  origin the program named.
 
 **32 endpoints.** 4 answer what is public already: 2, 3, 4 and the family
 at 32. 28 are new: 13 reads (2 of them streams, 13 and 15), 7 writes, 5 for
@@ -228,19 +239,37 @@ a new setting); industry keeping a TCP listener of its own (a port).
 
 - Errors are RFC 9457 problems, the one shape industry uses (#2093).
   - 401 with a type whose last part, after `/` or `:`, is `signed-out`: the
-    provider no longer takes the person's credential. The program ends **every** session of that login on
-    every site, as industry's `end_login` does today (`web.rs` lines 2985,
-    4479, 5362 and 5815), and industry drops the handle.
+    provider no longer takes the person's credential. The program ends the
+    sessions of that login on every site, up to the sign-in it asked about, as
+    industry's `end_login` does today (`web.rs` lines 2985, 4479, 5362 and
+    5815), and industry drops the handle. 27 and 29 answer this for a handle
+    industry does not know, too. On 28 it does the same. For a handle industry
+    does not know 28 answers 204. The answer speaks of the handle the call was
+    made with. The program counts the sign-ins in the order in which their
+    answers of 26 reached it, with no clock, and ends those of that login up to
+    and with the one of that handle, and none that came after it. Two sign-ins
+    of one person that cross can so be numbered the other way round; the bound
+    of 3.2 holds for both. A page's call that names nobody, and one of 32,
+    counts as one with the handle of whoever sent the request. Not so 30: any
+    refusal of it means that there are no views. Of two handles of one login
+    the later one lives until a call with it, or with a still later one, is
+    answered so. A session handed to another site is of the sign-in it came
+    from, and so is a hand-off.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
   - On 9 to 17 a 503 with a JSON object as its body is a refusal, and passes
     to the page as the ones above do.
+  - On 25 and 26 a 503 with a title is a refusal like a 4xx (3.2).
 - Both sides come from one industry tarball and one pinned Interface tag
   (4.3), so they never differ on a host. `hello` names industry's version,
   the Interface tag and the API version. The program stops with 78 on a
   mismatch, which only a broken install gives. The API is internal and
   changes in any release, with both sides.
+- The program does not start on origins in `hello` that do not agree: the
+  chat's, each host site's and each factory's own is what the landing site's
+  gives by the rule for names, scheme and port included, and an http origin is
+  under a suffix of one label. These are what the sign-in goes by.
 - Industry keeps all its own checks: the operator, the control lock, the
   sender's key, the reader's right. The program's audience checks come first
   and do not replace them.
@@ -249,23 +278,85 @@ a new setting); industry keeping a TCP listener of its own (a port).
 
 ### 3.1 Sessions
 
-They live in the program's memory, as in industry today: a random id in the
-cookie, nothing signed, no cookie key (`crates/auth/src/lib.rs` lines 27 to
-29; industry `crates/workshop-auth/src/auth.rs` lines 4 to 6). A restart
-signs everyone out, as today.
+They live in the program's memory, as in industry today: the session cookie is
+a random id, with nothing signed in it (`crates/auth/src/lib.rs`; industry
+`crates/workshop-auth/src/auth.rs` lines 4 to 6). A restart signs everyone out,
+as today.
+
+A session ends after 12 hours without a request on any of the sites, 24 hours
+after the sign-in (`SESSION_MAX`), and when the sign-in ends at the provider
+(`ends_at` of 26), whichever comes first. A request on one site counts for
+every session of the same sign-in, so they run out together. One handed to
+another site counts from the same sign-in. The gate asks this on every request,
+and every open live stream at its regular check, every five seconds.
+
+A sign-in under way is held by the browser, for ten minutes: the state and a
+short-lived cookie carry the site, the browser's nonce, the path to go back to
+and the time, under a mark made with a key that the program makes in memory at
+each start. The program keeps only which states were used. The first way back
+with a state, good or bad, drops that state's cookie. A browser has one such
+cookie on a site, for all its tabs, and the last answer to reach it says which
+sign-in the cookie is of. A way back of another one is refused and leaves the
+cookie, so the one it is of still gets in. After a restart a sign-in under way
+fails with a sentence and a link to begin again.
+
+A sign-in that succeeds ends the session whose cookie the browser brought with
+it, and what was handed from that session to other sites, as a sign-out does. It
+does so once the new session stands, so a sign-in that fails ends nothing. The
+browser keeps the session's cookie for 24 hours, as long as a session can live.
+
+On https the names of both cookies have the `__Host-` prefix, on every site. A
+cookie that is not ASCII is left out, and the others count. Two session cookies
+with one name and different values sign nobody in; a sign-out then ends the
+session of each.
 
 ### 3.2 The person handle
 
-- At sign-in industry makes the person (endpoint 26). It answers the login
-  and a random handle, 64 lower-case hex digits, as every id of its random
-  source. The program refuses an answer with any other field.
+- At sign-in industry makes the person (endpoint 26). It answers the login,
+  a new random handle for each sign-in, also of a login that has one already,
+  64 lower-case hex digits, as every id of its random source, and when the
+  sign-in ends at the provider, or `null`. The program refuses an answer with
+  any other field, one that is not `application/json`, and a login that is
+  none: letters, digits and single hyphens inside, 39 at most. An end that has
+  passed is a failed sign-in.
 - The program sends each of 25 to 29 once. An answer that was lost is a failed
-  sign-in. A refusal's title is a sentence for the person.
+  sign-in. A refusal is a 4xx, or a 503 with a title. Its title is a sentence
+  for the person: the program shows it in the page and writes only the status
+  to its log. A title over 200 characters, with a control character, or with
+  the state, the code or the handle in it is not shown; a sentence of the
+  program's own stands there. Any other 5xx is industry not answering.
 - The program keeps the handle in the session and sends it on every call
   for the person (2.3).
 - Industry keeps the person's provider token under the handle, as
   `People::hold` does today. The token never reaches the program.
 - Sign-out (28) and `signed-out` (2.6) drop the handle.
+- The program sends 28 for a handle once its last session has ended, however it
+  ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
+  sessions past their time every minute. It sends 28 too for a handle that got
+  no session, because the program refused the person or the browser had gone.
+  Nobody waits for the answer. Only `signed-out` changes anything here: it ends
+  the login's sessions up to the sign-in of that handle (2.6), and no later
+  one. A 28 that is lost is not sent again, and a program that stops sends
+  none.
+- So a later sign-in can live on a credential that the provider no longer
+  takes. It does so for 24 hours after the sign-in at the most (`SESSION_MAX`),
+  or until the end that 26 named, when that is earlier. The program holds both
+  by its own clock and asks nobody for them, so they hold too when industry is
+  never asked or never answers. The hours are those of the computer's clock:
+  one that is set back makes them longer by as much. An open live stream ends
+  at its next check, five seconds later at the most. Before that such a sign-in
+  ends when a call with its handle, or with one of a later sign-in of that
+  login, is answered `signed-out`, or after 12 hours without a request.
+- The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
+  Where a stream asks 27 at each of its checks, that is every five seconds, and
+  industry may answer for five minutes from what it kept (3.3): so about five
+  minutes there. No page of the program makes such a call yet. The landing
+  page, the room, a factory's page, the page of an annex's view, their numbers
+  and their live streams read nothing for a person, and 32 carries no handle.
+  Whoever uses these alone is signed in for the whole time.
+- So industry ends by itself a handle that nobody gives back: that of a 26 whose
+  answer was lost, of a 28 that was lost, and of a program that stopped. No
+  session of the program's lives longer than 24 hours after its 26.
 
 **What a program gone wrong could do:** act only for people signed in now,
 through calls industry checks as theirs. It holds no token and no key. The
@@ -278,16 +369,16 @@ naming the login, trusted on the uid alone (it could name any login).
 
 ### 3.3 The exchange
 
-The program implements `Exchange` and `Readers` (`crates/auth/src/seams.rs`
-lines 17 and 54) over endpoints 25 to 27. Industry does the exchange behind
+The program implements `Exchange` and `Readers` (`crates/auth/src/seams.rs`)
+over endpoints 25 to 28. Industry does the exchange behind
 them: today with the App's client secret; in 2.2 through the gateway's
 exchange (RipHub units I-P15a and I-P15b; DS1; the owner's key placement
 "A", RipHub plan section 12). The program holds no App credential. Industry
 keeps the login check and the words of a failed sign-in (the comment on #60).
 
 `reads` is asked every 5 s for each open stream (the comments on #45), so
-industry keeps each answer up to five minutes per person and factory. Nobody
-is an admin yet (`seams.rs` line 59).
+industry keeps each answer up to five minutes per person and factory. The
+program keeps none. Nobody is an admin yet (`Readers::admin`).
 
 ### 3.4 Frame sessions stay industry's
 

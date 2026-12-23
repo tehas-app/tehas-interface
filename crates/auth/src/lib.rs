@@ -5,10 +5,10 @@
 //! off by default, and may change in any release until the industry feature
 //! that uses it ships (the plan's M5).
 //!
-//! - [`Auth`] holds the sign-ins under way and the sessions, in memory: the
-//!   states, the nonces, the hand-offs between the sites and the frame
-//!   sessions. It and its cookies are industry's, copied, and so are the
-//!   rules it names.
+//! - [`Auth`] holds the sessions, in memory, with the hand-offs between the
+//!   sites and the frame sessions. A sign-in under way is held by its browser:
+//!   the state and the nonce cookie carry a mark of this run, made with a key
+//!   that is random and in memory alone. The rest is industry's, copied.
 //! - [`SignIn`] gives the answers under `/auth` on each [`Site`]
 //!   ([`SignIn::router`]), and what a request without a session is answered
 //!   with ([`SignIn::gate`]).
@@ -18,19 +18,29 @@
 //!
 //! # What industry hands in
 //!
-//! [`Exchange`] is the sign-in's provider: the address that signs a person
-//! in, and the code it sends back traded for the person. The crate holds no
-//! provider's address, request, answer or credential. [`Readers`] says
+//! [`Exchange`] is the sign-in through industry: the address that signs a
+//! person in, the person for the code the provider sends back, as a login and
+//! a random handle, and the word that a handle is used no more. The crate holds
+//! no provider's address, request, answer or credential. [`Readers`] says
 //! whether a person may read a factory's repository. [`Given`] has the rest,
 //! the clock among it.
 //!
-//! There is no key for the cookies: a cookie holds a random id and nothing
+//! There is no key for the session cookies: one holds a random id and nothing
 //! signed. The ids come from the system's random source, or from the
 //! [`IdSource`] of [`Auth::with_ids`].
 //!
-//! The crate reads no setting, file or environment variable and writes no
-//! log: a sign-in that failed says why in [`Failed`], among the extensions of
-//! its answer, for industry to log.
+//! # When a session ends
+//!
+//! [`IDLE`] seconds after the last use of any session of its sign-in, on
+//! whichever site, [`SESSION_MAX`] after its sign-in, with a sign-out on any
+//! site it was handed to, and with its login ([`SignIn::end_login`]), which
+//! ends the sign-ins up to the one industry was asked about. When the last
+//! session under a handle ends, industry is told ([`Exchange::sign_out`]), and
+//! nobody waits for it. This needs the tokio runtime the routes run on, and
+//! [`SignIn::sweep`] called now and then.
+//!
+//! The crate reads no setting, file or environment variable, and writes to no
+//! log but [`Given::log`].
 //!
 //! # Who gets in
 //!
@@ -54,15 +64,20 @@
 //!
 //! # The cookies' names
 //!
-//! On https a host site's two cookies, [`HOST_COOKIE`] and [`HOST_NONCE`],
-//! carry the `__Host-` prefix. The landing site's and the chat's, and every
-//! cookie over http, are [`COOKIE`] and [`NONCE`], without it.
+//! On https they are [`HOST_COOKIE`] and [`HOST_NONCE`], with the `__Host-`
+//! prefix, on every site. Over http, where a browser refuses the prefix, they
+//! are [`COOKIE`] and [`NONCE`].
+//!
+//! A pair of the `Cookie` header that is not ASCII is none of ours and is left
+//! out; the others count. Of two with the name of one of ours and different
+//! values neither counts.
 
 #![cfg(feature = "unstable-routes")]
 
 mod answers;
 mod auth;
-mod names;
+mod marks;
+pub mod names;
 pub mod presence;
 mod seams;
 mod secret;
@@ -71,7 +86,7 @@ mod sessions;
 mod sign_in;
 
 pub use auth::*;
-pub use seams::{Bar, Exchange, Given, Readers, Reads};
+pub use seams::{Bar, Exchange, Given, Log, Readers, Reads, Told};
 pub use secret::Secret;
 pub use sessions::{OtherOrigin, Session, SiteSessions};
-pub use sign_in::{Failed, SignIn, Site, auth_routes};
+pub use sign_in::{SignIn, Site, auth_routes};

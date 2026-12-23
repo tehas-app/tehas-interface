@@ -4,10 +4,11 @@
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{self, HeaderValue};
+use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{Response, StatusCode};
 use bytes::Bytes;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
+use interface_pages::pages;
 use serde_json::{Value, json};
 
 pub(crate) type Out = Body;
@@ -120,6 +121,28 @@ pub(crate) fn error(status: StatusCode, why: &str) -> Response<Out> {
     full(status, "application/problem+json", problem.to_string())
 }
 
+/// The refusal of a sign-in: for a browser, which asks for a page, one that
+/// says `why` and links to `again`, where another sign-in begins; for any other
+/// caller [`error`].
+pub(crate) fn sign_in_failed(
+    headers: &HeaderMap,
+    status: StatusCode,
+    why: &str,
+    again: &str,
+) -> Response<Out> {
+    let accept = headers.get(header::ACCEPT).and_then(|a| a.to_str().ok());
+    if !accept.is_some_and(|a| a.contains("text/html")) {
+        return error(status, why);
+    }
+    let mut r = page(pages::signin_failed(why, again));
+    *r.status_mut() = status;
+    let headers = r.headers_mut();
+    headers.remove(header::ETAG);
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::VARY, HeaderValue::from_static("accept"));
+    r
+}
+
 /// The kind a refusal of `status` is named by. A status no kind names takes
 /// its family's: another 5xx is internal, another 4xx a bad request.
 fn kind_of(status: StatusCode) -> &'static str {
@@ -135,6 +158,14 @@ fn kind_of(status: StatusCode) -> &'static str {
         500..=599 => "internal",
         _ => "bad-request",
     }
+}
+
+/// `r`, which sets one cookie more.
+pub(crate) fn setting(mut r: Response<Out>, cookie: &str) -> Response<Out> {
+    if let Ok(c) = HeaderValue::from_str(cookie) {
+        r.headers_mut().append(header::SET_COOKIE, c);
+    }
+    r
 }
 
 /// A 303 to `to`, with the cookies to set.

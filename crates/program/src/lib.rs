@@ -154,13 +154,12 @@ pub async fn run_from(
 /// design's 3.1 and 3.2): the same start as [`run_from`] on the same
 /// socket, and beside it the sign-in family, the gate and the ending of
 /// a login on a `signed-out` answer. What the run hands in is a
-/// [`Mount`]: the provider, the bar, the clock, and Obeya's origin if
-/// there is one. The sessions themselves are made of `hello`, which
-/// names the landing origin and the factories, so nothing but the socket
-/// and the mount's parts is known before `hello` answers (the design's
-/// 4.1: no setting, no secret). The binary and the tests of the sessions
-/// share this one start; the binary brings [`sessions::refusing`], since
-/// the real provider of sign-in waits on the people's endpoints with N6b.
+/// [`Mount`]: who signs people in, the bar and the clock. The sessions
+/// themselves are made of `hello`, which names the landing origin and the
+/// factories, so nothing but the socket and the mount's parts is known before
+/// `hello` answers (the design's 4.1: no setting, no secret). The binary and
+/// the tests of the sessions share this one start; the binary brings
+/// [`sessions::through_industry`].
 pub async fn run_with<E: Exchange>(
     ui_sock: &Path,
     stop: impl Future<Output = ()> + Send + 'static,
@@ -189,11 +188,16 @@ pub async fn run_with_copies<E: Exchange>(
         let now = mount.clock.clone();
         let sign_in = SignIn::new(tehas_interface_auth::Given {
             auth,
-            exchange: mount.exchange,
-            obeya: mount.obeya,
+            exchange: (mount.exchange)(hello),
+            // The frame codes and sessions are industry's (the design's 3.4).
+            obeya: None,
             bar: mount.bar,
             clock: mount.clock,
+            log: Box::new(|step| {
+                eprintln!("industry-interface: a sign-in was refused at {step}");
+            }),
         });
+        tokio::spawn(sweep(std::sync::Arc::downgrade(&sign_in)));
         Ok(serve::router(serve::State::started_signed(
             hello,
             sock,
@@ -203,6 +207,21 @@ pub async fn run_with_copies<E: Exchange>(
         )))
     })
     .await
+}
+
+/// How often the program looks for sessions past their time.
+const SWEEP: Duration = Duration::from_secs(60);
+
+/// Ends the sessions past their time, so that industry hears of a handle
+/// nobody comes back with. Over with the sign-in it looks after.
+async fn sweep<E: Exchange>(sign_in: std::sync::Weak<SignIn<E>>) {
+    loop {
+        tokio::time::sleep(SWEEP).await;
+        let Some(sign_in) = sign_in.upgrade() else {
+            return;
+        };
+        sign_in.sweep();
+    }
 }
 
 /// The foot's version of a page, named once per process by the first
@@ -236,6 +255,7 @@ async fn life(
         _ = stop_word(stopping.clone()) => return Ok(()),
     };
     check_origins(&hello)?;
+    sites::check(&hello).map_err(|why| Error::Hello(format!("ui.sock: {why}")))?;
     // The line of a life well begun: what industry said it is, once
     // (the design's 4.3).
     eprintln!(

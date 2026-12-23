@@ -70,8 +70,8 @@ pub struct ExchangeAsk {
     pub code: Secret,
 }
 
-/// 26 answers. A field more than these two is refused, not passed over: it
-/// could be the person's token.
+/// 26 answers. Each of the three fields is there. A field more is refused, not
+/// passed over: it could be the person's token.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchanged {
@@ -79,11 +79,17 @@ pub struct Exchanged {
     /// What industry knows the person by from now on: 64 lower-case hex
     /// digits.
     pub handle: Secret,
+    /// When the person's sign-in ends at the provider, in seconds since 1970.
+    /// `null` when the provider names no end.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub ends_at: Option<i64>,
 }
 
 /// 27 answers: whether the person, or anybody at all when the call names
-/// none, may read the factory's repository.
+/// none, may read the factory's repository. A field more is refused: a word
+/// with a condition beside it would be taken for the plain one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ReadsAnswer {
     pub reads: ReadsWord,
 }
@@ -124,7 +130,8 @@ impl TryFrom<String> for ReadsWord {
 pub struct FrameAsk {
     /// The annex's whole origin.
     pub origin: String,
-    /// The hash of the verifier the annex's page keeps.
+    /// The SHA-256 of the verifier the annex's page keeps, in base64url with
+    /// no padding: 43 characters.
     pub challenge: Secret,
 }
 
@@ -161,7 +168,14 @@ mod tests {
                     code: s()
                 }
             ),
-            format!("{:?}", Exchanged { login, handle: s() }),
+            format!(
+                "{:?}",
+                Exchanged {
+                    login,
+                    handle: s(),
+                    ends_at: None
+                }
+            ),
             format!(
                 "{:?}",
                 FrameAsk {
@@ -177,6 +191,22 @@ mod tests {
         }
         let e = serde_json::from_str::<FrameCode>(r#"{"code":4711}"#).expect_err("no text");
         assert!(!e.to_string().contains("4711"), "{e}");
+    }
+
+    #[test]
+    fn the_end_of_a_sign_in_is_named_or_null() {
+        let read = |end: &str| {
+            let text = format!(r#"{{"login":"person-1","handle":"h"{end}}}"#);
+            serde_json::from_str::<Exchanged>(&text).map(|who| who.ends_at)
+        };
+        assert_eq!(
+            read(r#","ends_at":1800000000"#).ok(),
+            Some(Some(1_800_000_000))
+        );
+        assert_eq!(read(r#","ends_at":null"#).ok(), Some(None));
+        for odd in ["", r#","ends_at":"1800000000""#, r#","ends_at":1.5"#] {
+            assert!(read(odd).is_err(), "{odd}");
+        }
     }
 
     #[test]

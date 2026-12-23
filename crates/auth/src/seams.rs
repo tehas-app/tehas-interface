@@ -9,36 +9,63 @@ use tehas_interface_server::Clock;
 
 use crate::{Auth, Person, Secret};
 
-/// The provider people sign in with.
+/// How people sign in: through industry, which speaks with the provider and
+/// keeps the person's token there. What comes from here is a login and a
+/// random handle ([`Person`]), and never a token.
 ///
-/// A refusal of either call is a sentence for the person, shown as it is. It
-/// holds no code, state, token or other credential, and nothing the provider
-/// said in its own words.
+/// A refusal of the first two calls is a sentence for the person, shown as it
+/// is. It holds no code, state, handle or other credential, and nothing the
+/// provider said in its own words. When industry does not answer, the refusal
+/// says so.
 pub trait Exchange: Send + Sync + 'static {
     /// The address that signs a person in who is on `site`, one of our
     /// origins, and then sends them to [`callback`](crate::callback) of `site`
-    /// with this `state` and a code. It asks nobody and waits for nothing.
-    fn link(&self, site: &str, state: &str) -> Result<String, String>;
+    /// with this `state` and a code. Nothing is kept or locked while it is
+    /// waited for, and without an address the browser gets no cookie.
+    fn link(
+        &self,
+        site: &str,
+        state: &Secret,
+    ) -> impl Future<Output = Result<String, String>> + Send;
 
     /// The person the provider signed in, for the code it sent to `site`.
     /// The state, the browser and the code's shape are checked. A code is
-    /// handed in once, and whether it was taken is for the provider to say.
+    /// handed in once, and whether it was taken is for industry to say.
     ///
-    /// Industry does two more things here, before it gives the person:
+    /// Whoever implements this holds the login to the provider's rule for a
+    /// name. This crate refuses only a login that is empty or holds white space
+    /// or a control character.
     ///
-    /// - it checks the login by the provider's rule for a name, and refuses
-    ///   the sign-in when it is none. This crate refuses only a login that is
-    ///   empty or holds white space or a control character;
-    /// - it holds the person's token where its own calls as that person find
-    ///   it, as `people.hold` does today. This crate keeps the token in the
-    ///   session alone and hands it to nobody else.
+    /// The person says when their sign-in ends at the provider. Each of their
+    /// sessions ends then at the latest, and one that is over is refused. When
+    /// the provider ends it before, industry says so with
+    /// [`Reads::SignedOut`], [`Told::SignedOut`] or a `signed-out` answer to
+    /// another call, and the caller ends the login's sessions up to the sign-in
+    /// of that handle ([`SignIn::end_login`](crate::SignIn::end_login)).
     ///
-    /// Whoever this gives has a session from then on.
+    /// Whoever this gives has a session from then on, or their handle is given
+    /// back with [`Exchange::sign_out`]: when this crate refuses them, and
+    /// when their browser has gone meanwhile. The wait goes on without the
+    /// browser, so that there is an answer to give back.
     fn person(
         &self,
         site: &str,
         code: &Secret,
     ) -> impl Future<Output = Result<Person, String>> + Send;
+
+    /// Tells industry that the person's handle is used no more. Every session
+    /// under it has ended here before, and nobody waits for the answer.
+    fn sign_out(&self, person: &Person) -> impl Future<Output = Told> + Send;
+}
+
+/// What became of [`Exchange::sign_out`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    /// Industry knows, or it did not answer. Nothing more is to be done here.
+    Done,
+    /// The provider no longer takes the person's credential. The sessions of
+    /// their login end up to the sign-in of this handle.
+    SignedOut,
 }
 
 /// What a person may read, as the provider says it or said it lately.
@@ -71,13 +98,17 @@ pub enum Reads {
     /// It could not be found out. The person is refused.
     Unsure,
     /// The provider no longer takes the person's credential. The person is
-    /// refused, and every session of their login ends.
+    /// refused, and the sessions of their login end up to the sign-in of this
+    /// handle.
     SignedOut,
 }
 
 /// The shell's bar of the landing site's page at a path, for nobody signed
 /// in. It frames nothing: the page's policy lets no frame in.
 pub type Bar = Box<dyn Fn(&str) -> Shell + Send + Sync>;
+
+/// A line of the caller's log, by the step a sign-in was refused at.
+pub type Log = Box<dyn Fn(&'static str) + Send + Sync>;
 
 /// What industry hands in for the sign-in.
 pub struct Given<E> {
@@ -90,6 +121,10 @@ pub struct Given<E> {
     pub bar: Bar,
     /// The time now, in seconds since 1970.
     pub clock: Clock,
+    /// Where the crate says that it refused a sign-in: once for each, with the
+    /// step it came to. The words are the crate's own and fixed. What
+    /// [`Exchange`] refuses is for the exchange to log.
+    pub log: Log,
 }
 
 impl<E> fmt::Debug for Given<E> {

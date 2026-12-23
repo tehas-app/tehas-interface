@@ -109,10 +109,15 @@ pub fn is_signed_out(status: StatusCode, content_type: Option<&HeaderValue>, bod
 
 /// Whether an answer is a JSON problem, by its content type.
 fn is_problem(content_type: Option<&HeaderValue>) -> bool {
+    is_type(content_type, "application/problem+json")
+}
+
+/// Whether a content type is `kind`, whatever its parameters.
+pub(crate) fn is_type(content_type: Option<&HeaderValue>, kind: &str) -> bool {
     content_type
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.split(';').next())
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/problem+json"))
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case(kind))
 }
 
 /// The title of an answer that is a JSON problem, as it was written.

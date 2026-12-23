@@ -43,6 +43,8 @@ use tokio::sync::mpsc;
 pub mod people {
     pub const LOGIN: &str = "person-1";
     pub const HANDLE: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    /// The end of the sign-in at the provider: the year 2100.
+    pub const ENDS_AT: i64 = 4_102_444_800;
     pub const FRAME_CODE: &str = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
     pub const LINK: &str =
         "https://forge.example.org/sign-in?client_id=made-up&state=made-up-state";
@@ -148,6 +150,8 @@ pub struct Answer {
     body: Bytes,
     headers: Vec<(String, Bytes)>,
     end: End,
+    /// How long after the call it comes.
+    late: Duration,
 }
 
 /// What comes after the bytes of an answer.
@@ -172,6 +176,7 @@ impl Answer {
             body: Bytes::from(value.to_string()),
             headers: Vec::new(),
             end: End::Whole,
+            late: Duration::ZERO,
         }
     }
 
@@ -183,6 +188,7 @@ impl Answer {
             body: body.into(),
             headers: Vec::new(),
             end: End::Whole,
+            late: Duration::ZERO,
         }
     }
 
@@ -216,6 +222,12 @@ impl Answer {
         self
     }
 
+    /// The same answer, `late` after the call: the call is recorded at once.
+    pub fn after(mut self, late: Duration) -> Answer {
+        self.late = late;
+        self
+    }
+
     /// No answer at all: the call is seen and recorded, and nothing comes
     /// back for as long as the caller waits.
     pub fn never() -> Answer {
@@ -228,7 +240,8 @@ impl Answer {
     /// The good answer of 26 with the person's token in it, by mistake.
     pub fn exchanged_with_a_token() -> Answer {
         Answer::json(&serde_json::json!({
-            "login": people::LOGIN, "handle": people::HANDLE, "token": people::TOKEN,
+            "login": people::LOGIN, "handle": people::HANDLE, "ends_at": people::ENDS_AT,
+            "token": people::TOKEN,
         }))
     }
 
@@ -247,6 +260,7 @@ impl Answer {
             body: Bytes::from(body.to_string()),
             headers: Vec::new(),
             end: End::Whole,
+            late: Duration::ZERO,
         }
     }
 
@@ -288,6 +302,7 @@ impl Answer {
             body: Bytes::from(body),
             headers: Vec::new(),
             end: End::Whole,
+            late: Duration::ZERO,
         }
     }
 }
@@ -375,7 +390,9 @@ impl FakeIndustry {
             self.record(method, &format!("/v1/people/{rest}"), Answer::json(&body));
         };
         good("POST", "link", serde_json::json!({"url": people::LINK}));
-        let who = serde_json::json!({"login": people::LOGIN, "handle": people::HANDLE});
+        let who = serde_json::json!({
+            "login": people::LOGIN, "handle": people::HANDLE, "ends_at": people::ENDS_AT,
+        });
         good("POST", "exchange", who);
         let reads = format!("reads/{factory}");
         good("GET", &reads, serde_json::json!({"reads": "yes"}));
@@ -413,6 +430,14 @@ impl FakeIndustry {
     /// says a quiet call reached the socket at all.
     pub fn connections(&self) -> usize {
         self.state.accepted.load(Ordering::Relaxed)
+    }
+
+    /// Connections that are served now: a caller that hangs up is among them no
+    /// more.
+    pub fn open(&self) -> usize {
+        let serving = self.state.serving.lock();
+        let serving = serving.expect("the handles are held, not poisoned");
+        serving.iter().filter(|h| !h.is_finished()).count()
     }
 
     /// Close the fake: the accept loop ends, the socket file goes away
@@ -619,6 +644,7 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Said>
     if answer.end == End::Never {
         std::future::pending::<()>().await;
     }
+    tokio::time::sleep(answer.late).await;
     answer_response(answer)
 }
 

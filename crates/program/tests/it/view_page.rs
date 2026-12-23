@@ -325,3 +325,42 @@ async fn who_is_not_signed_in_learns_nothing_of_a_view() {
     assert!(!asked.iter().any(|a| a.path == "/v1/annexes"), "{asked:?}");
     seated.stop().await;
 }
+
+/// The page is there for as long as the session is, with a policy of its own.
+/// Before the sign-in and after the sign-out the same address asks for a
+/// sign-in, under the policy of every page, which frames nothing.
+#[tokio::test]
+async fn the_page_is_there_while_the_session_is() {
+    let d = TestDir::new("s1-view");
+    copy_in_manifest(d.path(), PAGE_VIEW);
+    let seated = Seated::start(d.path()).await;
+    let page = "/v/green/main?factory=acme";
+    let asks = |got: &Got, when: &str| {
+        let html = got.text();
+        assert!(html.contains("href=\"/auth/signin?back="), "{when}: {html}");
+        assert!(!html.contains("tehas-plugin-view"), "{when}: {html}");
+        let policy = got.header("content-security-policy");
+        assert_eq!(policy, Some(industrys_policy().as_str()), "{when}");
+    };
+    asks(&seated.get(LANDING, page, &[]).await, "before the sign-in");
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let got = seated.get(LANDING, page, &with).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    let v = version(PAGE_VIEW);
+    let framing = format!(
+        "{}; frame-src {ORIGIN}/_v/{v}/plugin/{PLUGIN}/",
+        industrys_policy()
+    );
+    let policy = got.header("content-security-policy");
+    assert_eq!(policy, Some(framing.as_str()));
+    let origin = format!("http://{LANDING}");
+    let press = [("cookie", cookie.as_str()), ("origin", origin.as_str())];
+    let out = seated.ask(LANDING, "POST", "/auth/signout", &press).await;
+    assert!(out.status < 400, "{}: {}", out.status, out.text());
+    asks(
+        &seated.get(LANDING, page, &with).await,
+        "after the sign-out",
+    );
+    seated.stop().await;
+}

@@ -1,18 +1,9 @@
 use tehas_interface_auth::{
-    COOKIE, IDLE, NONCE, STATE_TTL, Sites, back_of, callback, clear_cookie, clear_nonce, form,
-    nonce_cookie, same_origin, session_of, set_cookie, unform, wants_data,
+    COOKIE, IDLE, NONCE, SESSION_MAX, STATE_TTL, Sites, back_of, callback, clear_cookie,
+    clear_nonce, form, nonce_cookie, same_origin, session_of, set_cookie, unform, wants_data,
 };
 
-/// The forge's sign-in page for `state` on `site`, faked as the caller
-/// makes it (the workshop through tehas's identity port).
-fn link(site: &str) -> impl FnOnce(&str) -> Result<String, String> + '_ {
-    move |state| {
-        Ok(format!(
-            "https://forge.example/authorize?state={state}&back={}",
-            form(&callback(site))
-        ))
-    }
-}
+const SITE: &str = "http://industry.tehas";
 
 fn sites() -> Sites {
     Sites {
@@ -31,9 +22,9 @@ fn each_site_has_its_own_origin_and_callback() {
 }
 
 #[test]
-fn a_person_s_debug_holds_no_token() {
-    let p = Person::new("jules".into(), "gho_secret".into());
-    assert!(!format!("{p:?}").contains("gho_secret"));
+fn a_person_s_debug_holds_no_handle() {
+    let p = jules();
+    assert!(!format!("{p:?}").contains(p.handle().expose()));
 }
 
 #[test]
@@ -45,11 +36,43 @@ fn the_cookie_is_host_only_and_http_only() {
     assert!(c.starts_with(&format!("{COOKIE}={id}; ")), "{c}");
     assert!(c.contains("HttpOnly") && c.contains("SameSite=Lax") && c.contains("Path=/"));
     assert!(!c.contains("Domain"), "{c}");
-    assert!(c.contains(&format!("Max-Age={IDLE}")));
+    assert!(c.contains(&format!("Max-Age={SESSION_MAX}")));
     assert!(!c.contains("Secure"), "http has no Secure cookie");
     assert!(set_cookie("https://industry.example.org:8443", &id).contains("Secure"));
     assert!(!set_cookie("https://industry.example.org", &id).contains("Domain"));
     assert!(clear_cookie("http://industry.tehas").contains("Max-Age=0"));
+}
+
+/// On https every site has the names a browser keeps to one origin, at the
+/// path the prefix asks, and reads no other.
+#[test]
+fn an_https_site_s_cookies_take_the_host_prefix() {
+    let id = "a".repeat(64);
+    let sites = [
+        "https://industry.example.org",
+        "https://chat.example.org:8443",
+        "https://acme-web-host.example.org",
+    ];
+    for site in sites {
+        assert_eq!(cookie_names(site), (HOST_COOKIE, HOST_NONCE));
+        for (set, pair) in [
+            (set_cookie(site, &id), format!("{HOST_COOKIE}={id}")),
+            (clear_cookie(site), format!("{HOST_COOKIE}=")),
+            (nonce_cookie(site, "n1"), format!("{HOST_NONCE}=n1")),
+            (clear_nonce(site), format!("{HOST_NONCE}=")),
+        ] {
+            let kept = "; Path=/; HttpOnly; SameSite=Lax; Max-Age=";
+            assert!(set.starts_with(&format!("{pair}{kept}")), "{set}");
+            assert!(
+                set.ends_with("; Secure") && !set.contains("Domain"),
+                "{set}"
+            );
+        }
+        let plain = format!("{COOKIE}={id}");
+        assert_eq!(session_of(site, &plain), None);
+        let both = format!("{plain}; {HOST_COOKIE}={}", "b".repeat(64));
+        assert_eq!(session_of(site, &both), Some("b".repeat(64).as_str()));
+    }
 }
 
 #[test]
@@ -68,12 +91,15 @@ fn the_nonce_cookie_goes_to_the_sign_in_s_paths_only() {
 fn only_our_cookie_is_read() {
     let id = "0123456789abcdef".repeat(4);
     assert_eq!(
-        session_of(&format!("x=1; {COOKIE}={id}; y=2")),
+        session_of(SITE, &format!("x=1; {COOKIE}={id}; y=2")),
         Some(id.as_str())
     );
-    assert_eq!(session_of("x=1"), None);
-    assert_eq!(session_of(&format!("{COOKIE}=short")), None);
-    assert_eq!(session_of(&format!("{COOKIE}={}", "z".repeat(64))), None);
+    assert_eq!(session_of(SITE, "x=1"), None);
+    assert_eq!(session_of(SITE, &format!("{COOKIE}=short")), None);
+    assert_eq!(
+        session_of(SITE, &format!("{COOKIE}={}", "z".repeat(64))),
+        None
+    );
 }
 
 #[test]
@@ -133,39 +159,13 @@ fn a_query_value_goes_and_comes_back() {
     assert_eq!(unform("%zz"), None);
 }
 
-#[test]
-fn a_flood_of_starts_drops_the_oldest_and_locks_no_one_out() {
-    let auth = Auth::new(sites());
-    let site = sites().site(false);
-    for _ in 0..tehas_interface_auth::STATES_MAX + 50 {
-        auth.start(&site, "/", 1_000, link(&site)).unwrap();
-    }
-    assert_eq!(auth.pending(), tehas_interface_auth::STATES_MAX);
-    // A real person's start still goes through, after the flood.
-    assert!(auth.start(&site, "/", 1_100, link(&site)).is_ok());
-    assert_eq!(auth.pending(), tehas_interface_auth::STATES_MAX);
-    // Expired starts are swept before any is dropped.
-    auth.start(&site, "/", 1_100 + STATE_TTL + 1, link(&site))
-        .unwrap();
-    assert_eq!(auth.pending(), 1);
-}
-
 // --- The forge's side, which the caller trades the code with -----------------
 
 /// A sign-in started on the landing site: its state, and the browser's
 /// cookie that holds its nonce.
 fn started(a: &Auth) -> (String, String) {
-    let s = a
-        .start(
-            "http://industry.tehas",
-            "/acme-web",
-            1_000,
-            link("http://industry.tehas"),
-        )
-        .unwrap();
-    let state = s.url.split("state=").nth(1).unwrap();
-    let state = state[..state.find('&').unwrap()].to_owned();
-    (state, format!("{NONCE}={}", s.nonce))
+    let s = a.start(SITE, "/acme-web", 1_000).unwrap();
+    (s.state.expose().to_owned(), format!("{NONCE}={}", s.nonce))
 }
 
 #[test]
@@ -180,28 +180,15 @@ fn a_sign_in_s_code_comes_back_for_the_caller_to_trade() {
         !format!("{f:?}").contains("good"),
         "the code is no log line"
     );
-    let id = a
-        .open_session(Person::new("jules".into(), "gho_secret".into()), 1_001)
-        .unwrap();
+    let id = a.open_session(jules(), 1_001).unwrap();
     let p = a.person(Some(&format!("{COOKIE}={id}")), 1_002).unwrap();
-    assert_eq!((p.login.as_str(), p.token()), ("jules", "gho_secret"));
+    assert_eq!(p.login, "jules");
+    assert_eq!(p.handle(), jules().handle());
     assert!(
         a.finish("http://industry.tehas", "good", &state, Some(&nonce), 1_003)
             .is_err(),
         "a state is used once"
     );
-}
-
-#[test]
-fn a_link_the_caller_cannot_make_starts_no_sign_in() {
-    let a = Auth::new(sites());
-    let e = a
-        .start("http://industry.tehas", "/", 1_000, |_| {
-            Err("no sign-in here".to_owned())
-        })
-        .unwrap_err();
-    assert_eq!(e, "no sign-in here");
-    assert_eq!(a.pending(), 0, "its state is not kept");
 }
 
 #[test]
@@ -234,7 +221,7 @@ fn nothing_is_traded_for_a_code_of_another_shape_or_a_state_not_ours() {
 
 // --- Sign-in inside a frame (tehas-obeya's spec 2026-11-18-obeya.md) ----------
 
-use tehas_interface_auth::{Auth, HANDOFF_TTL, Person, Seat, challenge};
+use tehas_interface_auth::{Auth, HANDOFF_TTL, Person, Seat, Secret, challenge};
 
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 
@@ -243,7 +230,7 @@ fn auth() -> Auth {
 }
 
 fn jules() -> Person {
-    Person::new("jules".into(), "gho_secret".into())
+    Person::new("jules".into(), Secret::new("handle-of-jules"), None)
 }
 
 #[test]
@@ -269,8 +256,8 @@ fn a_frame_code_is_used_once() {
         "jules"
     );
     assert_eq!(
-        a.frame_person(Seat::Obeya, &id, 1_020).unwrap().token(),
-        "gho_secret"
+        a.frame_person(Seat::Obeya, &id, 1_020).unwrap().handle(),
+        jules().handle()
     );
     assert_eq!(a.frame_take(Seat::Obeya, &code, VERIFIER, 1_011), None);
 }
@@ -339,7 +326,7 @@ fn sign_out_ends_frame_sessions() {
         .frame_code(Seat::Obeya, &jules(), &challenge(VERIFIER), 1_000)
         .unwrap();
     let frame = a.frame_take(Seat::Obeya, &code, VERIFIER, 1_001).unwrap();
-    let other = Person::new("someone".into(), "gho_other".into());
+    let other = Person::new("someone".into(), Secret::new("another-handle"), None);
     let code = a
         .frame_code(Seat::Obeya, &other, &challenge(VERIFIER), 1_000)
         .unwrap();
@@ -447,16 +434,8 @@ fn the_chat_s_hand_off_is_as_before() {
 fn a_github_sign_in_s_state_is_no_hand_off() {
     let a = with_sites();
     let landing = a.session_for(jules(), 1_000).unwrap();
-    let started = a
-        .start(
-            "http://industry.tehas",
-            "/",
-            1_000,
-            link("http://industry.tehas"),
-        )
-        .unwrap();
-    let state = started.url.split("state=").nth(1).unwrap();
-    let state = &state[..state.find('&').unwrap()];
+    let started = a.start(SITE, "/", 1_000).unwrap();
+    let state = started.state.expose();
     assert!(
         a.pass(state, Some(&format!("{COOKIE}={landing}")), 1_001)
             .is_err()
@@ -466,8 +445,7 @@ fn a_github_sign_in_s_state_is_no_hand_off() {
 // --- The host site (spec 2026-11-08-host-bridge.md, "The host site") ---------
 
 use tehas_interface_auth::{
-    HOST_COOKIE, HOST_NONCE, clear_host_site_cookie, clear_host_site_nonce, host_names,
-    host_site_cookie, host_site_nonce_cookie,
+    HOST_COOKIE, HOST_NONCE, clear_host_site_nonce, cookie_names, host_site_nonce_cookie,
 };
 
 fn with_host_sites() -> Auth {
@@ -499,12 +477,12 @@ fn a_host_site_is_a_sibling_of_its_factory_s_site() {
 fn a_host_site_s_cookies_take_the_host_prefix_on_https() {
     let id = "a".repeat(64);
     assert_eq!(
-        host_names("https://acme-web-host.example.org"),
+        cookie_names("https://acme-web-host.example.org"),
         (HOST_COOKIE, HOST_NONCE)
     );
-    assert_eq!(host_names("http://acme-web-host.tehas"), (COOKIE, NONCE));
+    assert_eq!(cookie_names("http://acme-web-host.tehas"), (COOKIE, NONCE));
     assert_eq!(HOST_COOKIE, "__Host-industry_session");
-    let c = host_site_cookie("https://acme-web-host.example.org", &id);
+    let c = set_cookie("https://acme-web-host.example.org", &id);
     assert!(
         c.starts_with(&format!(
             "{HOST_COOKIE}={id}; Path=/; HttpOnly; SameSite=Lax"
@@ -518,9 +496,9 @@ fn a_host_site_s_cookies_take_the_host_prefix_on_https() {
         "{n}"
     );
     let site = "https://acme-web-host.example.org";
-    assert!(clear_host_site_cookie(site).starts_with(&format!("{HOST_COOKIE}=;")));
+    assert!(clear_cookie(site).starts_with(&format!("{HOST_COOKIE}=;")));
     assert!(clear_host_site_nonce(site).contains("Max-Age=0"));
-    let c = host_site_cookie("http://acme-web-host.tehas", &id);
+    let c = set_cookie("http://acme-web-host.tehas", &id);
     assert!(
         c.starts_with(&format!("{COOKIE}={id}; Path=/;")) && !c.contains("Secure"),
         "{c}"
@@ -556,7 +534,7 @@ fn an_https_host_site_reads_its_prefixed_cookie_alone() {
     let to = a
         .pass(
             state_of(&asked.url),
-            Some(&format!("{COOKIE}={landing}")),
+            Some(&format!("{HOST_COOKIE}={landing}")),
             1_001,
         )
         .unwrap()
@@ -571,7 +549,7 @@ fn an_https_host_site_reads_its_prefixed_cookie_alone() {
     let to = a
         .pass(
             state_of(&asked.url),
-            Some(&format!("{COOKIE}={landing}")),
+            Some(&format!("{HOST_COOKIE}={landing}")),
             1_001,
         )
         .unwrap()
@@ -628,21 +606,19 @@ impl IdSource for NoIds {
 fn a_sign_in_walks_on_ids_from_the_source_it_was_given() {
     let a = Auth::new(sites()).with_ids(Counting::default());
     let site = sites().site(false);
-    let s = a.start(&site, "/acme-web", 1_000, link(&site)).unwrap();
-    assert!(s.url.contains(&format!("state={}", hid(0))), "{}", s.url);
-    assert_eq!(s.nonce, hid(1));
-    let f = a
-        .finish(
-            &site,
-            "good",
-            &hid(0),
-            Some(&format!("{NONCE}={}", s.nonce)),
-            1_001,
-        )
-        .unwrap();
+    let s = a.start(&site, "/acme-web", 1_000).unwrap();
+    let again = Auth::new(sites()).with_ids(Counting::default());
+    let other = again.start(&site, "/acme-web", 1_000).unwrap();
+    // The state begins with its time and with what the id gives, and ends
+    // with the mark of the run, which no other run makes.
+    let (one, two) = (s.state.expose(), other.state.expose());
+    assert_eq!(one[..32], two[..32]);
+    assert_ne!(one[32..], two[32..]);
+    let nonce = format!("{NONCE}={}", s.nonce);
+    let f = a.finish(&site, "good", one, Some(&nonce), 1_001).unwrap();
     assert_eq!((f.code.as_str(), f.path.as_str()), ("good", "/acme-web"));
     let landing = a.open_session(jules(), 1_002).unwrap();
-    assert_eq!(landing, hid(2));
+    assert_eq!(landing, hid(1));
     assert_eq!(
         a.person(Some(&format!("{COOKIE}={landing}")), 1_003)
             .unwrap()
@@ -661,8 +637,6 @@ fn a_hand_off_and_a_frame_walk_on_counting_ids() {
     let asked = a
         .ask("http://chat.tehas", "/acme-web/ticket/7", 1_000)
         .unwrap();
-    assert_eq!(state_of(&asked.url), hid(1));
-    assert_eq!(asked.nonce, hid(2));
     let to = a
         .pass(
             state_of(&asked.url),
@@ -672,7 +646,7 @@ fn a_hand_off_and_a_frame_walk_on_counting_ids() {
         .unwrap()
         .unwrap();
     let code = to.split("code=").nth(1).unwrap();
-    assert_eq!(code, hid(3));
+    assert_eq!(code, hid(2));
     let (chat, back) = a
         .take(
             "http://chat.tehas",
@@ -681,14 +655,14 @@ fn a_hand_off_and_a_frame_walk_on_counting_ids() {
             1_002,
         )
         .unwrap();
-    assert_eq!(chat, hid(4));
+    assert_eq!(chat, hid(3));
     assert_eq!(back, "/acme-web/ticket/7");
     let code = a
         .frame_code(Seat::Obeya, &jules(), &challenge(VERIFIER), 1_003)
         .unwrap();
-    assert_eq!(code, hid(5));
+    assert_eq!(code, hid(4));
     let frame = a.frame_take(Seat::Obeya, &code, VERIFIER, 1_004).unwrap();
-    assert_eq!(frame, hid(6));
+    assert_eq!(frame, hid(5));
     assert_eq!(
         a.frame_person(Seat::Obeya, &frame, 1_005).unwrap().login,
         "jules"
@@ -699,11 +673,7 @@ fn a_hand_off_and_a_frame_walk_on_counting_ids() {
 fn a_source_without_ids_stops_the_flows_that_need_one() {
     let a = Auth::new(sites()).with_ids(NoIds);
     let site = sites().site(false);
-    assert_eq!(
-        a.start(&site, "/", 1_000, link(&site)).unwrap_err(),
-        "no ids left"
-    );
-    assert_eq!(a.pending(), 0, "no state was kept");
+    assert_eq!(a.start(&site, "/", 1_000).unwrap_err(), "no ids left");
     assert_eq!(
         a.ask("http://chat.tehas", "/x", 1_000).unwrap_err(),
         "no ids left"
@@ -736,21 +706,12 @@ fn a_source_that_runs_out_stops_each_flow_and_keeps_nothing() {
             .with_ids(Few(AtomicU32::new(0), n))
             .with_factories(["acme-web".to_owned()])
     };
-    let site = sites().site(false);
     let none = "no ids left";
     let chat = "http://chat.tehas";
 
-    // The state is drawn and the nonce is not.
-    let a = few(1);
-    assert_eq!(a.start(&site, "/", 1_000, link(&site)).unwrap_err(), none);
-    assert_eq!(a.pending(), 0, "no state was kept");
-    let a = few(1);
-    assert_eq!(a.ask(chat, "/acme-web", 1_000).unwrap_err(), none);
-    assert_eq!(a.pending(), 0, "no state was kept");
-
-    // `pass` has no code to give: the session, the state and the nonce took
-    // the three ids. The state is used up.
-    let a = few(3);
+    // `pass` has no code to give: the session and the state took the
+    // two ids. The state is used up.
+    let a = few(2);
     let landing = a.session_for(jules(), 1_000).unwrap();
     let cookie = format!("{COOKIE}={landing}");
     let asked = a.ask(chat, "/acme-web/ticket/7", 1_000).unwrap();
@@ -759,7 +720,7 @@ fn a_source_that_runs_out_stops_each_flow_and_keeps_nothing() {
     assert_ne!(a.pass(state, Some(&cookie), 1_001).unwrap_err(), none);
 
     // `take` has no session to open. The code is used up.
-    let a = few(4);
+    let a = few(3);
     let landing = a.session_for(jules(), 1_000).unwrap();
     let cookie = format!("{COOKIE}={landing}");
     let asked = a.ask(chat, "/acme-web/ticket/7", 1_000).unwrap();
@@ -836,9 +797,10 @@ fn the_end_of_a_login_ends_every_session_of_it() {
     let a = auth();
     let one = a.open_session(jules(), 1_000).unwrap();
     let two = a.open_session(jules(), 1_000).unwrap();
-    let other = Person::new("someone".into(), "gho_other".into());
+    let other = Person::new("someone".into(), Secret::new("another-handle"), None);
     let theirs = a.open_session(other, 1_000).unwrap();
-    a.end_login("jules");
+    let last = a.person(Some(&format!("{COOKIE}={two}")), 1_000);
+    a.end_login(&last.unwrap());
     for id in [one, two] {
         assert!(
             a.person(Some(&format!("{COOKIE}={id}")), 1_001).is_none(),

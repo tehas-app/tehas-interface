@@ -39,7 +39,7 @@ fn hello_value() -> Hello {
             },
             Origin {
                 host: "chat.example.org".to_owned(),
-                origin: "https://chat.example.org:8443".to_owned(),
+                origin: "https://chat.example.org".to_owned(),
                 site: OriginSite::Chat,
             },
             Origin {
