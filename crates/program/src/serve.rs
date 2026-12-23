@@ -40,6 +40,7 @@ use http_body_util::BodyExt;
 use hyper::body::Frame;
 use tower_service::Service;
 
+use tehas_interface_auth::Session;
 use tehas_interface_inside::{
     BoxError, CallBody, Inside, PublicRequest, PublicResponse, is_signed_out,
 };
@@ -50,6 +51,7 @@ use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
 use tehas_interface_auth::Person;
 
+use crate::reader::{self, May, may_read};
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
 use crate::web::{self, Tables};
@@ -103,6 +105,8 @@ pub struct State {
     /// not every round. The list poll itself waits on the door's
     /// endpoints (`Registry::door`, the design's 2.4 with N2b).
     pub(crate) views: tehas_interface_views::view_lists::Kept,
+    /// What the log last said of the read of the annexes.
+    pub(crate) annexes_said: crate::views::Said,
     /// The origins that may frame a view (N5, the views crate's
     /// `ancestors`): the landing site and the factories' own sites, from
     /// `hello` alone (the design's 1).
@@ -187,6 +191,7 @@ impl State {
             landing,
             copies,
             views: tehas_interface_views::view_lists::Kept::default(),
+            annexes_said: Default::default(),
             view_ancestors,
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),
@@ -360,10 +365,10 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// file of the site: the sign-in's own routes under `/auth`, as the
 /// crate mounts them for this site, and the gate before everything else
 /// that is not open to all (the design's 3.2, and the crate's rule that
-/// the caller asks the gate first). It is asked for every path alike,
-/// whatever the audience of its route: a page that follows its repository
-/// wants a signed-in person here, until the program can ask industry about
-/// the repository. What the gate lets through is the
+/// the caller asks the gate first). A `GET` that the site's route table says
+/// follows a factory's repository asks industry about that repository in the
+/// gate's place ([`crate::reader`]), before anything is read for it and
+/// before the 501 of a page that waits. What either lets through is the
 /// site's pages (N3a, [`web`]): the site's own route table answers the
 /// person, and what no route of it takes — or takes with a handler whose
 /// unit has not landed yet — waits with the 501 it waited with before.
@@ -381,25 +386,52 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         // the one quiet line, like every word that cannot be spoken.
         return router.call(request).await.unwrap_or_else(|_| quiet_line());
     }
+    let method = request.method().as_str();
+    if let Some(page) = state.tables.follows(site, method, request.uri().path()) {
+        // A live use of the session, as the gate's own look at it is.
+        let session = seats.session(&here, request.headers());
+        let may = if page.wants_person && session.is_none() {
+            May::SignIn
+        } else {
+            may_read(state, session.as_ref(), &page.factory).await
+        };
+        return match may {
+            May::Read => past(state, site, session, request).await,
+            May::SignIn => seats
+                .gate(&here, request.uri().path(), request.headers())
+                .unwrap_or_else(quiet_line),
+            May::NotReader => reader::not_a_reader(),
+            May::Unsure => reader::unsure(),
+        };
+    }
     match seats.gate(&here, request.uri().path(), request.headers()) {
         // Nobody, and the gate answers: the sign-in card, the hand-off,
         // the 401 of a data path (the crate's words, as before N3a).
         Some(answer) => answer,
-        // The person is through the gate. The landing's pages are the
-        // unit's (N3a): its own table answers the person, and what no
-        // route of it takes — or takes with a handler whose unit has not
-        // landed yet — waits with the 501 it waited with before. The
-        // other sites' pages are their units' (the chat's N5, the host's
-        // N8): past the gate they still wait, as they did before N3a.
-        None => match site {
-            Site::Landing => {
-                // A live use of the session, so its clock starts again,
-                // and the name the page shows beside Sign out.
-                let session = seats.session(&here, request.headers());
-                web::dispatch(state, site, session, request).await
-            }
-            _ => pages_not_served(),
-        },
+        // The person is through the gate: the name the page shows beside
+        // Sign out.
+        None => {
+            let session = seats.session(&here, request.headers());
+            past(state, site, session, request).await
+        }
+    }
+}
+
+/// What is past the gate, for the person of `session` or for nobody. The
+/// landing's pages are the unit's (N3a): its own table answers, and what no
+/// route of it takes — or takes with a handler whose unit has not landed yet —
+/// waits with the 501 it waited with before. The other sites' pages are their
+/// units' (the chat's N5, the host's N8): they still wait, as they did before
+/// N3a.
+async fn past(
+    state: &Arc<State>,
+    site: &Site,
+    session: Option<Session>,
+    request: Request,
+) -> Response {
+    match site {
+        Site::Landing => web::dispatch(state, site, session, request).await,
+        _ => pages_not_served(),
     }
 }
 

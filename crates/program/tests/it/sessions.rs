@@ -245,7 +245,7 @@ pub async fn ask(port: u16, host: &str, method: &str, path: &str, with: &[(&str,
 #[derive(Debug)]
 pub struct Got {
     pub status: u16,
-    headers: Vec<(String, String)>,
+    pub headers: Vec<(String, String)>,
     pub body: String,
 }
 
@@ -986,8 +986,10 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
         .await;
     assert_eq!(got.status, 303, "sign-out redirects home: {}", got.body);
     says_no_handle(&got);
-    // Industry never got the word either: no header and no body of any
-    // call it recorded carries it.
+    // Industry got the word where the design has it alone: in the person's
+    // header of the question whether they may read a factory (call 27), which
+    // the bar asks. No other header and no body of any call carries it.
+    let mut named = 0;
     let needle = HANDLE.as_bytes();
     for seen in seated.fake.requests() {
         assert!(
@@ -1000,6 +1002,11 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
             seen.path
         );
         for (name, value) in &seen.headers {
+            if name == "x-industry-person" && seen.path == "/v1/people/reads/acme" {
+                assert_eq!(value.as_ref() as &[u8], needle);
+                named += 1;
+                continue;
+            }
             assert!(
                 !value.windows(needle.len()).any(|w| w == needle),
                 "the handle reached industry on a {} of {}",
@@ -1008,6 +1015,7 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
             );
         }
     }
+    assert_eq!(named, 1, "the one page asked once");
     seated.stop().await;
 }
 
@@ -1052,13 +1060,13 @@ fn says_no_handle(got: &Got) {
     }
 }
 
-/// The program cannot ask yet whether a factory's repository is public, so
-/// a route that follows its repository is no more open than one for the
-/// signed in: on every site, who has no session gets the sign-in's answer,
-/// the same as for a name that is no factory's. The chat's queue, in the
-/// table as public for one program alone, is held here too.
+/// Without industry's word that a factory's repository is public, a route that
+/// follows its repository is no more open than one for the signed in: on every
+/// site, who has no session gets the sign-in's answer, the same as for a name
+/// that is no factory's. The chat's queue, in the table as public for one
+/// program alone, is held here too.
 #[tokio::test]
-async fn a_page_that_follows_its_repository_still_asks_for_a_sign_in() {
+async fn without_industry_s_word_every_page_asks_for_a_sign_in() {
     let seated = Seated::start().await;
     let get = Methods::from_iter([Method::Get]);
     let mut followed = 0;

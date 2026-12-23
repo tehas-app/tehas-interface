@@ -134,6 +134,11 @@ impl Seated {
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             fake.record("GET", "/v1/hello", Answer::json(&hello_at(port, factories)));
             fake.record("GET", "/v1/status", Answer::json(&fixture("status.json")));
+            // Everybody may read them, so a page's bar names them.
+            for factory in factories {
+                let reads = format!("/v1/people/reads/{factory}");
+                fake.record("GET", &reads, Answer::json(&json!({"reads": "yes"})));
+            }
             fake.record(
                 "GET",
                 "/v1/known",
@@ -827,6 +832,9 @@ async fn a_known_read_that_answers_nothing_is_quiet_on_the_factory() {
     seated
         .fake
         .record("GET", "/v1/known", Answer::bytes(500, "text/plain", "down"));
+    let reads = format!("/v1/people/reads/{FACTORY}");
+    let yes = Answer::json(&json!({"reads": "yes"}));
+    seated.fake.record("GET", &reads, yes);
     let cookie = seated.sign_in("good").await;
     for path in [
         &format!("/factory/{FACTORY}"),
@@ -970,6 +978,9 @@ async fn a_page_held_by_its_tag_answers_304() {
 #[tokio::test]
 async fn the_gate_answers_nobody_before_the_unit_pages() {
     let seated = Seated::start().await;
+    let reads = format!("/v1/people/reads/{FACTORY}");
+    let no = Answer::json(&json!({"reads": "no"}));
+    seated.fake.record("GET", &reads, no);
     for path in [
         "/usage.json",
         "/live",

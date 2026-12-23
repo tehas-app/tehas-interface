@@ -44,8 +44,10 @@
 //! - Who is signed in and may not read gets a 403, and an answer that is an
 //!   error where the code host does not say.
 //!
-//! **Nothing here asks a repository yet.** A site that cannot ask must want a
-//! signed-in person on such a route, and never take it for a public one.
+//! The table only says so: whoever serves it asks. A site that cannot ask must
+//! want a signed-in person on such a route, and never take it for a public one.
+//! Two handlers say more than their audience, and [`Route`] answers for them:
+//! [`Route::follows_repository`] and [`Route::wants_person`].
 //!
 //! # Two factory names
 //!
@@ -136,6 +138,21 @@ impl Site {
 pub struct Route {
     pub handler: Handler,
     pub registration: Registration,
+}
+
+impl Route {
+    /// Whether the factory's repository says who of the people may ask this
+    /// route: every one of [`Audience::FollowsRepository`], and the queue's
+    /// `GET`, which is public for one program alone.
+    pub fn follows_repository(&self) -> bool {
+        self.registration.audience == FollowsRepository || self.handler == Handler::Queue
+    }
+
+    /// Whether a route that follows a repository wants a signed-in person of a
+    /// public one too, since what it answers is that person's.
+    pub fn wants_person(&self) -> bool {
+        matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+    }
 }
 
 /// Who answers a route, named for what it answers. Each says the function of

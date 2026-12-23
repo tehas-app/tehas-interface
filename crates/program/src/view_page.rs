@@ -6,21 +6,21 @@
 //! for that factory. The bar never frames such a view: it links to this page
 //! once for each factory the annex is on for ([`page_links`]).
 //!
-//! The gate asked for a signed-in person before any of this. Whether that
-//! person may read the factory's repository is not asked yet, here nor on a
-//! factory's page: tehas-app/tehas-interface#142 brings it. It has two places
-//! here, each marked: a link in the bar names its factory, and `?factory=`
-//! tells by its answer whether the annex is on for one.
+//! The gate asked for a signed-in person before any of this. A factory that
+//! this person may not read is here as one that does not exist: the bar has
+//! no link that names it, and `?factory=` answers for it what it answers for
+//! a name nobody knows (tehas-app/tehas-interface#142).
 
 use std::sync::Arc;
 
 use axum::response::Response;
+use tehas_interface_auth::Session;
+use tehas_interface_inside::Error as InsideError;
 use tehas_interface_pages::pages;
 use tehas_interface_views::view_lists::PluginView;
 
 use crate::serve::State;
-use crate::views::Read;
-use crate::web::{Plugins, bar, framing_policy, not_found, page_under, plugin_views};
+use crate::web::{Plugins, bar, framing_policy, login_of, not_found_of, page_under, plugin_views};
 
 /// The landing's address of the view `view` of the annex `part`, as the
 /// route table has it.
@@ -41,26 +41,27 @@ fn page_view<'v>(views: &'v [PluginView], part: &str, view: &str) -> Option<&'v 
 }
 
 /// The page of view `view` of annex `part` for the person signed in as
-/// `login`, or 404: a view that is not one the bar may frame now or that its
+/// `session`, or 404: a view that is not one the bar may frame now or that its
 /// manifest does not open as a page, and a `factory` that is empty, not
-/// known here or not one the annex is on for, with one answer for them all.
+/// known here, not one the annex is on for or not one the person may read,
+/// with one answer for them all. The same is asked of industry for each.
 pub(crate) async fn view_page(
     state: &Arc<State>,
     part: &str,
     view: &str,
     query: &str,
-    login: Option<&str>,
-) -> Response {
-    let plugins = plugin_views(state, login).await;
+    session: Option<&Session>,
+) -> Result<Response, InsideError> {
+    let login = login_of(session);
+    let path = address(part, view);
+    let plugins = plugin_views(state, session, None).await?;
     let Some(v) = page_view(&plugins.views, part, view) else {
-        return not_found();
+        return Ok(not_found_of(&path));
     };
     let factory = match param(query, "factory") {
         None => None,
-        // tehas-app/tehas-interface#142: and one this person may read, else
-        // the same 404.
-        Some(f) if annex_on_for(state, &plugins.read, part, f) => Some(f),
-        Some(_) => return not_found(),
+        Some(f) if annex_on_for(state, &plugins, part, f) => Some(f),
+        Some(_) => return Ok(not_found_of(&path)),
     };
     let frame = pages::PluginFrame {
         name: v.plugin.clone(),
@@ -70,23 +71,23 @@ pub(crate) async fn view_page(
         annex: v.annex.clone(),
         view: v.id.clone(),
     };
-    let shell = bar(state, &address(part, view), login, &plugins);
+    let shell = bar(state, &path, login, &plugins);
     let frames = shell
         .entries
         .iter()
         .filter_map(|e| e.view.as_ref())
         .chain(std::iter::once(&frame));
-    page_under(
+    Ok(page_under(
         &framing_policy(frames),
         pages::view_page(&frame, &v.label, factory, Some(&shell)),
-    )
+    ))
 }
 
 /// `entries`, the bar's, with each frame of a view that its manifest opens
 /// as a page, one of `plugins`, put as links to its own route in its place:
-/// one for each factory the annex is on for, which the link names, so the
-/// page tells the view its factory. A page view is never drawn inline in the
-/// bar, and with no factory it has no link.
+/// one for each factory that the annex is on for and that the person may read.
+/// The link names the factory, and the page tells it to the view. A page view is
+/// never drawn inline in the bar, and with no factory it has no link.
 pub(crate) fn page_links(
     state: &State,
     entries: Vec<pages::MenuEntry>,
@@ -106,11 +107,10 @@ pub(crate) fn page_links(
             continue;
         };
         let at = address(&frame.annex, &frame.view);
-        // tehas-app/tehas-interface#142: and those this person may read.
         let on: Vec<&String> = state
             .factories
             .iter()
-            .filter(|f| annex_on_for(state, &plugins.read, &frame.annex, f))
+            .filter(|f| annex_on_for(state, plugins, &frame.annex, f))
             .collect();
         let several = on.len() > 1;
         for f in on {
@@ -132,9 +132,12 @@ pub(crate) fn page_links(
 
 /// Whether annex `annex` is on for factory `f`: one of the factories with a
 /// chat, as `hello` names them, that industry's answer lists for the annex.
-/// An answer that did not come lists none.
-fn annex_on_for(state: &State, read: &Read, annex: &str, f: &str) -> bool {
-    state.factories.iter().any(|known| known == f) && read.on_for(annex, f)
+/// An answer that did not come lists none. One the person may not read is
+/// none for them.
+fn annex_on_for(state: &State, plugins: &Plugins, annex: &str, f: &str) -> bool {
+    state.factories.iter().any(|known| known == f)
+        && plugins.readable.contains(f)
+        && plugins.read.on_for(annex, f)
 }
 
 /// The value of `name` in a query string: the first `k=v` pair whose key is

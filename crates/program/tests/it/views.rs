@@ -281,6 +281,11 @@ impl Seated {
             hello["factories"] = json!(factories);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record("GET", "/v1/annexes", annexes.clone());
+            // Everybody may read them, so a page's bar names them.
+            for factory in factories {
+                let reads = format!("/v1/people/reads/{factory}");
+                fake.record("GET", &reads, Answer::json(&json!({"reads": "yes"})));
+            }
             // The reads the bar's pages ask, the same bytes the pages
             // tests seat the fake with.
             fake.record(

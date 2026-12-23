@@ -735,3 +735,20 @@ fn an_annexs_door_stands_beside_the_landing_table() {
     let table = build(routes.chain([door])).expect("no clash");
     assert_eq!(table.dropped(), []);
 }
+
+/// What follows a repository is read and never pressed, and its factory has a
+/// name: the path's, or on a host site the host's alone.
+#[test]
+fn what_follows_a_repository_is_a_get_that_names_its_factory() {
+    for site in Site::ALL {
+        for route in core_routes(site) {
+            if !route.follows_repository() {
+                assert!(!route.wants_person(), "{site:?} {:?}", route.handler);
+                continue;
+            }
+            let is = &route.registration;
+            assert_eq!(is.methods, Methods::from_iter([Method::Get]));
+            assert_eq!(is.prefix.names("factory"), site != Site::Host);
+        }
+    }
+}

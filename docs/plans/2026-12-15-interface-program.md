@@ -249,13 +249,21 @@ a new setting); industry keeping a TCP listener of its own (a port).
     answers of 26 reached it, with no clock, and ends those of that login up to
     and with the one of that handle, and none that came after it. Two sign-ins
     of one person that cross can so be numbered the other way round; the bound
-    of 3.2 holds for both. A page's call that names nobody, and one of 32,
-    counts as one with the handle of whoever sent the request. Not so 30: any
-    refusal of it means that there are no views. Of two handles of one login
+    of 3.2 holds for both. The answer counts only while a session with that
+    handle still lives. Where that one has ended meanwhile, by a sign-out, by
+    its time or by a new sign-in in its place, industry may know the handle no
+    more: the answer then ends nothing, and the page that asked is answered as
+    for nobody. 28 is asked after the end, so its answer always counts. A page's
+    call that names nobody, and one of 32, counts as one with the handle of
+    whoever sent the request. Not so 30: any refusal of it means that there are no views. Of two handles of one login
     the later one lives until a call with it, or with a still later one, is
     answered so. A session handed to another site is of the sign-in it came
     from, and so is a hand-off.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
+  - The program waits ten seconds for the whole answer of a read (1 to 17, and
+    30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
+    of 25 to 29. What has not come by then is no answer. A stream that has begun
+    has no limit of its own, nor has 32.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
   - On 9 to 17 a 503 with a JSON object as its body is a refusal, and passes
@@ -348,12 +356,15 @@ session of each.
   ends when a call with its handle, or with one of a later sign-in of that
   login, is answered `signed-out`, or after 12 hours without a request.
 - The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
-  Where a stream asks 27 at each of its checks, that is every five seconds, and
-  industry may answer for five minutes from what it kept (3.3): so about five
-  minutes there. No page of the program makes such a call yet. The landing
-  page, the room, a factory's page, the page of an annex's view, their numbers
-  and their live streams read nothing for a person, and 32 carries no handle.
-  Whoever uses these alone is signed in for the whole time.
+  The program makes 27 now: for a factory's page, its numbers and its live
+  stream, there at each check, so every five seconds; and for the bar of every
+  page, the landing page, the room and the page of an annex's view too, once for
+  each factory with a chat (3.3). Industry may answer for five minutes from what
+  it kept: so about five minutes for whoever uses one of these. A page
+  whose bar is answered so meets the sign-in. The landing
+  page's numbers and its live stream ask nothing for a person, and 32 carries no
+  handle. Whoever uses these alone is signed in for the whole time, and so is
+  whoever uses the landing page or the room where no factory has a chat.
 - So industry ends by itself a handle that nobody gives back: that of a 26 whose
   answer was lost, of a 28 that was lost, and of a program that stopped. No
   session of the program's lives longer than 24 hours after its 26.
@@ -379,6 +390,46 @@ keeps the login check and the words of a failed sign-in (the comment on #60).
 `reads` is asked every 5 s for each open stream (the comments on #45), so
 industry keeps each answer up to five minutes per person and factory. The
 program keeps none. Nobody is an admin yet (`Readers::admin`).
+
+**A factory's pages follow its repository**, by industry's read gate
+(tehas-app/tehas-industry#2943). The program asks 27 once for each `GET` that the
+route table says follows a repository, for the person or for nobody, before it
+reads anything for the page:
+
+| 27 | Nobody signed in | A signed-in person |
+| --- | --- | --- |
+| `yes` | the page | the page |
+| `no` | the sign-in, as on any other page | 403, `not-a-reader` |
+| `unsure`, or no answer | the sign-in | 502, `bad-gateway` |
+| `signed-out` | | the login's sessions up to this sign-in end (2.6), then the sign-in |
+
+- A ticket's data and its events want a signed-in person of a public
+  repository too. Every press does.
+- No answer of a page that follows the repository tells who is not signed in a
+  private factory from an unknown name, by its status, its words or its headers.
+  A host name may tell it.
+- For a name industry knows no repository of, 27 answers `unsure`, to anybody.
+  The program then reads `known` (5) for a signed-in person, and where its
+  `repos` have no such name the page itself answers, as in industry: 404 for a
+  name that is no factory.
+- An open stream of a factory ends at its next check when the answer is no
+  longer `yes`. The checks are five seconds apart, and a call that is not
+  answered in ten seconds counts as `unsure`. For a signed-in person `known` is
+  asked after that, with the same limit. So the stream ends 25 seconds at the
+  most after industry stops saying `yes`. It is up to 35 seconds when that
+  happens while the stream begins, since three reads stand between the question
+  of the gate and the beginning and the first check is five seconds after it, or
+  while a slow `yes` is under way. Industry itself may say `yes` for up to five
+  minutes from what it kept. The session is looked at beside these questions and
+  waits for none of them.
+- The landing page, `/usage.json` and `/live` are of the whole industry and
+  follow no repository: they name every factory to whoever is signed in.
+- The bar names a signed-in person the factories they may read and no other,
+  its links to a view's page included. The page of a view answers for a factory
+  the person may not read as for one that does not exist. For this 27 is asked
+  once for every factory with a chat, side by side, on each page that has a
+  bar, within two seconds for all of them. What is not a yes by then is
+  left out, also a name with no repository.
 
 ### 3.4 Frame sessions stay industry's
 

@@ -6,6 +6,7 @@
 mod files;
 mod pages;
 mod pass_through;
+mod reader;
 mod sessions;
 mod sites;
 mod startup;
@@ -13,9 +14,10 @@ mod through_industry;
 mod view_page;
 mod views;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -63,10 +65,18 @@ pub fn hello_under(listen: &str, scheme: &str, port: &str) -> Value {
 }
 
 /// A port nobody holds: bind 0, ask, let go. The program binds it next,
-/// as `hello` says to.
+/// as `hello` says to. No port is given twice: between the letting go and the
+/// bind another test could get the same one, and would then ask this test's
+/// program, whose `/health` is as good as its own.
 pub fn free_port() -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("no free port");
-    listener.local_addr().expect("no local address").port()
+    static GIVEN: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
+    loop {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("no free port");
+        let port = listener.local_addr().expect("no local address").port();
+        if GIVEN.lock().expect("the ports given").insert(port) {
+            return port;
+        }
+    }
 }
 
 /// The answer of the people's listener, read far enough to be held to

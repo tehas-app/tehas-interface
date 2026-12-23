@@ -60,7 +60,9 @@ use tehas_interface_routes::{Table, build};
 use tehas_interface_views::annex_view;
 use tehas_interface_views::view_lists::PluginView;
 
+use crate::reader::{May, may_read, readable};
 use crate::serve::State;
+use crate::sites::Site;
 use crate::view_page::page_links;
 use crate::views::Read;
 
@@ -68,8 +70,8 @@ use crate::views::Read;
 /// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
 const STREAM_TICK: Duration = Duration::from_secs(15);
 
-/// How often a live stream asks whether its session still lives, as the door
-/// of the server crate asks it.
+/// How often a live stream asks whether its session still lives and whether it
+/// may still be read, as the door of the server crate asks it.
 const STREAM_CHECK: Duration = Duration::from_secs(5);
 
 /// A page: no script, style, connection or form target but the site's
@@ -106,21 +108,73 @@ struct SiteTable {
     routes: Vec<Route>,
 }
 
-/// The landing's routes and handlers, made once at the start. The chat's
-/// and the host's tables come with their own units; until then their
-/// paths wait with the 501 they waited with before.
+impl SiteTable {
+    fn of(site: PagesSite) -> SiteTable {
+        let routes = core_routes(site);
+        let table = build(routes.iter().map(|r| r.registration.clone()))
+            .expect("the core's routes are whole, as their tests hold");
+        SiteTable { table, routes }
+    }
+
+    /// The route that answers, with what each name in its prefix stands for.
+    fn find<'a>(
+        &'a self,
+        method: &str,
+        path: &'a str,
+    ) -> Option<(&'a Route, Vec<(&'a str, &'a str)>)> {
+        let found = self.table.find(method, path)?;
+        let mut routes = self.routes.iter();
+        let route = routes.find(|r| &r.registration == found.route)?;
+        Some((route, found.binds))
+    }
+}
+
+/// The routes and handlers of the people's sites, made once at the start. The
+/// landing's pages answer from theirs. The chat's and the host's say who may
+/// ask, and their pages wait for their units with the 501.
 pub(crate) struct Tables {
     landing: SiteTable,
+    chat: SiteTable,
+    host: SiteTable,
+}
+
+/// A request for what follows a factory's repository.
+pub(crate) struct Follows {
+    /// The factory, as the path names it, or the host on a host site.
+    pub(crate) factory: String,
+    /// Whether it wants a signed-in person, public or not.
+    pub(crate) wants_person: bool,
 }
 
 impl Tables {
     pub(crate) fn build() -> Tables {
-        let routes = core_routes(PagesSite::Landing);
-        let table = build(routes.iter().map(|r| r.registration.clone()))
-            .expect("the core's routes are whole, as their tests hold");
         Tables {
-            landing: SiteTable { table, routes },
+            landing: SiteTable::of(PagesSite::Landing),
+            chat: SiteTable::of(PagesSite::Chat),
+            host: SiteTable::of(PagesSite::Host),
         }
+    }
+
+    /// Whether the request is for what follows a repository, by the site's
+    /// route table alone. A method or a path that no such route takes is not,
+    /// `HEAD` among them.
+    pub(crate) fn follows(&self, site: &Site, method: &str, path: &str) -> Option<Follows> {
+        let (table, of_host) = match site {
+            Site::Landing => (&self.landing, None),
+            Site::Chat => (&self.chat, None),
+            Site::Host { factory } => (&self.host, Some(factory.as_str())),
+            Site::Factory { .. } | Site::AnnexView { .. } => return None,
+        };
+        let (route, binds) = table.find(method, path)?;
+        if !route.follows_repository() {
+            return None;
+        }
+        let named = binds.iter().find(|(name, _)| *name == "factory");
+        let factory = of_host.or(named.map(|(_, factory)| *factory));
+        Some(Follows {
+            factory: factory.unwrap_or_default().to_owned(),
+            wants_person: route.wants_person(),
+        })
     }
 }
 
@@ -132,7 +186,7 @@ impl Tables {
 /// `fallback` over its `dispatch`).
 pub(crate) async fn dispatch(
     state: &Arc<State>,
-    site: &crate::sites::Site,
+    site: &Site,
     session: Option<Session>,
     // Whole, not by reference: an answer of a person's call that says the
     // credential is gone ends the login and asks the gate again with the
@@ -142,29 +196,19 @@ pub(crate) async fn dispatch(
 ) -> Response {
     let path = request.uri().path().to_owned();
     let method = request.method().as_str().to_owned();
-    let table = &state.tables.landing;
-    let Some(found) = table.table.find(&method, &path) else {
+    let Some((route, binds)) = state.tables.landing.find(&method, &path) else {
         // No route of the site takes this method and this path: the
         // otherwise, which for industry is never a 405 (the table page's
         // rule, held above) and answers as nothing names this way.
         return not_found_of(&path);
     };
-    let handler = table
-        .routes
-        .iter()
-        .find(|r| &r.registration == found.route)
-        .map(|r| r.handler)
-        .filter(|handler| landed(*handler));
-    let Some(handler) = handler else {
+    let handler = route.handler;
+    if !landed(handler) {
         // A route of the site whose handler waits for its unit: still
         // the 501 of a page not landed yet, as it was before this unit.
         return crate::serve::pages_not_served();
-    };
-    let binds: Vec<String> = found
-        .binds
-        .iter()
-        .map(|(_, bound)| (*bound).to_owned())
-        .collect();
+    }
+    let binds: Vec<String> = binds.iter().map(|(_, bound)| (*bound).to_owned()).collect();
     let headers = request.headers();
     let host = headers
         .get(HOST)
@@ -177,13 +221,12 @@ pub(crate) async fn dispatch(
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let person = session.as_ref().map(|s| s.person.clone());
-    let login = person.as_ref().map(|p| p.login.clone());
     let answer = match handler {
-        Handler::Landing => landing(state, &path, login.as_deref(), &host).await,
-        Handler::Room => room(state, &path, login.as_deref()).await,
+        Handler::Landing => landing(state, &path, session.as_ref(), &host).await,
+        Handler::Room => room(state, &path, session.as_ref()).await,
         Handler::UsageJson => usage_json(state).await,
         Handler::LandingLive => live_stream(state, None, last_event_id, session).await,
-        Handler::FactoryPage => factory_page(state, &path, login.as_deref(), binds).await,
+        Handler::FactoryPage => factory_page(state, &path, session.as_ref(), binds).await,
         Handler::FactoryUsage => factory_usage(state, binds).await,
         Handler::FactoryLive => factory_live(state, last_event_id, binds, session).await,
         Handler::ViewPage => {
@@ -191,8 +234,8 @@ pub(crate) async fn dispatch(
                 return not_found();
             };
             let query = request.uri().query().unwrap_or("");
-            let login = login.as_deref();
-            Ok(crate::view_page::view_page(state, part, view, query, login).await)
+            let session = session.as_ref();
+            crate::view_page::view_page(state, part, view, query, session).await
         }
         // `landed` filtered every other handler out above.
         _ => unreachable!("only the handlers that have landed reach here"),
@@ -217,9 +260,10 @@ pub(crate) async fn dispatch(
 async fn landing(
     state: &Arc<State>,
     path: &str,
-    login: Option<&str>,
+    session: Option<&Session>,
     host: &str,
 ) -> Result<Response, InsideError> {
+    let login = login_of(session);
     let call = Call::none();
     let now = (state.now)();
     let (status, known, use_read, activity, line) = tokio::join!(
@@ -245,8 +289,8 @@ async fn landing(
     };
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
     let line = ok(line)?;
-    let plugins = plugin_views(state, login).await;
-    let shell = bar(state, path, login, &plugins);
+    let plugins = plugin_views(state, session, None).await?;
+    let shell = bar(state, path, login_of(session), &plugins);
     let policy = shell_policy(&shell);
     let opts = pages::Landing {
         now,
@@ -274,10 +318,10 @@ async fn landing(
 async fn room(
     state: &Arc<State>,
     path: &str,
-    login: Option<&str>,
+    session: Option<&Session>,
 ) -> Result<Response, InsideError> {
-    let plugins = plugin_views(state, login).await;
-    let shell = bar(state, path, login, &plugins);
+    let plugins = plugin_views(state, session, None).await?;
+    let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(&shell_policy(&shell), pages::room(Some(&shell))))
 }
 
@@ -315,7 +359,7 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
 async fn factory_page(
     state: &Arc<State>,
     path: &str,
-    login: Option<&str>,
+    session: Option<&Session>,
     binds: Vec<String>,
 ) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
@@ -331,8 +375,9 @@ async fn factory_page(
         state.inside.usage(&Call::none()).await,
         usage::section,
     )?;
-    let plugins = plugin_views(state, login).await;
-    let shell = bar(state, path, login, &plugins);
+    // The gate found out just now that this person may read this one.
+    let plugins = plugin_views(state, session, Some(&name)).await?;
+    let shell = bar(state, path, login_of(session), &plugins);
     Ok(page_under(
         &shell_policy(&shell),
         pages::factory(
@@ -421,13 +466,21 @@ async fn factory_live(
 
 /// The stream's task, industry's own shape: the first block at once, then
 /// one per line of the gate, a comment per quiet tick, and an end when
-/// the window goes, the stream does or the session. A slow page skips a second
-/// rather than holding the rest. The numbers are the read the stream holds: the
-/// usage read at the open and again at every keep, and the last line of
-/// the gate that read.
+/// the window goes, the stream does, the session, or the right to read what is
+/// the factory's. A slow page skips a second rather than holding the rest. The
+/// numbers are the read the stream holds: the usage read at the open and again
+/// at every keep, and the last line of the gate that read.
 ///
 /// Whether the window or the session has gone is watched beside all of it, so
-/// that a slow answer of industry's holds no stream open.
+/// that a slow answer of industry's holds no stream open. An ended session ends
+/// it at the next look, five seconds later at the most. The right to read is
+/// asked for at the same looks, and an answer that does not come within the
+/// limit of its call is none: industry is asked twice at the most, ten seconds
+/// each. So the stream ends 25 seconds at the most after industry stops saying
+/// yes. It is up to 35 when that happens while the stream begins, since three
+/// reads stand between the gate's question and the beginning and the first look
+/// is five seconds after it, or while a slow yes is under way. Industry itself
+/// may say yes from what it kept, for up to five minutes.
 async fn live_task(
     state: Arc<State>,
     factory: Option<String>,
@@ -437,28 +490,57 @@ async fn live_task(
     session: Option<Session>,
 ) {
     // The stream ends with the session it was opened in, and has nothing to
-    // say when that ended before it began. Without the sign-in, as in a test
-    // of the pages alone, nobody has a session.
+    // say when that ended before it began. A factory's may have been opened by
+    // nobody signed in, and the landing's never. Without the sign-in, as in a
+    // test of the pages alone, nobody has a session.
     let over = || {
         let seats = state.seats.as_ref();
-        seats.is_some_and(|seats| !session.as_ref().is_some_and(|s| seats.alive(s)))
+        seats.is_some_and(|seats| match &session {
+            Some(session) => !seats.alive(session),
+            None => factory.is_none(),
+        })
     };
-    let gone = async {
+    // A right that was taken away, or that nobody can say any more, ends it
+    // too.
+    let shut = async || match &factory {
+        Some(factory) if state.seats.is_some() => {
+            may_read(&state, session.as_ref(), factory).await != May::Read
+        }
+        _ => false,
+    };
+    // Beside each other: the look at the session waits for no answer. The gate
+    // has just asked for the right to read, so the first look is for the session
+    // alone.
+    let looks = || {
         let mut check = tokio::time::interval(STREAM_CHECK);
         check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        check
+    };
+    let ended = async {
+        let mut check = looks();
         loop {
-            tokio::select! {
-                () = tx.closed() => return,
-                _ = check.tick() => if over() {
-                    return;
-                },
+            check.tick().await;
+            if over() {
+                return;
+            }
+        }
+    };
+    let lost = async {
+        let mut check = looks();
+        check.tick().await;
+        loop {
+            check.tick().await;
+            if shut().await {
+                return;
             }
         }
     };
     tokio::select! {
         // Asked first, so that a stream whose session is over says nothing.
         biased;
-        () = gone => {}
+        () = tx.closed() => {}
+        () = ended => {}
+        () = lost => {}
         () = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &over) => {}
     }
 }
@@ -645,17 +727,30 @@ fn ticket_links(state: &State, known: &Known) -> TicketLinks {
 /// industry that does not answer the annexes is none too — the page
 /// draws without frames, never stopped by a read that did not come
 /// (the design's 2.6, rule 4). The keeper says each fault once.
-pub(crate) async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Plugins {
-    if login.is_none() {
-        return Plugins {
+///
+/// With them come the factories the bar may name to this person, found out
+/// at the same time; `already` is the one the gate has let them read.
+pub(crate) async fn plugin_views(
+    state: &Arc<State>,
+    session: Option<&Session>,
+    already: Option<&str>,
+) -> Result<Plugins, InsideError> {
+    let Some(session) = session else {
+        return Ok(Plugins {
             read: Read::new(Default::default()),
             views: Vec::new(),
-        };
-    }
-    let read = crate::views::read(state).await;
+            readable: BTreeSet::new(),
+        });
+    };
+    let (read, readable) =
+        tokio::join!(crate::views::read(state), readable(state, session, already));
     let copies = crate::views::Copies::new(&state.copies, &read);
     let views = state.views.plugin_views(&read, &copies);
-    Plugins { read, views }
+    Ok(Plugins {
+        read,
+        views,
+        readable: readable?,
+    })
 }
 
 /// The plugin views a page's bar is drawn from, and the read of the annexes
@@ -663,13 +758,21 @@ pub(crate) async fn plugin_views(state: &Arc<State>, login: Option<&str>) -> Plu
 pub(crate) struct Plugins {
     pub(crate) read: Read,
     pub(crate) views: Vec<PluginView>,
+    /// The factories with a chat that the person may read, and no other: the
+    /// bar names these alone.
+    pub(crate) readable: BTreeSet<String>,
+}
+
+/// Whom a page is drawn for.
+pub(crate) fn login_of(session: Option<&Session>) -> Option<&str> {
+    session.map(|s| s.person.login.as_str())
 }
 
 /// The shell's bar over the unit's pages (industry's `shell_bar`, over
 /// its `shell_entries`, in this unit's slice of the core menu and its
 /// order): Industry, Sign in while no one is signed in, Chat always, one
-/// entry per factory with a chat once someone is signed in and labelled by
-/// the factory's own name, Room, and then Releases for each of those
+/// entry per factory with a chat that the signed-in person may read, labelled
+/// by the factory's own name, Room, and then Releases for each of those
 /// factories that has milestones, by the factory's name too where several
 /// have them. Then the plugin views the bar may frame (N5), each by its own number, labelled by its plugin — the id follows
 /// where a plugin has several views — and framing on its annex's view
@@ -687,19 +790,20 @@ pub(crate) fn bar(
     plugins: &Plugins,
 ) -> pages::Shell {
     let views = &plugins.views;
+    let may_name = |f: &str| plugins.readable.contains(f);
     let mut menu = vec![("Industry".to_owned(), "/".to_owned())];
     if login.is_none() {
         menu.push(("Sign in".to_owned(), "/signin".to_owned()));
     }
     menu.push(("Chat".to_owned(), "/chat".to_owned()));
     if login.is_some() {
-        for factory in &state.factories {
+        for factory in state.factories.iter().filter(|f| may_name(f)) {
             menu.push((factory.clone(), format!("/factory/{factory}")));
         }
     }
     menu.push(("Room".to_owned(), "/room".to_owned()));
     if login.is_some() {
-        let having = |f: &&String| state.milestones.contains(*f);
+        let having = |f: &&String| state.milestones.contains(*f) && may_name(f);
         let several = state.factories.iter().filter(having).count() > 1;
         for factory in state.factories.iter().filter(having) {
             let label = if several {
@@ -893,16 +997,22 @@ pub(crate) fn not_found() -> Response {
 /// name them — the 2.x contract keeps them, as the gate's refusals are
 /// kept the same way.
 fn not_found_problem() -> Response {
-    answered(
+    refused(
         StatusCode::NOT_FOUND,
-        "application/problem+json",
-        serde_json::json!({
-            "type": "urn:tehas:industry:not-found",
-            "title": "There is nothing here by that name.",
-            "status": 404,
-        })
-        .to_string(),
+        "not-found",
+        "There is nothing here by that name.",
     )
+}
+
+/// A refusal in industry's words and shape (its `error`): one of its problem
+/// types, the sentence, and the workshop's headers.
+pub(crate) fn refused(status: StatusCode, kind: &str, title: &str) -> Response {
+    let problem = serde_json::json!({
+        "type": format!("urn:tehas:industry:{kind}"),
+        "title": title,
+        "status": status.as_u16(),
+    });
+    answered(status, "application/problem+json", problem.to_string())
 }
 
 /// Whether this path is one a program calls rather than a page's (the

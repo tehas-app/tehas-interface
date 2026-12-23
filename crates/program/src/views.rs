@@ -50,7 +50,7 @@ use std::sync::{Mutex, OnceLock};
 use axum::extract::Request;
 use axum::response::Response;
 
-use tehas_interface_inside::Call;
+use tehas_interface_inside::{Call, Error, Inside};
 use tehas_interface_model::annexes::{Annex, Annexes};
 use tehas_interface_views::annex_view::{self, LARGEST};
 use tehas_interface_views::{Registry, Vouched};
@@ -302,11 +302,60 @@ fn too_large(at: &Path) {
 /// where it does not come. The views' pins are read at ask time, never
 /// kept from the start, and an industry that is not answering pins
 /// nothing — which serves nothing, and stops no page (the design's 2.6,
-/// rule 4).
+/// rule 4). The log says that it does not come ([`Said`]).
 pub(crate) async fn read(state: &State) -> Read {
-    match state.inside.annexes(&Call::none()).await {
-        Ok(answer) => Read::new(answer),
-        Err(_) => Read::new(Annexes::default()),
+    read_over(&state.inside, &state.annexes_said, (state.now)()).await
+}
+
+async fn read_over(inside: &Inside, said: &Said, now: i64) -> Read {
+    let answer = inside.annexes(&Call::none()).await;
+    said.say(answer.as_ref().err().map(kind), now);
+    Read::new(answer.unwrap_or_default())
+}
+
+/// What kind of failure a read of the annexes met, in the program's own words
+/// and a status alone: nothing that industry wrote goes to the log.
+fn kind(why: &Error) -> String {
+    match why {
+        Error::Quiet(_) => "industry is not answering".to_owned(),
+        Error::SignedOut { .. } => "industry answered 401".to_owned(),
+        Error::Problem { status, .. } => format!("industry answered {}", status.as_u16()),
+        Error::Answer { .. } => "industry's answer does not read".to_owned(),
+    }
+}
+
+/// The fewest seconds between two lines of the log on the read of the annexes:
+/// ten minutes, as the views crate has it for a view list.
+const SAY_EVERY: i64 = 600;
+
+/// What the log last said of the read of the annexes. Every page asks for
+/// them, so a failure is said once and not at each request: a line when the
+/// kind of failure changes, and when the annexes read again, but for the first
+/// one no sooner than [`SAY_EVERY`] after the line before. A change held back
+/// is said at the first read after that, if it still is one.
+#[derive(Debug, Default)]
+pub(crate) struct Said(Mutex<(Option<String>, Option<i64>)>);
+
+impl Said {
+    /// Logs `failure`, or its end where it is `None`, by that rule, and
+    /// answers the line.
+    fn say(&self, failure: Option<String>, now: i64) -> Option<String> {
+        let mut said = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (was, at) = &*said;
+        if *was == failure || at.is_some_and(|at| (0..SAY_EVERY).contains(&(now - at))) {
+            return None;
+        }
+        let line = match &failure {
+            Some(kind) => {
+                format!(
+                    "industry-interface: the annexes were not read, so no view is shown: {kind}"
+                )
+            }
+            None => "industry-interface: the annexes are read again".to_owned(),
+        };
+        eprintln!("{line}");
+        *said = (failure, Some(now));
+        Some(line)
     }
 }
 
@@ -325,6 +374,55 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::path::PathBuf;
+
+    /// A failed read of the annexes is in the log by its kind, once per change
+    /// and at most every ten minutes, with nothing that industry wrote.
+    #[tokio::test]
+    async fn a_failed_read_of_the_annexes_is_said_once_per_change() {
+        use tehas_interface_fake_industry::{Answer, FakeIndustry};
+        let fake = FakeIndustry::start().await.expect("no fake ui.sock");
+        let inside = Inside::new(fake.path());
+        let said = Said::default();
+        let good = Answer::json(&json!({"annexes": []}));
+        let refused = |status| Answer::problem(status, "secret-kind", "secret title");
+        let odd = Answer::json(&json!({"secret": "secret"}));
+        let not_read = "the annexes were not read, so no view is shown";
+        // The second, the answer, and what the log's last line says then.
+        for (now, answer, last) in [
+            (0, good.clone(), None),
+            (1, refused(403), Some(("industry answered 403", 1))),
+            (2, refused(403), Some(("industry answered 403", 1))),
+            // Another kind waits, and so does the end of it.
+            (3, odd.clone(), Some(("industry answered 403", 1))),
+            (600, good.clone(), Some(("industry answered 403", 1))),
+            (
+                601,
+                odd.clone(),
+                Some(("industry's answer does not read", 601)),
+            ),
+            (9000, odd, Some(("industry's answer does not read", 601))),
+            (
+                9001,
+                refused(500),
+                Some(("industry is not answering", 9001)),
+            ),
+        ] {
+            fake.record("GET", "/v1/annexes", answer);
+            read_over(&inside, &said, now).await;
+            let is = said.0.lock().unwrap().clone();
+            let wanted = last.map(|(kind, at)| (Some(kind.to_owned()), Some(at)));
+            assert_eq!(is, wanted.unwrap_or_default(), "at {now}");
+        }
+        let quiet = Some("industry is not answering".to_owned());
+        assert_eq!(said.say(quiet.clone(), 20_000), None);
+        let again = "industry-interface: the annexes are read again";
+        assert_eq!(said.say(None, 20_000).as_deref(), Some(again));
+        assert_eq!(said.say(None, 30_000), None);
+        let line = said.say(quiet, 30_000).expect("a line");
+        let wanted = format!("industry-interface: {not_read}: industry is not answering");
+        assert_eq!(line, wanted);
+        fake.stop();
+    }
 
     /// The annex of these tests.
     const ANNEX: &str = "green";

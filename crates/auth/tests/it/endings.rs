@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use tehas_interface_auth::{
-    COOKIE, IDLE, NONCE, Person, Readers, Reads, SESSION_MAX, Seat, Session, SiteSessions,
+    COOKIE, IDLE, NONCE, Person, Readers, Reads, SESSION_MAX, Seat, Secret, Session, SiteSessions,
     challenge,
 };
 use tokio::sync::Semaphore;
@@ -422,6 +422,51 @@ async fn an_answer_ends_no_later_sign_in_than_the_one_it_is_about() {
         let got = s.get(HOST, &new_handed.0, Some(&new_handed.1)).await;
         assert_eq!(got.status, 303, "{clock}");
         assert_eq!(s.told().await, ["h-1"], "{clock}");
+    }
+}
+
+/// An answer about a sign-in whose sessions have ended, by a sign-out, by their
+/// time or by a new sign-in in their place, says nothing of the login's others.
+/// While one of them lives, on whichever site, it does.
+#[tokio::test]
+async fn an_answer_about_an_ended_sign_in_ends_nothing() {
+    for end in [
+        "signed out",
+        "past its time",
+        "replaced",
+        "on the chat",
+        "in",
+    ] {
+        let s = rig();
+        let old = s.landing_as("jules", "h-1");
+        let soon = Person::new("jules".into(), Secret::new("h-2"), Some(s.now() + 60));
+        let id = s.sign_in.auth().session_for(soon, s.now()).unwrap();
+        let new = format!("{COOKIE}={id}");
+        let asked = who(&s, &new);
+        match end {
+            "signed out" => sign_out(&s, "industry", &new).await,
+            // Nobody has asked for it since, so it is still in the table.
+            "past its time" => s.pass_time(61),
+            "replaced" => {
+                let (state, nonce) = s.start_sign_in("industry").await;
+                let path = format!("/auth/callback?code=good&state={state}");
+                let cookies = format!("{new}; {nonce}");
+                let got = s.get("industry", &path, Some(&cookies)).await;
+                assert_eq!(got.status, 303, "{}", got.body);
+            }
+            "on the chat" => {
+                session_on(&s, "chat", &new).await;
+            }
+            _ => {}
+        }
+        s.sign_in.end_login(&asked);
+        let both = ["on the chat", "in"].contains(&end);
+        assert_eq!(is_in(&s, "industry", &old).await, !both, "{end}");
+        assert!(!is_in(&s, "industry", &new).await, "{end}");
+        let mut told = s.told().await;
+        told.sort();
+        let wanted: &[&str] = if both { &["h-1", "h-2"] } else { &["h-2"] };
+        assert_eq!(told, wanted, "{end}");
     }
 }
 

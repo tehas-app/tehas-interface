@@ -61,6 +61,18 @@ impl Industry {
     }
 }
 
+/// Call 27 over `inside`: whether `person`, or anybody where it is `None`, may
+/// read the repository of `factory`.
+pub(crate) async fn may_read(inside: &Inside, person: Option<&Person>, factory: &str) -> Reads {
+    let call = person.map_or_else(Call::none, call_for);
+    match inside.reads(factory, &call).await {
+        Answered::Yes => Reads::Yes,
+        Answered::No => Reads::No,
+        Answered::Unsure => Reads::Unsure,
+        Answered::SignedOut => Reads::SignedOut,
+    }
+}
+
 /// A call to industry for `person`, named by their handle.
 pub fn call_for(person: &Person) -> Call {
     Call::none().person(PersonHandle::new(person.handle().expose()))
@@ -110,12 +122,7 @@ impl Exchange for Industry {
 
 impl Readers for Industry {
     async fn reads(&self, person: &Person, factory: &str) -> Reads {
-        match self.inside.reads(factory, &call_for(person)).await {
-            Answered::Yes => Reads::Yes,
-            Answered::No => Reads::No,
-            Answered::Unsure => Reads::Unsure,
-            Answered::SignedOut => Reads::SignedOut,
-        }
+        may_read(&self.inside, Some(person), factory).await
     }
 }
 

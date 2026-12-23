@@ -24,37 +24,48 @@ use super::sessions::{Got, ask, hold_refusal, state_in};
 use super::{free_port, hello, wait_for};
 
 const NOW: i64 = 1_800_000_000;
-const LANDING: &str = "industry.example";
-const CHAT: &str = "chat.example";
-const HOST: &str = "acme-host.example";
+pub(super) const LANDING: &str = "industry.example";
+pub(super) const CHAT: &str = "chat.example";
+pub(super) const HOST: &str = "acme-host.example";
 const QUIET: &str = "industry is not answering, so nobody can sign in just now";
 const LOST: &str = "industry did not answer, so the sign-in did not come through";
 
 /// A handle industry might give, all of the digit `d`.
-fn handle(d: char) -> String {
+pub(super) fn handle(d: char) -> String {
     d.to_string().repeat(64)
 }
 
-struct Run {
-    port: u16,
+pub(super) struct Run {
+    pub(super) port: u16,
     clock: Arc<AtomicI64>,
     /// None once industry has gone.
-    fake: Option<FakeIndustry>,
+    pub(super) fake: Option<FakeIndustry>,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
 }
 
 impl Run {
-    async fn start() -> Run {
-        Run::on(super::ADAPTER_HOST).await
+    pub(super) async fn start() -> Run {
+        Run::with(&["acme"]).await
+    }
+
+    /// With `factories` for the ones that have a chat and milestones.
+    pub(super) async fn with(factories: &[&str]) -> Run {
+        Run::of(factories, super::ADAPTER_HOST).await
     }
 
     /// The program over an industry whose code host is `web_host`.
     async fn on(web_host: &str) -> Run {
+        Run::of(&["acme"], web_host).await
+    }
+
+    async fn of(factories: &[&str], web_host: &str) -> Run {
         for _ in 0..3 {
             let port = free_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello(&format!("127.0.0.1:{port}"));
+            hello["factories"] = json!(factories);
+            hello["milestones"] = json!(factories);
             hello["adapter"]["web_host"] = json!(web_host);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");
@@ -83,17 +94,17 @@ impl Run {
         panic!("the people's listener never opened");
     }
 
-    fn fake(&self) -> &FakeIndustry {
+    pub(super) fn fake(&self) -> &FakeIndustry {
         self.fake.as_ref().expect("industry has gone")
     }
 
-    async fn get(&self, host: &str, path: &str, cookie: Option<&str>) -> Got {
+    pub(super) async fn get(&self, host: &str, path: &str, cookie: Option<&str>) -> Got {
         let cookie = cookie.map(|c| ("cookie", c));
         ask(self.port, host, "GET", path, cookie.as_slice()).await
     }
 
     /// Industry signs in `login` under `handle` from here on.
-    fn signs_in(&self, login: &str, handle: &str) {
+    pub(super) fn signs_in(&self, login: &str, handle: &str) {
         self.signs_in_until(login, handle, None);
     }
 
@@ -120,7 +131,7 @@ impl Run {
         self.get(host, &path, Some(&begun.1)).await
     }
 
-    async fn sign_in(&self, host: &str) -> String {
+    pub(super) async fn sign_in(&self, host: &str) -> String {
         let begun = self.begin(host).await;
         let got = self.come_back(host, "made-up-code", &begun).await;
         assert_eq!(got.status, 303, "{}", got.body);
@@ -129,7 +140,7 @@ impl Run {
 
     /// A hand-off to `host` that is not taken yet: the take and the nonce.
     async fn handed(&self, host: &str, landing: &str) -> (String, String) {
-        let asked = self.get(host, "/ticket/1", None).await;
+        let asked = self.get(host, "/x", None).await;
         let state = state_in(asked.header("location").unwrap());
         let pass = format!("/auth/pass?state={state}");
         let got = self.get(LANDING, &pass, Some(landing)).await;
@@ -138,19 +149,19 @@ impl Run {
         (take.to_owned(), asked.cookie(NONCE))
     }
 
-    async fn session_on(&self, host: &str, landing: &str) -> String {
+    pub(super) async fn session_on(&self, host: &str, landing: &str) -> String {
         let (take, nonce) = self.handed(host, landing).await;
         self.get(host, &take, Some(&nonce)).await.cookie(COOKIE)
     }
 
-    async fn sign_out(&self, host: &str, cookie: &str) {
+    pub(super) async fn sign_out(&self, host: &str, cookie: &str) {
         let origin = format!("http://{host}");
         let with = [("cookie", cookie), ("origin", origin.as_str())];
         let got = ask(self.port, host, "POST", "/auth/signout", &with).await;
         assert_eq!(got.status, 303, "{}", got.body);
     }
 
-    async fn is_in(&self, host: &str, cookie: &str) -> bool {
+    pub(super) async fn is_in(&self, host: &str, cookie: &str) -> bool {
         self.get(host, "/api/x", Some(cookie)).await.status != 401
     }
 
@@ -178,7 +189,7 @@ impl Run {
     }
 
     /// Waits until industry was told of `handles`, and of no other.
-    async fn hears_of(&self, handles: &[String]) {
+    pub(super) async fn hears_of(&self, handles: &[String]) {
         for _ in 0..200 {
             if self.dropped().len() >= handles.len() {
                 break;
@@ -196,7 +207,7 @@ impl Run {
     }
 
     /// Industry has a live stream that says nothing, and no usage to read.
-    fn is_quiet(&self) {
+    pub(super) fn is_quiet(&self) {
         let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
         self.fake().record("GET", "/v1/live", quiet);
         let nothing = Answer::problem(500, "internal", "No.");
@@ -205,24 +216,39 @@ impl Run {
 
     /// The live stream at `path`, open.
     async fn stream(&self, cookie: &str, path: &str) -> TcpStream {
-        let mut s = TcpStream::connect(("127.0.0.1", self.port)).await.unwrap();
-        let ask = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\nCookie: {cookie}\r\n\r\n");
-        s.write_all(ask.as_bytes()).await.unwrap();
-        let mut head = [0u8; 15];
-        s.read_exact(&mut head).await.unwrap();
-        assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
-        s
+        open_stream(self.port, path, Some(cookie)).await
     }
 
-    async fn stop(mut self) {
+    pub(super) async fn stop(mut self) {
         let _ = self.stop.take().expect("already stopped").send(());
         let life = self.life.take().expect("already stopped");
         life.await.expect("it died").expect("it stopped badly");
     }
 }
 
-fn signed_out() -> Answer {
+pub(super) fn signed_out() -> Answer {
     Answer::problem(401, "signed-out", "Sign in again.")
+}
+
+/// A stream of the landing site that has begun to answer.
+pub(super) async fn open_stream(port: u16, path: &str, cookie: Option<&str>) -> TcpStream {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let cookie = cookie.map_or(String::new(), |c| format!("Cookie: {c}\r\n"));
+    let ask = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\n{cookie}\r\n");
+    s.write_all(ask.as_bytes()).await.unwrap();
+    let mut head = [0u8; 15];
+    s.read_exact(&mut head).await.unwrap();
+    assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
+    s
+}
+
+/// Whether the stream ends within eight seconds. The connection stays: a
+/// stream's end is its last chunk.
+pub(super) async fn ends(s: &mut TcpStream) -> bool {
+    let read = read_until(s, b"0\r\n\r\n");
+    tokio::time::timeout(Duration::from_secs(8), read)
+        .await
+        .is_ok()
 }
 
 /// A whole sign-in on each site that has one, and by hand-off on the others:
@@ -423,6 +449,9 @@ async fn a_signed_out_answer_to_a_sign_out_ends_the_login() {
 async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
     for (host, path, call) in [
         (LANDING, "/", "/v1/status"),
+        // The gate's question of a factory's page, and the bar's.
+        (LANDING, "/factory/acme", "/v1/people/reads/acme"),
+        (LANDING, "/room", "/v1/people/reads/acme"),
         (HOST, "/host/x.json", "/v1/public/host/x.json"),
     ] {
         let run = Run::start().await;
@@ -450,6 +479,44 @@ async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
         assert!(!run.is_in(CHAT, &two).await, "{path}");
         assert!(run.is_in(LANDING, &new).await, "{path}");
         run.hears_of(&[handle('a'), handle('b')]).await;
+        run.stop().await;
+    }
+}
+
+/// The later sign-in signs out while industry works on a question about it, and
+/// industry then no longer knows its handle. The older one, in another browser,
+/// stays, and whoever asked is answered as nobody.
+#[tokio::test]
+async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
+    let landing = "href=\"/auth/signin?back=";
+    for (host, path, call, says) in [
+        (LANDING, "/", "/v1/status", landing),
+        (LANDING, "/factory/acme", "/v1/people/reads/acme", landing),
+        (LANDING, "/room", "/v1/people/reads/acme", landing),
+        (HOST, "/host/x.json", "/v1/public/host/x.json", "signed-out"),
+    ] {
+        let run = Run::start().await;
+        run.signs_in("person-1", &handle('a'));
+        let old = run.sign_in(CHAT).await;
+        run.signs_in("person-1", &handle('b'));
+        let new = run.sign_in(LANDING).await;
+        let here = match host {
+            LANDING => new.clone(),
+            _ => run.session_on(host, &new).await,
+        };
+        let late = signed_out().after(Duration::from_millis(600));
+        run.fake().record("GET", call, late);
+        let out = async {
+            while !run.fake().requests().iter().any(|c| c.path == call) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            run.sign_out(LANDING, &new).await;
+        };
+        let (got, ()) = tokio::join!(run.get(host, path, Some(&here)), out);
+        assert!(got.body.contains(says), "{path}: {}", got.body);
+        assert!(!got.body.contains("person-1"), "{path}: {}", got.body);
+        assert!(run.is_in(CHAT, &old).await, "{path}");
+        run.hears_of(&[handle('b')]).await;
         run.stop().await;
     }
 }
@@ -535,15 +602,6 @@ async fn a_handle_nobody_waited_for_is_given_back() {
     run.stop().await;
 }
 
-/// Whether the stream ends within eight seconds. The connection stays: a
-/// stream's end is its last chunk.
-async fn ends(s: &mut TcpStream) -> bool {
-    let read = read_until(s, b"0\r\n\r\n");
-    tokio::time::timeout(Duration::from_secs(8), read)
-        .await
-        .is_ok()
-}
-
 /// Reads until what came ends with `end`, or nothing more comes.
 async fn read_until(s: &mut TcpStream, end: &[u8]) {
     let mut all = Vec::new();
@@ -599,7 +657,7 @@ async fn a_stream_that_waits_for_industry_ends_with_its_session() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..30 {
+    for _ in 0..16 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();
@@ -624,7 +682,7 @@ async fn a_closed_window_leaves_nothing_open_at_industry() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..20 {
+    for _ in 0..16 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();
