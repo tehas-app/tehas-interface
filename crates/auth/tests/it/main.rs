@@ -3,6 +3,7 @@
 //! clock, and the server that picks the site and asks the gate first, as
 //! industry's door does.
 
+mod another_website;
 mod auth;
 mod door;
 mod endings;

@@ -333,6 +333,31 @@ async fn a_refused_code_and_a_lost_answer_sign_nobody_in() {
     run.stop().await;
 }
 
+/// Led to the sign-in by another website, a person gets the page with the
+/// button, and industry is asked for nothing until it is pressed.
+#[tokio::test]
+async fn a_sign_in_that_another_website_starts_waits_for_a_press() {
+    let run = Run::start().await;
+    let path = "/auth/signin?back=%2Ffactory%2Facme";
+    for host in [LANDING, CHAT] {
+        let before = run.asked("/v1/people/link").len();
+        let with = [("sec-fetch-site", "cross-site")];
+        let got = ask(run.port, host, "GET", path, &with).await;
+        assert_eq!(got.status, 200, "{host}: {}", got.body);
+        assert!(!got.sets_cookie(NONCE), "{host}");
+        let button = format!("href=\"{path}\"");
+        assert!(got.body.contains(&button), "{host}: {}", got.body);
+        assert_eq!(run.asked("/v1/people/link").len(), before, "{host}");
+
+        let with = [("sec-fetch-site", "same-origin")];
+        let got = ask(run.port, host, "GET", path, &with).await;
+        assert_eq!(got.status, 303, "{host}: {}", got.body);
+        assert_eq!(got.header("location"), Some(people::LINK));
+        assert_eq!(run.asked("/v1/people/link").len(), before + 1, "{host}");
+    }
+    run.stop().await;
+}
+
 /// With industry gone nobody signs in, and is told so in a page. What needs
 /// nobody signed in still draws, and whoever is signed in may still sign out.
 #[tokio::test]

@@ -503,8 +503,11 @@ reads anything for the page:
 - No answer of a page that follows the repository tells who is not signed in a
   private factory from an unknown name, by its status, its words or its headers.
   A host name may tell it.
-- For a name industry knows no repository of, 27 answers `unsure`, to anybody.
-  The program then reads `known` (5) for a signed-in person. A name in its
+- For nobody signed in, 27 answers `yes` for a public repository and `no` for
+  everything else: a private one, a name industry knows no repository of, and a
+  repository it could not find out about. For a signed-in person it answers
+  `unsure` where industry knows no repository or could not find out, and the
+  program then reads `known` (5). A name in its
   `factories` and not in its `repos` is a factory whose repository is not known
   just now: that is in doubt, as any `unsure`, so the page is the 502 and an open
   stream ends. Only for a name in neither does the page itself answer: 404 for
