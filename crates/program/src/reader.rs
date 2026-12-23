@@ -20,7 +20,7 @@ use tehas_interface_inside::Call;
 use tehas_interface_server::Refusal;
 
 use crate::serve::State;
-use crate::sessions::Industry;
+use crate::sessions;
 use crate::web;
 
 /// How long a page waits to find out which factories its bar may name, for
@@ -50,8 +50,7 @@ pub(crate) enum May {
 /// it answers for a name that is no factory. When the provider no longer takes
 /// the person's credential, their login has ended by the time this returns.
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
-    let industry = Industry::over(&state.inside);
-    let reads = industry.may_read(session.map(|s| &s.person), factory).await;
+    let reads = sessions::may_read(&state.inside, session.map(|s| &s.person), factory).await;
     match (reads, session) {
         (Reads::Yes, _) => May::Read,
         (Reads::SignedOut, Some(session)) => {
@@ -82,16 +81,12 @@ pub(crate) async fn readable(
     already: Option<&str>,
 ) -> BTreeSet<String> {
     let until = tokio::time::Instant::now() + BAR_LIMIT;
-    let industry = Industry::over(&state.inside);
-    let asks = state.factories.iter().map(|factory| {
-        let industry = &industry;
-        async move {
-            if already == Some(factory.as_str()) {
-                return (factory, Some(Reads::Yes));
-            }
-            let asked = industry.may_read(Some(&session.person), factory);
-            (factory, tokio::time::timeout_at(until, asked).await.ok())
+    let asks = state.factories.iter().map(|factory| async move {
+        if already == Some(factory.as_str()) {
+            return (factory, Some(Reads::Yes));
         }
+        let asked = sessions::may_read(&state.inside, Some(&session.person), factory);
+        (factory, tokio::time::timeout_at(until, asked).await.ok())
     });
     let answers = join_all(asks).await;
     let is = |wanted: Reads| move |(_, reads): &&(&String, Option<Reads>)| *reads == Some(wanted);

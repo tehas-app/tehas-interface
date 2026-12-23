@@ -59,24 +59,17 @@ impl Industry {
             web_host: web_host.to_owned(),
         }
     }
+}
 
-    /// The industry that `inside` calls.
-    pub(crate) fn over(inside: &Arc<Inside>) -> Industry {
-        Industry {
-            inside: Arc::clone(inside),
-        }
-    }
-
-    /// Call 27: whether `person`, or anybody where it is `None`, may read the
-    /// repository of `factory`.
-    pub(crate) async fn may_read(&self, person: Option<&Person>, factory: &str) -> Reads {
-        let call = person.map_or_else(Call::none, call_for);
-        match self.inside.reads(factory, &call).await {
-            Answered::Yes => Reads::Yes,
-            Answered::No => Reads::No,
-            Answered::Unsure => Reads::Unsure,
-            Answered::SignedOut => Reads::SignedOut,
-        }
+/// Call 27 over `inside`: whether `person`, or anybody where it is `None`, may
+/// read the repository of `factory`.
+pub(crate) async fn may_read(inside: &Inside, person: Option<&Person>, factory: &str) -> Reads {
+    let call = person.map_or_else(Call::none, call_for);
+    match inside.reads(factory, &call).await {
+        Answered::Yes => Reads::Yes,
+        Answered::No => Reads::No,
+        Answered::Unsure => Reads::Unsure,
+        Answered::SignedOut => Reads::SignedOut,
     }
 }
 
@@ -129,7 +122,7 @@ impl Exchange for Industry {
 
 impl Readers for Industry {
     async fn reads(&self, person: &Person, factory: &str) -> Reads {
-        self.may_read(Some(person), factory).await
+        may_read(&self.inside, Some(person), factory).await
     }
 }
 

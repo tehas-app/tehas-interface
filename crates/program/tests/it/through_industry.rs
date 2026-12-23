@@ -242,19 +242,10 @@ pub(super) async fn open_stream(port: u16, path: &str, cookie: Option<&str>) -> 
     s
 }
 
-/// Whether the stream ends within eight seconds.
+/// Whether the stream ends within eight seconds. The connection stays: a
+/// stream's end is its last chunk.
 pub(super) async fn ends(s: &mut TcpStream) -> bool {
-    let mut all = Vec::new();
-    let read = async {
-        // The connection stays: a stream's end is its last chunk.
-        while !all.ends_with(b"0\r\n\r\n") {
-            let mut some = [0u8; 4096];
-            match s.read(&mut some).await {
-                Ok(n) if n > 0 => all.extend_from_slice(&some[..n]),
-                _ => return,
-            }
-        }
-    };
+    let read = read_until(s, b"0\r\n\r\n");
     tokio::time::timeout(Duration::from_secs(8), read)
         .await
         .is_ok()
@@ -472,15 +463,6 @@ async fn a_handle_nobody_waited_for_is_given_back() {
     drop(browser);
     run.hears_of(&[handle('a')]).await;
     run.stop().await;
-}
-
-/// Whether the stream ends within eight seconds. The connection stays: a
-/// stream's end is its last chunk.
-async fn ends(s: &mut TcpStream) -> bool {
-    let read = read_until(s, b"0\r\n\r\n");
-    tokio::time::timeout(Duration::from_secs(8), read)
-        .await
-        .is_ok()
 }
 
 /// Reads until what came ends with `end`, or nothing more comes.
