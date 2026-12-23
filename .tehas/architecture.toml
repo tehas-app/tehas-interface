@@ -109,7 +109,7 @@ why = "72 at the B1 sync from v2.1.0-beta.6, below the 81 the copy measured and 
 id = "rs-escape"
 rule = "R12"
 what = "no lint is switched off in Rust: clippy runs with -D warnings and nothing escapes it"
-pattern = "#!?\\[allow\\("
+pattern = '#!?\[(cfg_attr\(.*allow\(|allow\()'
 comment = "//"
 files = ["crates/**/*.rs"]
 max = 1
@@ -283,7 +283,7 @@ why = "8 at the copy, measured here, all in ticket_parts.rs, equal to industry's
 [[check]]
 id = "github-rest-paths"
 rule = "R1"
-what = "GitHub's REST paths, its /graphql and its API hosts are written only in the GitHub adapter (github-client), but for the gateway adapter's two forwarded routes in their one named place (crates/gateway/src/adapter/paths.rs)"
+what = "GitHub's REST paths, its /graphql and its API hosts are written only in the gateway adapter's one named place for its own GitHub paths (crates/gateway/src/adapter/app.rs), but for the lines this check counts by name"
 pattern = '"(\{\})?/?repos/|format!\("(\{\})?/?repos/|"(\{\})?/(app|user|users|search|graphql|app-manifests|login/oauth)\b|\bapi\.github\.com|uploads\.github\.com|codeload\.github\.com'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
 comment = "//"
@@ -626,7 +626,7 @@ why = "0 at the copy, measured here, equal to industry's 0 for the same files. T
 [[check]]
 id = "labels-tsv"
 rule = "R1"
-what = "tehas's labels.tsv is read only by industry's adapter's words table (github-client ports/words.rs), and fetched only by xtask's vendoring"
+what = "tehas's labels.tsv is read only by the labels pass of provision (crates/provision/src/releases.rs), and fetched only by xtask's vendoring"
 pattern = 'labels\.tsv'
 files = ["crates/model/src/**/*.rs", "crates/pages/src/**/*.rs", "crates/site/src/**/*.rs"]
 comment = "//"
