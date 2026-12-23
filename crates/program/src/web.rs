@@ -479,10 +479,10 @@ async fn factory_live(
 /// asked for at the same looks, and an answer that does not come within the
 /// limit of its call is none: industry is asked twice at the most, ten seconds
 /// each. So the stream ends 25 seconds at the most after industry stops saying
-/// yes. It is up to 35 when that happens while the stream begins, since three
-/// reads stand between the gate's question and the beginning and the first look
-/// is five seconds after it, or while a slow yes is under way. Industry itself
-/// may say yes from what it kept, for up to five minutes.
+/// yes, or 30 when a slow yes was under way. When that happens while the stream
+/// begins it is up to 65: ten for the gate's yes, 30 for the three reads behind
+/// it, five to the first look, and 20 for what that asks. Industry itself may
+/// say yes from what it kept, for up to five minutes.
 async fn live_task(
     state: Arc<State>,
     factory: Option<String>,

@@ -85,8 +85,9 @@ crates' interface changes.
   the page of an annex's view answers for any other as for a factory that does
   not exist.
 - The program asks industry each time and keeps no answer. An open live stream
-  of a factory ends within seconds once industry no longer says yes, and within
-  35 seconds when industry answers slowly or not at all.
+  of a factory ends within seconds once industry no longer says yes. When
+  industry answers slowly or not at all it ends within 30 seconds, or within 65
+  when that happens while the stream begins.
 - In tehas-interface-inside a read ends after ten seconds without its whole
   answer, as an industry that is not answering. A stream has that limit until it
   begins. The public family has none.
