@@ -21,7 +21,7 @@ use crate::answers::{
 };
 use crate::auth;
 use crate::sessions::Session;
-use crate::{Asked, Auth, Exchange, Given, Person, Seat, Secret, Told};
+use crate::{Auth, Exchange, Given, Person, Seat, Secret, Told};
 
 /// Which of our sites a request is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -359,18 +359,12 @@ impl<E: Exchange> SignIn<E> {
         (self.given.log)(step);
     }
 
-    /// What has been signed in by now. To note before a call to industry goes
-    /// out, for [`SignIn::end_login`].
-    pub fn asked(&self) -> Asked {
-        self.auth().asked()
-    }
-
-    /// Ends the sessions of `login` on every site, and tells industry of each
-    /// handle they had: the provider no longer takes the person's credential.
-    /// `asked` is from before the call that was answered so, and a session of a
-    /// later sign-in stays.
-    pub fn end_login(self: &Arc<Self>, login: &str, asked: Asked) {
-        self.auth().end_login(login, asked);
+    /// Industry was asked with the handle of `person` and answered that the
+    /// provider no longer takes their credential: ends the sessions of their
+    /// login up to that sign-in, on every site, and tells industry of each
+    /// handle they had. A later sign-in stays.
+    pub fn end_login(self: &Arc<Self>, person: &Person) {
+        self.auth().end_login(person);
         self.tell();
     }
 
@@ -383,22 +377,21 @@ impl<E: Exchange> SignIn<E> {
 
     /// Tells industry of each handle that has no session left.
     fn tell(self: &Arc<Self>) {
-        for (person, asked) in self.auth().dropped() {
-            self.give_back(person, asked);
+        for person in self.auth().dropped() {
+            self.give_back(person);
         }
     }
 
     /// Tells industry that the person's handle is used no more, beside
-    /// whatever goes on here. A runtime that is going down tells nobody. `asked`
-    /// is from when the handle was used last.
-    fn give_back(self: &Arc<Self>, person: Person, asked: Asked) {
+    /// whatever goes on here. A runtime that is going down tells nobody.
+    fn give_back(self: &Arc<Self>, person: Person) {
         let Ok(runtime) = Handle::try_current() else {
             return;
         };
         let me = Arc::clone(self);
         runtime.spawn(async move {
             if me.given.exchange.sign_out(&person).await == Told::SignedOut {
-                me.end_login(&person.login, asked);
+                me.end_login(&person);
             }
         });
     }
@@ -539,9 +532,10 @@ impl<E: Exchange> SignIn<E> {
         let (me, site) = (Arc::clone(self), here.to_owned());
         let trade = tokio::spawn(async move {
             let person = me.given.exchange.person(&site, &code).await?;
+            let person = Some(me.auth().counted(person));
             Ok::<_, String>(Fresh {
                 sign_in: me,
-                person: Some(person),
+                person,
             })
         });
         let fresh = trade
@@ -658,7 +652,7 @@ impl<E: Exchange> Fresh<E> {
 impl<E: Exchange> Drop for Fresh<E> {
     fn drop(&mut self) {
         if let Some(person) = self.person.take() {
-            self.sign_in.give_back(person, self.sign_in.asked());
+            self.sign_in.give_back(person);
         }
     }
 }

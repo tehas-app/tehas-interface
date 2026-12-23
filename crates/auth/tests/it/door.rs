@@ -226,7 +226,7 @@ async fn to_ask_whether_a_session_is_live_is_no_use_of_it() {
     assert!(s.signed_in(&cookie).await.unwrap().is_some());
     rig.pass_time(IDLE);
     assert!(s.live(&session));
-    rig.sign_in.end_login("jules", rig.sign_in.asked());
+    rig.sign_in.end_login(&session.person);
     assert!(!s.live(&session), "a session that was ended");
 }
 

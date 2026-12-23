@@ -239,19 +239,18 @@ a new setting); industry keeping a TCP listener of its own (a port).
 
 - Errors are RFC 9457 problems, the one shape industry uses (#2093).
   - 401 with a type whose last part, after `/` or `:`, is `signed-out`: the
-    provider no longer takes the person's credential. The program ends **every** session of that login on
-    every site, as industry's `end_login` does today (`web.rs` lines 2985,
-    4479, 5362 and 5815), and industry drops the handle. 27 and 29 answer
-    this for a handle industry does not know, too. On 28 it does the same. For
-    a handle industry does not know 28 answers 204.
-    The answer speaks of the credential as it was when the call went out. So it
-    ends the sessions of that login whose sign-in came before the call, and none
-    after. The program counts the sign-ins and goes by the count, not by a clock:
-    it notes the count before each call. A session handed to another site is of
-    the sign-in it came from, and so is a hand-off under way. For 28 the count is
-    from the moment the handle lost its last session. When a new sign-in in the
-    same browser is what ended that session, it is not counted in. When an
-    answer `signed-out` ended it, the count is the one of that answer's call.
+    provider no longer takes the person's credential. The program ends the
+    sessions of that login on every site, up to the sign-in it asked about, as
+    industry's `end_login` does today (`web.rs` lines 2985, 4479, 5362 and
+    5815), and industry drops the handle. 27 and 29 answer this for a handle
+    industry does not know, too. On 28 it does the same. For a handle industry
+    does not know 28 answers 204. The answer speaks of the handle the call was
+    made with. The program counts the sign-ins, with no clock, and ends those
+    of that login up to and with the one of that handle, and none that came
+    after it. A page's call that names nobody counts as one with the handle of
+    whoever opened the page. Of two handles of one login the later one lives
+    until a call of its own is answered so. A session handed to another site is
+    of the sign-in it came from, and so is a hand-off.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
@@ -332,8 +331,23 @@ session of each.
   sessions past their time every minute. It sends 28 too for a handle that got
   no session, because the program refused the person or the browser had gone.
   Nobody waits for the answer. Only `signed-out` changes anything here: it ends
-  the login's sessions of before (2.6), and not one signed in since. A 28 that is lost is not sent again, and a program that stops
+  the login's sessions up to the sign-in of that handle (2.6), and no later one. A 28 that is lost is not sent again, and a program that stops
   sends none.
+- So a later sign-in can live on a credential that the provider no longer
+  takes. It does so for 24 hours after the sign-in at the most (`SESSION_MAX`),
+  or until the end that 26 named, when that is earlier. The program holds both
+  by its own clock and asks nobody for them, so they hold too when industry is
+  never asked or never answers. An open stream ends at its next check, five
+  seconds later at the most. Before that such a sign-in ends when a call with
+  its handle, or with one of a later sign-in of that login, is answered
+  `signed-out`, or after 12 hours without a request.
+- The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
+  Where a stream asks 27 at each of its checks, that is every five seconds, and
+  industry may answer for five minutes from what it kept (3.3): so about five
+  minutes there. No page of the program makes such a call yet. The landing
+  page, the room, a factory's page, the page of an annex's view, their numbers
+  and their live streams read nothing for a person, and 32 carries no handle.
+  Whoever uses these alone is signed in for the whole time.
 - So industry ends by itself a handle that nobody gives back: that of a 26 whose
   answer was lost, of a 28 that was lost, and of a program that stopped. No
   session of the program's lives longer than 24 hours after its 26.

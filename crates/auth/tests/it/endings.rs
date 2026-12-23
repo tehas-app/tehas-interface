@@ -68,6 +68,12 @@ async fn a_hand_off_ends_with_the_sign_out() {
     }
 }
 
+/// The person of a session, as the program has them for a call to industry.
+fn who(s: &Rig, landing: &str) -> Person {
+    let person = s.sign_in.auth().person(Some(landing), s.now());
+    person.expect("nobody is signed in")
+}
+
 /// So does the end of a login, however its case is written.
 #[tokio::test]
 async fn a_hand_off_ends_with_the_login() {
@@ -76,7 +82,9 @@ async fn a_hand_off_ends_with_the_login() {
         let (landing, mate) = (s.landing("jules"), s.landing_as("mate", "h-2"));
         let (take, nonce) = handed(&s, host, &landing).await;
         let theirs = handed(&s, host, &mate).await;
-        s.sign_in.end_login("Jules", s.sign_in.asked());
+        let mut asked = who(&s, &landing);
+        asked.login = "Jules".to_owned();
+        s.sign_in.end_login(&asked);
         assert!(!is_in(&s, "industry", &landing).await);
         // Signed in again, the person's old hand-off stays dead.
         s.landing_as("jules", "h-3");
@@ -385,25 +393,25 @@ async fn a_new_sign_in_ends_the_one_the_browser_brought() {
 /// How the clock may stand between two things: still, on, or back.
 const CLOCKS: [i64; 3] = [0, 5, -3600];
 
-/// A `signed-out` ends what was signed in before the question went out, on each
-/// site, and nothing of a sign-in after it, whatever the clock did meanwhile.
+/// A `signed-out` ends the sign-ins of the login up to the one it was said of,
+/// on each site, and no later one, whatever the clock did meanwhile.
 /// A hand-off belongs to the sign-in it came from, whenever it is taken.
 #[tokio::test]
-async fn an_answer_ends_no_sign_in_that_came_after_the_question() {
+async fn an_answer_ends_no_later_sign_in_than_the_one_it_is_about() {
     for clock in CLOCKS {
         let s = rig();
         let (old, mate) = (s.landing_as("jules", "h-1"), s.landing_as("mate", "h-2"));
         let chat = session_on(&s, "chat", &old).await;
         let early = handed(&s, "chat", &old).await;
         let late = handed(&s, HOST, &old).await;
-        let asked = s.sign_in.asked();
+        let asked = who(&s, &old);
         s.pass_time(clock);
         let taken = s.get(HOST, &late.0, Some(&late.1)).await.cookie(COOKIE);
         assert!(is_in(&s, HOST, &taken).await);
         let new = s.landing_as("jules", "h-3");
         let new_chat = session_on(&s, "chat", &new).await;
         let new_handed = handed(&s, HOST, &new).await;
-        s.sign_in.end_login("Jules", asked);
+        s.sign_in.end_login(&asked);
         for (host, cookie) in [("industry", &old), ("chat", &chat), (HOST, &taken)] {
             assert!(!is_in(&s, host, cookie).await, "{clock} {host}");
         }
@@ -418,7 +426,7 @@ async fn an_answer_ends_no_sign_in_that_came_after_the_question() {
 }
 
 /// Signing in again, when industry answers `signed-out` for the old handle: the
-/// new session lives, and another browser's older one ends.
+/// new session lives, and another browser's yet older one ends.
 #[tokio::test]
 async fn a_new_sign_in_outlives_what_is_said_of_the_old_handle() {
     for clock in CLOCKS {
@@ -427,7 +435,7 @@ async fn a_new_sign_in_outlives_what_is_said_of_the_old_handle() {
             ..Provider::default()
         };
         let s = Rig::with("http", "tehas", provider, None);
-        let (old, other) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
+        let (other, old) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
         let (state, nonce) = s.start_sign_in("industry").await;
         s.pass_time(clock);
         let path = format!("/auth/callback?code=good&state={state}");
@@ -436,15 +444,89 @@ async fn a_new_sign_in_outlives_what_is_said_of_the_old_handle() {
         let got = s.get("industry", &path, Some(&cookies)).await;
         assert_eq!(got.status, 303, "{clock}: {}", got.body);
         let new = got.cookie(COOKIE);
-        assert_eq!(s.told().await, ["h-1", "h-2"], "{clock}");
+        assert_eq!(s.told().await, ["h-2", "h-1"], "{clock}");
         assert!(is_in(&s, "industry", &new).await, "{clock}");
         assert!(!is_in(&s, "industry", &old).await, "{clock}");
         assert!(!is_in(&s, "industry", &other).await, "{clock}");
         // A sign-out at last ends its own, and the answer nothing later.
         sign_out(&s, "industry", &new).await;
         let next = s.landing_as("jules", "h-9");
-        assert_eq!(s.told().await, ["h-1", "h-2", HANDLE], "{clock}");
+        assert_eq!(s.told().await, ["h-2", "h-1", HANDLE], "{clock}");
         assert!(is_in(&s, "industry", &next).await, "{clock}");
+    }
+}
+
+/// Two browsers of one login, a new sign-in in one and an old one in the other.
+/// What is said of the old handle, hours later, is not said of the new one: by
+/// 28 when the old session runs out, and by 27 when somebody comes back with it.
+#[tokio::test]
+async fn an_old_handle_s_end_in_one_browser_is_not_the_other_s() {
+    use tehas_interface_server::Sessions;
+    let provider = Provider {
+        gone: true,
+        ..Provider::default()
+    };
+    let s = Rig::with("http", "tehas", provider, None);
+    let old = s.landing_as("jules", "h-1");
+    s.pass_time(3600);
+    let new = s.landing_as("jules", "h-2");
+    s.pass_time(IDLE - 1800);
+    assert!(is_in(&s, "industry", &new).await);
+    s.sign_in.sweep();
+    assert_eq!(s.told().await, ["h-1"]);
+    assert!(!is_in(&s, "industry", &old).await);
+    assert!(is_in(&s, "industry", &new).await);
+
+    let s = rig();
+    let reads = Arc::new(std::sync::Mutex::new(Reads::SignedOut));
+    let on = crate::door::sessions(&s, &reads);
+    let old = s.landing_as("jules", "h-1");
+    s.pass_time(3600);
+    let new = s.landing_as("jules", "h-2");
+    s.pass_time(3600);
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("cookie", old.parse().unwrap());
+    let session = on.signed_in(&headers).await.unwrap().unwrap();
+    assert!(on.reads(&session, crate::FACTORY).await.is_err());
+    assert_eq!(s.told().await, ["h-1"]);
+    assert!(!is_in(&s, "industry", &old).await);
+    assert!(is_in(&s, "industry", &new).await);
+}
+
+/// What is said of the newest handle is said of all: by 28 at its sign-out, by
+/// 27, and by the 28 of a sign-in that got no session.
+#[tokio::test]
+async fn the_newest_handle_s_end_is_the_end_of_all() {
+    use tehas_interface_server::Sessions;
+    for by in ["28", "27", "no session"] {
+        let provider = Provider {
+            gone: by != "27",
+            ends_at: (by == "no session").then_some(0),
+            ..Provider::default()
+        };
+        let s = Rig::with("http", "tehas", provider, None);
+        let mate = s.landing_as("mate", "h-0");
+        let all = ["h-1", "h-2", "h-3"].map(|h| s.landing_as("jules", h));
+        match by {
+            "28" => sign_out(&s, "industry", &all[2]).await,
+            "27" => {
+                let reads = Arc::new(std::sync::Mutex::new(Reads::SignedOut));
+                let on = crate::door::sessions(&s, &reads);
+                let mut headers = axum::http::HeaderMap::new();
+                headers.insert("cookie", all[2].parse().unwrap());
+                let session = on.signed_in(&headers).await.unwrap().unwrap();
+                assert!(on.reads(&session, crate::FACTORY).await.is_err());
+            }
+            _ => assert_eq!(s.sign_in_on("industry", "good").await.status, 400),
+        }
+        let mut told = s.told().await;
+        told.retain(|h| h != HANDLE);
+        told.sort();
+        assert_eq!(told, ["h-1", "h-2", "h-3"], "{by}");
+        for cookie in &all {
+            assert!(!is_in(&s, "industry", cookie).await, "{by}");
+        }
+        assert!(is_in(&s, "industry", &mate).await, "{by}");
     }
 }
 
@@ -492,8 +574,8 @@ impl Readers for Slow {
     }
 }
 
-/// A slow answer about who may read ends the session that asked, and not one
-/// that was signed in while it was out.
+/// A slow answer about who may read ends the sign-in it was asked for, and not
+/// one that came while it was out.
 #[tokio::test]
 async fn a_slow_answer_about_a_reader_ends_what_was_there_when_it_was_asked() {
     use tehas_interface_server::Sessions;
@@ -526,6 +608,38 @@ async fn a_slow_answer_about_a_reader_ends_what_was_there_when_it_was_asked() {
         assert!(!is_in(&s, "industry", &old).await, "{admin}");
         assert!(is_in(&s, "industry", &new).await, "{admin}");
     }
+}
+
+/// Industry was asked who may read and never answers: the session is used all
+/// the time and is over at its last hour all the same, on every site.
+#[tokio::test]
+async fn a_question_nobody_answers_makes_no_session_longer() {
+    use tehas_interface_server::Sessions;
+    let s = rig();
+    let given = crate::door::given(s.origin("industry"));
+    let never = Slow(Arc::new(Semaphore::new(0)));
+    let site = tehas_interface_auth::Site::Industry;
+    let on = SiteSessions::new(Arc::clone(&s.sign_in), site, never, &given).unwrap();
+    let landing = s.landing("jules");
+    let chat = session_on(&s, "chat", &landing).await;
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("cookie", landing.parse().unwrap());
+    let session = on.signed_in(&headers).await.unwrap().unwrap();
+    let goes_on = async {
+        for _ in 0..24 {
+            s.pass_time(SESSION_MAX / 24);
+            assert!(is_in(&s, "chat", &chat).await && on.live(&session));
+        }
+        s.pass_time(1);
+        assert!(!on.live(&session));
+        assert!(!is_in(&s, "industry", &landing).await && !is_in(&s, "chat", &chat).await);
+    };
+    tokio::select! {
+        biased;
+        _ = on.reads(&session, crate::FACTORY) => panic!("it was answered"),
+        () = goes_on => {}
+    }
+    assert_eq!(s.told().await, [HANDLE]);
 }
 
 /// The browser keeps the session's cookie as long as the session can live.
@@ -573,7 +687,7 @@ async fn industry_hears_of_each_handle_of_a_login_that_ends() {
     let s = rig();
     let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("Jules", "h-2"));
     let mate = s.landing_as("mate", "h-3");
-    s.sign_in.end_login("jules", s.sign_in.asked());
+    s.sign_in.end_login(&who(&s, &two));
     let mut told = s.told().await;
     told.sort();
     assert_eq!(told, ["h-1", "h-2"]);
@@ -593,9 +707,9 @@ async fn a_sign_out_may_learn_that_the_login_is_over() {
     let s = Rig::with("http", "tehas", provider, None);
     let (one, two) = (s.landing_as("jules", "h-1"), s.landing_as("jules", "h-2"));
     let mate = s.landing_as("mate", "h-3");
-    sign_out(&s, "industry", &one).await;
-    assert_eq!(s.told().await, ["h-1", "h-2"]);
-    assert!(!is_in(&s, "industry", &two).await);
+    sign_out(&s, "industry", &two).await;
+    assert_eq!(s.told().await, ["h-2", "h-1"]);
+    assert!(!is_in(&s, "industry", &one).await);
     assert!(is_in(&s, "industry", &mate).await);
 }
 

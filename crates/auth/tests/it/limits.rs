@@ -69,7 +69,7 @@ fn the_end_of_a_login_ends_its_frames_and_their_codes() {
     let (jules, mate) = (jules.unwrap(), mate.unwrap());
     let (hers, his) = (code("jules"), code("mate"));
     assert!(alive(&jules) && alive(&mate));
-    auth.end_login("Jules", auth.asked());
+    auth.end_login(&Person::new("Jules".into(), Secret::new(HANDLE), None));
     assert!(!alive(&jules));
     assert_eq!(take(&hers), None);
     assert!(alive(&mate));
@@ -116,7 +116,7 @@ async fn an_answer_without_a_login_opens_no_session() {
     assert_eq!(page.body, "a-mate");
 }
 
-/// A frame of a sign-in that came after the question stays, and so does a code
+/// A frame of a later sign-in than the one asked about stays, and so does a code
 /// for one.
 #[test]
 fn a_frame_of_a_later_sign_in_outlives_the_answer() {
@@ -124,15 +124,17 @@ fn a_frame_of_a_later_sign_in_outlives_the_answer() {
     let auth = s.sign_in.auth();
     let code = |handle: &str| {
         let person = Person::new("jules".into(), Secret::new(handle), None);
-        auth.session_for(person.clone(), s.now()).unwrap();
+        let id = auth.session_for(person, s.now()).unwrap();
+        let cookie = format!("{COOKIE}={id}");
+        let person = auth.person(Some(&cookie), s.now()).unwrap();
         let made = auth.frame_code(Seat::Obeya, &person, &challenge(VERIFIER), s.now());
-        made.unwrap()
+        (made.unwrap(), person)
     };
     let take = |code: &str| auth.frame_take(Seat::Obeya, code, VERIFIER, s.now());
-    let (old, old_code) = (take(&code("h-1")).unwrap(), code("h-2"));
-    let asked = auth.asked();
-    let (new, new_code) = (take(&code("h-3")).unwrap(), code("h-4"));
-    auth.end_login("jules", asked);
+    let old = take(&code("h-1").0).unwrap();
+    let (old_code, asked) = code("h-2");
+    let (new, new_code) = (take(&code("h-3").0).unwrap(), code("h-4").0);
+    auth.end_login(&asked);
     assert!(!auth.frame_alive(Seat::Obeya, &old, s.now()));
     assert_eq!(take(&old_code), None);
     assert!(auth.frame_alive(Seat::Obeya, &new, s.now()));
