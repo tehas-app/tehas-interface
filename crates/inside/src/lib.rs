@@ -5,11 +5,12 @@
 //! design's 2.6: what passes to the page as a problem, what ends every
 //! session, and what is the quiet of an industry that is not answering.
 //!
-//! Here are the reads, 1 to 17 (7 is unused), with the annexes, 30, and
-//! the byte-for-byte public family, 32. The writes, the people's calls and
-//! the door's, 18 to 29 and 31, are the rest of N2b (ticket #106).
+//! Here are the reads, 1 to 17 (7 is unused), the people's calls, 25 to
+//! 29, the annexes, 30, and the byte-for-byte public family, 32. The writes
+//! and the door's, 18 to 24 and 31, are the rest of N2b (ticket #106).
 //!
-//! The client holds no clock: the waiting on a call, as on a stream, is
+//! The client holds no clock, but for the people's calls, which each have a
+//! time limit of their own: the waiting on a call, as on a stream, is
 //! the caller's — the program holds the request to the caps and the
 //! arrival time of the design's 2.2, and the fake's tests wrap their own
 //! timeout around a call that must be answered or not.
@@ -27,6 +28,7 @@ mod client;
 mod connect;
 mod error;
 mod live;
+mod people;
 mod public;
 
 /// The error a streamed body may report: the house's box, the one hyper
@@ -84,4 +86,5 @@ pub use crate::client::{Inside, Start, UsageRead};
 pub use crate::connect::UiConnector;
 pub use crate::error::{Error, is_signed_out};
 pub use crate::live::{Event, Events, Live};
+pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::public::{PublicBody, PublicRequest, PublicResponse};

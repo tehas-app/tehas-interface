@@ -99,16 +99,29 @@ fn kind_of(problem_type: &str) -> &str {
 /// problem of the kind `signed-out` (the design's 2.6). The one rule for it,
 /// for the client's own calls and for the family it passes on.
 pub fn is_signed_out(status: StatusCode, content_type: Option<&HeaderValue>, body: &[u8]) -> bool {
-    let problem = content_type
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/problem+json"));
     status == StatusCode::UNAUTHORIZED
-        && problem
+        && is_problem(content_type)
         && serde_json::from_slice::<serde_json::Value>(body)
             .ok()
             .and_then(|v| Some(kind_of(v.get("type")?.as_str()?) == "signed-out"))
             .unwrap_or(false)
+}
+
+/// Whether an answer is a JSON problem, by its content type.
+fn is_problem(content_type: Option<&HeaderValue>) -> bool {
+    content_type
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/problem+json"))
+}
+
+/// The title of an answer that is a JSON problem, as it was written.
+pub(crate) fn problem_title(content_type: Option<&HeaderValue>, body: &[u8]) -> Option<String> {
+    let problem: serde_json::Value = is_problem(content_type)
+        .then(|| serde_json::from_slice(body).ok())
+        .flatten()?;
+    let title = problem.get("title")?.as_str()?;
+    (!title.trim().is_empty()).then(|| title.to_owned())
 }
 
 /// The error a not-ok answer gives, from its status and body: the problem

@@ -2,7 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
-Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -195,11 +195,11 @@ window as well.
 | 22 | `POST f/{f}/waits` | P, W | a wait pressed | new |
 | 23 | `POST f/{f}/queue` | P, W | a move by a person | new |
 | 24 | `POST f/{f}/control` | P, W | control taken | new |
-| 25 | `POST people/link` | | sign-in: the provider's address | new |
-| 26 | `POST people/exchange` | | sign-in: the person, for a code | new |
-| 27 | `GET people/reads/{f}` | P | whether this person may read the repository | new |
-| 28 | `DELETE people` | P | sign-out | new |
-| 29 | `POST people/frame` | P | `/auth/frame`: a one-use code for an annex's page | new |
+| 25 | `POST people/link` `{"site","state"}` | | sign-in: the provider's address, `{"url"}`, https | new |
+| 26 | `POST people/exchange` `{"site","code"}` | | sign-in: the person, for a code, `{"login","handle"}` and no other field | new |
+| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"unsure"}` | new |
+| 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
+| 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}` | new |
 | 30 | `GET annexes` | | names, origins, served, pins | new |
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
@@ -257,7 +257,10 @@ signs everyone out, as today.
 ### 3.2 The person handle
 
 - At sign-in industry makes the person (endpoint 26). It answers the login
-  and a random handle.
+  and a random handle, 64 lower-case hex digits, as every id of its random
+  source. The program refuses an answer with any other field.
+- The program sends each of 25 to 29 once. An answer that was lost is a failed
+  sign-in. A refusal's title is a sentence for the person.
 - The program keeps the handle in the session and sends it on every call
   for the person (2.3).
 - Industry keeps the person's provider token under the handle, as

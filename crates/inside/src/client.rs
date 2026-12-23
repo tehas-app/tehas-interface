@@ -9,8 +9,8 @@
 //! being JSON, and the two streams event by event. They go for a person or
 //! for nobody ([`Call::person`]).
 //!
-//! The writes, the people's calls and the door's, 18 to 29 and 31, are not
-//! here yet, nor is the number 7, which stays unused.
+//! The people's calls, 25 to 29, are in `people`. The writes and the door's,
+//! 18 to 24 and 31, are not here yet, nor is the number 7, which stays unused.
 
 use std::path::{Path, PathBuf};
 
@@ -29,14 +29,15 @@ use tehas_interface_model::status;
 use tehas_interface_model::usage;
 
 use crate::CallBody;
-use crate::call::{self, Call};
+use crate::call::{self, Call, PersonHandle};
 use crate::connect::UiConnector;
 use crate::error::{self, Error};
 use crate::live::{Events, Live};
+use crate::people::Once;
 use crate::public::{PublicBody, PublicRequest, PublicResponse};
 
 /// `x-request-id`, "made when absent" (the design's 2.3).
-const X_REQUEST_ID: hyper::header::HeaderName =
+pub(crate) const X_REQUEST_ID: hyper::header::HeaderName =
     hyper::header::HeaderName::from_static("x-request-id");
 /// `last-event-id`, passed on so industry replays from it (the design's 2.2).
 const LAST_EVENT_ID: hyper::header::HeaderName =
@@ -72,6 +73,8 @@ pub enum Start {
 pub struct Inside {
     path: PathBuf,
     client: Client<UiConnector, CallBody>,
+    /// The way of the people's calls.
+    pub(crate) once: Once,
 }
 
 impl Inside {
@@ -82,6 +85,7 @@ impl Inside {
         let path = ui_sock.as_ref().to_path_buf();
         Inside {
             client: Client::builder(TokioExecutor::new()).build(UiConnector::new(&path)),
+            once: Once::new(&path),
             path,
         }
     }
@@ -168,21 +172,27 @@ impl Inside {
 
     /// Endpoint 9, `GET factories`: the chat's tabs.
     pub async fn factories(&self, call: &Call) -> Result<Bytes, Error> {
-        self.json("9 factories", "/v1/factories", person(call), call)
+        self.json("9 factories", "/v1/factories", person_of(call), call)
             .await
     }
 
     /// Endpoint 10, `GET f/{f}/milestones`: a factory's Milestones view.
     pub async fn milestones(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory("10 milestones", factory, "milestones", person(call), call)
-            .await
+        self.of_factory(
+            "10 milestones",
+            factory,
+            "milestones",
+            person_of(call),
+            call,
+        )
+        .await
     }
 
     /// Endpoint 11, `GET f/{f}/releases`: a factory's Releases view. A
     /// private repository's are for those who may see it, so the call names
     /// the person when there is one.
     pub async fn releases(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory("11 releases", factory, "releases", person(call), call)
+        self.of_factory("11 releases", factory, "releases", person_of(call), call)
             .await
     }
 
@@ -190,7 +200,7 @@ impl Inside {
     pub async fn ticket(&self, factory: &str, number: u64, call: &Call) -> Result<Bytes, Error> {
         const ENDPOINT: &str = "12 ticket";
         let rest = format!("ticket/{}", plain_number(ENDPOINT, number)?);
-        self.of_factory(ENDPOINT, factory, &rest, person(call), call)
+        self.of_factory(ENDPOINT, factory, &rest, person_of(call), call)
             .await
     }
 
@@ -212,7 +222,7 @@ impl Inside {
                 ENDPOINT,
                 &path,
                 last_event_id,
-                person(call),
+                person_of(call),
                 call,
                 Passes::AsWritten,
             )
@@ -232,7 +242,7 @@ impl Inside {
             Some(since) => format!("lines?since={since}"),
             None => "lines".to_owned(),
         };
-        self.of_factory("14 lines", factory, &rest, person(call), call)
+        self.of_factory("14 lines", factory, &rest, person_of(call), call)
             .await
     }
 
@@ -255,7 +265,7 @@ impl Inside {
         };
         let path = format!("/v1/f/{factory}/events{query}");
         let window = call.window.as_deref().map(|w| (X_VIEWER, w));
-        let who = person(call).into_iter().chain(window);
+        let who = person_of(call).into_iter().chain(window);
         let body = self
             .stream(ENDPOINT, &path, last_event_id, who, call, Passes::AsWritten)
             .await?;
@@ -264,13 +274,13 @@ impl Inside {
 
     /// Endpoint 16, `GET f/{f}/queue`: the queue as the chat draws it.
     pub async fn queue(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory("16 queue", factory, "queue", person(call), call)
+        self.of_factory("16 queue", factory, "queue", person_of(call), call)
             .await
     }
 
     /// Endpoint 17, `GET f/{f}/waits`: what waits for a person.
     pub async fn waits(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory("17 waits", factory, "waits", person(call), call)
+        self.of_factory("17 waits", factory, "waits", person_of(call), call)
             .await
     }
 
@@ -481,16 +491,21 @@ pub(crate) fn empty() -> CallBody {
 }
 
 /// One header of a call and its value.
-type Carried<'a> = (HeaderName, &'a str);
+pub(crate) type Carried<'a> = (HeaderName, &'a str);
 
 /// The header that names the person of `call`, when it is for one.
-fn person(call: &Call) -> Option<Carried<'_>> {
-    call.person.as_ref().map(|p| (X_PERSON, p.expose()))
+fn person_of(call: &Call) -> Option<Carried<'_>> {
+    call.person.as_ref().map(person)
+}
+
+/// The header that names `who`.
+pub(crate) fn person(who: &PersonHandle) -> Carried<'_> {
+    (X_PERSON, who.expose())
 }
 
 /// The headers `who` names. A value no header can carry stops the call, and
 /// the error does not repeat it: it may be a person's handle.
-fn carried<'a>(
+pub(crate) fn carried<'a>(
     endpoint: &'static str,
     who: impl IntoIterator<Item = Carried<'a>>,
 ) -> Result<HeaderMap, Error> {
@@ -594,7 +609,7 @@ fn plain_number(endpoint: &'static str, number: u64) -> Result<u64, Error> {
 }
 
 /// The shape of a factory's name.
-fn is_name(s: &str) -> bool {
+pub(crate) fn is_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 63
         && s.bytes()

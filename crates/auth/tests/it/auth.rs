@@ -217,7 +217,7 @@ fn nothing_is_traded_for_a_code_of_another_shape_or_a_state_not_ours() {
             1_001,
         )
         .unwrap_err();
-    assert_eq!(e, "GitHub's answer holds no code");
+    assert_eq!(e, "the sign-in's answer holds no code");
     let (state, nonce) = started(&a);
     assert!(
         a.finish("http://chat.tehas", "good", &state, Some(&nonce), 1_001)
@@ -815,4 +815,36 @@ fn ids_from_auths_made_without_with_ids_differ_and_vary_at_every_place() {
             ids.iter().map(|id| id.as_bytes()[place]).collect();
         assert!(digits.len() > 1, "place {place} is the same in every id");
     }
+}
+
+#[test]
+fn two_browsers_of_one_login_are_two_sessions() {
+    // The session is the browser's, not the login's: one browser signs out,
+    // and the other stays signed in.
+    let a = auth();
+    let one = a.open_session(jules(), 1_000).unwrap();
+    let two = a.open_session(jules(), 1_000).unwrap();
+    assert_ne!(one, two, "two browsers, two sessions");
+    a.sign_out(Some(&format!("{COOKIE}={one}")));
+    assert!(a.person(Some(&format!("{COOKIE}={one}")), 1_001).is_none());
+    let left = a.person(Some(&format!("{COOKIE}={two}")), 1_001);
+    assert_eq!(left.expect("the other browser's session").login, "jules");
+}
+
+#[test]
+fn the_end_of_a_login_ends_every_session_of_it() {
+    let a = auth();
+    let one = a.open_session(jules(), 1_000).unwrap();
+    let two = a.open_session(jules(), 1_000).unwrap();
+    let other = Person::new("someone".into(), "gho_other".into());
+    let theirs = a.open_session(other, 1_000).unwrap();
+    a.end_login("jules");
+    for id in [one, two] {
+        assert!(
+            a.person(Some(&format!("{COOKIE}={id}")), 1_001).is_none(),
+            "the whole login ends, not the one browser"
+        );
+    }
+    let left = a.person(Some(&format!("{COOKIE}={theirs}")), 1_001);
+    assert_eq!(left.expect("nobody else's session").login, "someone");
 }

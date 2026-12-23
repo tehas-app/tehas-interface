@@ -57,6 +57,9 @@ async fn a_sign_in_with_a_bad_state_or_code_opens_no_session() {
     assert_eq!(title(&got), REFUSED);
     let failed = got.failed.expect("the reason, for the log");
     assert_eq!(failed.0, REFUSED);
+    // The provider was asked once, for the code the browser brought.
+    let asked = s.provider.asked.lock().unwrap().clone();
+    assert_eq!(asked, [("http://chat.tehas".into(), "bad".into())]);
 }
 
 /// The provider is asked only for a code this browser's sign-in brought, in a
