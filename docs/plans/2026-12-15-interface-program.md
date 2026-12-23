@@ -245,12 +245,16 @@ a new setting); industry keeping a TCP listener of its own (a port).
     5815), and industry drops the handle. 27 and 29 answer this for a handle
     industry does not know, too. On 28 it does the same. For a handle industry
     does not know 28 answers 204. The answer speaks of the handle the call was
-    made with. The program counts the sign-ins, with no clock, and ends those
-    of that login up to and with the one of that handle, and none that came
-    after it. A page's call that names nobody counts as one with the handle of
-    whoever opened the page. Of two handles of one login the later one lives
-    until a call of its own is answered so. A session handed to another site is
-    of the sign-in it came from, and so is a hand-off.
+    made with. The program counts the sign-ins in the order in which their
+    answers of 26 reached it, with no clock, and ends those of that login up to
+    and with the one of that handle, and none that came after it. Two sign-ins
+    of one person that cross can so be numbered the other way round; the bound
+    of 3.2 holds for both. A page's call that names nobody, and one of 32,
+    counts as one with the handle of whoever sent the request. Not so 30: any
+    refusal of it means that there are no views. Of two handles of one login
+    the later one lives until a call with it, or with a still later one, is
+    answered so. A session handed to another site is of the sign-in it came
+    from, and so is a hand-off.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
@@ -284,7 +288,7 @@ after the sign-in (`SESSION_MAX`), and when the sign-in ends at the provider
 (`ends_at` of 26), whichever comes first. A request on one site counts for
 every session of the same sign-in, so they run out together. One handed to
 another site counts from the same sign-in. The gate asks this on every request,
-and every open stream at its regular check, every five seconds.
+and every open live stream at its regular check, every five seconds.
 
 A sign-in under way is held by the browser, for ten minutes: the state and a
 short-lived cookie carry the site, the browser's nonce, the path to go back to
@@ -326,21 +330,23 @@ session of each.
 - Industry keeps the person's provider token under the handle, as
   `People::hold` does today. The token never reaches the program.
 - Sign-out (28) and `signed-out` (2.6) drop the handle.
-- The program sends 28 for a handle once its last session has ended, however
-  it ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
+- The program sends 28 for a handle once its last session has ended, however it
+  ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
   sessions past their time every minute. It sends 28 too for a handle that got
   no session, because the program refused the person or the browser had gone.
   Nobody waits for the answer. Only `signed-out` changes anything here: it ends
-  the login's sessions up to the sign-in of that handle (2.6), and no later one. A 28 that is lost is not sent again, and a program that stops
-  sends none.
+  the login's sessions up to the sign-in of that handle (2.6), and no later
+  one. A 28 that is lost is not sent again, and a program that stops sends
+  none.
 - So a later sign-in can live on a credential that the provider no longer
   takes. It does so for 24 hours after the sign-in at the most (`SESSION_MAX`),
   or until the end that 26 named, when that is earlier. The program holds both
   by its own clock and asks nobody for them, so they hold too when industry is
-  never asked or never answers. An open stream ends at its next check, five
-  seconds later at the most. Before that such a sign-in ends when a call with
-  its handle, or with one of a later sign-in of that login, is answered
-  `signed-out`, or after 12 hours without a request.
+  never asked or never answers. The hours are those of the computer's clock:
+  one that is set back makes them longer by as much. An open live stream ends
+  at its next check, five seconds later at the most. Before that such a sign-in
+  ends when a call with its handle, or with one of a later sign-in of that
+  login, is answered `signed-out`, or after 12 hours without a request.
 - The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
   The program makes 27 now: for a factory's page, its numbers and its live
   stream, there at each check, so every five seconds; and for the bar of every

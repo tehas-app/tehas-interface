@@ -435,11 +435,10 @@ async fn past(
     }
 }
 
-/// A read of a person's page found the credential is no longer taken:
-/// the login's sessions up to `person`'s sign-in end on every site at once
-/// (the design's 2.6), and what the
-/// person meets now is what nobody meets — the gate asked again, whose
-/// words are the crate's.
+/// A read of a person's page found the credential is no longer taken: the
+/// login's sessions up to `person`'s sign-in end on every site at once (the
+/// design's 2.6), and what the person meets now is what nobody meets — the
+/// gate asked again, whose words are the crate's.
 pub(crate) fn ended(
     state: &Arc<State>,
     site: &Site,

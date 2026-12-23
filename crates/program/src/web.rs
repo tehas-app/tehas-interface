@@ -244,8 +244,8 @@ pub(crate) async fn dispatch(
         Ok(answer) => unless_held(if_none_match.as_ref(), answer),
         // The provider no longer takes this person's credential: the
         // login's sessions up to this sign-in end everywhere at once (the
-        // design's 2.6), and what the
-        // person meets is what the site answers for nobody now.
+        // design's 2.6), and what the person meets is what the site answers
+        // for nobody now.
         Err(InsideError::SignedOut { .. }) => {
             crate::serve::ended(state, site, person.as_ref(), &request)
         }
