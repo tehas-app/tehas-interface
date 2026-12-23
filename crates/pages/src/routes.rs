@@ -17,10 +17,10 @@
 //! the read gate. Its tests compare it with `web.rs` at the recorded commit:
 //! the routes, the handlers' names, and hashes of the gate and of the
 //! functions that hold the checks named here. What 2.2 changed since is named
-//! there. They see nothing of what those call in other files:
-//! `back_of`, `is_challenge`, `same_origin`, the codes and the sessions of
-//! `workshop-auth`, and `milestones`. Where more is not held, the [`Handler`]
-//! says so.
+//! in the tests. They see nothing of what those functions call in other
+//! files: `back_of`, `is_challenge`, `same_origin`, the codes and the
+//! sessions of `workshop-auth`, and `milestones`. Where more is not held, the
+//! [`Handler`] says so.
 //!
 //! # Audiences
 //!
