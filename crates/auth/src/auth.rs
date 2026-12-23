@@ -560,7 +560,7 @@ impl Auth {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
         {
-            return Err("GitHub's answer holds no code".into());
+            return Err("the sign-in's answer holds no code".into());
         }
         Ok(Finished {
             code: code.to_owned(),
@@ -597,8 +597,9 @@ impl Auth {
         self.end_frames(&login);
     }
 
-    /// Ends every session of `login`: GitHub no longer takes its token, so
-    /// the next sign-in has to go through GitHub again.
+    /// Ends every session of `login`, and its frames: GitHub no longer
+    /// takes its token, so the next press has to go through the sign-in
+    /// again.
     pub fn end_login(&self, login: &str) {
         lock(&self.sessions).retain(|_, k| !k.person.login.eq_ignore_ascii_case(login));
         self.end_frames(login);

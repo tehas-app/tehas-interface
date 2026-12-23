@@ -99,7 +99,7 @@ async fn an_answer_without_a_login_opens_no_session() {
         let s = Rig::with("http", "tehas", provider, None);
         let got = s.sign_in_on("industry", "good").await;
         assert_eq!(got.status, 400, "{login:?}");
-        let why = "the answer of who signed in has no login";
+        let why = "the sign-in's answer of who signed in has no login";
         assert_eq!(title(&got), why);
         assert!(got.set().is_empty(), "{login:?}");
         assert_eq!(got.failed.expect("the reason, for the log").0, why);
