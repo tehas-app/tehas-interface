@@ -40,7 +40,8 @@ pub trait Exchange: Send + Sync + 'static {
     /// sessions ends then at the latest, and one that is over is refused. When
     /// the provider ends it before, industry says so with
     /// [`Reads::SignedOut`], [`Told::SignedOut`] or a `signed-out` answer to
-    /// another call, and the caller ends the login.
+    /// another call, and the caller ends the login's sessions up to the sign-in
+    /// of that handle ([`SignIn::end_login`](crate::SignIn::end_login)).
     ///
     /// Whoever this gives has a session from then on, or their handle is given
     /// back with [`Exchange::sign_out`]: when this crate refuses them, and
@@ -62,8 +63,8 @@ pub trait Exchange: Send + Sync + 'static {
 pub enum Told {
     /// Industry knows, or it did not answer. Nothing more is to be done here.
     Done,
-    /// The provider no longer takes the person's credential. Every session of
-    /// their login ends.
+    /// The provider no longer takes the person's credential. The sessions of
+    /// their login end up to the sign-in of this handle.
     SignedOut,
 }
 
@@ -97,7 +98,8 @@ pub enum Reads {
     /// It could not be found out. The person is refused.
     Unsure,
     /// The provider no longer takes the person's credential. The person is
-    /// refused, and every session of their login ends.
+    /// refused, and the sessions of their login end up to the sign-in of this
+    /// handle.
     SignedOut,
 }
 

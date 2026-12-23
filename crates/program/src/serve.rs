@@ -49,6 +49,8 @@ use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
 use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
+use tehas_interface_auth::Person;
+
 use crate::reader::{self, May, may_read};
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
@@ -314,7 +316,7 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
                 let riding = state.seats.as_ref().and_then(|seats| {
                     seats
                         .session(&auth_site(site), request.headers())
-                        .map(|session| session.person.login)
+                        .map(|session| session.person)
                 });
                 return through(state, &host, riding, request).await;
             }
@@ -434,20 +436,21 @@ async fn past(
 }
 
 /// A read of a person's page found the credential is no longer taken:
-/// the login ends on every site at once (the design's 2.6), and what the
+/// the login's sessions up to `person`'s sign-in end on every site at once
+/// (the design's 2.6), and what the
 /// person meets now is what nobody meets — the gate asked again, whose
 /// words are the crate's.
 pub(crate) fn ended(
     state: &Arc<State>,
     site: &Site,
-    login: Option<&str>,
+    person: Option<&Person>,
     request: &Request,
 ) -> Response {
     let Some(seats) = &state.seats else {
         return quiet_line();
     };
-    if let Some(login) = login {
-        seats.end_login(login);
+    if let Some(person) = person {
+        seats.end_login(person);
     }
     seats
         .gate(&auth_site(site), request.uri().path(), request.headers())
@@ -587,7 +590,7 @@ fn plain_path(path: &str) -> bool {
 /// answer itself goes on as industry wrote it: the family is byte for
 /// byte, and the ending is added beside it, not instead of it. Where no
 /// session rode, nothing ends.
-async fn through(state: &State, host: &str, riding: Option<String>, request: Request) -> Response {
+async fn through(state: &State, host: &str, riding: Option<Person>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let path = match parts.uri.query() {
         Some(query) => format!("{}?{}", parts.uri.path(), query),
@@ -609,8 +612,8 @@ async fn through(state: &State, host: &str, riding: Option<String>, request: Req
             // A 401 for a riding person is the one answer that speaks
             // of the session itself: its type is read, and the whole of
             // it rides on to the page as it came.
-            (Some(seats), Some(login)) if answer.status == StatusCode::UNAUTHORIZED => {
-                ended_or_carried(seats, &login, answer).await
+            (Some(seats), Some(person)) if answer.status == StatusCode::UNAUTHORIZED => {
+                ended_or_carried(seats, &person, answer).await
             }
             _ => carried(answer),
         },
@@ -638,13 +641,17 @@ async fn through(state: &State, host: &str, riding: Option<String>, request: Req
 const PROBLEM_HEAD: usize = 64 << 10;
 
 /// The 401 of a person's call, told apart from a route's own 401: the
-/// problem of the type `signed-out` ends every session of the riding
-/// login (the design's 2.6), and the answer says so in its own words
-/// alone, so a word that says nothing of the credential ends nothing.
-/// The whole of the answer carries back as industry wrote it: the head
-/// the program read is chained before the rest of the body, and what
-/// the person reads is the bytes that came.
-async fn ended_or_carried(seats: &Arc<dyn Seats>, login: &str, answer: PublicResponse) -> Response {
+/// problem of the type `signed-out` ends the riding login's sessions up to
+/// the riding person's sign-in (the design's 2.6), and the answer says so
+/// in its own words alone, so a word that says nothing of the credential
+/// ends nothing. The whole of the answer carries back as industry wrote it:
+/// the head the program read is chained before the rest of the body, and
+/// what the person reads is the bytes that came.
+async fn ended_or_carried(
+    seats: &Arc<dyn Seats>,
+    person: &Person,
+    answer: PublicResponse,
+) -> Response {
     let PublicResponse {
         status,
         headers,
@@ -667,7 +674,7 @@ async fn ended_or_carried(seats: &Arc<dyn Seats>, login: &str, answer: PublicRes
         }
     }
     if ends(&head) {
-        seats.end_login(login);
+        seats.end_login(person);
     }
     let mut builder = Response::builder().status(status);
     for (name, value) in headers {

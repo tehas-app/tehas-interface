@@ -237,10 +237,11 @@ pub trait Seats: Send + Sync + 'static {
     /// of it.
     fn alive(&self, session: &Session) -> bool;
 
-    /// Ends every session of `login`, on every site, and tells industry of
-    /// each handle, as the crate's `end_login` does. It is for the `signed-out`
-    /// answer to a person's call (the design's 2.6).
-    fn end_login(&self, login: &str);
+    /// Ends the sessions of `person`'s login up to their sign-in, on every
+    /// site, and tells industry of each handle, as the crate's `end_login` does.
+    /// It is for the `signed-out` answer to a call of that person's (the
+    /// design's 2.6).
+    fn end_login(&self, person: &Person);
 }
 
 /// The sign-in of one mounted run, ready for the listener's `State`.
@@ -269,7 +270,7 @@ impl<E: Exchange> Seats for Mounted<E> {
         self.0.alive(session)
     }
 
-    fn end_login(&self, login: &str) {
-        self.0.end_login(login);
+    fn end_login(&self, person: &Person) {
+        self.0.end_login(person);
     }
 }

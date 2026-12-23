@@ -220,7 +220,8 @@ pub(crate) async fn dispatch(
         .get("last-event-id")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let login = session.as_ref().map(|s| s.person.login.clone());
+    let person = session.as_ref().map(|s| s.person.clone());
+    let login = person.as_ref().map(|p| p.login.clone());
     let answer = match handler {
         Handler::Landing => landing(state, &path, session.as_ref(), &host).await,
         Handler::Room => room(state, &path, session.as_ref()).await,
@@ -243,10 +244,11 @@ pub(crate) async fn dispatch(
     match answer {
         Ok(answer) => unless_held(if_none_match.as_ref(), answer),
         // The provider no longer takes this person's credential: the
-        // login ends everywhere at once (the design's 2.6), and what the
+        // login's sessions up to this sign-in end everywhere at once (the
+        // design's 2.6), and what the
         // person meets is what the site answers for nobody now.
         Err(InsideError::SignedOut { .. }) => {
-            crate::serve::ended(state, site, login.as_deref(), &request)
+            crate::serve::ended(state, site, person.as_ref(), &request)
         }
         // A read that has no other word to say is the one quiet line.
         Err(_) => crate::serve::quiet_line(),

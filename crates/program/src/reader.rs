@@ -48,14 +48,15 @@ pub(crate) enum May {
 /// A name industry knows no repository of has no rule to follow, so it is open
 /// to who is signed in and to nobody else, as in industry; what stands behind
 /// it answers for a name that is no factory. When the provider no longer takes
-/// the person's credential, their login has ended by the time this returns.
+/// the person's credential, their sessions up to this sign-in have ended by the
+/// time this returns.
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
     let reads = sessions::may_read(&state.inside, session.map(|s| &s.person), factory).await;
     match (reads, session) {
         (Reads::Yes, _) => May::Read,
         (Reads::SignedOut, Some(session)) => {
             if let Some(seats) = &state.seats {
-                seats.end_login(&session.person.login);
+                seats.end_login(&session.person);
             }
             May::SignIn
         }
@@ -92,7 +93,7 @@ pub(crate) async fn readable(
     let is = |wanted: Reads| move |(_, reads): &&(&String, Option<Reads>)| *reads == Some(wanted);
     if answers.iter().any(|a| is(Reads::SignedOut)(&a)) {
         if let Some(seats) = &state.seats {
-            seats.end_login(&session.person.login);
+            seats.end_login(&session.person);
         }
         return BTreeSet::new();
     }

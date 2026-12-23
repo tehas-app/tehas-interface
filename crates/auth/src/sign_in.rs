@@ -161,9 +161,9 @@ async fn h_take<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
 }
 
 /// `/auth/signout`: the site's session ends and its cookie is cleared,
-/// from the site itself alone, and industry is told, whose answer nobody
-/// waits for; a host site ends at the factory's own
-/// front page. A factory site falls to the tail, which has none of this.
+/// from the site itself alone, and industry is told, whose answer nobody waits
+/// for; a host site ends at the factory's own front page. A factory site falls
+/// to the tail, which has none of this.
 async fn h_signout<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out> {
     if matches!(on.site, Site::Factory(_)) {
         return on.gate_after_arms(req).await;
@@ -359,10 +359,12 @@ impl<E: Exchange> SignIn<E> {
         (self.given.log)(step);
     }
 
-    /// Ends every session of `login` on every site, and tells industry of each
-    /// handle they had: the provider no longer takes the person's credential.
-    pub fn end_login(self: &Arc<Self>, login: &str) {
-        self.auth().end_login(login);
+    /// Industry was asked with the handle of `person` and answered that the
+    /// provider no longer takes their credential: ends the sessions of their
+    /// login up to that sign-in, on every site, and tells industry of each
+    /// handle they had. A later sign-in stays.
+    pub fn end_login(self: &Arc<Self>, person: &Person) {
+        self.auth().end_login(person);
         self.tell();
     }
 
@@ -389,7 +391,7 @@ impl<E: Exchange> SignIn<E> {
         let me = Arc::clone(self);
         runtime.spawn(async move {
             if me.given.exchange.sign_out(&person).await == Told::SignedOut {
-                me.end_login(&person.login);
+                me.end_login(&person);
             }
         });
     }
@@ -516,7 +518,7 @@ impl<E: Exchange> SignIn<E> {
     ///
     /// The browser gets the new session's cookie in place of the one it
     /// brought, so the session it brought ends, on every site it was handed to.
-    /// That is last: a sign-in that fails ends nothing.
+    /// A sign-in that fails ends nothing.
     async fn finish(
         self: &Arc<Self>,
         here: &str,
@@ -530,18 +532,17 @@ impl<E: Exchange> SignIn<E> {
         let (me, site) = (Arc::clone(self), here.to_owned());
         let trade = tokio::spawn(async move {
             let person = me.given.exchange.person(&site, &code).await?;
+            let person = Some(me.auth().counted(person));
             Ok::<_, String>(Fresh {
                 sign_in: me,
-                person: Some(person),
+                person,
             })
         });
         let fresh = trade
             .await
             .inspect_err(|_| self.refused("the trade of the code, which ended by itself"))
             .map_err(|_| "the sign-in did not come through".to_owned())??;
-        let id = fresh.open()?;
-        self.auth().sign_out_at(here, cookie);
-        self.tell();
+        let id = fresh.open(here, cookie)?;
         Ok((id, finished.path))
     }
 
@@ -624,8 +625,9 @@ struct Fresh<E: Exchange> {
 }
 
 impl<E: Exchange> Fresh<E> {
-    /// Opens the person's session, or refuses them. Returns its id.
-    fn open(mut self) -> Result<String, String> {
+    /// Opens the person's session on `here` in place of the one that `cookie`
+    /// names, or refuses them. Returns its id.
+    fn open(mut self, here: &str, cookie: Option<&str>) -> Result<String, String> {
         let nobody = || "the sign-in's answer of who signed in has no login".to_owned();
         let person = self.person.as_ref().ok_or_else(nobody)?;
         // The provider's rule for a name is industry's to hold (`Exchange`).
@@ -639,7 +641,7 @@ impl<E: Exchange> Fresh<E> {
             self.sign_in.refused("the person, whose sign-in is over");
             return Err("the sign-in is over at the provider already".to_owned());
         }
-        let id = self.sign_in.auth().open_session(person.clone(), now);
+        let id = self.sign_in.auth().open(person.clone(), now, here, cookie);
         let id = id.inspect_err(|_| self.sign_in.refused("the session"))?;
         self.person = None;
         self.sign_in.tell();
