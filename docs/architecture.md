@@ -52,3 +52,17 @@ It ends when tehas-flags is published and its record takes the key
 `replaces` (C12): the released 8fdc040 refuses it, the pending `replaces`
 branch takes it. Its generator then writes the registries, and the jig
 goes.
+
+### R4: two answers that refuse a field they do not know
+
+A reader of another program's answer passes over the fields it does not know.
+Two types do not, both in `crates/model/src/people.rs`:
+
+- **`Exchanged`**, industry's answer of who signed in. A further field could be
+  the person's token, which the program must not hold.
+- **`ReadsAnswer`**, whether somebody may read a repository. A condition beside
+  the word would be lost, and a plain `yes` taken from it.
+
+Industry and the program ship at one tag and refuse to run at two (the program
+plan, [section 2.6](plans/2026-12-15-interface-program.md)), so a new field
+cannot meet an old reader.

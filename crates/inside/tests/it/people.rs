@@ -17,7 +17,9 @@ const SITE: &str = "https://industry.example.org";
 const ANNEX: &str = "https://obeya.example.org";
 const STATE: &str = "hush-state";
 const CODE: &str = "hush-code";
-const CHALLENGE: &str = "hush-challenge";
+const CHALLENGE: &str = "hush-challenge-hush-challenge-hush-challeng";
+/// The code host of the made-up link.
+const WEB_HOST: &str = "forge.example.org";
 
 /// The five calls: name, method, path, and whether it is for a person alone.
 const LINK: Kind = ("25 people link", "POST", "/v1/people/link", false);
@@ -47,7 +49,10 @@ fn ask<'a>(
         match kind {
             LINK => {
                 let state = Secret::new(STATE);
-                inside.sign_in_link(SITE, &state, call).await.map(drop)
+                inside
+                    .sign_in_link(WEB_HOST, SITE, &state, call)
+                    .await
+                    .map(drop)
             }
             EXCHANGE => {
                 let code = Secret::new(CODE);
@@ -114,7 +119,9 @@ async fn each_call_goes_and_comes_back_whole() {
 
     let industry = fake().await;
     let state = Secret::new(STATE);
-    let url = caller(&industry).sign_in_link(SITE, &state, &call).await;
+    let url = caller(&industry)
+        .sign_in_link(WEB_HOST, SITE, &state, &call)
+        .await;
     assert_eq!(url.expect("25").expose(), made_up::LINK);
     let body = json!({"site": SITE, "state": STATE});
     asks(&only(&industry), LINK, Some(body), false);
@@ -124,6 +131,7 @@ async fn each_call_goes_and_comes_back_whole() {
     let who = caller(&industry).exchange(SITE, &code, &call).await;
     let who = who.expect("26");
     assert_eq!(who.login, made_up::LOGIN);
+    assert_eq!(who.ends_at, Some(made_up::ENDS_AT));
     assert!(who.handle == PersonHandle::new(made_up::HANDLE));
     assert!(!format!("{who:?}").contains(made_up::HANDLE));
     let body = json!({"site": SITE, "code": CODE});
@@ -168,13 +176,22 @@ async fn an_answer_of_26_with_a_field_more_is_refused() {
     let inside = caller(&industry);
     let call = Call::none();
     let as_a_name = json!({
-        "login": made_up::LOGIN, "handle": made_up::HANDLE, (made_up::TOKEN): 1,
+        "login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null,
+        (made_up::TOKEN): 1,
     });
     for answer in [
         Answer::exchanged_with_a_token(),
         Answer::json(&as_a_name),
+        Answer::bytes(
+            200,
+            "text/html",
+            json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null})
+                .to_string(),
+        ),
         // In the place of the handle.
-        Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::TOKEN})),
+        Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::TOKEN, "ends_at": null})),
+        // Without the end of the sign-in.
+        Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::HANDLE})),
         Answer::json(&json!([made_up::LOGIN, made_up::HANDLE])),
     ] {
         industry.record(EXCHANGE.1, EXCHANGE.2, answer);
@@ -190,9 +207,24 @@ async fn a_bad_login_handle_or_code_is_an_error() {
     let inside = caller(&industry);
     let call = signed_in();
     let handle = made_up::HANDLE;
-    let who = |login: &str, handle: &str| json!({"login": login, "handle": handle});
+    let who =
+        |login: &str, handle: &str| json!({"login": login, "handle": handle, "ends_at": null});
     let mut bad = Vec::new();
-    for login in ["", "person 1", "person\n1", "\u{a0}"] {
+    let long = "p".repeat(40);
+    for login in [
+        "",
+        "person 1",
+        "person\n1",
+        "\u{a0}",
+        "p\u{e9}rson",
+        "person_1",
+        "ghu_madeUp",
+        "<b>",
+        "-person",
+        "person-",
+        "person--1",
+        &long,
+    ] {
         bad.push((EXCHANGE, who(login, handle)));
     }
     let upper = handle.to_uppercase();
@@ -205,18 +237,91 @@ async fn a_bad_login_handle_or_code_is_an_error() {
         "",
         "/x",
         "http://forge.example.org/",
-        "https://a/ b",
+        "https://forge.example.org/ b",
         "javascript:1",
+        "https://",
+        "https:///x",
+        "https://forge.example.org",
+        "https://evil.example/",
+        "https://forge.example.org.evil.example/",
+        "https://forge.example.org@evil.example/",
+        "https://person-1@forge.example.org/",
+        "https://forge.example.org:8443/",
+        "https://forge.example.org\\@evil.example/",
     ] {
         bad.push((LINK, json!({"url": url})));
     }
     for (kind, answer) in bad {
+        industry.forget();
+        industry.record_people("acme");
         industry.record(kind.1, kind.2, Answer::json(&answer));
         let got = unspoken(ask(&inside, kind, &call).await.expect_err(kind.0));
         assert!(
             matches!(got, PeopleError::Answer { .. }),
             "{answer}: {got:?}"
         );
+    }
+}
+
+/// The longest login, and the one with every kind of character, is one. A
+/// login that is none leaves its handle with nobody: 28 gives it back.
+#[tokio::test]
+async fn an_answer_with_no_login_gives_its_handle_back() {
+    let industry = fake().await;
+    let inside = caller(&industry);
+    let code = Secret::new(CODE);
+    let long = "p".repeat(39);
+    for (login, good) in [
+        ("a", true),
+        ("Person-1-b", true),
+        (&long, true),
+        ("a_b", false),
+    ] {
+        let who = json!({"login": login, "handle": made_up::HANDLE, "ends_at": null});
+        industry.record(EXCHANGE.1, EXCHANGE.2, Answer::json(&who));
+        let before = industry.requests().len();
+        let got = inside.exchange(SITE, &code, &Call::none()).await;
+        assert_eq!(got.is_ok(), good, "{login}");
+        let calls = industry.requests().split_off(before + 1);
+        let back: Vec<_> = calls
+            .iter()
+            .map(|c| (c.method.as_str(), c.header("x-industry-person")))
+            .collect();
+        let given = [("DELETE", Some(made_up::HANDLE))];
+        assert_eq!(back, if good { &given[..0] } else { &given[..] }, "{login}");
+    }
+}
+
+/// What is no sentence for a page is not handed on: one too long, one with a
+/// control character, and one that repeats what was sent.
+#[tokio::test]
+async fn an_odd_title_is_no_sentence() {
+    let industry = fake().await;
+    let inside = caller(&industry);
+    let call = signed_in();
+    for (kind, sent) in [
+        (LINK, STATE),
+        (EXCHANGE, CODE),
+        (SIGN_OUT, made_up::HANDLE),
+        (FRAME, CHALLENGE),
+        (FRAME, made_up::HANDLE),
+    ] {
+        for (title, shown) in [
+            ("\u{e9}".repeat(200), true),
+            ("\u{e9}".repeat(201), false),
+            ("No.\r\nx".to_owned(), false),
+            ("No.\u{1b}[2J".to_owned(), false),
+            (format!("No: {sent}."), false),
+        ] {
+            let answer = Answer::problem(403, "forbidden", &title);
+            industry.record(kind.1, kind.2, answer);
+            let got = unspoken(ask(&inside, kind, &call).await.expect_err(kind.0));
+            let PeopleError::Refused(refusal) = got else {
+                panic!("{}: {got:?}", kind.0);
+            };
+            let title = shown.then_some(title.as_str());
+            assert_eq!(refusal.title(), title, "{}", kind.0);
+        }
     }
 }
 
@@ -292,6 +397,19 @@ async fn whatever_else_27_answers_is_unsure() {
         (json(r#"{"reads":true}"#), Reads::Unsure),
         (json(r#"{"reads":{"yes":null}}"#), Reads::Unsure),
         (json(r#"{"reads":"no","reads":"yes"}"#), Reads::Unsure),
+        (json(r#"{"reads":"yes","until":1}"#), Reads::Unsure),
+        (
+            Answer::bytes(200, "text/html", r#"{"reads":"yes"}"#),
+            Reads::Unsure,
+        ),
+        (
+            Answer::bytes(200, "application/problem+json", r#"{"reads":"yes"}"#),
+            Reads::Unsure,
+        ),
+        (
+            Answer::bytes(200, "application/json; charset=utf-8", r#"{"reads":"no"}"#),
+            Reads::No,
+        ),
         (json(r#"["yes"]"#), Reads::Unsure),
         (json(r#""yes""#), Reads::Unsure),
         (json(r#"{"reads":"yes""#), Reads::Unsure),
@@ -461,7 +579,10 @@ async fn what_is_too_long_or_no_header_is_not_sent() {
     let long = Secret::new("hush".repeat(4 << 10));
     let call = signed_in();
     let mut refused = vec![
-        inside.sign_in_link(SITE, &long, &call).await.map(drop),
+        inside
+            .sign_in_link(WEB_HOST, SITE, &long, &call)
+            .await
+            .map(drop),
         inside.exchange(SITE, &long, &call).await.map(drop),
         inside.frame_code(ANNEX, &long, &call).await.map(drop),
     ];
