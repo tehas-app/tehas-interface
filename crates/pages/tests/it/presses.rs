@@ -76,7 +76,10 @@ fn a_page_that_frames_a_view_has_one_line_for_a_refused_press() {
     let plain = Shell::bar(Some("person-1"), Vec::new());
     let mut pages = every_page(Some("person-1"));
     for shell in [Some(&plain), None] {
-        pages.push(("plain view", pages::view_page(&frame(), "Room", None, shell)));
+        pages.push((
+            "plain view",
+            pages::view_page(&frame(), "Room", None, shell),
+        ));
         pages.push(("plain room", pages::room(shell)));
     }
     for (page, html) in pages {
