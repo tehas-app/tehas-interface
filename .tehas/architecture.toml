@@ -113,7 +113,7 @@ pattern = '#!?\[(cfg_attr\(.*allow\(|allow\()'
 comment = "//"
 files = ["crates/**/*.rs"]
 max = 1
-why = "1 at the copy, measured here, below industry's 44: the one allow(dead_code) of crates/xtask/tests/it/support.rs, line 36, which the file carries in industry too; industry's 44 also counted the crates that stay in industry (settings, github-client, the workshop's own). clippy runs with -D warnings everywhere (scripts/verify.sh); nothing else escapes it. The aim: 0 as each copied allow's item goes or earns a fix."
+why = "1 still since the pattern also counts an allow inside a cfg_attr, as industry's does from v2.2.0 on: no file here has one. Before: 1 at the copy, measured here, below industry's 44: the one allow(dead_code) of crates/xtask/tests/it/support.rs, line 36, which the file carries in industry too; industry's 44 also counted the crates that stay in industry (settings, github-client, the workshop's own). clippy runs with -D warnings everywhere (scripts/verify.sh); nothing else escapes it. The aim: 0 as each copied allow's item goes or earns a fix."
 
 [[check]]
 id = "py-escape"
