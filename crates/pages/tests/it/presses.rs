@@ -98,47 +98,85 @@ fn the_login_in_the_page_is_escaped() {
     }
 }
 
-/// What can send a request, in a script or a template of the pages.
-const SENDS: [&str; 10] = [
+/// What can send a request, in a script, a template or the markup that the
+/// Rust of this crate writes.
+const SENDS: [&str; 12] = [
     "fetch",
     "kit/press.js",
     "XMLHttpRequest",
     "sendBeacon",
     "WebSocket",
     "<form",
+    "\"form\"",
+    "'form'",
+    "`form`",
     "formaction",
     "requestSubmit",
     ".submit(",
-    "method:",
 ];
 
+/// The forms that are known, each a piece of its longer line: the sign-out's,
+/// under `/auth/`, where nobody is compared, and the ticket's reason, whose
+/// submit calls `press`.
+const FORMS: [(&str, &str); 2] = [
+    (
+        "the sign-out",
+        r#"<form class="signout" method="post" action="/auth/signout">"#,
+    ),
+    (
+        "the reason's form",
+        r#"<form class=\"tk-reason\" data-form=\"hold\" hidden>"#,
+    ),
+];
+
+/// Whether `line` could send a request, or names the method of one: `method`
+/// as a word of its own, so with a colon, in quotes or in short.
+fn sends(line: &str) -> bool {
+    let inside = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let method = line.match_indices("method").any(|(at, word)| {
+        !line[..at].ends_with(inside) && !line[at + word.len()..].starts_with(inside)
+    });
+    method || SENDS.iter().any(|s| line.contains(s))
+}
+
 /// Every line of the pages' own files that could send a request, by its file.
-/// A new one is read here first: anything but a read belongs in `press` or
+/// A new one is seen here first: anything but a read belongs in `press` or
 /// `send` of `page-press.wire.js`, or it goes out without its person.
+///
+/// It reads the text and runs nothing. So it does not see a word put together
+/// from pieces, a sender under another name (`window["fe" + "tch"]`), or what
+/// is added to a call whose line stands here already without naming a method.
 #[test]
 fn no_script_posts_past_the_place_that_names_the_person() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(dir).unwrap() {
+    for entry in ["assets", "src"]
+        .iter()
+        .flat_map(|dir| std::fs::read_dir(root.join(dir)).unwrap())
+    {
         let path = entry.unwrap().path();
+        assert!(path.is_file(), "a folder is not read: {}", path.display());
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-        let read = name.ends_with(".js") || name.ends_with(".html");
-        if !read || name.contains(".test.") || name == "page-press.wire.js" {
+        let read = [".js", ".html", ".rs"].iter().any(|e| name.ends_with(e));
+        // assets.rs is generated, and holds the names of the scripts only.
+        let own = ["page-press.wire.js", "assets.rs"].contains(&name.as_str());
+        if !read || name.contains(".test.") || own {
             continue;
         }
         for line in std::fs::read_to_string(&path).unwrap().lines() {
-            let line = line.trim();
-            let comment = ["//", "*", "/*"].iter().any(|c| line.starts_with(c));
-            if !comment && SENDS.iter().any(|s| line.contains(s)) {
+            let mut line = line.trim().to_owned();
+            if ["//", "*", "/*"].iter().any(|c| line.starts_with(c)) {
+                continue;
+            }
+            for (what, form) in FORMS {
+                if line.contains(form) {
+                    found.push(format!("{name}: {what}"));
+                    line = line.replacen(form, "", 1);
+                }
+            }
+            if sends(&line) {
                 found.push(format!("{name}: {line}"));
             }
-        }
-    }
-    // The templates write the sign-out's form in a longer line.
-    let signout = r#"<form class="signout" method="post" action="/auth/signout">"#;
-    for line in &mut found {
-        if line.matches("<form").count() == 1 && line.contains(signout) {
-            *line = format!("{}: the sign-out", line.split(':').next().unwrap());
         }
     }
     found.sort();
@@ -153,6 +191,7 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "industry-chat-bar.render.js: the sign-out",
         "landing.html: the sign-out",
         "ticket.html: the sign-out",
+        "ticket_parts.rs: the reason's form",
         // The box of the chat, whose submit calls `post`.
         "industry-chat-talk.render.js: <form class=\"compose\" ref=${(el) => (compose = el)} onSubmit=${onSubmit}>",
         "industry-chat-talk.render.js: compose.requestSubmit();",
@@ -164,6 +203,13 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "shell-relay.wire.js: install(document, { fetch: send, say: sayOnPage });",
         "shell-relay.wire.js: if (typeof annex === \"string\" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say);",
         "shell-relay.wire.js: method: \"GET\",",
+        // The view's own method, which the relay checks and hands on.
+        "shell-relay.wire.js: export const METHOD_HEADER = \"x-industry-method\";",
+        "shell-relay.wire.js: const method = call?.method;",
+        "shell-relay.wire.js: if (path === null || typeof method !== \"string\" || !METHODS.includes(method) || headers === null) return refused;",
+        "shell-relay.wire.js: if (method === \"GET\") return refused;",
+        "shell-relay.wire.js: if (method !== \"GET\") headers[METHOD_HEADER] = method;",
+        "shell-relay.wire.js: if (method !== \"GET\") say(word === \"refused\" && res.status === 409 ? await sentence(res) : \"\");",
         "shell-relay.wire.js: method: method === \"GET\" ? \"GET\" : \"POST\",",
         "shell-relay.wire.js: res = await fetch(base + path, {",
     ];
