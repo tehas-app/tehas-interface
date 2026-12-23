@@ -16,6 +16,9 @@
    and nothing of the person. The element's script and the relay load here
    when the bar does not load them already. #}
 {% include "shell-bar.html" %}
+{%- if scripts %}
+<p class="shell-said" role="alert" hidden></p>
+{%- endif %}
 <main class="plugin-page">
 <tehas-plugin-view class="plugin-page-view" name="{{ frame.name }}" src="{{ frame.src }}" data-annex="{{ frame.annex }}" view="{{ frame.view }}" theme="{{ crate::pages::VIEW_THEME }}" locale="{{ crate::pages::VIEW_LOCALE }}"{% if let Some(f) = part %} part="{{ f }}"{% endif %} aria-label="{{ frame_label }}"></tehas-plugin-view>
 </main>

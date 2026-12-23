@@ -4,9 +4,8 @@
 // names who it is lives here, in these few functions, and nowhere else. The
 // islands press from their actions with the kit's press, and the page
 // controller reads and follows the stream with the kit's stream.
-import { PressError } from "../../../vendor/tehas/host/fun/kit/press.js";
 import { viewerHeaders } from "./industry-chat.state.js";
-import { press } from "./page-press.wire.js";
+import { PressError, press } from "./page-press.wire.js";
 
 const VIEWER = /^[A-Za-z0-9_-]{1,64}$/;
 

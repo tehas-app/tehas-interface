@@ -251,8 +251,8 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// Without the hand-in and the page's person
-/// (tehas-app/tehas-interface#149) the shell's bar is industry's file byte for byte:
+/// Without the hand-in, the page's person and the line that says why a framed
+/// view's press was refused (tehas-app/tehas-interface#149) the shell's bar is industry's file byte for byte:
 /// industry 2.2's, and with what 2.2 changed undone, the one at the commit
 /// sync.toml names. B4 and B6 prove the move on that.
 #[test]
@@ -264,7 +264,10 @@ fn the_shells_bar_without_the_hand_in_is_industrys() {
     assert_eq!(text.matches(hand_in).count(), 1);
     let person = "{% if let Some(login) = &sh.login %} data-login=\"{{ login }}\"{% endif %}";
     assert_eq!(text.matches(person).count(), 1);
-    let mut text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
+    let line = "{% if sh.framed %}\n<p class=\"shell-said\" role=\"alert\" hidden></p>{% endif %}";
+    assert_eq!(text.matches(line).count(), 1);
+    let text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
+    let mut text = text.replacen(line, "", 1);
     assert_eq!(sha256(&text), INDUSTRY_22_BAR);
     for (ported, before) in PORTED_AHEAD {
         assert_eq!(text.matches(ported).count(), 1, "{ported}");

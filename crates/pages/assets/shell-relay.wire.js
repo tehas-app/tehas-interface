@@ -357,21 +357,13 @@ export function takeReload(doc, reload) {
 }
 
 /**
- * Shows `words` in a line of the page's own, under the bar, and takes the line
- * away with "".
+ * Shows `words` in the page's own line for them, which the templates draw
+ * beside this script, and hides the line with "".
  * @param {string} words
  */
 function sayOnPage(words) {
-  let line = /** @type {HTMLElement | null} */ (document.querySelector(".shell-said"));
-  if (!line) {
-    if (!words) return;
-    line = document.createElement("p");
-    line.className = "shell-said";
-    line.setAttribute("role", "alert");
-    const bar = document.querySelector(".shell-bar");
-    if (bar) bar.after(line);
-    else document.body.prepend(line);
-  }
+  const line = /** @type {HTMLElement | null} */ (document.querySelector(".shell-said"));
+  if (!line) return;
   line.textContent = words;
   line.hidden = !words;
 }

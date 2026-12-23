@@ -63,7 +63,7 @@ fn the_page_reads_its_ticket_from_one_stream_alone() {
         js.contains("import { stream } from \"../../../vendor/tehas/host/fun/kit/stream.js\";")
     );
     // The press goes by the place that names the page's person.
-    assert!(js.contains("import { press } from \"./page-press.wire.js\";"));
+    assert!(js.contains("import { PressError, press } from \"./page-press.wire.js\";"));
     assert!(js.contains("import { Kit } from \"./kit.js\";"));
     let page = pages::ticket(MANAGED, 398, None, None);
     for preload in [

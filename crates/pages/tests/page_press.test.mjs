@@ -8,23 +8,17 @@ import assert from "node:assert/strict";
 
 const SENTENCE = (who) => "You are signed in as " + who + " now, so nothing was posted. Load the page again to go on as " + who + ".";
 
-// A page drawn for `login`: what the scripts ask of it, and what they put on it.
+// A page drawn for `login`: what the scripts ask of it.
 function drawnFor(login) {
-  const lines = [];
-  const bar = { dataset: login === null ? {} : { login }, after: (e) => lines.push(e) };
+  const bar = { dataset: login === null ? {} : { login } };
+  const line = { hidden: true, textContent: "" };
   const element = { getAttribute: (k) => (k === "data-annex" ? "green" : null), relay: null };
   globalThis.document = {
-    body: { prepend: (e) => lines.push(e) },
-    querySelector: (sel) => {
-      if (sel === "[data-login]") return login === null ? null : bar;
-      if (sel === ".shell-bar") return bar;
-      return sel === ".shell-said" ? (lines[0] ?? null) : null;
-    },
+    querySelector: (sel) => (sel === ".shell-said" ? line : sel === "[data-login]" && login !== null ? bar : null),
     querySelectorAll: () => [element],
     addEventListener: () => {},
-    createElement: () => ({ hidden: false, textContent: "", setAttribute() {} }),
   };
-  return { lines, element };
+  return { line, element };
 }
 
 // The server with the session of `who`: what it did, and each request's named
@@ -93,7 +87,7 @@ async function framed(login) {
 }
 
 test("a framed view's write for another person reaches no annex; the view hears refused and the page says why", async () => {
-  const { lines, relay, element } = await framed("person-1");
+  const { line, relay, element } = await framed("person-1");
   const s = server("person-2");
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
     const reply = await relay.request({ method, path: "f/acme/drafts", body: { title: "A" }, framed: null });
@@ -102,9 +96,8 @@ test("a framed view's write for another person reaches no annex; the view hears 
   }
   assert.deepEqual(s.named, ["person-1", "person-1", "person-1", "person-1"]);
   assert.deepEqual(s.done, [], "the annex was asked");
-  assert.equal(lines.length, 1);
-  assert.equal(lines[0].textContent, SENTENCE("person-2"));
-  assert.equal(lines[0].hidden, false);
+  assert.equal(line.textContent, SENTENCE("person-2"));
+  assert.equal(line.hidden, false);
   // What the element holds of the page is the relay's two functions.
   assert.deepEqual(Object.keys(element).sort(), ["getAttribute", "relay"]);
   assert.deepEqual(Object.keys(relay).sort(), ["request", "subscribe"]);
@@ -113,24 +106,24 @@ test("a framed view's write for another person reaches no annex; the view hears 
   // taken takes it away.
   server("person-1");
   await relay.request({ method: "GET", path: "f/acme/board", framed: null });
-  assert.equal(lines[0].hidden, false);
+  assert.equal(line.hidden, false);
   await relay.request({ method: "POST", path: "f/acme/drafts", framed: null });
-  assert.equal(lines[0].hidden, true);
-  assert.equal(lines[0].textContent, "");
+  assert.equal(line.hidden, true);
+  assert.equal(line.textContent, "");
 });
 
-test("a framed view's write in the page's own name, in any case, or for nobody goes to the annex", async () => {
+test("a framed view's write in the page's own name, in other letters too, or for nobody goes to the annex", async () => {
   for (const [login, who] of [["person-1", "Person-1"], [null, "person-2"]]) {
-    const { lines, relay } = await framed(login);
+    const { line, relay } = await framed(login);
     const s = server(who);
     assert.deepEqual(await relay.request({ method: "POST", path: "f/acme/drafts", framed: null }), { status: 200, body: {} });
     assert.deepEqual(s.done, ["POST /relay/green/f/acme/drafts"]);
-    assert.equal(lines.length, 0);
+    assert.ok(line.hidden && line.textContent === "");
   }
 });
 
 test("only the relay's own 409 is said on the page, and one without words has the page's", async () => {
-  const { lines, relay } = await framed("person-1");
+  const { line, relay } = await framed("person-1");
   const answers = [
     // The annex's own conflict is the view's to read.
     [409, {}, '{"title":"Taken."}', { status: 409, body: { title: "Taken." } }],
@@ -140,9 +133,9 @@ test("only the relay's own 409 is said on the page, and one without words has th
   for (const [status, headers, body, want] of answers) {
     globalThis.fetch = async () => new Response(body, { status, headers });
     assert.deepEqual(await relay.request({ method: "POST", path: "x", framed: null }), want);
-    assert.equal(lines.length, 0);
+    assert.ok(line.hidden && line.textContent === "");
   }
   globalThis.fetch = async () => new Response("no words", { status: 409, headers: { "x-industry-relay": "refused" } });
   assert.deepEqual(await relay.request({ method: "POST", path: "x", framed: null }), { why: "refused" });
-  assert.equal(lines[0].textContent, "The press was refused, so nothing was posted.");
+  assert.equal(line.textContent, "The press was refused, so nothing was posted.");
 });

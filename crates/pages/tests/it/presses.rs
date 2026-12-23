@@ -68,6 +68,24 @@ fn every_page_names_its_person_once_and_never_on_a_framed_view() {
     }
 }
 
+/// The page has its own line, outside the frame, for why a framed view's press
+/// was refused: one wherever the relay is loaded, and none elsewhere.
+#[test]
+fn a_page_that_frames_a_view_has_one_line_for_a_refused_press() {
+    let line = "<p class=\"shell-said\" role=\"alert\" hidden></p>";
+    let plain = Shell::bar(Some("person-1"), Vec::new());
+    let mut pages = every_page(Some("person-1"));
+    for shell in [Some(&plain), None] {
+        pages.push(("plain view", pages::view_page(&frame(), "Room", None, shell)));
+        pages.push(("plain room", pages::room(shell)));
+    }
+    for (page, html) in pages {
+        let relays = html.matches("src=\"/shell-relay.wire.").count();
+        assert_eq!(html.matches(line).count(), relays, "{page}: {html}");
+        assert!(relays <= 1, "{page}: {html}");
+    }
+}
+
 #[test]
 fn the_login_in_the_page_is_escaped() {
     for (page, html) in every_page(Some("\"><script>'&")) {
@@ -132,9 +150,6 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "industry-chat-bar.render.js: the sign-out",
         "landing.html: the sign-out",
         "ticket.html: the sign-out",
-        // The type of a refused press, and no press.
-        "industry-chat.wire.js: import { PressError } from \"../../../vendor/tehas/host/fun/kit/press.js\";",
-        "industry-ticket.wire.js: import { PressError } from \"../../../vendor/tehas/host/fun/kit/press.js\";",
         // The box of the chat, whose submit calls `post`.
         "industry-chat-talk.render.js: <form class=\"compose\" ref=${(el) => (compose = el)} onSubmit=${onSubmit}>",
         "industry-chat-talk.render.js: compose.requestSubmit();",

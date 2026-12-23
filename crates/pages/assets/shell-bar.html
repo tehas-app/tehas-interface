@@ -30,5 +30,6 @@
   <script type="module" src="{{ crate::assets::PLUGIN_VIEW_JS }}"></script>
   <script type="module" src="{{ crate::assets::SHELL_RELAY_WIRE_JS }}"></script>
   {%- endif %}
-</header>
+</header>{% if sh.framed %}
+<p class="shell-said" role="alert" hidden></p>{% endif %}
 {%- endif %}

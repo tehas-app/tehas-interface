@@ -9,9 +9,9 @@
 // Every request of a page's script that is no read goes through `press` or
 // `send`, which add the header; tests/it/presses.rs holds that none goes past
 // them.
-import { press as kitPress } from "../../../vendor/tehas/host/fun/kit/press.js";
-import { headersOf } from "../../../vendor/tehas/host/fun/kit/request.js";
-/** @import { PressAnswer, PressOptions } from "../../../vendor/tehas/host/fun/kit/press.js" */
+import { PressError, press as kitPress } from "../../../vendor/tehas/host/fun/kit/press.js";
+
+export { PressError };
 
 export const LOGIN_HEADER = "x-industry-login";
 
@@ -30,12 +30,12 @@ function named() {
 
 /**
  * The kit's press, in the name of the page's person.
- * @param {string} src
- * @param {PressOptions} [options]
- * @returns {Promise<PressAnswer>}
+ * @type {typeof kitPress}
  */
 export function press(src, options = {}) {
-  return kitPress(src, { ...options, headers: () => ({ ...headersOf(options.headers), ...named() }) });
+  const { headers } = options;
+  const own = typeof headers === "function" ? headers() : headers;
+  return kitPress(src, { ...options, headers: { ...own, ...named() } });
 }
 
 /**
