@@ -27,7 +27,10 @@ export function pressBody(text) {
 const JSON_TYPE = { "content-type": "application/json" };
 
 // A press, posted to `url` as JSON; the answer is the page's view, with its
-// parts, or null when it is not JSON.
+// parts, or null when it is not JSON. What it throws says whether the
+// workshop refused the press: `refused` is true only for a 4xx in the
+// workshop's own words. A failure of the server, or an answer of something
+// between, leaves open whether the press was done.
 /** @param {string} url @param {PressBody} body */
 export async function call(url, body) {
   let r;
@@ -36,13 +39,21 @@ export async function call(url, body) {
   } catch (e) {
     if (!(e instanceof PressError)) throw e;
     const v = e.data;
-    throw new Error((v && v.title) || "The server answered " + e.status + ".");
+    const refused = e.status >= 400 && e.status < 500 && Boolean(v && typeof v.title === "string" && v.title);
+    throw Object.assign(new Error((v && v.title) || "The server answered " + e.status + "."), { status: e.status, refused });
   }
   try {
     return JSON.parse(r.data);
   } catch (_) {
     return null;
   }
+}
+
+// A new key for one text of the logbook, from the browser's own random
+// source: the workshop posts a text once for its key, however often it is
+// pressed.
+export function newKey() {
+  return "log-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // A refusal ends the stream for good: an answer under 500 that is not 2xx.

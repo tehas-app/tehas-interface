@@ -27,7 +27,7 @@ const GONE: [(&str, usize); 17] = [
 ];
 
 /// What stands otherwise: the recorded words, then ours.
-const CHANGED: [(&str, &str); 10] = [
+const CHANGED: [(&str, &str); 11] = [
     (
         "/* The lines above the chat: worked on",
         "/* The lines above the activity: worked on",
@@ -48,6 +48,8 @@ const CHANGED: [(&str, &str); 10] = [
         ".tk-row textarea { flex: 1; min-width: 0;",
         ".tk-row textarea { flex: 1 1 100%; min-width: 0;",
     ),
+    // The logbook's box has two rows.
+    ("the box stays one line and", "the box stays two lines and"),
     // The empty line the dialog's rules had after them.
     (
         "color: var(--text-warm); }\n\n\n",

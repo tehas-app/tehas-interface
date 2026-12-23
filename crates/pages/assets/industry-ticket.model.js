@@ -1,5 +1,5 @@
-// The ticket page's model: how its times read, and which text the logbook's
-// box may send. Pure: no DOM and no library.
+// The ticket page's model: how its times read, which text the logbook's box
+// may send, and what is said and kept of one not surely posted. Pure: no DOM and no library.
 
 // The parts the server renders, each sent as an event of its name.
 export const PARTS = ["head", "progress", "chat", "logbook"];
@@ -47,6 +47,67 @@ export function unfit(text, max, adapter) {
   if (!text.trim()) return "There is nothing to add to the logbook.";
   if ([...text].length > max) return "That is too long for one comment on " + adapter + ".";
   return "";
+}
+
+/**
+ * Whether a press's answer is the page's own: it holds every part. A sign-in
+ * page or an empty answer with a good status is not, and says nothing of
+ * what was done.
+ * @param {unknown} v
+ */
+export function whole(v) {
+  const parts = v && typeof v === "object" ? /** @type {{ parts?: { [name: string]: unknown } }} */ (v).parts : null;
+  return Boolean(parts) && PARTS.every((name) => typeof parts?.[name] === "string");
+}
+
+// Why the fate of a comment is not known, when the server did not say.
+export const NO_ANSWER = "No answer came.";
+export const NOT_OURS = "The answer was not this page's own, as when your sign-in has ended.";
+
+/** `words` as a sentence, so another may follow. @param {string} words */
+const sentence = (words) => (/[.!?]$/.test(words) ? words : words + ".");
+
+/** What the box says when the comment may have been posted. @param {string} why */
+export function doubt(why) {
+  return sentence(why) + " Your comment may be on the ticket already: look at the logbook before you add it again.";
+}
+
+/**
+ * What the page says when its stream is refused while the box holds a text:
+ * `kept` is whether this tab's storage has the text too.
+ * @param {string} why @param {boolean} kept
+ */
+export function parted(why, kept) {
+  return sentence(why) + " Your text is still in the logbook's box" + (kept ? ", and this tab keeps it for when you have loaded the page again." : ". Copy it before you leave this page.");
+}
+
+/**
+ * One text that was pressed and is not known to be posted: its key, and
+ * whether it may be posted all the same.
+ * @typedef {{ text: string, key: string, unsure: boolean }} Try
+ */
+
+// Where this tab keeps what is written in the box of the ticket at `base`.
+/** @param {string} base */
+export const draftKey = (base) => "tehas.ticket.draft:" + base;
+
+/**
+ * What the tab kept, read back: the text in the box and the tries. Nothing
+ * when it does not read, or is another person's.
+ * @param {string | null} stored @param {string} login
+ * @returns {{ text: string, tries: Try[] }}
+ */
+export function draftOf(stored, login) {
+  try {
+    const v = JSON.parse(stored || "null");
+    if (v && v.login === login && typeof v.text === "string" && Array.isArray(v.tries)) {
+      const tries = v.tries.filter((t) => t && typeof t.text === "string" && typeof t.key === "string" && t.key);
+      return { text: v.text, tries: tries.map((t) => ({ text: t.text, key: t.key, unsure: t.unsure !== false })) };
+    }
+  } catch (_) {
+    // Not ours: as if nothing was kept.
+  }
+  return { text: "", tries: [] };
 }
 
 // Whether the box under the status is hidden, kept in the browser across
