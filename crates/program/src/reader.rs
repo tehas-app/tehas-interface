@@ -82,7 +82,8 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
 ///
 /// `already` is one that [`may_read`] said yes to for this same request, so it
 /// is not asked for again. An answer `signed-out` is an error here, as in any
-/// call of a page.
+/// call of a page. One that comes after [`BAR_LIMIT`] is not heard here; the next
+/// answer is.
 pub(crate) async fn readable(
     state: &State,
     session: &Session,

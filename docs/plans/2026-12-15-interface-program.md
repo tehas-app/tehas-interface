@@ -434,11 +434,13 @@ reads anything for the page:
 - An open stream of a factory ends at its next check when the answer is no
   longer `yes`. The checks are five seconds apart, and a call that is not
   answered in ten seconds counts as `unsure`. For a signed-in person `known` is
-  asked after that, with the same limit. So a right that has ended is noticed
-  after 25 seconds at the most. The first check is five seconds after the stream
-  begins. Three reads stand between the question of the gate and that beginning,
-  so a right that ends there is asked for again within 35 seconds. The session
-  is looked at beside these questions and waits for none of them.
+  asked after that, with the same limit. So the stream ends 25 seconds at the
+  most after industry stops saying `yes`. It is up to 35 seconds when that
+  happens while the stream begins, since three reads stand between the question
+  of the gate and the beginning and the first check is five seconds after it, or
+  while a slow `yes` is under way. Industry itself may say `yes` for up to five
+  minutes from what it kept. The session is looked at beside these questions and
+  waits for none of them.
 - The landing page, `/usage.json` and `/live` are of the whole industry and
   follow no repository: they name every factory to whoever is signed in.
 - The bar names a signed-in person the factories they may read and no other,

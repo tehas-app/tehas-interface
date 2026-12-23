@@ -51,10 +51,13 @@ async fn a_read_that_is_not_answered_ends_by_itself() {
                 tokio::time::pause();
             };
             let began = tokio::time::Instant::now();
-            let (got, ()) = tokio::join!(read(&inside, n), heard);
+            // Without a limit of its own a read would hang here.
+            let asked = tokio::time::timeout(Duration::from_secs(60), read(&inside, n));
+            let (got, ()) = tokio::join!(asked, heard);
             let took = began.elapsed().as_secs();
             tokio::time::resume();
             let path = &fake.requests()[0].path;
+            let got = got.unwrap_or_else(|_| panic!("{path} has no limit"));
             assert!(
                 matches!(&got, Err(Error::Quiet(why)) if why.ends_with("within 10 seconds")),
                 "{path}: {got:?}"
