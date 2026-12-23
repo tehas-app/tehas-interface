@@ -1583,7 +1583,7 @@ industry = "crates/workshop-auth/src/auth.rs"
 here = "crates/auth/src/auth.rs"
 sha256 = "0b283ccfc396ae17e2189efe844c63141bd924f2b6b724d9272a9300e7666b34"
 mode = "edited"
-reason = "names to crate::names, crate::secret and crate::secrets; session_named pub(crate), and Auth::alive added, which asks whether a session is live and does not refresh it"
+reason = "names to crate::names, crate::secret and crate::secrets; session_named pub(crate), and Auth::alive added, which asks whether a session is live and does not refresh it; Person has no account, end or key, and there is no person_by_key: they belong to the person's token, which industry keeps"
 
 [[file]]
 industry = "crates/workshop-auth/src/presence.rs"
@@ -1644,14 +1644,14 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
 sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
 mode = "edited"
-reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, with the check of the login and people.hold, which industry does there, and a failed sign-in is among the answer's extensions and not logged"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame, seat_of, take and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, with the check of the login and the keeping of the person's token, which industry does there, and a failed sign-in is among the answer's extensions and not logged"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"
 here = "crates/auth/tests/it/auth.rs"
 sha256 = "a33b8a3d7e9dd5fa3eb0e60452cc24b8435c98ca51cb1beb4948c7b450fd16c8"
 mode = "edited"
-reason = "use path workshop_auth:: to tehas_interface_auth::, nothing else"
+reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/presence.rs"
