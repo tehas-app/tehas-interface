@@ -10,10 +10,11 @@ Rules for agents working in this repository.
 ## What this is
 
 The Interface: the pages for people, drawn from the views the other parts
-declare. It is a library and a set of files, not a program: tehas-industry
+declare. It is a library, a set of files and a program. tehas-industry
 takes its crates pinned by tag and serves the pages and files from its own
-axum server. It reads the Factory's and the Industry's APIs as any outside
-client would.
+axum server. The program, `industry-interface` (`crates/program`), serves
+them itself, though some still wait (tehas-app/tehas-interface#108). It asks
+the Industry for all it shows, over a local socket.
 
 The work is the move of the UI layer out of tehas-industry: the plan is
 `docs/plans/2026-12-13-implementation.md` (the tasks, the cut file by
@@ -80,6 +81,6 @@ version, runs the gate strict (`GATE_STRICT=1 scripts/verify.sh`, where
 any skipped step is a failure), runs the property tests at their larger
 numbers at an rc or final, and publishes a GitHub release, marked
 prerelease for alphas, betas and rcs, with the tag's `CHANGELOG.md`
-section as its body. There are no binaries: the Interface is a library.
+section as its body. There are no binaries in it.
 The API freezes at beta.1 (`api/surface-2.3.txt`, from B10), add-only
 after.

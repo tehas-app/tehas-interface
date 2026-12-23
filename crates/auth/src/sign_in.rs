@@ -228,6 +228,9 @@ async fn h_pass<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
 /// chat site, each signing in through its own site; a host site signs in
 /// by the hand-off alone, so the tail answers it. The nonce is set with the
 /// address alone. This arm waits on industry.
+///
+/// Led here by another website, a person gets the sign-in page first, whose
+/// button starts it with the same way back.
 async fn h_signin<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out> {
     if !matches!(on.site, Site::Industry | Site::Chat) {
         return on.gate_after_arms(req).await;
@@ -237,13 +240,14 @@ async fn h_signin<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<O
     };
     let back_path = param(query_of(&req), "back").and_then(auth::unform);
     let back = auth::back_of(back_path.as_deref());
+    let again = format!("/auth/signin?back={}", auth::form(&back));
+    if from_another_website(req.headers()) {
+        return page(pages::signin(&again, None));
+    }
     let given = &on.sign_in.given;
     let headers = req.headers().clone();
     drop(req);
-    let cannot = |why: &str| {
-        let again = format!("/auth/signin?back={}", auth::form(&back));
-        sign_in_failed(&headers, StatusCode::SERVICE_UNAVAILABLE, why, &again)
-    };
+    let cannot = |why: &str| sign_in_failed(&headers, StatusCode::SERVICE_UNAVAILABLE, why, &again);
     let start = match given.auth.start(&here, &back, on.sign_in.now()) {
         Ok(s) => s,
         Err(e) => {
@@ -337,6 +341,15 @@ impl<E: Exchange> Here<E> {
 
 fn origin_of(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::ORIGIN).and_then(|o| o.to_str().ok())
+}
+
+/// Whether the browser says that another website led it here. The sites of one
+/// industry are one website to it (`same-site`), and a typed address is of none
+/// (`none`). An older browser says nothing, nor does any browser over plain
+/// http, and that counts as no.
+fn from_another_website(headers: &HeaderMap) -> bool {
+    let said = headers.get_all("sec-fetch-site");
+    said.iter().any(|site| site == "cross-site")
 }
 
 impl<E: Exchange> SignIn<E> {
