@@ -144,9 +144,10 @@ new secret, and a port).
   the same crate at the same tag.
 - Writes answer the JSON the page's script reads today, so the scripts do
   not change.
-- The largest body of a press is an act on a ticket that writes to its logbook,
-  under 800 KB. The program reads a press whole, within a size and a time, and
-  sends it once. The ticket's chat with its files has left the pages.
+- The bodies of the public family (2.5) are streamed, not buffered. A press has
+  its body whole before it goes to the socket: 64 KiB at the most, and 785,536
+  bytes on 20, which can hold a text for the logbook. Industry keeps its own
+  check. The ticket's chat with its files has left the pages.
 - Streams are `text/event-stream`, passed event by event with the door's
   stream code (`crates/server/src/stream.rs`). A browser's `last-event-id`
   is passed on, so industry replays from it as today (`web.rs` line 6417).
@@ -262,6 +263,33 @@ program that cannot start logs why, that text included.
 4 sends each line of `live --json` as the data of one event, as it comes. The
 program draws from it and from 3, which it reads again every 15 seconds.
 
+The list `CALLS` of `crates/inside` has the number, the method and the path of
+each call the client can make. Tests hold it against the client's functions.
+
+On 18 and 20 to 24, a person's presses:
+
+- A 200 is `application/json`, or it is no answer. The body and the answer go on
+  as they were written, so a field more in either needs no change of the client.
+  24 has no body.
+- The body of 21 is `{"text","key"?}`. The page makes the key once for each text,
+  200 bytes at the most, and a longer one is not sent. Industry answers a second
+  press with it as it answered the first and posts nothing more.
+- Each goes out once, on a connection of its own, and the client never tries it
+  again. The program waits 150 seconds for the whole answer, and reads 64 MiB of
+  it at the most.
+- A 4xx, or a 503 that is a problem with a title, means that nothing was done.
+  Whatever may have begun is a 502 or a 504, and its title says what to do.
+- What came of a press that has no good answer is one of these. Of the last alone
+  it cannot be said that nothing was done.
+
+| The client says | When |
+| --- | --- |
+| not sent | the call names no person, or no window on 21 to 24, or holds what no call can carry; or the body or the key is too long |
+| not reached | `ui.sock` took no connection |
+| refused | a 4xx, with its words and on 423 the `holder`; or a 503 that is a problem with a title |
+| signed out | 401 `signed-out` (2.6) |
+| not known | the connection ended; the answer broke off, does not read or is too long; 150 seconds passed; or any other 5xx, with its words |
+
 On 25 to 29:
 
 - The program waits 10 seconds for an answer, and on 26 it waits 100. It sends
@@ -324,14 +352,15 @@ a new setting); industry keeping a TCP listener of its own (a port).
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - The program waits ten seconds for the whole answer of a read (1 to 17, and
     30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
-    of 25 to 29. What has not come by then is no answer. A stream that has begun
+    of 18 to 29. What has not come by then is no answer. A stream that has begun
     has no limit of its own, nor has 32.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
   - On 3 and 6 a 503 of the type `not-read-yet` is an answer: industry is there
     and has no good read yet (2.4). Any other 503 on them is the quiet above.
-  - On 9 to 17 a 503 with a JSON object as its body is a refusal, and passes
-    to the page as the ones above do.
+  - On 9 to 17 a 503 with a JSON object as its body is a refusal, and so is any
+    other 5xx that is a problem with a title. Both pass to the page as the ones
+    above do.
   - On 25 and 26 a 503 with a title is a refusal like a 4xx (3.2).
 - Both sides come from one industry tarball and one pinned Interface tag
   (4.3), so they never differ on a host. `hello` names industry's version,

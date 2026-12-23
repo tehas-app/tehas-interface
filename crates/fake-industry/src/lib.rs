@@ -52,6 +52,10 @@ pub mod people {
     pub const TOKEN: &str = "made-up-token";
 }
 
+/// The field of the body of 21 that holds the key a page makes once for each
+/// text.
+pub const SAY_KEY: &str = "key";
+
 /// What the fake is when a connection arrives. The three ways of std5 R6,
 /// one per constructor.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -79,6 +83,8 @@ pub struct FakeIndustry {
 struct State {
     answers: Mutex<Answers>,
     seen: Mutex<Vec<Seen>>,
+    /// The messages 21 took, in their order.
+    said: Mutex<Vec<Message>>,
     /// Connections refused for their peer's uid.
     refused: AtomicUsize,
     /// Connections let in to be served.
@@ -99,6 +105,15 @@ struct Answers {
     /// `METHOD /prefix`, in the order recorded, for a family like the
     /// public one where every path of the head is one answer shape.
     prefixes: Vec<(String, Answer)>,
+}
+
+/// One message 21 took: where, for whom, its text, its key, and the answer.
+struct Message {
+    path: String,
+    person: Option<String>,
+    text: String,
+    key: Option<String>,
+    answer: Answer,
 }
 
 /// One call as the fake saw it: what left the client, before anything of
@@ -165,6 +180,8 @@ enum End {
     Broken,
     /// Not even a first byte: the call is recorded and stays unanswered.
     Never,
+    /// The connection breaks before the first byte: the call is recorded.
+    CutOff,
     /// The same bytes again after each of these, for ever.
     Again(Duration),
 }
@@ -231,6 +248,13 @@ impl Answer {
         self
     }
 
+    /// The same answer, which never gets out: the connection breaks once the
+    /// whole call is there.
+    pub fn cut_off(mut self) -> Answer {
+        self.end = End::CutOff;
+        self
+    }
+
     /// The same answer, `late` after the call: the call is recorded at once.
     pub fn after(mut self, late: Duration) -> Answer {
         self.late = late;
@@ -265,6 +289,21 @@ impl Answer {
             "login": people::LOGIN, "handle": people::HANDLE, "ends_at": people::ENDS_AT,
             "token": people::TOKEN,
         }))
+    }
+
+    /// What a press is answered whose write has begun and whose end is not
+    /// known: a 502 with a sentence for the person.
+    pub fn begun(title: &str) -> Answer {
+        Answer::problem(502, "bad-gateway", title)
+    }
+
+    /// The refusal of 21 to 23 while `holder` has control of the chat.
+    pub fn locked(holder: &str) -> Answer {
+        let title = format!("{holder} has control of this chat.");
+        let body = serde_json::json!({
+            "type": "urn:tehas:industry:locked", "title": title, "status": 423, "holder": holder,
+        });
+        Answer::bytes(423, "application/problem+json", body.to_string())
     }
 
     /// One RFC 9457 problem, the shape industry answers errors in
@@ -404,6 +443,54 @@ impl FakeIndustry {
             .push((prefix.to_owned(), answer));
     }
 
+    /// Record the good answers of the presses, 18 and 20 to 24, for `factory`
+    /// and its ticket `number`. A test that wants another answer to one of them
+    /// records it after this.
+    ///
+    /// A press of 21 with the key ([`SAY_KEY`]), the text and the person of a
+    /// message taken before is answered as that one was, whatever is recorded meanwhile, and posts
+    /// nothing. A message is taken when what is recorded for it is a 200, also
+    /// one that never gets out.
+    pub fn record_presses(&self, factory: &str, number: u64) {
+        let ok = serde_json::json!({"ok": true});
+        for (rest, body) in [
+            (
+                "milestones",
+                serde_json::json!({"ok": true, "said": "Done."}),
+            ),
+            (
+                &*format!("ticket/{number}/act"),
+                serde_json::json!({"number": number, "parts": {}}),
+            ),
+            ("say", ok.clone()),
+            ("waits", ok),
+            ("queue", serde_json::json!({"order": [number]})),
+            ("control", serde_json::json!({"holder": "Viewer 1"})),
+        ] {
+            self.record(
+                "POST",
+                &format!("/v1/f/{factory}/{rest}"),
+                Answer::json(&body),
+            );
+        }
+    }
+
+    /// How often a call of `method` and `path` arrived whole.
+    pub fn arrived(&self, method: &str, path: &str) -> usize {
+        let seen = self.state.seen.lock();
+        let seen = seen.expect("the records are held, not poisoned");
+        let of = |s: &&Seen| s.method == method && s.path == path;
+        seen.iter().filter(of).count()
+    }
+
+    /// How many messages 21 posted to `factory`.
+    pub fn messages(&self, factory: &str) -> usize {
+        let path = format!("/v1/f/{factory}/say");
+        let said = self.state.said.lock();
+        let said = said.expect("the messages are held, not poisoned");
+        said.iter().filter(|m| m.path == path).count()
+    }
+
     /// Record the good answers of the people's calls, 25 to 29, with 27's
     /// `yes` for `factory`. A test that wants another answer to one of them
     /// records it after this.
@@ -507,6 +594,7 @@ impl FakeIndustry {
                 prefixes: Vec::new(),
             }),
             seen: Mutex::new(Vec::new()),
+            said: Mutex::new(Vec::new()),
             refused: AtomicUsize::new(0),
             accepted: AtomicUsize::new(0),
             closed: AtomicBool::new(false),
@@ -594,7 +682,7 @@ async fn serve(stream: UnixStream, state: Arc<State>, mode: Mode) {
         Mode::Answering => {
             let service = hyper::service::service_fn(move |request: Request<Incoming>| {
                 let state = Arc::clone(&state);
-                async move { Ok::<_, std::convert::Infallible>(handle(request, state).await) }
+                async move { handle(request, state).await }
             });
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service)
@@ -606,9 +694,9 @@ async fn serve(stream: UnixStream, state: Arc<State>, mode: Mode) {
 /// Read the call whole, record it, and answer what is recorded of it;
 /// nothing recorded is a 404 problem, so a client that calls somewhere
 /// the test did not record fails as a wrong call and not as silence. A
-/// body that breaks off on the way in is answered where it stands, and
-/// the service has no error of its own to carry.
-async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Said> {
+/// body that breaks off on the way in is answered where it stands. The one
+/// error is an answer that is cut off: hyper then closes the connection.
+async fn handle(request: Request<Incoming>, state: Arc<State>) -> io::Result<Response<Said>> {
     let method = request.method().as_str().to_owned();
     let path = request.uri().path().to_owned();
     let query = request.uri().query().map(str::to_owned);
@@ -622,24 +710,25 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Said>
         Err(e) => {
             // The call itself broke off: nothing to record of a word not
             // said, and the answer says so.
-            return answer_response(Answer::problem(
+            return Ok(answer_response(Answer::problem(
                 400,
                 "no-body",
                 &format!("the call's body broke off: {e}"),
-            ));
+            )));
         }
+    };
+    let seen = Seen {
+        method: method.clone(),
+        path: path.clone(),
+        query,
+        headers,
+        body,
     };
     state
         .seen
         .lock()
         .expect("the records are held, not poisoned")
-        .push(Seen {
-            method: method.clone(),
-            path: path.clone(),
-            query,
-            headers,
-            body,
-        });
+        .push(seen.clone());
     let key = format!("{method} {path}");
     // One holding of the answers: exact first, then the families, then
     // nobody's answer.
@@ -663,11 +752,50 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> Response<Said>
                 Answer::problem(404, "no-answer", "the fake holds no answer for that call")
             })
     };
+    let answer = said_before(&seen, answer, &state);
     if answer.end == End::Never {
         std::future::pending::<()>().await;
     }
     tokio::time::sleep(answer.late).await;
-    answer_response(answer)
+    if answer.end == End::CutOff {
+        return Err(io::Error::other("cut off"));
+    }
+    Ok(answer_response(answer))
+}
+
+/// What a press of 21 is answered: `answer`, and the message is kept, or what
+/// the message with its key was answered. Of any other call it is `answer`.
+fn said_before(seen: &Seen, answer: Answer, state: &State) -> Answer {
+    let is_say = seen.path.starts_with("/v1/f/") && seen.path.ends_with("/say");
+    if seen.method != "POST" || !is_say {
+        return answer;
+    }
+    let body: serde_json::Value = serde_json::from_slice(&seen.body).unwrap_or_default();
+    let word = |field: &str| body[field].as_str().map(|w| w.trim().to_owned());
+    let (text, key) = (word("text").unwrap_or_default(), word(SAY_KEY));
+    let person = seen.header("x-industry-person").map(str::to_owned);
+    let mut said = state.said.lock();
+    let said = said.as_mut().expect("the messages are held, not poisoned");
+    let mut of_key = said.iter().filter(|m| key.is_some() && m.key == key);
+    let first = of_key.find(|m| m.path == seen.path && m.person == person && m.text == text);
+    if let Some(first) = first {
+        return first.answer.clone();
+    }
+    if answer.status == 200 {
+        said.push(Message {
+            path: seen.path.clone(),
+            person,
+            text,
+            key,
+            // The answer as it was made, however it then got lost.
+            answer: Answer {
+                end: End::Whole,
+                late: Duration::ZERO,
+                ..answer.clone()
+            },
+        });
+    }
+    answer
 }
 
 /// A recorded answer as the bytes on the wire. A status or a content type
@@ -744,7 +872,7 @@ impl Body for Said {
         }
         match this.end {
             End::Whole => Poll::Ready(None),
-            End::Open | End::Never => Poll::Pending,
+            End::Open | End::Never | End::CutOff => Poll::Pending,
             End::Again(every) => {
                 let wait = this
                     .wait
@@ -771,7 +899,9 @@ impl Body for Said {
     fn size_hint(&self) -> SizeHint {
         match self.end {
             End::Whole => self.bytes.size_hint(),
-            End::Open | End::Broken | End::Never | End::Again(_) => SizeHint::default(),
+            End::Open | End::Broken | End::Never | End::CutOff | End::Again(_) => {
+                SizeHint::default()
+            }
         }
     }
 }

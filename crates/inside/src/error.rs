@@ -16,9 +16,10 @@ pub enum Error {
     /// the call died before an answer, or industry answered 5xx — 503
     /// among them (the design's 2.6). The page is then drawn plain, with
     /// this line, and sign-in is never blocked by it (UI layer rule 4).
-    /// One 503 is told apart: on the reads whose answers go through as
-    /// industry wrote them (9 to 17), a 503 that says why in JSON is a
-    /// [`Problem`](Error::Problem), since a page's script reads it.
+    /// The reads whose answers go through as industry wrote them (9 to 17)
+    /// tell some apart, since a page's script reads them: a 503 that says why
+    /// in JSON, and any other 5xx that is a problem with a title, is a
+    /// [`Problem`](Error::Problem).
     Quiet(String),
     /// A 401 of the type `signed-out`: the provider no longer takes the
     /// person's credential. The program ends every session of that login

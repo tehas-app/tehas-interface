@@ -130,7 +130,7 @@ async fn a_refusal_reaches_the_caller_with_its_body() {
     let written = |status: u16| {
         format!("{{\"type\": \"https://x/problems/why-{status}\",  \"title\": \"No.\"}}")
     };
-    for status in [401, 403, 404, 409, 423, 429, 503] {
+    for status in [401, 403, 404, 409, 423, 429, 500, 501, 502, 503, 504] {
         let answer = Answer::bytes(status, "application/problem+json", written(status));
         fake.record_prefix("GET /v1/", answer);
         let mut refused: Vec<(&str, Error)> = Vec::new();
@@ -168,14 +168,19 @@ async fn a_refusal_reaches_the_caller_with_its_body() {
     }
     fake.forget();
 
-    // A 503 that says nothing, and any other 5xx, is industry not answering.
-    for answer in [
-        Answer::bytes(503, "text/plain", "down"),
-        Answer::problem(500, "broke", "It broke."),
-    ] {
+    // A 5xx that says nothing to a person is industry not answering.
+    let untitled = r#"{"type":"https://x/problems/broke","title":" "}"#;
+    let mut silent = vec![Answer::bytes(503, "text/plain", "down")];
+    for status in [500, 502, 504] {
+        silent.push(Answer::bytes(status, "text/plain", "down"));
+        silent.push(Answer::bytes(status, "application/json", written(status)));
+        silent.push(Answer::bytes(status, "application/problem+json", untitled));
+    }
+    for answer in silent {
+        let said = format!("{answer:?}");
         fake.record("GET", "/v1/f/acme-web/queue", answer);
         let got = inside.queue("acme-web", &call).await;
-        assert!(matches!(got, Err(Error::Quiet(_))), "{got:?}");
+        assert!(matches!(got, Err(Error::Quiet(_))), "{said}: {got:?}");
     }
 }
 
