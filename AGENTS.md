@@ -77,11 +77,13 @@ nothing.
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
 `-beta.N` or `-rc.N` on a commit of main; a 2.3 alpha may be on a commit
 of branch `v2.3`, which may be broken, and then has a tag and no release. Pushing the tag runs
-`.github/workflows/release.yml`: it checks the tag against the workspace
-version, runs the gate strict (`GATE_STRICT=1 scripts/verify.sh`, where
-any step or test that is skipped is a failure; `verify.yml` runs it so too), runs the property tests at their larger
-numbers at an rc or final, and publishes a GitHub release, marked
-prerelease for alphas, betas and rcs, with the tag's `CHANGELOG.md`
-section as its body. There are no binaries in it.
+`.github/workflows/release.yml`, which has two jobs. `gate` runs the gate
+strict (`GATE_STRICT=1 scripts/verify.sh`, where any step or test that is
+skipped is a failure; `verify.yml` runs it so too), runs the property tests at
+their larger numbers at an rc or final, and checks that no entry is left in
+`changelog.d/`. `publish` runs once the gate passed, on a machine of its own:
+it checks the tag against the workspace version and publishes a GitHub
+release, marked prerelease for alphas, betas and rcs, with the tag's
+`CHANGELOG.md` section as its body. There are no binaries in it.
 The API freezes at beta.1 (`api/surface-2.3.txt`, from B10), add-only
 after.

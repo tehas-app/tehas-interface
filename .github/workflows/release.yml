@@ -16,6 +16,10 @@
 # rc or the final, the property tests also run at their larger numbers.
 # The release body is the tag's section of CHANGELOG.md.
 #
+# Two jobs: `gate` runs the checks of the code with read rights, and
+# `publish` checks the tag and publishes the release on a machine of its own
+# once the gate passed. crates/pages/tests/it/workflows.rs holds their form.
+#
 # Written by a person: CI files are protected (gate files, AGENTS.md).
 name: release
 on:
@@ -26,7 +30,7 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
 permissions:
-  contents: write
+  contents: read
 defaults:
   run:
     shell: bash
@@ -34,10 +38,11 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
-  release:
+  gate:
     # The org's runner: cargo, bash, git, jq, curl and python3, no sudo.
     runs-on: [self-hosted, tehas]
-    environment: release
+    permissions:
+      contents: read
     timeout-minutes: 60
     env:
       TAG: ${{ github.ref_name }}
@@ -61,28 +66,6 @@ jobs:
             git -C "$dir" fetch --quiet --tags origin || true
           fi
           echo "INDUSTRY_CHECKOUT=$dir" >> "$GITHUB_ENV"
-      - name: the tag is the workspace version
-        run: |
-          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
-          # The workspace version is the one thing every crate inherits:
-          # the version line of [workspace.package] in the root manifest.
-          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
-          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
-          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
-          if [[ $TAG == *-* ]]; then
-            echo "PRERELEASE=true" >>"$GITHUB_ENV"
-            echo "MAKE_LATEST=false" >>"$GITHUB_ENV"
-          else
-            echo "PRERELEASE=false" >>"$GITHUB_ENV"
-            echo "MAKE_LATEST=true" >>"$GITHUB_ENV"
-          fi
-          # An rc and the final run the property tests at their larger
-          # numbers; an alpha and a beta run them at their small ones.
-          if [[ $TAG == *-rc.* || $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "LARGE=true" >>"$GITHUB_ENV"
-          else
-            echo "LARGE=false" >>"$GITHUB_ENV"
-          fi
       - name: the cargo build kept between runs
         run: |
           dir=$HOME/.cache/tehas-interface-target/$RUNNER_NAME
@@ -152,7 +135,9 @@ jobs:
           # Without it the test returns at once and passes having run nothing.
           INDUSTRY_PROPERTY_RUNS: release
         run: |
-          if [ "$LARGE" != true ]; then
+          # An rc and the final run the property tests at their larger
+          # numbers; an alpha and a beta run them at their small ones.
+          if ! [[ $TAG == *-rc.* || $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "small numbers at $TAG: the gate above ran them"
             exit 0
           fi
@@ -161,13 +146,48 @@ jobs:
           # starts at the tag attempt.
           cargo test -p tehas-interface-pages --test it --locked \
             islands::the_property_files_run_at_their_larger_numbers
+      - name: every entry of the changelog is in its section
+        # An entry still in changelog.d/ is one the section lacks.
+        run: python3 -I scripts/collect_changelog.py --check
+  publish:
+    # A GitHub-hosted machine of its own, gone after the job. The image gives
+    # bash, git, sed, awk, jq and curl. The job runs no program of the
+    # repository: it reads the version and the changelog, and publishes.
+    needs: gate
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: the commit is the one the gate ran on
+        run: |
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "the checkout is $(git rev-parse HEAD), the run is of $GITHUB_SHA: $TAG has moved" >&2; exit 1; }
+      - name: the tag is the workspace version
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          # The workspace version is the one thing every crate inherits:
+          # the version line of [workspace.package] in the root manifest.
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
+          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
+          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
+          if [[ $TAG == *-* ]]; then
+            echo "PRERELEASE=true" >>"$GITHUB_ENV"
+            echo "MAKE_LATEST=false" >>"$GITHUB_ENV"
+          else
+            echo "PRERELEASE=false" >>"$GITHUB_ENV"
+            echo "MAKE_LATEST=true" >>"$GITHUB_ENV"
+          fi
       - name: publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          # An entry still in changelog.d/ is one the section lacks.
-          python3 -I scripts/collect_changelog.py --check || exit 1
           # The body is the tag's CHANGELOG.md section, from its heading
           # to the next one. A tag with no section there is a tag that
           # forgot its changelog: it fails.
