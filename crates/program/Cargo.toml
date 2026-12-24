@@ -60,6 +60,8 @@ tehas-interface-routes = { path = "../routes", features = ["unstable-routes"] }
 tehas-interface-views = { path = "../views", features = ["unstable-routes"] }
 tokio = { workspace = true, features = ["signal"] }
 tower-service = { workspace = true }
+# The menu cuts a long title of an annex between two signs, never before an accent.
+unicode-general-category = { workspace = true }
 # N3a: a page's entity tag is a hash of its bytes, as industry's is, so
 # `no-cache` costs a 304 and no body while the page reads the same.
 base64 = { workspace = true }

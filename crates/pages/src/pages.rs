@@ -21,8 +21,8 @@ use interface_model::{Endpoint, Known, LineRows};
 
 use crate::flags::HandIn;
 
-/// Where Obeya is, as [`Landing`] takes it.
-pub use interface_model::ObeyaLinks;
+/// The page of an annex, as [`Landing`] takes it.
+pub use interface_model::AnnexPage;
 /// Where the panels' tickets link.
 pub use interface_model::TicketLinks;
 
@@ -89,6 +89,9 @@ pub struct MenuEntry {
     pub label: String,
     pub href: String,
     pub current: bool,
+    /// The annex whose entry it is, which the bar says under it, or None for
+    /// one of the core's own.
+    pub annex: Option<String>,
     /// The plugin's view the entry frames in place of a link, read only,
     /// or None for a link (#2528).
     pub view: Option<PluginFrame>,
@@ -492,12 +495,19 @@ fn stuck(f: &Factory) -> String {
     )
 }
 
+/// `name` with a capital, as a link calls the annex of that name.
+fn capital(name: &str) -> String {
+    let mut rest = name.chars();
+    let first = rest.next().map(|c| c.to_ascii_uppercase());
+    first.into_iter().chain(rest).collect()
+}
+
 fn factory_row(
     f: &Factory,
     known: &Known,
     chat: &[String],
     domain: Option<&str>,
-    obeya: Option<&ObeyaLinks>,
+    annexes: &[AnnexPage],
 ) -> String {
     let name = f.name.as_str();
     let e = escape(name);
@@ -529,11 +539,12 @@ fn factory_row(
             let _ = write!(links, "<a href=\"//chat.{d}/#{e}\">chat</a>");
         }
     }
-    if let Some(o) = obeya.filter(|o| o.factories.contains(name)) {
+    for a in annexes.iter().filter(|a| a.factories.contains(name)) {
         let _ = write!(
             links,
-            "<a href=\"{}/f/{e}/\" target=\"_blank\" rel=\"noopener\">Obeya ↗</a>",
-            escape(&o.origin)
+            "<a href=\"{}\" target=\"_blank\" rel=\"noopener\">{} ↗</a>",
+            escape(&a.url.replace("{factory}", name)),
+            escape(&capital(&a.name))
         );
     }
     if known.factories.contains(name) {
@@ -555,14 +566,14 @@ fn pool_panel(
     known: &Known,
     chat: &[String],
     domain: Option<&str>,
-    obeya: Option<&ObeyaLinks>,
+    annexes: &[AnnexPage],
 ) -> String {
     let factories = &p.factories;
     let running: u64 = factories.iter().map(|f| u64::from(f.running)).sum();
     let ceiling = p.ceiling;
     let rows: String = factories
         .iter()
-        .map(|f| factory_row(f, known, chat, domain, obeya))
+        .map(|f| factory_row(f, known, chat, domain, annexes))
         .collect();
     let rows = if rows.is_empty() {
         "<tr><td colspan=\"6\" class=\"quiet\">No factory in this pool.</td></tr>\n".to_owned()
@@ -796,8 +807,9 @@ pub struct Landing {
     /// The line's table, which industry computes from the status's `lines`
     /// at `now`: the rows are its queue's logic. None draws no panel.
     pub line: Option<LineRows>,
-    /// Obeya, when it runs: each factory it is on for links to it.
-    pub obeya: Option<ObeyaLinks>,
+    /// The annexes with a page for people: each factory's row links to those
+    /// that name it.
+    pub annexes: Vec<AnnexPage>,
     /// The shell's bar over the page (#2098).
     pub shell: Option<Shell>,
 }
@@ -829,7 +841,7 @@ pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Lan
                     known,
                     chat,
                     opts.domain.as_deref(),
-                    opts.obeya.as_ref(),
+                    &opts.annexes,
                 ));
             }
         }

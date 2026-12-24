@@ -1,0 +1,301 @@
+//! `api/public-names.txt`, the public names the program answers itself, held to
+//! the program both ways: each route of the file is asked of the running
+//! program, with every method, and each route the program has is in the file or
+//! has its place outside it here.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use tehas_interface_fake_industry::{Answer, people};
+use tehas_interface_pages::routes::{Handler, Site, core_routes};
+
+use super::through_industry::{LANDING, Run, handle};
+use super::views::{PLUGIN, Seated, TestDir, copy_in_manifest, fixture};
+use super::{sessions, view_page};
+
+const FILE: &str = include_str!("../../../../api/public-names.txt");
+const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+
+/// The file's names of `kind`, each once and in order.
+fn names(kind: &str) -> BTreeSet<&'static str> {
+    let lines: Vec<&str> = FILE.lines().filter(|l| !l.starts_with('#')).collect();
+    assert!(lines.is_sorted_by(|a, b| a < b), "{lines:?}");
+    let known = |l: &&str| l.starts_with("header ") || l.starts_with("route ");
+    assert!(lines.iter().all(known), "{lines:?}");
+    let of = |l: &&'static str| l.strip_prefix(kind)?.strip_prefix(' ');
+    lines.iter().filter_map(of).collect()
+}
+
+/// The file's routes: each path with its methods.
+fn routes() -> BTreeMap<&'static str, BTreeSet<&'static str>> {
+    let mut routes = BTreeMap::<_, BTreeSet<_>>::new();
+    for name in names("route") {
+        let (method, path) = name.split_once(' ').expect(name);
+        routes.entry(path).or_default().insert(method);
+    }
+    routes
+}
+
+/// Where a route of the pages' table belongs.
+#[derive(PartialEq)]
+enum Place {
+    /// In the file.
+    Public,
+    /// The senders' own, which industry answers and names.
+    Senders,
+    /// Asked by the program's own pages alone.
+    Pages,
+}
+
+/// The place of each handler's routes. A new handler does not compile until it
+/// has one.
+fn place(handler: Handler) -> Place {
+    match handler {
+        Handler::Health | Handler::AuthFrame | Handler::ViewPage => Place::Public,
+        Handler::PostMessage | Handler::MessageAnswer => Place::Senders,
+        Handler::Landing
+        | Handler::ShellSignin
+        | Handler::Room
+        | Handler::ChatRedirect
+        | Handler::UsageJson
+        | Handler::LandingLive
+        | Handler::FactoryPage
+        | Handler::FactoryUsage
+        | Handler::FactoryLive
+        | Handler::MilestonesPage
+        | Handler::MilestonesJson
+        | Handler::PressMilestone
+        | Handler::ReleasesPage
+        | Handler::ReleasesJson
+        | Handler::ShellTicketPage
+        | Handler::ChatTicketPage
+        | Handler::HostTicketPage
+        | Handler::TicketJson
+        | Handler::TicketEvents
+        | Handler::TicketAct
+        | Handler::ChatPage
+        | Handler::Factories
+        | Handler::Lines
+        | Handler::Events
+        | Handler::Queue
+        | Handler::MoveQueue
+        | Handler::Waits
+        | Handler::PressWait
+        | Handler::Say
+        | Handler::Control
+        | Handler::AuthSignin
+        | Handler::AuthCallback
+        | Handler::AuthSignout
+        | Handler::AuthPass
+        | Handler::AuthTake
+        | Handler::AuthOther => Place::Pages,
+    }
+}
+
+/// The file has the public routes of the pages' table and no other.
+#[test]
+fn the_file_has_every_public_route_of_the_program() {
+    let mut ours = BTreeSet::new();
+    for site in Site::ALL {
+        for route in core_routes(site) {
+            if place(route.handler) != Place::Public {
+                continue;
+            }
+            let is = &route.registration;
+            let path = is.prefix.as_str().replace('{', "<").replace('}', ">");
+            let methods = METHODS.iter().filter(|m| is.methods.admits(m));
+            ours.extend(methods.map(|m| format!("{m} {path}")));
+        }
+    }
+    let file: BTreeSet<String> = names("route").into_iter().map(str::to_owned).collect();
+    assert_eq!(ours, file, "the program's, then the file's");
+}
+
+/// The paths the program's sources look for themselves, before or beside the
+/// pages' table, each with its source. A new one has its place here, and in the
+/// file if it is public.
+#[test]
+fn a_path_the_program_looks_for_itself_has_its_place() {
+    let known = [
+        // In the file.
+        ("serve.rs", "/health"),
+        // The rest of the sign-in's, for the pages.
+        ("named.rs", "/auth/"),
+        ("serve.rs", "/auth"),
+        ("serve.rs", "/auth/"),
+        // Handed to industry, which names what is there.
+        ("serve.rs", "/host/"),
+        // How the refusal of a press looks there. Nothing answers under it.
+        ("named.rs", "/relay/"),
+        // Pages of the table, as the menu marks them, and what a 404 looks like.
+        ("sessions.rs", "/chat"),
+        ("sessions.rs", "/chat/"),
+        ("web.rs", "/api/"),
+        ("web/menu.rs", "/chat"),
+        ("web/menu.rs", "/chat/"),
+        ("web/menu.rs", "/signin"),
+        // How no path of a view may start.
+        ("views.rs", "//"),
+    ];
+    let mut found = BTreeSet::new();
+    for (name, code) in sources("src") {
+        found.extend(
+            looked_for(&code)
+                .into_iter()
+                .map(|path| (name.clone(), path)),
+        );
+    }
+    assert_eq!(found, placed(&known), "looked for, then placed here");
+}
+
+/// The headers of the family's own that the program's sources name, each with
+/// its source: those of the program and of its calls to industry. A new one has
+/// its place here, and in the file if it is public.
+#[test]
+fn a_header_the_program_names_has_its_place() {
+    // In the file.
+    let public: [(&str, &str); 0] = [];
+    let known = [
+        // Between the program and industry alone.
+        ("inside/client.rs", "x-industry-person"),
+        ("inside/client.rs", "x-industry-read-failed"),
+        ("inside/client.rs", "x-industry-viewer"),
+        ("inside/public.rs", "x-industry-person"),
+        ("inside/public.rs", "x-industry-viewer"),
+        // Between the program and its own pages.
+        ("inside/public.rs", "x-industry-login"),
+        ("inside/public.rs", "x-industry-press"),
+        ("named.rs", "x-industry-relay"),
+    ];
+    let mut found = BTreeSet::new();
+    for (of, folder) in [("", "src"), ("inside/", "../inside/src")] {
+        for (name, code) in sources(folder) {
+            let parts = code.split('"').skip(1).step_by(2);
+            let headers = parts.filter(|part| part.starts_with("x-industry-"));
+            found.extend(headers.map(|header| (format!("{of}{name}"), header.to_owned())));
+        }
+    }
+    let all: Vec<_> = public.iter().chain(&known).copied().collect();
+    assert_eq!(found, placed(&all), "named, then placed here");
+    let public: BTreeSet<&str> = public.iter().map(|(_, header)| *header).collect();
+    assert_eq!(public, names("header"), "the program's, then the file's");
+}
+
+fn placed(known: &[(&str, &str)]) -> BTreeSet<(String, String)> {
+    let known = known.iter();
+    known
+        .map(|(of, name)| ((*of).to_owned(), (*name).to_owned()))
+        .collect()
+}
+
+/// The sources under `folder` of this crate, without their tests and comments,
+/// each with its name there.
+fn sources(folder: &str) -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
+    let (mut sources, mut folders) = (Vec::new(), vec![root.clone()]);
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("the sources") {
+            let path = entry.expect("a source").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !path.ends_with("tests.rs") {
+                let name = path.strip_prefix(&root).expect("under it");
+                let text = std::fs::read_to_string(&path).expect("a source");
+                let text = text.split("#[cfg(test)]\nmod ").next().expect("a source");
+                let lines = text.lines().map(str::trim);
+                let code: Vec<&str> = lines.filter(|l| !l.starts_with("//")).collect();
+                sources.push((name.display().to_string(), code.join(" ")));
+            }
+        }
+    }
+    sources
+}
+
+/// The paths a source compares with, or mounts: each literal that starts with a
+/// slash after a comparison or a mount, or before an arm.
+fn looked_for(code: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (at, _) in code.match_indices("\"/") {
+        let Some((path, after)) = code[at + 1..].split_once('"') else {
+            continue;
+        };
+        let (before, after) = (code[..at].trim_end(), after.trim_start());
+        let asked = ["==", "!=", "starts_with(", "strip_prefix(", ".route(", "|"];
+        let asked = asked.iter().any(|a| before.ends_with(a));
+        let arm = ["=>", "if ", "|"].iter().any(|a| after.starts_with(a));
+        if asked || arm {
+            found.push(path.to_owned());
+        }
+    }
+    found
+}
+
+/// Holds the methods `path` was answered for to those of the file. A `HEAD` goes
+/// with its `GET`, and need not be there.
+fn hold(path: &str, answered: &BTreeSet<&str>) {
+    let mut named = routes().remove(path).expect(path);
+    if named.contains("GET") && answered.contains("HEAD") {
+        named.insert("HEAD");
+    }
+    assert_eq!(*answered, named, "{path}: answered, then named");
+}
+
+/// Each path of the file is asked of the running program with every method, and
+/// is what the file says: the program's own answer to the methods it names, and
+/// none to the others.
+#[tokio::test]
+async fn the_program_answers_what_the_file_names_and_no_other_method() {
+    let run = Run::start().await;
+    run.signs_in("person-1", &handle('a'));
+    let cookie = run.sign_in(LANDING).await;
+    let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    let frame = format!("/auth/frame?origin=http%3A%2F%2Fobeya.example&challenge={challenge}");
+    let mut asked = BTreeSet::new();
+    for path in routes().into_keys() {
+        let mut answered = BTreeSet::new();
+        for method in METHODS {
+            let own = match path {
+                "/health" => {
+                    let got = sessions::ask(run.port, LANDING, method, path, &[]).await;
+                    got.status == 200 && (method == "HEAD" || got.body == "ok")
+                }
+                "/auth/frame" => {
+                    let with = [("cookie", cookie.as_str())];
+                    let got = sessions::ask(run.port, LANDING, method, &frame, &with).await;
+                    got.status == 200 && got.body.contains(people::FRAME_CODE)
+                }
+                "/v/<part>/<view>" => continue,
+                other => panic!("{other} is asked of no program here"),
+            };
+            if own {
+                answered.insert(method);
+            }
+        }
+        asked.insert(path);
+        if path != "/v/<part>/<view>" {
+            hold(path, &answered);
+        }
+    }
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    run.stop().await;
+}
+
+/// The page of a view needs the annex's copy, so it has a program of its own.
+#[tokio::test]
+async fn the_page_of_a_view_is_answered_as_the_file_names_it() {
+    let d = TestDir::new("public-names");
+    copy_in_manifest(d.path(), view_page::PAGE_VIEW);
+    let annexes = Answer::json(&fixture("annexes.json"));
+    let seated = Seated::with(d.path(), &["acme-web"], annexes).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let mut answered = BTreeSet::new();
+    for method in METHODS {
+        let got = seated.ask(LANDING, method, "/v/green/main", &with).await;
+        if got.status == 200 && got.text().contains(PLUGIN) {
+            answered.insert(method);
+        }
+    }
+    hold("/v/<part>/<view>", &answered);
+    seated.stop().await;
+}

@@ -14,7 +14,7 @@ use tehas_interface_model::Endpoint;
 use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
 use tehas_interface_model::activity::Act;
-use tehas_interface_model::annexes::{Annex, Annexes};
+use tehas_interface_model::annexes::{Annex, Annexes, MenuView};
 use tehas_interface_model::hello::{Adapter, Hello, Origin, OriginSite};
 use tehas_interface_model::reading::{Failure, FailureKind, Reading};
 use tehas_interface_model::status;
@@ -445,6 +445,13 @@ async fn the_annexes_round_trip() {
                 served: true,
                 pinned: Some("v1.4.2".to_owned()),
                 factories: vec!["acme-web".to_owned(), "acme-api".to_owned()],
+                menu: vec![MenuView {
+                    id: "memos".to_owned(),
+                    title: "Memos".to_owned(),
+                    order: 350,
+                    path: "/memo/{factory}".to_owned(),
+                }],
+                page: Some("/f/{factory}/".to_owned()),
             },
             Annex {
                 name: "grizzly".to_owned(),
@@ -453,6 +460,8 @@ async fn the_annexes_round_trip() {
                 served: false,
                 pinned: None,
                 factories: Vec::new(),
+                menu: Vec::new(),
+                page: None,
             },
         ],
     };
@@ -556,7 +565,7 @@ async fn the_public_answer_keeps_a_header_that_is_no_utf_8() {
 }
 
 #[tokio::test]
-async fn the_public_family_carries_the_method_and_the_body() {
+async fn the_public_family_carries_the_method_and_no_body() {
     use hyper::Method;
     use tehas_interface_inside::PublicRequest;
 
@@ -565,9 +574,7 @@ async fn the_public_family_carries_the_method_and_the_body() {
         "POST /v1/public",
         Answer::bytes(200, "application/json", "{}"),
     );
-    let said = b"{\"word\":\"the operator spoke\"}";
-    let request = PublicRequest::new(Method::POST, "industry.example.org", "/host/say")
-        .bytes_body(bytes::Bytes::from_static(&said[..]));
+    let request = PublicRequest::new(Method::POST, "industry.example.org", "/host/say");
     let answer = caller(&fake)
         .public(request)
         .await
@@ -576,5 +583,5 @@ async fn the_public_family_carries_the_method_and_the_body() {
     let seen = fake.requests();
     assert_eq!(seen[0].method, "POST");
     assert_eq!(seen[0].path, "/v1/public/host/say");
-    assert_eq!(&seen[0].body[..], &said[..], "the body left whole");
+    assert!(seen[0].body.is_empty());
 }

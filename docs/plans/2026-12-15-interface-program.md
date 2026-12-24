@@ -3,6 +3,7 @@
 Status: draft
 Date: 2026-12-15. Issue #62.
 Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3.
+Changed 2026-12-24, in 1, 2.3, 2.5 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -72,9 +73,9 @@ What this changes in today's text:
 - frame sessions for annexes, the annex API (R5) and Obeya's routes until R7;
 - the gateway, and the factory dashboard's bridge `/host/*` until 3.0 (the
   implementation plan, line 638);
-- its public routes on the people's sites: the senders' messages,
-  `/annex/<name>/*` and `/host/*` (industry `docs/contract.md` lines 205 to
-  215). The program passes them on unchanged (2.5).
+- its public routes (industry `docs/contract.md` lines 205 to 215): the
+  senders' messages, `/annex/<name>/*` and `/host/*`. The program passes
+  `/host/*` on unchanged and refuses the others (2.5).
 
 This follows the owner's line: what people meet is the program's; every
 operation, credential and public API stays industry's. The program has
@@ -176,8 +177,8 @@ that is no read, before anything is done for it:
   the page shows. Nothing is asked of industry.
 - A press without the header is taken as before, and so is one with no session,
   which the gate answers. The header is no sign-in and gives no right.
-- `/auth/` is left alone, and `/annex/`, where the person is in the annex's
-  session. Under `/relay/` the 409 carries `x-industry-relay: refused`, so a
+- `/auth/` is left alone, and what is under `/annex/` is refused before (2.5).
+  Under `/relay/` the 409 carries `x-industry-relay: refused`, so a
   framed view hears that its press was refused and no more; the page around it
   shows the sentence.
 - It is passed on to nobody: not with a call, not on a public route, to no
@@ -219,7 +220,7 @@ window as well.
 | 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"unsure"}` and no other field | new |
 | 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
 | 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}`; the challenge is a SHA-256 in base64url with no padding, 43 characters | new |
-| 30 | `GET annexes` | | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says | new |
+| 30 | `GET annexes` | | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
 
@@ -312,29 +313,39 @@ here: they stay industry's and go to the annex API (R5).
 
 ### 2.5 Industry's public routes on the people's sites
 
-The program owns the listener, so it stands in front of the senders'
-messages, `/host/*` and `/annex/<name>/*`. It passes each to endpoint 32 byte
-for byte, with `Host`, method, path, body and headers, and strips only its
-own headers (2.3). `/annex/<name>/*` it passes on from the landing site alone, as
-industry answers it there alone. It takes every name of the right shape, 1 to 63
-of `a-z`, `0-9` and `-` with no `-` at either end, and keeps no list: which
-annexes there are, and whose key a call brings, industry says. A name of another
-shape is a path nobody knows, and so is every one on another site. Each leaves with its route: `/annex/obeya/*` at R7, `/host/*` at 3.0.
-These routes are public and keep their addresses, so this is no address kept for
-its own sake (the implementation plan, section 8.1).
+The program owns the listener, and this address is for people. Of industry's
+public routes it passes one on: `GET` under `/host/` of a factory's own site, the
+bridge of the factory's dashboard, to endpoint 32, byte for byte, with `Host`,
+path, query and headers. It strips only its own headers (2.3) and sends no body.
+The call is for nobody: no session is looked for, whatever cookie comes. `/host/*`
+leaves at 3.0. The route is public and keeps its address, so this is no address
+kept for its own sake (the implementation plan, section 8.1).
+
+An annex and a sender are programs, and each asks with a key of its own. The proxy
+in front sends their calls to industry itself, so none comes here, and the program
+never has such a key. One that comes all the same is refused: whatever is under
+`/annex/`, and `/api/<factory>/messages` with what is under it, on the landing,
+chat and host sites, by any method, in any case of letters and with empty parts
+anywhere. The answer is a 404 of the type `not-for-programs`. It comes before the
+body is read and before a session is looked for, asks industry nothing, and is the
+same whatever name, factory or key was sent. Its sentence
+says that these calls are not answered here and that the proxy in front has to send
+them to industry. So whoever has set up a program by hand finds out what is wrong,
+and a stranger learns nothing of this installation. A 404 of the plain kind would
+hide a wrong setting, and for nobody it would be the sign-in.
 
 An answer goes back as industry wrote it, but for `proxy-status`: with that
 header industry's proxy marks an answer of its own, so the program sends it on
 no answer, neither before a body nor after it.
 
-An annex's view site passes none of them on, as industry answers none of them
-there: it has the views' own 404 for each.
+An annex's view site passes none of them on, and a factory's own site only
+`/host/*`: any other path has the site's own 404.
 
 `/health` is not passed: the program answers `ok` itself, and only while
 `hello` answers.
 
-Rejected: Caddy sending these routes to industry directly (a second port and
-a new setting); industry keeping a TCP listener of its own (a port).
+Rejected: the program passing these calls on (their keys would go through the
+program that strangers can reach).
 
 ### 2.6 Errors and versions
 
@@ -581,6 +592,28 @@ reads anything for the page:
   once for every factory with a chat, side by side, on each page that has a
   bar, within two seconds for all of them. What is not a yes by then is
   left out, also a name with no repository.
+- The menu has the views an annex names in its own list too, among the
+  program's own items by number, but none before the first of those, Industry:
+  one numbered lower comes right after it, and so does a plugin's view. A list is a stranger's text: one with more than
+  64 KiB of words, or with a character that hides, puts nothing in the menu, and
+  a view that leads off the site is left out. So is one that has the address of a
+  page or the chat of a factory the person may not read, and `{factory}` in an
+  address is the first factory the bar names to them.
+- Each entry of an annex, of its list or of its plugin, has the annex's name
+  under its title, at every width. One called as an item of the core's (Industry, Chat, Sign in, Sign
+  out, Releases) or as a factory is left out, compared without case, spaces and
+  characters that are not seen (white space, those that hide, and the property
+  Default_Ignorable_Code_Point of Unicode 15.0). A letter that only looks the
+  same passes, and the name under it says whose it is. An annex may use its
+  own name also where a factory has the same. A list puts eight entries in the
+  menu at the most, the first by their numbers; which annexes run, and so how
+  many lists there are, the operator chooses. A run of white space in a title is
+  one space, and a title longer than 24
+  characters is cut with a `…`. An annex's title stands for the Releases of a
+  factory only where the annex is on for that factory. A plugin's view in the
+  bar has a place of 160 by 40 pixels, also while it loads and where it does
+  not. One entry at the most is marked as the page one is on, the program's own
+  first.
 
 ### 3.4 Frame sessions stay industry's
 
@@ -605,8 +638,8 @@ reads anything for the page:
   looks at a session. `signed-out` (2.6) ends the login's sessions and leads to
   the sign-in too.
 - The annex trades the code at `POST /annex/<name>/take` with its key. Every
-  later call carries `x-industry-session`. All of it passes to industry
-  unchanged (2.5). Industry keeps the frame codes and sessions, resolves
+  later call carries `x-industry-session`. None of it comes to the program
+  (2.5). Industry keeps the frame codes and sessions, resolves
   them as `obeya_route` does (`web.rs` line 2957), and ends them with the
   person's handle.
 - So the frame trade sits where R5 puts it: in the annex API's `people`, on
@@ -782,7 +815,7 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N6a | Interface, M. Sessions and the gate in the program, with a fake `Exchange`: cookies, hand-offs, `end_login` on `signed-out`. After N1 | U3a's session tests pass through the program |
 | N6b | Interface, M. `Exchange` and `Readers` over endpoints 25 to 28; `/auth/frame` over 29. After N2b, N6a | a fake provider signs a person in and out through the fake industry |
 | N7 | Interface, M. The door: `Plants` over endpoint 30, signed by endpoint 31, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
-| N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the senders', `/host/*` and `/annex/<name>/*` cases pass through to the fake |
+| N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the `/host/*` cases pass through to the fake, and those of senders and annexes are refused |
 | N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
 | N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, its unit and the three `.socket` units, the workshop's two and the people's, in `workshop create`; the program's two units removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
 | N11 | industry, M. The hops from 2.1 and 2.2 start the program on the old state. After N10 | both hops pass; the units and cookie names are as the implementation plan's section 6 asks |

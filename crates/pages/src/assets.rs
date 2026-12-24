@@ -88,7 +88,7 @@ pub const SWAP_JS: &str = "/swap.cf67970a.js";
 /// `theme-beesknees26.css` as the pages name it.
 pub const THEME_BEESKNEES26_CSS: &str = "/theme-beesknees26.b7015abb.css";
 /// `theme-industry.css` as the pages name it.
-pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.2b9e7df8.css";
+pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.20a500ce.css";
 /// `ticket.css` as the pages name it.
 pub const TICKET_CSS: &str = "/ticket.0c39da2a.css";
 /// `ticket.js` as the pages name it.

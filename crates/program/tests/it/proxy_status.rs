@@ -8,21 +8,16 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use super::sessions::{Got, ask_with};
-use super::through_industry::{CHAT, HOST, LANDING, Run, handle};
+use super::through_industry::{LANDING, Run, handle};
 use super::{FakeIndustry, Started, hello};
 
 const NAME: &str = "proxy-status";
 const WORD: &str = "industry; error=http_request_denied";
 
-/// Every way by which the program passes an answer on.
-const PASSED: [(&str, &str, &str); 7] = [
-    ("GET", LANDING, "/annex/memo/board"),
-    ("POST", LANDING, "/annex/memo/take"),
-    ("GET", LANDING, "/host/bridge.json"),
-    ("GET", HOST, "/host/bridge.json"),
+/// What the program passes on as it stands.
+const PASSED: [(&str, &str, &str); 2] = [
     ("GET", "acme.example", "/host/bridge.json"),
-    ("POST", CHAT, "/api/acme/messages"),
-    ("GET", CHAT, "/api/acme/messages/7"),
+    ("GET", "acme.example", "/host/ticket/7"),
 ];
 
 /// An answer with the header in three spellings, twice in one of them.
@@ -166,8 +161,7 @@ fn hold(got: &Got, status: u16, what: &str) {
     assert_eq!(got.header(NAME), None, "{what}");
 }
 
-/// A signed-in person's 401 is read before it is passed on, and what the
-/// program answers itself has headers of its own alone, whatever industry's
+/// What the program answers itself has headers of its own alone, whatever industry's
 /// answer to it had.
 #[tokio::test]
 async fn no_answer_of_the_program_s_own_has_it() {
@@ -181,11 +175,6 @@ async fn no_answer_of_the_program_s_own_has_it() {
     let get = async |path: &str| run.get(LANDING, path, Some(&cookie)).await;
     let put = |method: &str, path: &str, answer| run.fake().record(method, path, answer);
     put("GET", "/v1/known", marked(Answer::json(&known)));
-
-    put("GET", "/v1/public/annex/memo/who", sentence(401));
-    hold(&get("/annex/memo/who").await, 401, "a person's 401");
-    put("GET", "/v1/public/annex/memo/who", sentence(502));
-    hold(&get("/annex/memo/who").await, 503, "a failure");
 
     let data = "/v1/f/acme/milestones";
     put("GET", data, marked(Answer::json(&json!({}))));
@@ -220,6 +209,7 @@ async fn no_answer_of_the_program_s_own_has_it() {
     hold(&get("/health").await, 200, "the program's word");
     hold(&get("/").await, 200, "a page");
     hold(&get("/nowhere").await, 404, "no page");
+    hold(&get("/annex/memo/who").await, 404, "a program's call");
     hold(&run.get(LANDING, "/", None).await, 200, "nobody");
     hold(&run.get("nobody.example", "/", None).await, 404, "no site");
     run.stop().await;

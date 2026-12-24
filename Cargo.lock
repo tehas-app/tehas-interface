@@ -856,6 +856,7 @@ dependencies = [
  "tehas-interface-views",
  "tokio",
  "tower-service",
+ "unicode-general-category",
 ]
 
 [[package]]

@@ -40,7 +40,7 @@ fn landing_value(
     let status = status.map(snapshot);
     let opts = pages::Landing {
         line: status.as_ref().map(|s| line_rows(s, opts.now)),
-        obeya: opts.obeya.clone(),
+        annexes: opts.annexes.clone(),
         login: opts.login.clone(),
         now: opts.now,
         domain: opts.domain.clone(),
@@ -110,7 +110,7 @@ fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
         &[FACTORY.to_owned()],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
@@ -126,44 +126,41 @@ fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
     );
 }
 
-/// Each factory Obeya is on for links to it, in a tab of its own, and no
+/// Each factory an annex's page is for links to it, in a tab of its own, and no
 /// other factory does.
 #[test]
-fn the_landing_page_links_obeya_where_it_is_on() {
-    let opts = |obeya: Option<pages::ObeyaLinks>| pages::Landing {
-        line: None,
-        obeya,
-        login: None,
-        now: 1793280030,
-        domain: Some("example.org".to_owned()),
-        usage: String::new(),
-        activity: String::new(),
-        shell: None,
+fn the_landing_page_links_an_annex_s_page_where_it_is_on() {
+    let row = |annexes: Vec<pages::AnnexPage>| {
+        let opts = pages::Landing {
+            line: None,
+            annexes,
+            login: None,
+            now: 1793280030,
+            domain: Some("example.org".to_owned()),
+            usage: String::new(),
+            activity: String::new(),
+            shell: None,
+        };
+        landing_value(Some(&status()), &known(), &[FACTORY.to_owned()], &opts)
     };
-    let html = landing_value(
-        Some(&status()),
-        &known(),
-        &[FACTORY.to_owned()],
-        &opts(Some(pages::ObeyaLinks {
-            origin: "http://obeya.example.org".to_owned(),
-            factories: BTreeSet::from([FACTORY.to_owned()]),
-        })),
-    );
-    let link = "<a href=\"http://obeya.example.org/f/acme-web/\" target=\"_blank\" \
-                rel=\"noopener\">Obeya ↗</a>";
-    assert!(html.contains(link), "{html}");
-    assert_eq!(
-        html.matches("http://obeya.example.org/").count(),
-        1,
-        "{html}"
-    );
-    let html = landing_value(
-        Some(&status()),
-        &known(),
-        &[FACTORY.to_owned()],
-        &opts(None),
-    );
-    assert!(!html.contains("Obeya"), "{html}");
+    let page = |name: &str, url: &str, on: &[&str]| pages::AnnexPage {
+        name: name.to_owned(),
+        url: url.to_owned(),
+        factories: on.iter().map(|f| (*f).to_owned()).collect(),
+    };
+    let html = row(vec![
+        page("obeya", "http://obeya.example.org/f/{factory}/", &[FACTORY]),
+        page("memo", "http://memo.example.org/?a=\"b", &[FACTORY]),
+        page("elsewhere", "http://elsewhere.example.org/", &["no-such"]),
+    ]);
+    let links = "<a href=\"http://obeya.example.org/f/acme-web/\" target=\"_blank\" \
+                 rel=\"noopener\">Obeya ↗</a>\
+                 <a href=\"http://memo.example.org/?a=&quot;b\" target=\"_blank\" \
+                 rel=\"noopener\">Memo ↗</a>";
+    assert!(html.contains(links), "{html}");
+    assert_eq!(html.matches("http://obeya.example.org/").count(), 1);
+    assert!(!html.contains("elsewhere"), "{html}");
+    assert!(!row(Vec::new()).contains("Obeya"));
 }
 
 /// A reported tag is text from a factory, and it goes through `escape` like
@@ -180,7 +177,7 @@ fn a_reported_tag_is_escaped() {
         &[FACTORY.to_owned()],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
@@ -206,7 +203,7 @@ fn landing_without_a_domain_has_no_links() {
         &[FACTORY.to_owned()],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: 1793280030,
             domain: None,
@@ -266,7 +263,7 @@ fn the_landing_page_shows_pools_tokens_line_and_liveness_activity_endpoints_feat
         &[],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: seconds_now(),
             domain: None,
@@ -300,7 +297,7 @@ fn the_line_and_the_liveness_share_a_row() {
         &[],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: seconds_now(),
             domain: None,
@@ -351,7 +348,7 @@ fn one_of_line_and_liveness_is_no_row() {
         &[],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: seconds_now(),
             domain: None,
@@ -379,7 +376,7 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
         &[],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: seconds_now(),
             domain: None,
@@ -446,7 +443,7 @@ fn no_endpoints_draw_nothing() {
         &[],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: seconds_now(),
             domain: None,
@@ -465,7 +462,7 @@ fn landing_drawn(status: &Value) -> String {
         &[],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: seconds_now(),
             domain: None,
@@ -518,7 +515,7 @@ fn landing_has_a_sign_out_button_that_posts() {
         &[FACTORY.to_owned()],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: 1793280030,
             domain: None,
@@ -557,7 +554,7 @@ fn the_landing_page_is_drawn_in_the_shells_view() {
 fn landing_says_who_is_signed_in_before_sign_out() {
     let opts = |login: Option<&str>| pages::Landing {
         line: None,
-        obeya: None,
+        annexes: Vec::new(),
         login: login.map(str::to_owned),
         now: 1793280030,
         domain: None,
@@ -593,7 +590,7 @@ fn landing_of(s: &Value) -> String {
         &[FACTORY.to_owned()],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
@@ -665,7 +662,7 @@ fn landing_with_disk(disk: serde_json::Value) -> String {
         &[FACTORY.to_owned()],
         &pages::Landing {
             line: None,
-            obeya: None,
+            annexes: Vec::new(),
             login: None,
             now: 1793280030,
             domain: None,
@@ -857,6 +854,33 @@ fn the_ticket_page_has_its_top_bar_and_its_foot() {
     assert!(!html.contains("class=\"who\""), "{html}");
 }
 
+/// The rules of a plugin's view in the bar go by the names the vendored element
+/// gives its parts, and ticket.test.html measures them by the same.
+#[test]
+fn the_bars_rules_name_the_parts_of_the_vendored_element() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let element = read("../../vendor/tehas/host/fun/kit/plugin-view.js");
+    let rules = read("assets/theme-industry.css");
+    let page = read("assets/ticket.test.html");
+    for name in [
+        "tehas-plugin-view-note",
+        "tehas-plugin-view-reload",
+        "data-tehas-state",
+    ] {
+        for (text, of) in [(&element, "element"), (&rules, "rules"), (&page, "page")] {
+            assert!(text.contains(name), "no {name} in the {of}");
+        }
+    }
+    for state in ["loading", "ready", "failed"] {
+        let set = format!("this.#state(\"{state}\", ");
+        assert!(element.contains(&set), "no state {state}");
+    }
+    assert!(element.contains(
+        "Object.assign(frame.style, { border: \"0\", width: \"100%\", height: \"100%\" })"
+    ));
+}
+
 #[test]
 fn no_rule_waits_on_a_mode_nothing_sets() {
     // tehas's theme keys its dark set on `data-mode`, set by a mode button on
@@ -912,7 +936,7 @@ fn every_page_writes_what_it_is_given_as_text() {
     let text = "&quot;&gt;&lt;b&gt;&#39;&amp;";
     let opts = pages::Landing {
         line: None,
-        obeya: None,
+        annexes: Vec::new(),
         login: Some(bad.to_owned()),
         now: 1793280030,
         domain: Some(bad.to_owned()),
@@ -1049,6 +1073,7 @@ fn framing_room() -> pages::Shell {
             label: "Room".to_owned(),
             href: frame.src.clone(),
             current: false,
+            annex: None,
             view: Some(frame),
         }],
     )
@@ -1090,6 +1115,35 @@ fn the_shell_bar_tells_each_framed_view_its_context_and_gives_it_the_relay() {
         page.contains(&format!("<html lang=\"{}\">", pages::VIEW_LOCALE)),
         "{page}"
     );
+}
+
+/// An annex's entry has the annex's name after its label, as text, and a framed
+/// one in the frame's label too. One of the core's own has none.
+#[test]
+fn an_entry_of_an_annex_says_whose_it_is() {
+    let entry = |label: &str, annex: Option<&str>| pages::MenuEntry {
+        label: label.to_owned(),
+        href: "/x".to_owned(),
+        current: false,
+        annex: annex.map(str::to_owned),
+        view: None,
+    };
+    let framed = pages::MenuEntry {
+        view: Some(room_frame()),
+        ..entry("Room", Some("a<b"))
+    };
+    let entries = vec![entry("Chat", None), entry("Memos", Some("a<b")), framed];
+    let page = pages::room(Some(&pages::Shell::bar(Some("jules"), entries)));
+    let named = "<small class=\"shell-nav-of\">from a&lt;b</small>";
+    for drawn in [
+        "href=\"/x\">Chat</a>".to_owned(),
+        format!("href=\"/x\">Memos {named}</a>"),
+        format!("aria-label=\"Room from a&lt;b\"></tehas-plugin-view>{named}</span>"),
+        "<span class=\"shell-nav-framed\"><tehas-plugin-view ".to_owned(),
+    ] {
+        assert_eq!(page.matches(&drawn).count(), 1, "{drawn}: {page}");
+    }
+    assert_eq!(page.matches("shell-nav-of").count(), 2, "{page}");
 }
 
 /// A view an annex's plugin opens as a page is one frame the size of the

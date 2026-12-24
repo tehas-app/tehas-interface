@@ -1,0 +1,11 @@
+# The public names that the program answers itself: one name per line, its kind
+# first, sorted. They are public names of tehas-industry, whose contract says
+# what each one means and what may change. Industry's list of public names reads
+# these lines from here.
+#
+# A placeholder is written <like-this>. A route that takes GET takes HEAD where
+# the program answers one. crates/program/tests/it/public_names.rs holds this
+# file to what the program answers.
+route GET /auth/frame
+route GET /health
+route GET /v/<part>/<view>

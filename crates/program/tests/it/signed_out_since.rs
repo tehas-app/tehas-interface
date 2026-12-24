@@ -252,28 +252,26 @@ async fn an_answer_for_somebody_else_goes_out() {
     run.stop().await;
 }
 
-/// Industry says of another call of the person, on this site or on another, that
-/// it no longer knows the sign-in: that ends it for the answer under way too.
+/// Industry says of another call of the person, with this session or that of
+/// another site, that it no longer knows the sign-in: that ends it for the answer under way too.
 #[tokio::test]
 async fn an_answer_under_way_when_industry_ends_the_sign_in_is_not_handed_over() {
-    const FILE: &str = "/v1/public/host/x.json";
     for (path, status, asked) in [
         ("/room", 200, "/v1/annexes"),
         ("/usage.json", 401, "/v1/usage"),
         (DATA, 401, MILESTONES),
     ] {
-        for host in [LANDING, HOST] {
+        for host in [LANDING, CHAT] {
             let (run, landing) = start().await;
             let there = match host {
                 LANDING => landing.clone(),
                 _ => run.session_on(host, &landing).await,
             };
             run.fake().record("GET", asked, milestones().after(LATE));
-            run.fake().record("GET", FILE, signed_out());
             let with = [("cookie", landing.as_str())];
-            let end = run.get(host, "/host/x.json", Some(&there));
+            let end = run.ride(&there, signed_out());
             let (got, _) = while_asked(&run, (LANDING, path), &with, asked, end).await;
-            let at = format!("{path}, ended on {host}");
+            let at = format!("{path}, ended by the session of {host}");
             assert_eq!(got.status, status, "{at}: {}", got.body);
             hold_nobodys(&got, &at);
             run.stop().await;

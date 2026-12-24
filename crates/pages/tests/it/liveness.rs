@@ -101,7 +101,7 @@ fn the_panel_lists_each_annex() {
 fn the_landing_page_carries_the_panel() {
     let opts = pages::Landing {
         line: None,
-        obeya: None,
+        annexes: Vec::new(),
         now: T,
         domain: None,
         usage: String::new(),

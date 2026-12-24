@@ -2,7 +2,7 @@
 //! 30): what the settings and the folder of the copies answer of each
 //! annex, and the rule that a field left out is not a field not known.
 
-use tehas_interface_model::annexes::{Annex, Annexes};
+use tehas_interface_model::annexes::{Annex, Annexes, MenuView};
 
 fn annex() -> Annex {
     Annex {
@@ -12,6 +12,13 @@ fn annex() -> Annex {
         served: true,
         pinned: Some("v1.4.2".to_owned()),
         factories: vec!["acme-web".to_owned(), "acme-api".to_owned()],
+        menu: vec![MenuView {
+            id: "memos".to_owned(),
+            title: "Memos".to_owned(),
+            order: 350,
+            path: "/memo/{factory}".to_owned(),
+        }],
+        page: Some("/f/{factory}/".to_owned()),
     }
 }
 
@@ -27,6 +34,8 @@ fn the_annexes_round_trip_through_their_json() {
                 served: false,
                 pinned: None,
                 factories: Vec::new(),
+                menu: Vec::new(),
+                page: None,
             },
         ],
     };
@@ -90,4 +99,38 @@ fn an_annex_that_leaves_its_factories_out_is_not_one() {
     }
     let got = of(r#","factories":[]"#).expect("none reads");
     assert_eq!(got.annexes[0].factories, Vec::<String>::new());
+}
+
+/// A field a writer may leave out: an industry older than it says nothing of
+/// the menu, and its annexes read as they did.
+#[test]
+fn an_annex_that_leaves_its_menu_out_puts_nothing_in_it() {
+    let of = |menu: &str| {
+        let text = format!(
+            r#"{{"name":"obeya","origin":"https://obeya.example.org",
+            "view_origin":null,"served":true,"pinned":null,"factories":[]{menu}}}"#
+        );
+        serde_json::from_str::<Annex>(&text)
+    };
+    assert_eq!(of("").expect("it reads").menu, []);
+    assert_eq!(of(r#","menu":[]"#).expect("it reads").menu, []);
+    assert!(of(r#","menu":null"#).is_err());
+}
+
+/// The page is the other: left out or null, the annex has none.
+#[test]
+fn an_annex_that_leaves_its_page_out_has_none() {
+    let of = |page: &str| {
+        let text = format!(
+            r#"{{"name":"obeya","origin":"https://obeya.example.org",
+            "view_origin":null,"served":true,"pinned":null,"factories":[]{page}}}"#
+        );
+        serde_json::from_str::<Annex>(&text).expect("it reads").page
+    };
+    assert_eq!(of(""), None);
+    assert_eq!(of(r#","page":null"#), None);
+    assert_eq!(
+        of(r#","page":"/f/{factory}/""#).as_deref(),
+        Some("/f/{factory}/")
+    );
 }

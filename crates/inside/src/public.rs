@@ -1,9 +1,8 @@
-//! Endpoint 32, the public family: industry's public routes carried to
-//! `ui.sock` and back byte for byte (the design's 2.5). The senders'
-//! messages, `/host/*` and `/annex/<name>/*` keep their addresses on the
-//! people's sites, so the words that leave must be the words that came:
-//! the method, the `Host`, the path, the headers and the body go as they
-//! stand, of which only the program's own four headers are stripped (the
+//! Endpoint 32, the public family: a public route of industry's carried to
+//! `ui.sock` and back byte for byte (the design's 2.5). `/host/*` keeps its
+//! address on a factory's own site, so the words that leave must be the words
+//! that came: the method, the `Host`, the path and the headers go as they
+//! stand, with no body, of which only the program's own four headers are stripped (the
 //! design's 2.3), and the answer comes back as it stands too.
 
 use std::pin::Pin;
@@ -73,43 +72,26 @@ pub struct PublicRequest {
     /// same wherever it is.
     pub host: String,
     /// The industry route, its path with its leading `/` and its query:
-    /// `/host/ticket/5`, `/annex/obeya/board?room=1`. It leaves under the
+    /// `/host/ticket/5`, `/host/bridge.json?v=1`. It leaves under the
     /// family's own head, `/v1/public`.
     pub path: String,
     /// The headers as they came, their values the bytes of the wire: a
-    /// header value is bytes, not text, and one that is no UTF-8 — a
-    /// sender's own `content-disposition` — goes on whole like every
-    /// other (the design's 2.5). The four the program owns are stripped
+    /// header value is bytes, not text, and one that is no UTF-8 goes on
+    /// whole like every other (the design's 2.5). The four the program owns are stripped
     /// by the client; the rest go as they stand, and the `x-request-id`
     /// is made when none came (the design's 2.3).
     pub headers: Vec<(String, Vec<u8>)>,
-    /// The body, streamed: the design's 2.2 says bodies are streamed and
-    /// not buffered, and the caller holds it to the caps before handing
-    /// it here (the program's check; industry keeps its own).
-    pub body: crate::CallBody,
 }
 
 impl PublicRequest {
-    /// A call with no body, the shape of a `GET` of a sender's message or
-    /// of an annex's page.
+    /// A call with no headers of its own.
     pub fn new(method: Method, host: impl Into<String>, path: impl Into<String>) -> PublicRequest {
         PublicRequest {
             method,
             host: host.into(),
             path: path.into(),
             headers: Vec::new(),
-            body: crate::client::empty(),
         }
-    }
-
-    /// The same call with these bytes as its body. A caller that has the
-    /// body whole — a press, a word — hands it here; one that streams
-    /// sets [`body`](PublicRequest::body) itself instead, and holds it to
-    /// the caps on the way (the design's 2.2).
-    pub fn bytes_body(mut self, bytes: Bytes) -> PublicRequest {
-        self.body =
-            crate::CallBody::new(http_body_util::Full::new(bytes).map_err(|never| match never {}));
-        self
     }
 
     /// The headers of the call, as the people's listener received them.
@@ -162,8 +144,7 @@ pub struct PublicResponse {
 }
 
 /// The body of a public answer, taken chunk by chunk (the design's 2.2:
-/// bodies are streamed, not buffered — the largest may hold a sender's
-/// whole attachments).
+/// bodies are streamed, not buffered).
 ///
 /// It is also a body of the transport: [`hyper::body::Body`] is
 /// implemented here, forwarding frame by frame from the `Incoming` of the

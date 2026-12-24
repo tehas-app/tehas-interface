@@ -21,7 +21,7 @@ use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use super::sessions::{Got, ask, hold_refusal, state_in};
+use super::sessions::{Got, ask, ask_with, hold_refusal, state_in};
 use super::{hello, own_port, until, wait_for};
 
 const NOW: i64 = 1_800_000_000;
@@ -231,10 +231,18 @@ impl Run {
         assert_eq!(self.dropped(), handles);
     }
 
-    /// Industry's answer to a call the person's cookie rides on.
-    async fn ride(&self, cookie: &str, answer: Answer) {
-        self.fake().record("GET", "/v1/public/host/x.json", answer);
-        self.get(HOST, "/host/x.json", Some(cookie)).await;
+    /// Industry's answer to a press of the person's.
+    pub(super) async fn ride(&self, cookie: &str, answer: Answer) {
+        self.fake().record("POST", "/v1/f/acme/milestones", answer);
+        let to = (LANDING, "POST", "/factory/acme/milestones");
+        let with = [
+            ("cookie", cookie),
+            ("origin", "http://industry.example"),
+            ("content-type", "application/json"),
+        ];
+        let body = r#"{"version":"0.11.0","action":"release"}"#;
+        ask_with(self.port, to, &with, body).await;
+        assert_eq!(self.fake().arrived("POST", "/v1/f/acme/milestones"), 1);
     }
 
     /// Industry has a live stream that says nothing, and no usage to read.
@@ -498,7 +506,7 @@ async fn a_signed_out_answer_to_a_sign_out_ends_the_login() {
     run.stop().await;
 }
 
-/// Industry takes its time over a page or over a call that rides along, and
+/// Industry takes its time over a page or over data for one, and
 /// then answers `signed-out`. Whoever signed in meanwhile stays, and the
 /// session that asked ends, with another browser's older one.
 #[tokio::test]
@@ -508,7 +516,7 @@ async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
         // The gate's question of a factory's page, and the bar's.
         (LANDING, "/factory/acme", "/v1/people/reads/acme"),
         (LANDING, "/room", "/v1/people/reads/acme"),
-        (HOST, "/host/x.json", "/v1/public/host/x.json"),
+        (CHAT, "/api/acme/lines", "/v1/people/reads/acme"),
     ] {
         let run = Run::start().await;
         run.signs_in("person-1", &handle('a'));
@@ -548,7 +556,12 @@ async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
         (LANDING, "/", "/v1/status", landing),
         (LANDING, "/factory/acme", "/v1/people/reads/acme", landing),
         (LANDING, "/room", "/v1/people/reads/acme", landing),
-        (HOST, "/host/x.json", "/v1/public/host/x.json", "signed-out"),
+        (
+            CHAT,
+            "/api/acme/lines",
+            "/v1/people/reads/acme",
+            "sign in first",
+        ),
     ] {
         let run = Run::start().await;
         run.signs_in("person-1", &handle('a'));

@@ -302,9 +302,9 @@ impl Inside {
         )
     }
 
-    /// Endpoint 32, `ANY public/...`: industry's public routes, byte for
-    /// byte (the design's 2.5). The method, the `Host`, the path, the
-    /// headers and the body go as they came, of which only
+    /// Endpoint 32, `ANY public/...`: a public route of industry's, byte for
+    /// byte (the design's 2.5). The method, the `Host`, the path and the
+    /// headers go as they came, with no body, of which only
     /// `x-industry-person`, `x-industry-viewer` and `x-industry-login` are
     /// stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
@@ -331,8 +331,7 @@ impl Inside {
         let mut has_request_id = false;
         for (name, value) in &request.headers {
             // The three the program owns never pass (the design's 2.3),
-            // and neither do the framing headers: the body that leaves
-            // is framed by this transport from what it actually carries,
+            // and neither do the framing headers: no body leaves,
             // and the `Host` rides as the authority of the URI just
             // built — a brought one could only conflict with both.
             if PublicRequest::is_stripped(name) || PublicRequest::is_framing(name) {
@@ -359,7 +358,7 @@ impl Inside {
         if !has_request_id {
             builder = builder.header(X_REQUEST_ID, call::request_id(&Call::none()));
         }
-        let request = builder.body(request.body).map_err(|e| Error::Answer {
+        let request = builder.body(empty()).map_err(|e| Error::Answer {
             endpoint: ENDPOINT,
             why: e.to_string(),
         })?;

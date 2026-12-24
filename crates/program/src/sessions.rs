@@ -219,7 +219,9 @@ pub fn default_bar() -> Bar {
             menu.map(|(label, href)| MenuEntry {
                 label: label.to_owned(),
                 href: href.to_owned(),
-                current: path == href,
+                // Chat is so for a factory's chat too, as in the pages' menu.
+                current: path == href || (href == "/chat" && path.starts_with("/chat/")),
+                annex: None,
                 view: None,
             })
             .to_vec(),

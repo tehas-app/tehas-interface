@@ -610,12 +610,14 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
                 label: "Industry".to_owned(),
                 href: "/".to_owned(),
                 current: false,
+                annex: None,
                 view: None,
             },
             tehas_interface_pages::pages::MenuEntry {
                 label: "Chat".to_owned(),
                 href: "/chat".to_owned(),
                 current: false,
+                annex: None,
                 view: None,
             },
             // The factories with a chat alone, as industry's bar draws
@@ -624,18 +626,21 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
                 label: FACTORY.to_owned(),
                 href: format!("/factory/{FACTORY}"),
                 current: false,
+                annex: None,
                 view: None,
             },
             tehas_interface_pages::pages::MenuEntry {
                 label: "Room".to_owned(),
                 href: "/room".to_owned(),
                 current: true,
+                annex: None,
                 view: None,
             },
             tehas_interface_pages::pages::MenuEntry {
                 label: "Releases".to_owned(),
                 href: format!("/factory/{FACTORY}/releases"),
                 current: false,
+                annex: None,
                 view: None,
             },
         ],
@@ -674,17 +679,14 @@ async fn the_live_stream_streams_the_seconds() {
     seated.stop().await;
 }
 
-/// A factory the settings have no factory for has no page and no
-/// stream: the plain not-found, as industry's answers it.
+/// A factory the settings have no factory for has no page and no stream: the
+/// plain not-found. Its numbers, which a script reads, say it as a problem. Both
+/// are as industry's answers it.
 #[tokio::test]
-async fn an_unknown_factory_is_not_found_plain() {
+async fn an_unknown_factory_is_not_found() {
     let seated = Seated::start().await;
     let cookie = seated.sign_in("good").await;
-    for path in [
-        "/factory/nosuch",
-        "/factory/nosuch/usage.json",
-        "/factory/nosuch/live",
-    ] {
+    for path in ["/factory/nosuch", "/factory/nosuch/live"] {
         let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
         assert_eq!(got.status, 404, "{path}: {}", got.text());
         assert_eq!(
@@ -694,6 +696,11 @@ async fn an_unknown_factory_is_not_found_plain() {
         );
         assert_eq!(got.text(), "Not found.\n", "{path}");
     }
+    let path = "/factory/nosuch/usage.json";
+    let got = seated.get(LANDING, path, &[("cookie", &cookie)]).await;
+    assert_eq!(got.status, 404, "{}", got.text());
+    let kind = got.header("content-type");
+    assert_eq!(kind, Some("application/problem+json"));
     seated.stop().await;
 }
 

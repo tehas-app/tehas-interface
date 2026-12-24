@@ -18,6 +18,7 @@ use bytes::Bytes;
 use futures_util::future::join_all;
 use tehas_interface_auth::{Reads, Session};
 use tehas_interface_inside::{Call, Error as InsideError};
+use tehas_interface_model::Known;
 use tehas_interface_server::Refusal;
 
 use crate::serve::State;
@@ -38,6 +39,9 @@ pub(crate) enum May {
     SignIn,
     /// The person is signed in and may not read the repository.
     NotReader,
+    /// Industry knows a factory of that name, and no repository for it, so there
+    /// is nothing of it here for anybody.
+    Nothing,
     /// It could not be found out whether the signed-in person may.
     Unsure,
 }
@@ -52,8 +56,9 @@ pub(crate) enum May {
 ///
 /// A name industry does not know at all has no rule to follow, so it is open to
 /// who is signed in and to nobody else; what stands behind it answers for a
-/// name that is no factory. A factory whose repository industry does not know
-/// just now is unsure, and so is no answer within the limit of its call. When
+/// name that is no factory. A factory with no repository has nothing here
+/// ([`has_one`]). One that industry cannot tell of is unsure, and so is no answer
+/// within the limit of its call. When
 /// the provider no longer takes the person's credential, their sessions up to
 /// this sign-in have ended by the time this returns.
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
@@ -69,14 +74,24 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
         (_, None) => May::SignIn,
         (Reads::No, Some(_)) => May::NotReader,
         (Reads::Unsure, Some(_)) => match state.inside.known(&Call::none()).await {
-            Ok(known)
-                if !known.factories.contains(factory) && !known.repos.contains_key(factory) =>
-            {
-                May::Read
+            Ok(known) if !has_one(state, &known, factory) => {
+                if known.factories.contains(factory) {
+                    May::Nothing
+                } else {
+                    May::Read
+                }
             }
             _ => May::Unsure,
         },
     }
+}
+
+/// Whether `factory` is one with a repository. Industry's list says so, and so
+/// does its greeting, which names the factories with a chat, and only one with a
+/// repository has a chat. Where the two do not agree the answer is yes, so that a
+/// doubt stays a doubt.
+pub(crate) fn has_one(state: &State, known: &Known, factory: &str) -> bool {
+    known.repos.contains_key(factory) || state.factories.iter().any(|f| f == factory)
 }
 
 /// The factories with a chat that the person of `session` may read: what a

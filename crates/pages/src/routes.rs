@@ -68,9 +68,8 @@
 //! - A path that is not plain answers 400. Industry lets `//` through, to a
 //!   404 or the sign-in.
 //! - A path under `/annex/` that no route takes answers 401 to who is not
-//!   signed in and 404 to the rest. So until R7 deletes `/annex/<name>/*`,
-//!   industry routes those paths ahead of this table (R4), or an annex's
-//!   program loses them.
+//!   signed in and 404 to the rest. The program refuses those paths ahead of
+//!   this table, so none of them comes so far there.
 //!
 //! Any other request no route takes goes to the `otherwise` of
 //! `tehas_interface_server::Handlers`, **before any check**. In industry the
@@ -92,8 +91,8 @@
 //!   register them (U1a): the first for the landing and chat sites, the
 //!   second for a host site.
 //! - **`/annex/<name>/*`** on the landing site. A program asks them with the
-//!   annex's key, no page does, and the annex API takes their place and
-//!   deletes them (R5, R7).
+//!   annex's key, no page does, and the listener refuses them here (`serve.rs`
+//!   of `crates/program`).
 //! - **The factory site**, `<factory>.<domain>`: `/host/bridge.json`,
 //!   `/host/ticket/{n}` and `/host/obeya/ticket/{n}`. They are the contract
 //!   with the factory's dashboard, which reads the one and links to the
@@ -104,9 +103,10 @@
 //! - **An annex's view site**, `<annex>-view.<domain>`: the files of its
 //!   views, [`Kind::AnnexView`] (U2).
 //!
-//! The programs' routes that share a page's site are in the table, since
-//! nothing else answers there: [`Handler::Health`], and the senders'
-//! [`Handler::PostMessage`] and [`Handler::MessageAnswer`].
+//! The programs' routes that share a page's site are in the table as they are in
+//! industry's: [`Handler::Health`], and the senders' [`Handler::PostMessage`] and
+//! [`Handler::MessageAnswer`]. The senders' two are not taken here: the listener
+//! refuses them before it looks at the table.
 
 use tehas_interface_routes::{Audience, Kind, Method, Methods, Part, Prefix, Registration};
 
@@ -239,10 +239,10 @@ pub enum Handler {
     Say,
     /// `control`: takes the chat's control. Keeps: operator.
     Control,
-    /// `post_message`, a program's. Keeps: the sender's key, that the sender
+    /// `post_message`, a program's; not taken here. Keeps: the sender's key, that the sender
     /// may message this factory, and the hourly limit.
     PostMessage,
-    /// `message_answer`, a program's. Keeps: the sender's key, its
+    /// `message_answer`, a program's; not taken here. Keeps: the sender's key, its
     /// factories, and that the message is the sender's own.
     MessageAnswer,
     /// `h_health`. Says nothing but `ok`.

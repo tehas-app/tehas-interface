@@ -1757,6 +1757,83 @@ check("storage_that_throws_hides_the_box_and_still_toggles", async () => {
   assert(statusParts(root).box.hidden, "the box does not hide again without storage");
 });
 
+// The shell's bar, as every page has it.
+const part = (tag, className, ...inner) => {
+  const el = Object.assign(document.createElement(tag), { className });
+  el.append(...inner);
+  return el;
+};
+
+// The view's element as the vendored plugin-view.js leaves it in each state.
+// tests/it/pages.rs holds the names used here to that file.
+check("a_view_in_the_shells_bar_keeps_one_place", () => {
+  const nav = part("nav", "shell-nav", part("a", "shell-nav-btn", "Industry"));
+  const bar = part("header", "shell-bar", nav);
+  document.body.prepend(bar);
+  try {
+    const empty = bar.getBoundingClientRect().height;
+    const note = (text) => part("p", "tehas-plugin-view-note", text);
+    const newer = part("div", "tehas-plugin-view-reload", part("p", "", "A newer version is ready."), part("button", "", "Reload"));
+    const frame = () => {
+      const el = document.createElement("iframe");
+      Object.assign(el.style, { border: "0", width: "100%", height: "100%" });
+      return el;
+    };
+    const hidden = note("");
+    hidden.hidden = true;
+    for (const [state, seen, ...inner] of [
+      ["loading", "0", frame(), note("Loading the view of abcdefghijkl.")],
+      ["ready", "1", frame(), hidden],
+      ["ready", "1", frame(), hidden, newer],
+      ["failed", null, note("The view of abcdefghijkl did not load.")],
+    ]) {
+      const view = part("tehas-plugin-view", "shell-nav-view", ...inner);
+      view.setAttribute("data-tehas-state", state);
+      nav.append(view);
+      const size = (el) => el.getBoundingClientRect().width + " by " + el.getBoundingClientRect().height;
+      assert(bar.getBoundingClientRect().height === empty, state + ": the bar is " + size(bar) + " and was " + empty + " high");
+      assert(size(view) === "160 by 40", state + ": the place is " + size(view));
+      for (const el of inner) {
+        if (el === hidden) {
+          assert(el.getClientRects().length === 0, state + ": the note is seen");
+          continue;
+        }
+        assert(size(el) === "160 by 40", state + ": " + el.className + " is " + size(el));
+        assert(el.tagName === "IFRAME" || (el.scrollWidth <= 160 && el.scrollHeight <= 40), state + ": the words take " + el.scrollWidth + " by " + el.scrollHeight);
+        if (el.tagName === "IFRAME") assert(getComputedStyle(el).opacity === seen, state + ": the frame's opacity is not " + seen);
+      }
+      view.remove();
+    }
+  } finally {
+    bar.remove();
+  }
+});
+
+check("the_name_of_an_annex_stands_under_its_title", () => {
+  const nav = part("nav", "shell-nav", part("a", "shell-nav-btn", "Industry"));
+  const bar = part("header", "shell-bar", nav);
+  document.body.prepend(bar);
+  try {
+    const box = (el) => el.getBoundingClientRect();
+    const empty = box(bar).height;
+    const wide = "Chat" + "\u2003".repeat(18) + "\u00b7";
+    const titles = ["Memos", wide, "W".repeat(24)].map((t) => part("span", "", t));
+    for (const title of [...titles, part("tehas-plugin-view", "shell-nav-view")]) {
+      const name = part("small", "shell-nav-of", "from green");
+      const framed = title.className === "shell-nav-view";
+      const entry = part(framed ? "span" : "a", framed ? "shell-nav-framed" : "shell-nav-btn", title, " ", name);
+      nav.append(entry);
+      const of = title.textContent.slice(0, 5) + ": ";
+      assert(box(name).top >= box(title).bottom, of + "the name begins at " + box(name).top + ", the title ends at " + box(title).bottom);
+      assert(box(name).left === box(title).left, of + "the name is at " + box(name).left + ", the title at " + box(title).left);
+      assert(box(name).bottom <= box(bar).bottom && box(bar).height === empty, of + "the bar is " + box(bar).height + " and was " + empty + " high");
+      entry.remove();
+    }
+  } finally {
+    bar.remove();
+  }
+});
+
 (async () => {
   const report = document.getElementById("report");
   let failed = 0;

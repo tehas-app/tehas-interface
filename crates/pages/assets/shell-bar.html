@@ -19,9 +19,9 @@
   <nav class="shell-nav" id="shell-nav" aria-label="Industry">
     {%- for e in &sh.entries %}
     {%- if let Some(v) = &e.view %}
-    <tehas-plugin-view class="shell-nav-view" name="{{ v.name }}" src="{{ v.src }}" data-annex="{{ v.annex }}" view="{{ v.view }}" theme="{{ crate::pages::VIEW_THEME }}" locale="{{ crate::pages::VIEW_LOCALE }}" aria-label="{{ e.label }}"></tehas-plugin-view>
+    {% if let Some(a) = &e.annex %}<span class="shell-nav-framed">{% endif %}<tehas-plugin-view class="shell-nav-view" name="{{ v.name }}" src="{{ v.src }}" data-annex="{{ v.annex }}" view="{{ v.view }}" theme="{{ crate::pages::VIEW_THEME }}" locale="{{ crate::pages::VIEW_LOCALE }}" aria-label="{{ e.label }}{% if let Some(a) = &e.annex %} from {{ a }}{% endif %}"></tehas-plugin-view>{% if let Some(a) = &e.annex %}<small class="shell-nav-of">from {{ a }}</small></span>{% endif %}
     {%- else %}
-    <a class="shell-nav-btn"{% if e.current %} aria-current="page"{% endif %} href="{{ e.href }}">{{ e.label }}</a>
+    <a class="shell-nav-btn"{% if e.current %} aria-current="page"{% endif %} href="{{ e.href }}">{{ e.label }}{% if let Some(a) = &e.annex %} <small class="shell-nav-of">from {{ a }}</small>{% endif %}</a>
     {%- endif %}
     {%- endfor %}
   </nav>
