@@ -36,6 +36,7 @@ fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, A
         row!(3, usage(call)),
         row!(4, live(Some("acme"), None, call)),
         row!(5, known(call)),
+        row!(5, known_at_once(call)),
         row!(6, activity(call)),
         row!(8, line(call)),
         row!(9, factories(call)),

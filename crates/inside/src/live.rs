@@ -37,6 +37,28 @@ impl Event {
     }
 }
 
+/// The most bytes of one event, its id, its name and its data together, and of
+/// one line of a stream. A stream that has more ends there, so one event cannot
+/// take all the memory.
+const EVENT_MAX: usize = 8 << 20;
+
+/// The room for bytes not yet framed that a stream keeps. What a long line
+/// needed past it is given back once the line is read.
+const ROOM: usize = 64 << 10;
+
+/// An event past [`EVENT_MAX`].
+#[derive(Debug)]
+struct TooLong;
+
+/// What the lines so far say of the event being read.
+#[derive(Debug, Default)]
+struct Fields {
+    id: Option<String>,
+    event: Option<String>,
+    /// The `data:` lines, joined with a newline.
+    data: Option<String>,
+}
+
 /// A live stream taken from the socket: the events read so far, and the
 /// reader that reads the next. The waiting on it is the caller's, as for
 /// every stream (the design's 2.2, and the door's 15 s rule beside it).
@@ -47,11 +69,15 @@ pub struct Live {
     body: CallBody,
     /// The bytes read and not yet framed.
     pending: Vec<u8>,
-    /// The field lines of the event being read, until its blank line.
-    lines: Vec<Vec<u8>>,
+    /// How many of them were looked at and hold no line's end.
+    searched: usize,
+    /// The event being read, until its blank line.
+    event: Fields,
     /// The events framed and not yet taken.
     ready: VecDeque<Event>,
     ended: bool,
+    /// Whether it ended for [`TooLong`], and that is still to be said.
+    too_long: bool,
     /// Whether an event with no blank line after it is dropped at the end
     /// of the stream.
     whole_only: bool,
@@ -68,9 +94,11 @@ impl Live {
         Live {
             body,
             pending: Vec::new(),
-            lines: Vec::new(),
+            searched: 0,
+            event: Fields::default(),
             ready: VecDeque::new(),
             ended: false,
+            too_long: false,
             whole_only: false,
         }
     }
@@ -83,6 +111,11 @@ impl Live {
             if let Some(event) = self.ready.pop_front() {
                 return Ok(Some(event));
             }
+            if std::mem::take(&mut self.too_long) {
+                let most = EVENT_MAX >> 20;
+                let why = format!("an event of the stream is over {most} MiB");
+                return Err(Error::Quiet(why));
+            }
             if self.ended && self.whole_only {
                 return Ok(None);
             }
@@ -94,14 +127,10 @@ impl Live {
                 // consequence of choosing the words is that a death
                 // mid-frame surfaces as the page's parse line and not as
                 // quiet, which is the reading to settle before N3a.
-                if !self.pending.is_empty() {
-                    let mut line = std::mem::take(&mut self.pending);
-                    if line.last() == Some(&b'\r') {
-                        line.pop();
-                    }
-                    if !line.is_empty() {
-                        self.lines.push(line);
-                    }
+                let line = std::mem::take(&mut self.pending);
+                if !matches!(line.as_slice(), b"" | b"\r") && self.read_line(&line).is_err() {
+                    self.cut();
+                    continue;
                 }
                 return Ok(self.take());
             }
@@ -112,7 +141,9 @@ impl Live {
                     if let Some(chunk) = frame.data_ref() {
                         self.pending.extend_from_slice(chunk);
                     }
-                    self.frame_ready();
+                    if self.frame_ready().is_err() {
+                        self.cut();
+                    }
                 }
                 Some(Err(e)) => {
                     self.ended = true;
@@ -125,55 +156,80 @@ impl Live {
 
     /// Frame whole events out of the bytes read, keeping the partial last
     /// line for the next chunk. Lines end at LF; a CR before it is not
-    /// part of the line, as the event-stream rules read both spellings.
-    fn frame_ready(&mut self) {
-        while let Some(at) = self.pending.iter().position(|b| *b == b'\n') {
-            let mut line = self.pending.drain(..=at).collect::<Vec<u8>>();
-            line.pop(); // the LF
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
-            if line.is_empty() {
-                if let Some(event) = self.take() {
-                    self.ready.push_back(event);
-                }
-            } else {
-                self.lines.push(line);
-            }
+    /// part of the line, as the event-stream rules read both spellings. Each
+    /// byte is looked at once, however many chunks a line comes in.
+    fn frame_ready(&mut self) -> Result<(), TooLong> {
+        let pending = std::mem::take(&mut self.pending);
+        let (mut line, mut from) = (0, self.searched);
+        while let Some(more) = pending[from..].iter().position(|b| *b == b'\n') {
+            let end = from + more;
+            self.read_line(&pending[line..end])?;
+            line = end + 1;
+            from = line;
         }
+        self.pending = pending;
+        self.pending.drain(..line);
+        self.searched = self.pending.len();
+        if self.searched < self.pending.capacity() / 4 {
+            self.pending.shrink_to(ROOM);
+        }
+        // A last CR may be half of the line's end.
+        let open = self.pending.strip_suffix(b"\r").unwrap_or(&self.pending);
+        if open.len() > EVENT_MAX {
+            return Err(TooLong);
+        }
+        Ok(())
     }
 
-    /// The event the lines so far make, if they make one: field lines
-    /// `id:`, `event:` and `data:`; a comment line and a `retry:` line
-    /// carry no event of their own.
-    fn take(&mut self) -> Option<Event> {
-        if self.lines.is_empty() {
-            return None;
+    /// One line, without its LF. A blank one ends the event.
+    fn read_line(&mut self, line: &[u8]) -> Result<(), TooLong> {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.len() > EVENT_MAX {
+            return Err(TooLong);
         }
-        let lines = std::mem::take(&mut self.lines);
-        let mut id = None;
-        let mut event = None;
-        let mut data: Vec<String> = Vec::new();
-        for line in lines {
-            if line.starts_with(b":") {
-                continue; // a comment: a keep-alive, or a word for people
+        if line.is_empty() {
+            let event = self.take();
+            self.ready.extend(event);
+            return Ok(());
+        }
+        let (field, value) = match line.iter().position(|b| *b == b':') {
+            Some(at) => {
+                let value = &line[at + 1..];
+                (&line[..at], value.strip_prefix(b" ").unwrap_or(value))
             }
-            let (field, value) = match line.iter().position(|b| *b == b':') {
-                Some(at) => {
-                    let (field, rest) = line.split_at(at);
-                    let value = &rest[1..];
-                    (field, value.strip_prefix(b" ").unwrap_or(value))
+            None => (line, &[] as &[u8]),
+        };
+        // A comment, `retry:` or a field this reader knows nothing of keeps
+        // nothing: a comment is a keep-alive, or a word for people.
+        let value = || String::from_utf8_lossy(value);
+        match field {
+            b"id" => self.event.id = Some(value().into_owned()),
+            b"event" => self.event.event = Some(value().into_owned()),
+            b"data" => match &mut self.event.data {
+                Some(data) => {
+                    data.push('\n');
+                    data.push_str(&value());
                 }
-                None => (line.as_slice(), &[] as &[u8]),
-            };
-            match field {
-                b"id" => id = Some(String::from_utf8_lossy(value).into_owned()),
-                b"event" => event = Some(String::from_utf8_lossy(value).into_owned()),
-                b"data" => data.push(String::from_utf8_lossy(value).into_owned()),
-                _ => {} // a field this reader knows nothing of: past it
-            }
+                none => *none = Some(value().into_owned()),
+            },
+            _ => {}
         }
-        if data.is_empty() && event.is_none() {
+        let Fields { id, event, data } = &self.event;
+        let length: usize = [id, event, data]
+            .into_iter()
+            .flatten()
+            .map(String::len)
+            .sum();
+        if length > EVENT_MAX {
+            return Err(TooLong);
+        }
+        Ok(())
+    }
+
+    /// The event the fields so far make, if they make one.
+    fn take(&mut self) -> Option<Event> {
+        let Fields { id, event, data } = std::mem::take(&mut self.event);
+        if data.is_none() && event.is_none() {
             // Two deviations from the event-stream spec, both deliberate
             // against industry's writer, and worth revisiting before the
             // door of N3a reads this:
@@ -191,8 +247,17 @@ impl Live {
         Some(Event {
             id,
             event: event.unwrap_or_else(|| "message".to_owned()),
-            data: data.join("\n"),
+            data: data.unwrap_or_default(),
         })
+    }
+
+    /// The end of a stream whose event is too long, with nothing kept of it.
+    /// The whole events before it are still handed on first.
+    fn cut(&mut self) {
+        self.ended = true;
+        self.too_long = true;
+        self.pending = Vec::new();
+        self.event = Fields::default();
     }
 }
 
@@ -263,6 +328,8 @@ mod the_parser {
     /// the test says, not where the kernel happened to.
     struct Chunks {
         parts: VecDeque<Bytes>,
+        /// Whether it stays open after them.
+        open: bool,
     }
 
     impl hyper::body::Body for Chunks {
@@ -270,11 +337,12 @@ mod the_parser {
         type Error = crate::BoxError;
 
         fn poll_frame(
-            self: Pin<&mut Self>,
+            mut self: Pin<&mut Self>,
             _cx: &mut Context<'_>,
         ) -> Poll<Option<Result<hyper::body::Frame<Bytes>, crate::BoxError>>> {
-            match self.get_mut().parts.pop_front() {
+            match self.as_mut().get_mut().parts.pop_front() {
                 Some(chunk) => Poll::Ready(Some(Ok(hyper::body::Frame::data(chunk)))),
+                None if self.open => Poll::Pending,
                 None => Poll::Ready(None),
             }
         }
@@ -283,12 +351,151 @@ mod the_parser {
     async fn read_all(parts: &[&str]) -> Vec<Event> {
         let mut live = Live::from_boxed(CallBody::new(Chunks {
             parts: parts.iter().map(|p| Bytes::from(p.to_string())).collect(),
+            open: false,
         }));
         let mut events = Vec::new();
         while let Some(event) = live.next().await.expect("no break") {
             events.push(event);
         }
         events
+    }
+
+    fn chunks(bytes: &[u8], size: usize) -> Live {
+        Live::from_boxed(CallBody::new(Chunks {
+            parts: bytes.chunks(size).map(Bytes::copy_from_slice).collect(),
+            open: false,
+        }))
+    }
+
+    /// The longest event there is, on one line and on many, arrives whole in
+    /// small pieces. One byte more ends the stream, after the event before it.
+    #[tokio::test]
+    async fn an_event_has_a_longest_length() {
+        let line = "data:".len();
+        let one = "x".repeat(EVENT_MAX - line);
+        let many = vec!["y".repeat(1023); EVENT_MAX / 1024].join("\n") + "z";
+        for longest in [one, many] {
+            let over = format!("{longest}z");
+            let written = |data: &str| {
+                let lines: String = data.split('\n').map(|l| format!("data:{l}\n")).collect();
+                format!("data:first\n\n{lines}\n").into_bytes()
+            };
+            let mut live = chunks(&written(&longest), 8 << 10);
+            live.next().await.expect("no break").expect("the first");
+            let event = live.next().await.expect("no break").expect("the longest");
+            assert!(event.data == longest, "{} bytes", event.data.len());
+
+            let mut live = chunks(&written(&over), 8 << 10);
+            live.next().await.expect("no break").expect("the first");
+            let cut = live.next().await;
+            assert!(matches!(&cut, Err(Error::Quiet(why)) if why.ends_with("over 8 MiB")));
+            assert!(matches!(live.next().await, Ok(None)), "it went on");
+        }
+    }
+
+    /// The same in one piece, and as the end of a stream with no blank line.
+    #[tokio::test]
+    async fn an_event_over_the_length_is_found_in_one_piece_and_at_the_end() {
+        let over = format!("data:first\n\ndata:{}", "x".repeat(EVENT_MAX));
+        for text in [format!("{over}\n\n"), over] {
+            let mut live = chunks(text.as_bytes(), text.len());
+            live.next().await.expect("no break").expect("the first");
+            assert!(live.next().await.is_err());
+        }
+        for (first, fits) in [("xxxx", true), ("xxxxx", false)] {
+            let text = format!("data:{first}\ndata:{}", "x".repeat(EVENT_MAX - 5));
+            let mut live = chunks(text.as_bytes(), text.len());
+            assert_eq!(live.next().await.is_ok(), fits, "{first}");
+        }
+    }
+
+    /// A line that never ends is not waited for.
+    #[tokio::test]
+    async fn an_open_line_over_the_length_ends_the_stream() {
+        let mut live = Live::from_boxed(CallBody::new(Chunks {
+            parts: [Bytes::from(vec![b'x'; EVENT_MAX + 1])].into(),
+            open: true,
+        }));
+        let limit = std::time::Duration::from_secs(5);
+        let cut = tokio::time::timeout(limit, live.next()).await;
+        assert!(cut.expect("it waited for more").is_err());
+        assert_eq!(live.pending.capacity(), 0, "it kept what it had read");
+    }
+
+    /// A line of the longest length may break off between its CR and its LF. A
+    /// CR that ends no line counts as any byte.
+    #[tokio::test]
+    async fn the_longest_line_may_split_between_the_cr_and_the_lf() {
+        let longest = "x".repeat(EVENT_MAX - 5);
+        let line = format!("data:{longest}\r");
+        let events = read_all(&[&line, "\n\r\n"]).await;
+        assert_eq!(events.len(), 1);
+        assert!(events[0].data == longest, "{} bytes", events[0].data.len());
+
+        for (first, then) in [(format!("data:x{longest}\r"), "\n\n"), (line, "x\n\n")] {
+            let mut live = Live::from_boxed(CallBody::new(Chunks {
+                parts: [Bytes::from(first), Bytes::from(then)].into(),
+                open: false,
+            }));
+            assert!(live.next().await.is_err(), "one byte more passed");
+        }
+    }
+
+    /// The id and the name count with the data, and each as it is kept: a byte
+    /// that is no UTF-8 is kept as three.
+    #[tokio::test]
+    async fn an_event_s_length_is_of_all_that_is_kept_of_it() {
+        let half = "x".repeat(EVENT_MAX / 2);
+        let odd = |n: usize| [b"data:".as_slice(), &vec![0xff; n], b"\n\n"].concat();
+        for (text, fits) in [
+            (format!("id:{half}\ndata:{half}\n\n").into_bytes(), true),
+            (format!("id:{half}\ndata:{half}x\n\n").into_bytes(), false),
+            (format!("event:{half}\ndata:{half}\n\n").into_bytes(), true),
+            (
+                format!("event:{half}\ndata:{half}\nid:x\n\n").into_bytes(),
+                false,
+            ),
+            (odd(EVENT_MAX / 3), true),
+            (odd(EVENT_MAX / 3 + 1), false),
+        ] {
+            let got = chunks(&text, 64 << 10).next().await;
+            assert_eq!(got.is_ok(), fits, "{} bytes", text.len());
+        }
+    }
+
+    /// After a long event the stream keeps no more room than before it.
+    #[tokio::test]
+    async fn the_room_of_a_long_event_is_given_back() {
+        let text = format!("data:{}\n\ndata:next\n\n", "x".repeat(EVENT_MAX / 2));
+        let mut live = chunks(text.as_bytes(), 8 << 10);
+        live.next().await.expect("no break").expect("the long one");
+        assert!(
+            live.pending.capacity() <= ROOM,
+            "{}",
+            live.pending.capacity()
+        );
+        let next = live.next().await.expect("no break").expect("the next");
+        assert_eq!(next.data, "next");
+    }
+
+    /// Each byte is looked at once. Looking at all of the line again for each
+    /// of its 1024 pieces took some three seconds in a release build, and takes
+    /// far longer here.
+    #[tokio::test]
+    async fn a_long_line_in_pieces_takes_no_longer_for_each() {
+        let text = format!("data:{}\n\n", "x".repeat(EVENT_MAX - 5));
+        let mut live = chunks(text.as_bytes(), 8 << 10);
+        let began = std::time::Instant::now();
+        assert!(live.next().await.expect("no break").is_some());
+        let took = began.elapsed();
+        assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    }
+
+    /// Lines that are no event's take no room, however many come.
+    #[tokio::test]
+    async fn comments_with_no_end_take_no_room() {
+        let mut live = chunks(&b": keep-alive\n".repeat(EVENT_MAX / 8), 64 << 10);
+        assert!(live.next().await.expect("no break").is_none());
     }
 
     #[tokio::test]

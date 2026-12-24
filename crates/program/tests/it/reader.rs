@@ -711,6 +711,55 @@ async fn a_second_question_with_no_answer_is_doubt() {
     run.stop().await;
 }
 
+/// The gate's second question waits for no place: it goes out while the reads of
+/// open pages have every one.
+#[tokio::test]
+async fn the_gate_asks_while_no_read_has_a_place() {
+    const PLACES: usize = 128;
+    let run = Run::start().await;
+    run.is_quiet();
+    run.signs_in("person-1", &handle('a'));
+    let cookie = run.sign_in(LANDING).await;
+    says(&run, "acme", "unsure");
+    let reads = ["status", "known", "usage", "activity", "line"].map(|r| format!("/v1/{r}"));
+    for read in &reads {
+        run.fake().record("GET", read, Answer::never());
+    }
+    let out = || reads.iter().map(|read| heard(&run, read)).sum::<usize>();
+    let get = |path: &'static str| {
+        let (port, cookie) = (run.port, cookie.clone());
+        tokio::spawn(async move {
+            ask(port, LANDING, "GET", path, &[("cookie", cookie.as_str())]).await;
+        })
+    };
+    let before = out();
+    // Five reads for each page, so these want more places than there are.
+    let mut open: Vec<_> = (0..=PLACES / 5).map(|_| get("/")).collect();
+    // Well within the ten seconds of a read, after which places are free.
+    let limit = Duration::from_secs(5);
+    let full = async {
+        while out() < before + PLACES {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(limit, full)
+        .await
+        .expect("every place is taken");
+    let known = heard(&run, "/v1/known");
+    open.push(get("/factory/acme"));
+    let asked = async {
+        while heard(&run, "/v1/known") == known {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let asked = tokio::time::timeout(Duration::from_secs(4), asked).await;
+    asked.expect("the gate waited for a place");
+    for page in open {
+        page.abort();
+    }
+    run.stop().await;
+}
+
 /// Who signs out while industry answers nothing at all: a factory's stream ends
 /// as soon as one that asks for no right.
 #[tokio::test]

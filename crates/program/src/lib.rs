@@ -257,6 +257,17 @@ static SHOWN_VERSION: OnceLock<String> = OnceLock::new();
 /// The code host the pages name, kept as [`SHOWN_VERSION`] is.
 static SHOWN_ADAPTER: OnceLock<Adapter> = OnceLock::new();
 
+/// The most characters of the code host's label that a page shows.
+const LABEL_MAX: usize = 40;
+
+/// `label` as the pages show it: a longer one is cut, and says so.
+fn shown_label(label: &str) -> String {
+    if label.chars().count() <= LABEL_MAX {
+        return label.to_owned();
+    }
+    label.chars().take(LABEL_MAX - 1).chain(['…']).collect()
+}
+
 /// The shape of a life, shared by every start: hear the stop from the
 /// first moment, read `hello`, hold the versions to this binary's own,
 /// and take the people's listener at the address `hello` names. `router`
@@ -281,6 +292,7 @@ async fn life(
         _ = stop_word(stopping.clone()) => return Ok(()),
     };
     check_origins(&hello)?;
+    sites::check_hosts(&hello).map_err(|why| Error::Hello(format!("ui.sock: {why}")))?;
     sites::check(&hello).map_err(|why| Error::Hello(format!("ui.sock: {why}")))?;
     // The pages name the version they were drawn at, and they learn it
     // from `hello` alone (the design's 2.4 endpoint 1).
@@ -288,7 +300,10 @@ async fn life(
     pages::set_version(shown);
     // The code host is industry's shipped entry, so the pages name and link
     // what `hello` says it is.
-    let adapter = SHOWN_ADAPTER.get_or_init(|| hello.adapter.clone());
+    let adapter = SHOWN_ADAPTER.get_or_init(|| Adapter {
+        label: shown_label(&hello.adapter.label),
+        ..hello.adapter.clone()
+    });
     pages::set_adapter(&adapter.label, &adapter.web_host);
     let listener = listener.at(&hello.listen).await?;
     let router = router(&hello, ui_sock)?;
@@ -389,4 +404,58 @@ fn check_origins(hello: &Hello) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use tehas_interface_fake_industry::{Answer, FakeIndustry};
+
+    use super::*;
+
+    #[test]
+    fn a_long_label_is_cut_and_one_that_fits_is_not() {
+        let fits = "é".repeat(LABEL_MAX);
+        assert_eq!(shown_label(&fits), fits);
+        let cut = shown_label(&format!("{fits}é"));
+        assert_eq!(cut, format!("{}…", "é".repeat(LABEL_MAX - 1)));
+    }
+
+    /// The start hands the pages the label as they show it. No other test of
+    /// this binary starts a life, so the label is this one's.
+    #[tokio::test]
+    async fn the_start_cuts_a_long_label() {
+        let fake = FakeIndustry::start().await.expect("the fake binds");
+        let hello = serde_json::json!({
+            "industry": "x", "interface": INTERFACE_TAG, "api": API_VERSION,
+            "listen": "127.0.0.1:0", "factories": [], "milestones": [],
+            "origins": [{"host": "industry.example", "origin": "http://industry.example",
+                "site": "landing"}],
+            "adapter": {"label": "é".repeat(LABEL_MAX + 1), "web_host": "forge.example.org"},
+        });
+        fake.record("GET", "/v1/hello", Answer::json(&hello));
+        let before = pages::adapter_label();
+        let named = async move {
+            while pages::adapter_label() == before {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let life = tokio::time::timeout(Duration::from_secs(10), run_from(fake.path(), named));
+        life.await.expect("no label came").expect("a clean life");
+        let cut = format!("{}…", "é".repeat(LABEL_MAX - 1));
+        assert_eq!(pages::adapter_label(), cut);
+    }
+
+    #[test]
+    fn no_web_host_is_no_reason_not_to_start() {
+        let hello = |web_host: &str| -> Hello {
+            serde_json::from_value(serde_json::json!({
+                "industry": "x", "interface": INTERFACE_TAG, "api": API_VERSION,
+                "listen": "127.0.0.1:1", "origins": [], "factories": [], "milestones": [],
+                "adapter": {"label": "", "web_host": web_host},
+            }))
+            .expect("a hello")
+        };
+        assert_eq!(sites::check_hosts(&hello("")), Ok(()));
+        assert!(sites::check_hosts(&hello("a/b")).is_err());
+    }
 }

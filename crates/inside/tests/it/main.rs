@@ -7,6 +7,7 @@ mod calls;
 mod laws;
 mod peer;
 mod people;
+mod places;
 mod presses;
 mod reads;
 mod round_trip;
