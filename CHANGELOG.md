@@ -5,6 +5,129 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.10] (2026-12-24)
+
+The program now has its first limits, the views of the annexes work on its
+pages, and the menu has the entries the annexes name in their own lists. The
+people's address is for people alone: the calls of annexes and senders are
+refused there. It needs an industry that answers the calls named below.
+
+This version is not for people yet. Do not set up the program's socket on a
+host.
+
+What it does not do yet:
+
+- The chat's page and what one presses there answer that they are not served yet.
+- The page of a factory without a repository is not there (404). It comes
+  with 2.3.0-alpha.11, for the people on that factory's own list.
+- No released industry answers call 33, by which a framed view's calls go on. With
+  such an industry a view hears `down` for each of its calls.
+- When industry answers slowly, an entry of the menu can be missing, or one whose
+  address has `{factory}` can lead to another factory, and the page does not say so.
+- The limits are the first ones: on reads, on lengths and on `Host`. More come with
+  the next alpha.
+- No industry installs or starts the program by itself. Until one does, whoever
+  tries it out starts it by hand, and the proxy in front has to send the calls of
+  annexes and senders to industry.
+
+The next alphas: 2.3.0-alpha.11 is to have the whole program, 2.3.0-alpha.12 is the
+one an industry installs and starts by itself, and 2.3.0-beta.1 follows.
+
+Shown against the made-up industry of the tests alone: signing in and out, a press by
+a person, the calls of a framed view, and the menu with the annexes' lists. Not shown
+yet on a real industry, nor started by systemd on a host.
+
+- **What an industry has to answer.** The calls of 2.3.0-alpha.9, and two things more.
+
+  | Call | Path | What is new |
+  | --- | --- | --- |
+  | 30 | `GET /v1/annexes` | two fields for each annex: `menu`, the views it puts in the menu, and `page`, its page for people. An industry that sends neither gets no such entries and no such links |
+  | 33 | `/v1/relay/{annex}/{path}` | one call of a framed view, for the person who is signed in |
+
+- **The public names.** `api/public-names.txt` lists the public names the program
+  answers itself: `/health`, `/auth/frame`, the page of an annex's view, and the relay
+  of a framed view with its three headers.
+- The program has limits of its own.
+  - At most 128 reads go out over `ui.sock` at once. One more waits up to 2
+    seconds for a place, and then counts as not answered. A press, a passed-on
+    call and the calls of a sign-in never wait for one.
+  - Up to 32 connections stay open for the next reads, and an idle one is
+    closed within a minute. A passed-on call has a connection of its own.
+  - A read's answer has at most 64 MiB, and one event of a stream 8 MiB, its
+    id and its name included. A stream with a longer one ends.
+  - A request with no `Host`, with two, or with one that is no name and port is
+    answered 400. `/health` answers all the same.
+  - The program does not start when `hello` names one host for two sites, a host
+    with an empty part, or a web host that is no name. A page shows at most 40
+    characters of the code host's label.
+  - tehas-interface-inside: `Inside::known_at_once` and `is_host` are new.
+- The people's address is for people. The calls of annexes, under `/annex/`, and of
+  senders, `/api/<factory>/messages` and what is under it, are answered 404 there.
+  On the landing, chat and host sites the answer says that the proxy in front has
+  to send them to industry itself. The body is not read and industry is not asked.
+- What is under `/host/` is passed on for a factory's own site alone, only a `GET`,
+  and with no body.
+- tehas-interface-inside: `is_signed_out`, `PublicRequest::body` and
+  `PublicRequest::bytes_body` are gone.
+- The program takes the people's listener from systemd, as the socket called
+  `people`, and opens none by itself. A connection that comes before industry has
+  answered waits and is answered after. Without that one socket the program ends
+  with 78 and says why. Where `hello` names another address than the socket's, it
+  serves nothing, says both and tries again.
+- In tehas-interface-program `Listener` and `PEOPLE_SOCKET` are new, and `run_with`
+  and `run_with_copies` take where the listener comes from.
+- The program relays the calls of a framed annex view, at `/relay/<annex>/` on the
+  landing site (tehas-app/tehas-interface#141). It asks who is signed in and
+  whether the view opens for that person and that factory, and hands the call to
+  industry, which sends it to the annex. The view gets the annex's answer, or one
+  word: refused, down, reload or failed.
+- An open stream of a view ends when the person signs out.
+- When a view's stream is lost and the view does not open it again within five
+  seconds, the page says that the view gets no more updates and may be out of date.
+- When no answer comes to a view's write, or none that can be passed on, the page
+  says that it is not known whether it was done, until the page is loaded again.
+- In tehas-interface-inside `Inside::relay` is new, call 33.
+- The menu has the views the annexes name in their own lists
+  (tehas-app/tehas-interface#116).
+  - They stand among the program's own items by their number, and none before
+    Industry: one with a lower number comes right after it, a plugin's view too.
+    Each entry of an annex, such a view as well, has the annex's name under its
+    title.
+  - An entry called Industry, Chat, Sign in, Sign out or Releases, or as a
+    factory, is left out, whatever its case, its spaces and its characters that
+    are not seen. An annex may use its own name. A letter that only looks the same
+    passes, and the name under it says whose it is.
+  - A list puts at most eight entries in the menu, the first by their numbers. A
+    title longer than 24 characters is cut and ends in "…", and a run of white
+    space in it is one space.
+  - An annex's own title for a factory's Releases is drawn only where the annex is
+    on for that factory.
+  - One entry at the most is marked as the page one is on, the program's own first.
+  - A plugin's view in the bar has a place of 160 by 40 pixels, also while it loads
+    and where it does not, so the bar keeps its height.
+  - tehas-interface-pages: `MenuEntry` has a new field, `annex`.
+- What the program answers by itself, as `/health` and the refusal of a host it
+  does not have, says `no-cache` and `nosniff` as its other answers do.
+- The numbers of a factory that is not there are refused with a problem in JSON.
+- The sign-in's page marks Chat in its menu for the chat of a factory too.
+- The pages of a factory that has no repository say that there is nothing there.
+- The landing page links the page an annex has for people beside each factory the
+  annex is on for and the person may read. Industry has to say which annex has
+  such a page and where it is.
+- A person whose login has an underscore can sign in. GitHub gives a managed user
+  of an enterprise such a login, `<handle>_<shortcode>`
+  (tehas-app/tehas-industry#3374).
+- The files copied from industry are compared with industry v2.2.1, the last
+  release they are copied from (tehas-app/tehas-interface#139). What it changed
+  in them came with the earlier 2.3 alphas; `sync.toml` now names it, and no page
+  changes. The table of the pages' routes is held against that release too.
+- The vendored files of tehas are recorded as those of its v2.2.1. They are the
+  same bytes.
+- A view site answers the senders' messages and what is under `/host/` with its
+  own 404, as it answers every other address that is no file of a view
+  (tehas-app/tehas-interface#133), and nothing of the request is passed on to
+  industry.
+
 ## [2.3.0-alpha.9] (2026-12-24)
 
 A person can act from the program's own pages: on a ticket, on all three sites

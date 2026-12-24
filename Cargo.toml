@@ -70,7 +70,7 @@ tower-service = "0.3"
 unicode-general-category = "1.1.0"
 
 [workspace.package]
-version = "2.3.0-alpha.9"
+version = "2.3.0-alpha.10"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
