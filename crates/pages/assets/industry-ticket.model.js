@@ -95,13 +95,21 @@ export const NOT_OURS = "The answer was not this page's own, as when your sign-i
 /** `words` as a sentence, so another may follow. @param {string} words */
 export const sentence = (words) => (/[.!?]$/.test(words) ? words : words + ".");
 
-/** What the box says when the comment may have been posted. @param {string} why */
+// The answers that say themselves what became of a press that was not refused:
+// it is done and only the page is not shown again, or it is not known, and
+// where to look first. A doubt after one of them would contradict it or say it
+// twice.
+const TOLD = /^The (press is done|comment is posted)\b|\bknown (yet )?(whether|how much)\b/;
+
+/** What the box says when the comment may have been posted; what already says so is enough. @param {string} why */
 export function doubt(why) {
+  if (TOLD.test(why)) return sentence(why);
   return sentence(why) + " Your comment may be on the ticket already: look at the logbook before you add it again.";
 }
 
-/** What the page says of a press of the activity that may have been done. @param {string} why */
+/** What the page says of a press of the activity that may have been done; what already says so is enough. @param {string} why */
 export function unsure(why) {
+  if (TOLD.test(why)) return sentence(why);
   return sentence(why) + " It is not known whether this was done: look at the ticket before you press again.";
 }
 

@@ -52,10 +52,31 @@ test("only an answer with every part is the page's own", () => {
   for (const v of [null, undefined, "<html>", 1, {}, { parts: null }, { parts: "x" }]) assert.equal(whole(v), false, JSON.stringify(v));
 });
 
+// The sentences are industry's own.
+test("an answer that says what became of the press gets no doubt after it", () => {
+  for (const told of [
+    "The press is done, but the ticket could not be shown again. Load the page again.",
+    "The comment is posted, but the ticket could not be shown again.",
+    "Your sign-in ended before it was known whether all of this was done. Sign in again, and look at the ticket before you press again.",
+    "It is not known whether this was done. Look before you press again.",
+    "It is not known yet whether the comment is posted: it is still on its way. Look at the logbook before you add it again.",
+    "It is not known how much of this was done. Look at the ticket before you press again.",
+  ]) {
+    assert.equal(unsure(told), told);
+    assert.equal(doubt(told), told);
+  }
+  assert.equal(unsure("The press is done"), "The press is done.");
+  // Only an answer that begins with it says that the press is done.
+  assert.match(unsure("Nobody knows if The press is done."), /done\. It is not known whether this was done/);
+});
+
 test("a doubt and a refused stream follow the reason as a sentence of their own", () => {
   assert.ok(doubt("sign in first").startsWith("sign in first. Your comment may be on the ticket already"));
   assert.ok(doubt("No answer came.").startsWith("No answer came. Your"));
   assert.equal(unsure("no answer"), "no answer. It is not known whether this was done: look at the ticket before you press again.");
+  // "Not known" in the words of another program is no doubt of the press.
+  assert.match(unsure("The code host did not answer: name not known."), /not known\. It is not known whether this was done/);
+  assert.match(doubt("The code host did not answer: name not known."), /not known\. Your comment may be on the ticket already/);
   assert.match(parted("sign in first", true), /this tab keeps it/);
   assert.match(parted("sign in first", false), /Copy it before you leave/);
 });

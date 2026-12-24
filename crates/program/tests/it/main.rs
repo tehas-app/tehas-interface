@@ -18,6 +18,7 @@ mod signed_out_since;
 mod sites;
 mod startup;
 mod through_industry;
+mod ticket_presses;
 mod tickets;
 mod view_page;
 mod views;
