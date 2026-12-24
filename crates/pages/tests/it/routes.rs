@@ -1,11 +1,8 @@
 //! The page table against tehas-industry at the recorded commit. The sync
-//! copies three of its files here, and they are read as text: `web.rs`, which
-//! names every route, the recorded answers, and the cases that say what was
-//! asked for each, as the answers hold a name and no path.
-//!
-//! The table says what industry 2.2 says, and the copies are older. What 2.2
-//! changed is named here: [`AHEAD`], [`follows`] and [`RELEASES_WERE_OPEN`].
-//! The sync that brings 2.2's `web.rs` fails on [`AHEAD`] until it goes.
+//! copies four of its files here, and they are read as text: `web.rs`, which
+//! names every route, `web/reader.rs`, the read gate, the recorded answers, and
+//! the cases that say what was asked for each, as the answers hold a name and
+//! no path.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,26 +16,21 @@ use tehas_interface_routes::{
 };
 
 const WEB: &str = include_str!("../fixtures/industry/web.rs.txt");
+const READER: &str = include_str!("../fixtures/industry/reader.rs.txt");
 const CASES: &str = include_str!("../fixtures/industry/route_snapshots.rs.txt");
 const ANSWERS: &str = include_str!("../fixtures/route-snapshots.json");
 
 /// `chat.css` as industry's recorded cases name it. Ours has another name, as
-/// the rules of the achievements panel left it first
-/// (tehas-app/tehas-industry#3128); the sync that brings a recording without
-/// them brings our name, and this goes.
+/// the rules of the achievements panel are out here
+/// (tehas-app/tehas-industry#3128) and in industry 2.2 they are not.
 const RECORDED_CHAT_CSS: &str = "/chat.c4943ef1.css";
 
 /// `ticket.css` as they name it, for the same reason: the rules of the
-/// ticket's chat left it here first (tehas-app/tehas-industry#3129).
+/// ticket's chat are out here (tehas-app/tehas-industry#3129).
 const RECORDED_TICKET_CSS: &str = "/ticket.5ee00acc.css";
 
-/// The routes 2.2 added, with the handler's line in its `web.rs`.
-const AHEAD: [(Site, &str, &str, &str); 1] =
-    [(Site::Landing, "GET", "/v/{}/{}", "async fn h_view_page(")];
-
-/// The routes of the ticket's chat, which left the pages with it
-/// (tehas-app/tehas-industry#3129): the sync that brings a `web.rs` without
-/// them empties this.
+/// The routes of the ticket's chat, which industry 2.2 has and which left the
+/// pages here with it (tehas-app/tehas-industry#3129).
 const GONE: [(Site, &str, &str); 3] = [
     (Site::Landing, "POST", "/api/{}/ticket/{}/say"),
     (Site::Chat, "POST", "/api/{}/ticket/{}/say"),
@@ -50,8 +42,8 @@ const GONE: [(Site, &str, &str); 3] = [
 const QUEUE_FOR_NOBODY: &str = "chat queue millwright";
 
 /// The recorded answers of the releases to who is not signed in. They were
-/// open to all; in 2.2 they follow their repository, whose own test names
-/// these records as out of date.
+/// open to all; now they follow their repository, and industry's own test
+/// names these records as out of date (`CUT_CASES`).
 const RELEASES_WERE_OPEN: [&str; 3] = [
     "factory releases gate",
     "factory releases page",
@@ -70,9 +62,13 @@ fn table(site: Site) -> Table {
 /// The item of `web.rs` whose first line begins with `start`, to its closing
 /// brace.
 fn item(start: &str) -> &'static str {
+    item_of(WEB, start)
+}
+
+fn item_of(file: &'static str, start: &str) -> &'static str {
     let line = format!("\n{start}");
-    assert_eq!(WEB.matches(&line).count(), 1, "web.rs has one `{start}`");
-    let text = &WEB[WEB.find(&line).expect("one") + 1..];
+    assert_eq!(file.matches(&line).count(), 1, "the file has one `{start}`");
+    let text = &file[file.find(&line).expect("one") + 1..];
     let indent = &start[..start.len() - start.trim_start().len()];
     let close = format!("\n{indent}}}\n");
     let end = text.find(&close).expect("the item ends");
@@ -225,12 +221,10 @@ fn industrys(site: Site) -> BTreeMap<Asked, String> {
             add(a, handler);
         }
     }
-    for (at, method, path, line) in AHEAD {
-        if at == site {
-            let before = asked.insert((method.to_owned(), path.to_owned()), line.to_owned());
-            assert_eq!(before, None, "{path} is in the copy now, and leaves AHEAD");
-        }
-    }
+    // The relay of the framed views, which the module's page leaves out.
+    let all = asked.len();
+    asked.retain(|(_, path), _| !path.starts_with("/relay/"));
+    assert_eq!(all - asked.len(), if site == Site::Landing { 2 } else { 0 });
     for (at, method, path) in GONE {
         if at == site {
             let was = asked.remove(&(method.to_owned(), path.to_owned()));
@@ -308,7 +302,8 @@ fn the_table_names_the_routes_and_handlers_of_industrys_source() {
 }
 
 /// Whether a `GET` of these segments follows its repository: the arms of
-/// `page_factory` in 2.2's `web/reader.rs`, as they stand there.
+/// `page_factory` in `web/reader.rs`, as they stand there. Its hash is with
+/// the others below.
 fn follows(site: Site, parts: &[&str]) -> bool {
     match site {
         Site::Landing => matches!(
@@ -453,20 +448,28 @@ fn every_router_of_industrys_source_is_known() {
 /// then write the new hash.
 #[test]
 fn the_source_is_the_one_that_was_read() {
-    const READ: [(&str, &str); 62] = [
+    const GATE: [(&str, &str); 3] = [
+        ("pub(super) fn page_factory(", "7dfccfbc8f3046b8"),
+        ("pub(super) fn answers_get(", "d78a95c6ba9a5888"),
+        ("    pub(super) async fn page_gate(", "d3812164c7ca40ce"),
+    ];
+    const READ: [(&str, &str); 65] = [
         ("enum Site {", "ac88a4f738ab0806"),
         ("fn site(", "64f7dcd29fc3209c"),
         ("fn mover_of(", "793e2417e6e95785"),
         ("fn asked_of_table(", "648efda03cbaf907"),
-        ("fn landing_asked_of_table(", "ea1f4522f2f747ae"),
+        ("fn landing_asked_of_table(", "02a9d063a93a6660"),
         ("fn obeya_door(", "f9e69dc818d6ea4f"),
+        ("fn relay_route(", "147b58f381d59071"),
+        ("async fn h_view_page(", "cfc52e28424bbcef"),
+        ("    fn millwright_queue(", "b5a85be5abd6cefb"),
         ("pub fn plain_path(", "2fdd505dbf16f337"),
         ("fn site_router(", "31b4d3eb1391aff3"),
         ("fn host_router(", "1f9e026596c29603"),
-        ("fn landing_router(", "568a4dc97a634f4a"),
+        ("fn landing_router(", "556466b682fec1bd"),
         ("fn chat_router(", "009879b3822826ae"),
         ("fn auth_router(", "09a9e1e5cfa1a70c"),
-        ("async fn gate_layer(", "149a57540d258983"),
+        ("async fn gate_layer(", "d815170147910179"),
         ("async fn h_dispatch(", "29a59a847b979bc8"),
         ("async fn h_chat_data(", "9928803fff715797"),
         ("async fn h_take(", "7e51494e970f7915"),
@@ -476,13 +479,13 @@ fn the_source_is_the_one_that_was_read() {
         ("async fn h_signin(", "bb1ada5c48e82c05"),
         ("async fn h_callback(", "569234459346b646"),
         ("async fn h_auth_other(", "07aab04e6e664e91"),
-        ("    fn releases_json(", "1e4e505aa5c6a6ad"),
-        ("    async fn start_sign_in(", "be3fdff210264431"),
-        ("    async fn finish_sign_in(", "b12cd988d0390ce4"),
+        ("    fn releases_json(", "5657ab6976fb4e41"),
+        ("    async fn start_sign_in(", "dd4983ab133f7d03"),
+        ("    async fn finish_sign_in(", "5d5a1822930fe821"),
         ("    fn seat_of(", "4b47c62bd6f1f9ce"),
         ("    fn frame(", "7975f24faf7e6c82"),
         ("    fn allowed(", "fd864939ea32033e"),
-        ("    fn gate_check(", "17a4fce31ef3e187"),
+        ("    fn gate_check(", "05f4b749f5b83ac1"),
         ("    fn gate_tail(", "1c28b0901f74dd10"),
         ("    fn tail_here(", "413bdb860641bddb"),
         ("    fn gate_ctx(", "c0e8aa52ee44c3e8"),
@@ -493,7 +496,7 @@ fn the_source_is_the_one_that_was_read() {
         ("    async fn ask(", "9f7837645c68ea3c"),
         ("    async fn ask_door(", "eb41c34990204b1f"),
         ("    async fn fallback(", "a5b4843a8979befc"),
-        ("    async fn dispatch(", "adfab6d88f48b441"),
+        ("    async fn dispatch(", "c4553cb6fa40c48e"),
         ("    async fn chat_data<B>(", "3b531032f1052be6"),
         ("    async fn host_site(", "e58d1afde072a0d1"),
         ("    fn site_of(", "26589d5c9e5adf98"),
@@ -505,7 +508,7 @@ fn the_source_is_the_one_that_was_read() {
         ("    async fn ticket_say<B>(", "fb1bc778e1712afa"),
         ("    async fn ticket_act<B>(", "ea983d7e4832b965"),
         ("    fn ticket_events<B>(", "9c944a7b808b2736"),
-        ("    async fn press_milestone<B>(", "effdb7c411eed742"),
+        ("    async fn press_milestone<B>(", "74e5f16a3deeaf74"),
         ("    fn act(", "07712912747085ca"),
         ("    fn operator<B>(", "1c051fb7bd1895a8"),
         ("    async fn say<B>(", "ccd80055118c4bba"),
@@ -514,15 +517,17 @@ fn the_source_is_the_one_that_was_read() {
         ("    fn sender_of<B>(", "8a0b1a360d5ebfd9"),
         ("    fn take_message(", "765b8f4bc3c128b0"),
         ("    async fn press_wait<B>(", "ad3da24c3d86847a"),
-        ("    async fn move_queue<B>(", "10ab64b334abbdf5"),
+        ("    async fn move_queue<B>(", "889427daaa6baf00"),
         ("    fn control<B>(", "7505d8e8a76a6d43"),
     ];
-    let hash = |start: &str| {
-        let digest = Sha256::digest(item(start).as_bytes());
+    let hash = |file: &'static str, start: &str| {
+        let digest = Sha256::digest(item_of(file, start).as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         hex[..16].to_owned()
     };
-    let now = READ.map(|(start, _)| (start, hash(start)));
+    let now = GATE.map(|(start, _)| (start, hash(READER, start)));
+    assert_eq!(now, GATE.map(|(start, read)| (start, read.to_owned())));
+    let now = READ.map(|(start, _)| (start, hash(WEB, start)));
     assert_eq!(now, READ.map(|(start, read)| (start, read.to_owned())));
 }
 

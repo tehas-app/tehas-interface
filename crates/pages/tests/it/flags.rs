@@ -215,35 +215,6 @@ fn the_shell_carries_the_values_only_when_they_are_handed_in() {
     }
 }
 
-/// What industry 2.2 changed in the bar, ported ahead of the sync (the
-/// framed annex view of industry v2.1.1, tehas-app/tehas-industry#2586 and
-/// tehas-app/tehas-industry#2587): each pair is the text here and the text
-/// at the commit sync.toml names. The next sync records industry's file
-/// with these in it, and the list goes.
-const PORTED_AHEAD: [(&str, &str); 3] = [
-    (
-        "with its script and no driver (#2528). The\n   \
-         element is told its annex for the page's relay, its view, the theme and\n   \
-         the locale, and no factory, as the bar is no factory's (#2586, #2587).\n   \
-         A view the manifest opens as a page is never framed here: the bar\n   \
-         links to its own route, /v/<annex>/<view>, once for each factory the\n   \
-         annex is on for, and the link names the factory. #}",
-        "with its script and no driver, read only\n   (#2528). #}",
-    ),
-    (
-        " src=\"{{ v.src }}\" data-annex=\"{{ v.annex }}\" view=\"{{ v.view }}\" \
-         theme=\"{{ crate::pages::VIEW_THEME }}\" locale=\"{{ crate::pages::VIEW_LOCALE }}\" ",
-        " src=\"{{ v.src }}\" ",
-    ),
-    (
-        "\n  <script type=\"module\" src=\"{{ crate::assets::SHELL_RELAY_WIRE_JS }}\"></script>",
-        "",
-    ),
-];
-
-/// The sha256 of industry v2.2.0-rc.1's `crates/workshop/assets/shell-bar.html`.
-const INDUSTRY_22_BAR: &str = "b213d7262449612262c5223509efc08f9726a142b316ef4af4974b377bac7b8f";
-
 fn sha256(text: &str) -> String {
     Sha256::digest(text)
         .iter()
@@ -252,9 +223,9 @@ fn sha256(text: &str) -> String {
 }
 
 /// Without the hand-in, the page's person and the line that says why a framed
-/// view's press was refused (tehas-app/tehas-interface#149) the shell's bar is industry's file byte for byte:
-/// industry 2.2's, and with what 2.2 changed undone, the one at the commit
-/// sync.toml names. B4 and B6 prove the move on that.
+/// view's press was refused (tehas-app/tehas-interface#149) the shell's bar is
+/// industry's file byte for byte, at the commit sync.toml names. B4 and B6
+/// prove the move on that.
 #[test]
 fn the_shells_bar_without_the_hand_in_is_industrys() {
     let here = "crates/pages/assets/shell-bar.html";
@@ -267,13 +238,7 @@ fn the_shells_bar_without_the_hand_in_is_industrys() {
     let line = "{% if sh.framed %}\n<p class=\"shell-said\" role=\"alert\" hidden></p>{% endif %}";
     assert_eq!(text.matches(line).count(), 1);
     let text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
-    let mut text = text.replacen(line, "", 1);
-    assert_eq!(sha256(&text), INDUSTRY_22_BAR);
-    for (ported, before) in PORTED_AHEAD {
-        assert_eq!(text.matches(ported).count(), 1, "{ported}");
-        text = text.replacen(ported, before, 1);
-    }
-    let sha = sha256(&text);
+    let sha = sha256(&text.replacen(line, "", 1));
     let sync = toml("sync.toml");
     let files = sync["file"].as_array_of_tables().unwrap();
     let recorded = files

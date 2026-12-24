@@ -6,7 +6,7 @@
 //! hold a hash of their bytes. The landing page's panels are in [`pages`],
 //! [`alerts`], [`liveness_panel`] and [`record`] (P1), [`activity_panel`]
 //! (P2) and [`usage`] (P3), drawn from the models of
-//! `interface_model` (from tehas-industry at df6bec32). The axum server and
+//! `interface_model`. The axum server and
 //! its routes stay in industry; this crate only draws pages, from plain data
 //! in and markup out (the plan's section 4.1). The features this repository
 //! builds are in [`features`], and the flag values industry hands in for

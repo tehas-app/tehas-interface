@@ -306,7 +306,9 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             // nobody's route (the rule of industry's own site, and the
             // caller duty the mounted sign-in states: it is refused
             // before this router and behind it, so the program holds it
-            // ahead of the files, the family and the gate alike).
+            // ahead of the files, the family and the gate alike). It holds
+            // for every site, so a view site's 400 for such a path is the
+            // listener's own and not the views'.
             if !plain_path(request.uri().path()) {
                 return problem(
                     StatusCode::BAD_REQUEST,
@@ -324,6 +326,17 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
                 } else {
                     web::not_found_of(request.uri().path())
                 };
+            }
+            // An annex's own view site is the views' (N5, #2528): it
+            // reads no session and sets no cookie, so it is answered before
+            // the person a press names, industry's public routes, the gate,
+            // the sign-in and every table. The files come from the
+            // copy in the folder of the copies through the program's
+            // `Vouched`, at the tag endpoint 30 pins now; every other
+            // answer of the site is the views crate's one 404, but for a
+            // path that is not plain, which is refused above.
+            if let Site::AnnexView { annex } = site {
+                return crate::views::answer_site(state, annex, request).await;
             }
             // A press that names another person than the one signed in now
             // does nothing, whatever route it is for ([`named`]).
@@ -351,17 +364,6 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
                         .map(|session| session.person)
                 });
                 return through(state, &host, riding, request).await;
-            }
-            // An annex's own view site is the views' (N5, #2528): it
-            // reads no session and sets no cookie, so it never reaches
-            // the gate, the sign-in or a table. The files come from the
-            // copy in the folder of the copies through the program's
-            // `Vouched`, at the tag endpoint 30 pins now; every other
-            // answer of the site is the views crate's one 404. The
-            // industry public routes above still pass first: the `Host`
-            // of a view site carries them as any other site's does.
-            if let Site::AnnexView { annex } = site {
-                return crate::views::answer_site(state, annex, request).await;
             }
             match held_file(site, &request) {
                 // The files the pages load, from U1a's arms in the server
@@ -561,7 +563,7 @@ fn held_file(site: &Site, request: &Request) -> Option<Hand> {
         Site::Landing | Site::Chat => pages::asset(path).map(|_| Hand::Pages),
         Site::Host { .. } => pages::ticket_asset(path).map(|_| Hand::Ticket),
         // An annex view's files are the views' own, and answered ahead
-        // of here since N5 ([`crate::views`]): the copy holds them, not
+        // of here ([`crate::views`]): the copy holds them, not
         // the pages crate.
         Site::Factory { .. } | Site::AnnexView { .. } => None,
     }
@@ -581,8 +583,10 @@ enum Hand {
 /// `/api/<factory>/messages` and the `GET` of a sender's own answer at
 /// `/api/<factory>/messages/<id>` — and everything under `/host/` or
 /// under `/annex/<name>/` on the landing site, the one industry answers
-/// it on (the design's 2.5, industry's `docs/contract.md`). The prefixes alone carry no route: what is under
-/// them is passed, and what is not stands with the site's pages.
+/// it on (the design's 2.5, industry's `docs/contract.md`). The prefixes
+/// alone carry no route: what is under them is passed, and what is not
+/// stands with the site's pages. A factory's own site and an annex's view
+/// site are answered before this is asked.
 fn public_route(site: &Site, request: &Request) -> bool {
     let path = request.uri().path();
     if under_host(path) || (*site == Site::Landing && under_annex(path)) {

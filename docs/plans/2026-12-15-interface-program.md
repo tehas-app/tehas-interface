@@ -323,6 +323,9 @@ shape is a path nobody knows, and so is every one on another site. Each leaves w
 These routes are public and keep their addresses, so this is no address kept for
 its own sake (the implementation plan, section 8.1).
 
+An annex's view site passes none of them on, as industry answers none of them
+there: it has the views' own 404 for each.
+
 `/health` is not passed: the program answers `ok` itself, and only while
 `hello` answers.
 

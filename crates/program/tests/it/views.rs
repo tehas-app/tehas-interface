@@ -975,19 +975,18 @@ async fn no_link_is_followed_anywhere_on_the_way() {
     seated.stop().await;
 }
 
-/// A path that hides a part is refused at the door the whole listener
-/// holds — no percent-escaped slash, dot or percent, no part that is `.`
-/// or `..` reaches any further (the rule of industry's own site, held by
-/// N6a's gate ahead of every site) — and a path that is plain to that
-/// rule and still no file's path is the views' own refusal: a backslash,
-/// an empty part or an encoded `m` never reaches the disk unchecked, and
-/// each is answered with the one 404.
+/// A path that hides a part is refused by the listener, before any site is
+/// asked: with an escaped slash, dot or percent, or a part that is `.` or `..`,
+/// it is a 400 here as on every other site, and the views are not asked. A path
+/// that is plain to that rule and still no file's path is the views' own
+/// refusal: a backslash, an empty part or an encoded `m` never reaches the disk
+/// unchecked, and each is answered with the one 404.
 #[tokio::test]
-async fn a_path_that_hides_or_climbs_is_refused_at_its_own_door() {
+async fn a_path_that_hides_or_climbs_is_refused_before_the_views_are_asked() {
     let d = TestDir::new("n5-view-traversal");
     copy_in(d.path());
     let seated = Seated::start(d.path()).await;
-    // The listener's own plain-path rule (N6a), ahead of every site.
+    // The listener's own rule, with its own answer.
     for path in [
         "/plugin/room/../room/dist/main.js",
         "/plugin/room/./dist/main.js",
@@ -1205,6 +1204,60 @@ async fn the_view_site_reads_no_session_and_sets_no_cookie() {
     refused(
         &seated.view("/auth/signin", &[]).await,
         "the site is no sign-in's",
+    );
+    seated.stop().await;
+}
+
+/// The addresses that the program passes on to industry on other sites are no
+/// more on a view site than any other: each has the views' own 404, whatever
+/// the method and whoever asks, and industry hears of none.
+#[tokio::test]
+async fn the_view_site_passes_nothing_on_to_industry() {
+    let d = TestDir::new("y5-view-public");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let paths = [
+        "/host/bridge.json",
+        "/host/ticket/42",
+        "/api/acme/messages",
+        "/api/acme/messages/1",
+        "/annex/green/who",
+    ];
+    let methods = ["GET", "HEAD", "POST", "PUT", "DELETE"];
+    for method in methods {
+        for path in paths {
+            let answer = Answer::json(&json!({"from": "industry"}));
+            let public = format!("/v1/public{path}");
+            seated.fake.record(method, &public, answer);
+        }
+    }
+    let cookie = seated.sign_in("good").await;
+    for method in methods {
+        for path in paths {
+            let named = [
+                ("cookie", cookie.as_str()),
+                ("x-industry-login", "person-2"),
+            ];
+            for with in [&[][..], &named[..]] {
+                let got = seated.ask(VIEW_HOST, method, path, with).await;
+                let what = format!("{method} {path} {with:?}");
+                // The answer to a `HEAD` has no body.
+                if method == "HEAD" {
+                    assert_eq!((got.status, got.text().as_str()), (404, ""), "{what}");
+                } else {
+                    refused(&got, &what);
+                }
+            }
+        }
+    }
+    let passed = seated.fake.requests();
+    let passed = passed.iter().filter(|c| c.path.starts_with("/v1/public"));
+    assert_eq!(passed.count(), 0);
+    // The other sites of the same program still pass them on.
+    let got = seated.get(LANDING, "/host/bridge.json", &[]).await;
+    assert_eq!(
+        (got.status, got.text().as_str()),
+        (200, r#"{"from":"industry"}"#)
     );
     seated.stop().await;
 }

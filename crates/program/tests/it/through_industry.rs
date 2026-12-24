@@ -27,6 +27,8 @@ const NOW: i64 = 1_800_000_000;
 pub(super) const LANDING: &str = "industry.example";
 pub(super) const CHAT: &str = "chat.example";
 pub(super) const HOST: &str = "acme-host.example";
+/// The second host site, of a program that has the factory beta.
+pub(super) const BETA_HOST: &str = "beta-host.example";
 pub(super) const QUIET: &str = "industry is not answering, so nobody can sign in just now";
 const LOST: &str = "industry did not answer, so the sign-in did not come through";
 
@@ -75,6 +77,13 @@ impl Run {
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello(&format!("127.0.0.1:{port}"));
             hello["factories"] = json!(factories);
+            if factories.contains(&"beta") {
+                let origin = format!("http://{BETA_HOST}");
+                let site =
+                    json!({"host": BETA_HOST, "origin": origin, "site": "host", "factory": "beta"});
+                let origins = hello["origins"].as_array_mut();
+                origins.expect("the origins").push(site);
+            }
             hello["milestones"] = json!(milestones);
             hello["adapter"]["web_host"] = json!(web_host);
             fake.record("GET", "/v1/hello", Answer::json(&hello));

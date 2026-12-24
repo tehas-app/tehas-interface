@@ -13,7 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use super::sessions::{Got, answer_on, ask_with, hold_refusal};
-use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
+use super::through_industry::{BETA_HOST, CHAT, HOST, LANDING, Run, handle, signed_out};
 
 /// Each site with where its page sends a press.
 const SITES: [(&str, &str); 3] = [
@@ -202,9 +202,17 @@ async fn another_website_cannot_press_on_a_ticket() {
     let before = run.fake().requests().len();
     for (at, cookie) in SITES.into_iter().zip(&cookies) {
         let own = format!("http://{}", at.0);
-        let ours = [LANDING, CHAT, HOST, "acme.example"].map(|host| format!("http://{host}"));
+        let ours = [LANDING, CHAT, HOST, "acme.example", "green-view.example"];
+        let ours = ours.map(|host| format!("http://{host}"));
         let others = ["null", "https://other.example"].map(str::to_owned);
-        for origin in ours.iter().chain(&others).filter(|o| **o != own) {
+        // The page's own host by the other scheme is another site too.
+        let scheme = [format!("https://{}", at.0)];
+        for origin in ours
+            .iter()
+            .chain(&others)
+            .chain(&scheme)
+            .filter(|o| **o != own)
+        {
             let from = (origin.as_str(), "application/json");
             let got = sent(&run, at, cookie, from, REPLY).await;
             hold_refusal(&got, 403, "press from the site itself");
@@ -274,8 +282,9 @@ async fn a_press_that_hears_signed_out_ends_the_login() {
 }
 
 /// A press goes to the factory and the ticket of its address: a second factory
-/// on the sites that name one, a host site's own though it is not the first of
-/// the program, and the longest number a ticket has.
+/// on the sites that name one, a host site's own whichever is the first of the
+/// program, and the longest number a ticket has. The page of one factory's host
+/// site cannot press on another's.
 #[tokio::test]
 async fn a_press_goes_to_the_factory_and_the_ticket_of_its_address() {
     let run = Run::with(&["beta", "acme"]).await;
@@ -285,23 +294,99 @@ async fn a_press_goes_to_the_factory_and_the_ticket_of_its_address() {
     let landing = run.sign_in(LANDING).await;
     let chat = run.session_on(CHAT, &landing).await;
     let host = run.session_on(HOST, &landing).await;
-    for (site, cookie, factory) in [
-        (LANDING, &landing, Some("acme")),
-        (LANDING, &landing, Some("beta")),
-        (CHAT, &chat, Some("acme")),
-        (CHAT, &chat, Some("beta")),
-        (HOST, &host, None),
+    let beta = run.session_on(BETA_HOST, &landing).await;
+    for (site, cookie, named, own) in [
+        (LANDING, &landing, "/acme", "acme"),
+        (LANDING, &landing, "/beta", "beta"),
+        (CHAT, &chat, "/acme", "acme"),
+        (CHAT, &chat, "/beta", "beta"),
+        (HOST, &host, "", "acme"),
+        (BETA_HOST, &beta, "", "beta"),
     ] {
-        let named = factory.map_or(String::new(), |name| format!("/{name}"));
         let path = format!("/api{named}/ticket/{ISSUE_MAX}/act");
         let before = run.fake().requests().len();
         let got = press(&run, (site, &path), cookie, REPLY).await;
         assert_eq!(got.status, 200, "{site}{path}: {}", got.body);
         let calls = run.fake().requests().split_off(before);
         let paths: Vec<&str> = calls.iter().map(|call| call.path.as_str()).collect();
-        let own = factory.unwrap_or("acme");
         let call = format!("/v1/f/{own}/ticket/{ISSUE_MAX}/act");
         assert_eq!(paths, [call.as_str()], "{site}{path}");
+    }
+    let before = run.fake().requests().len();
+    let path = format!("/api/ticket/{ISSUE_MAX}/act");
+    for (site, cookie, other) in [(HOST, &host, BETA_HOST), (BETA_HOST, &beta, HOST)] {
+        let from = (&*format!("http://{other}"), "application/json");
+        let got = sent(&run, (site, &path), cookie, from, REPLY).await;
+        hold_refusal(&got, 403, "press from the site itself");
+    }
+    assert_eq!(run.fake().requests().len(), before);
+    run.stop().await;
+}
+
+/// The log of presses: a line for each whose end is not known, with the call and
+/// the status, and in no line anything of the request, of the text, of the
+/// person or of what industry said, whether it did the press, refused it, failed
+/// or gave no answer. This test runs itself once more, to read what the program
+/// writes; it says there which cookies it had.
+#[tokio::test]
+async fn the_log_of_a_press_has_no_cookie_no_text_and_no_sentence() {
+    const INNER: &str = "TEHAS_INTERFACE_TEST_LOG";
+    const SAID: &str = "a sentence of industry's";
+    const TEXT: &str = "words for the logbook";
+    const KEY: &str = "log-of-the-test";
+    const ID: &str = "0123456789abcdef";
+    if std::env::var_os(INNER).is_none() {
+        let me = std::env::current_exe().expect("this test's program");
+        let name = "ticket_presses::the_log_of_a_press_has_no_cookie_no_text_and_no_sentence";
+        let mut again = std::process::Command::new(me);
+        again.args(["--exact", name, "--nocapture"]).env(INNER, "1");
+        let out = again.output().expect("it does not run");
+        let log = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{log}");
+        assert_eq!(
+            log.matches("not known whether it was done").count(),
+            9,
+            "{log}"
+        );
+        let told = String::from_utf8_lossy(&out.stdout);
+        let cookies = told.lines().filter_map(|line| line.split_once("cookie: "));
+        let cookies: Vec<&str> = cookies.map(|(_, cookie)| cookie).collect();
+        assert_eq!(cookies.len(), 3, "{told}");
+        let values = cookies.iter().filter_map(|c| c.split_once('='));
+        let person = handle('a');
+        let sent = [TEXT, KEY, SAID, ID, "person-1", &person, "application/json"];
+        for hush in values.map(|(_, value)| value).chain(sent) {
+            assert!(
+                !hush.is_empty() && !log.contains(hush),
+                "{hush} is in: {log}"
+            );
+        }
+        return;
+    }
+    let (run, cookies) = start().await;
+    let body = format!(r#"{{"kind":"log","text":"{TEXT}","key":"{KEY}"}}"#);
+    for (at, cookie) in SITES.into_iter().zip(&cookies) {
+        println!("\ncookie: {cookie}");
+        for answer in [
+            Answer::json(&json!({"parts": {"logbook": SAID}})),
+            Answer::problem(403, "refused", SAID),
+            Answer::problem(409, "conflict", SAID),
+            Answer::problem(502, "internal", SAID),
+            Answer::bytes(500, "text/plain", SAID),
+            Answer::json(&json!({"parts": {"logbook": SAID}})).cut_off(),
+        ] {
+            run.fake().record("POST", CALL, answer);
+            press(&run, at, cookie, &body).await;
+        }
+        // One that names itself, and is refused for its name.
+        let own = format!("http://{}", at.0);
+        let with = [
+            ("cookie", cookie.as_str()),
+            ("origin", &own),
+            ("content-type", "application/json"),
+            ("x-industry-press", ID),
+        ];
+        ask_with(run.port, (at.0, "POST", at.1), &with, &body).await;
     }
     run.stop().await;
 }
