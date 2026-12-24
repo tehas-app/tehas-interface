@@ -30,6 +30,7 @@ use crate::calls::{
 };
 use crate::client::{Inside, X_REQUEST_ID, carried, is_name, person, window};
 use crate::error;
+use crate::people::is_shown;
 
 /// The most bytes of a press's body, but for [`ACT_BODY_MAX`].
 pub const PRESS_BODY_MAX: usize = 64 << 10;
@@ -43,6 +44,8 @@ const PRESS_LIMIT: Duration = Duration::from_secs(150);
 
 /// The longest answer that is read, as long as a read's.
 const ANSWER_MAX: usize = 64 << 20;
+/// The most characters of a sentence that is shown. It can quote the code host.
+const TITLE_MAX: usize = 1000;
 /// The longest key of 21, in bytes, as industry has it.
 const KEY_MAX: usize = 200;
 
@@ -111,6 +114,11 @@ struct Answered {
     status: StatusCode,
     content_type: Option<HeaderValue>,
     body: Bytes,
+    /// The title and the holder, where they are fit to show.
+    title: Option<String>,
+    holder: Option<String>,
+    /// Whether the whole body is.
+    shown: bool,
 }
 
 impl PressAnswer {
@@ -119,18 +127,23 @@ impl PressAnswer {
     }
 
     /// The sentence for the person, as industry wrote it: the title of its
-    /// problem. None when the answer has none.
-    pub fn title(&self) -> Option<String> {
-        error::problem_title(self.0.content_type.as_ref(), &self.0.body)
+    /// problem. None when the answer has none, and when it is none to show:
+    /// too long, with a control character, or in an answer that has the person's
+    /// handle in it. It is text, not markup.
+    pub fn title(&self) -> Option<&str> {
+        self.0.title.as_deref()
     }
 
-    /// Who has control of the chat, as a 423 names them.
-    pub fn holder(&self) -> Option<String> {
-        if self.0.status != StatusCode::LOCKED {
-            return None;
-        }
-        let body: serde_json::Value = serde_json::from_slice(&self.0.body).ok()?;
-        Some(body.get("holder")?.as_str()?.to_owned())
+    /// Who has control of the chat, as a 423 names them, by the same rule.
+    pub fn holder(&self) -> Option<&str> {
+        self.0.holder.as_deref()
+    }
+
+    /// The whole answer, as industry wrote it, for the page's script. None when
+    /// it has no [`title`](PressAnswer::title), or when what it names as a
+    /// holder is none to show.
+    pub fn shown(&self) -> Option<&Bytes> {
+        self.0.shown.then_some(&self.0.body)
     }
 
     /// The content type, as industry wrote it.
@@ -138,9 +151,41 @@ impl PressAnswer {
         self.0.content_type.as_ref()
     }
 
-    /// The whole answer, as industry wrote it, for the page's script.
+    /// The whole answer, as industry wrote it, fit to show or not.
     pub fn body(&self) -> &Bytes {
         &self.0.body
+    }
+}
+
+impl Answered {
+    /// An answer to a press of the person of `handle`.
+    fn new(
+        endpoint: &'static str,
+        status: StatusCode,
+        content_type: Option<HeaderValue>,
+        body: Bytes,
+        handle: &str,
+    ) -> Answered {
+        let told = body
+            .windows(handle.len().max(1))
+            .any(|part| part == handle.as_bytes());
+        let fit = |text: &str| !told && is_shown(text, TITLE_MAX, &[handle]);
+        let title = error::problem_title(content_type.as_ref(), &body).filter(|t| fit(t));
+        let read: Option<serde_json::Value> = serde_json::from_slice(&body).ok();
+        let named = read.as_ref().and_then(|v| v.get("holder"));
+        let named = named.filter(|holder| !holder.is_null());
+        let holder = named.and_then(|h| h.as_str()).filter(|h| fit(h));
+        Answered {
+            endpoint,
+            status,
+            shown: title.is_some() && holder.is_some() == named.is_some(),
+            holder: holder
+                .filter(|_| status == StatusCode::LOCKED)
+                .map(str::to_owned),
+            title,
+            content_type,
+            body,
+        }
     }
 }
 
@@ -291,17 +336,14 @@ impl Inside {
                     "the answer broke off"
                 })
             })?;
-            Ok(PressAnswer(Box::new(Answered {
-                endpoint: press.name,
-                status: head.status,
-                content_type: head.headers.get(CONTENT_TYPE).cloned(),
-                body: body.to_bytes(),
-            })))
+            Ok((head, body.to_bytes()))
         };
-        let answer = tokio::time::timeout(PRESS_LIMIT, answered)
+        let (head, body) = tokio::time::timeout(PRESS_LIMIT, answered)
             .await
             .map_err(|_| press.not_known("the time limit passed"))??;
-        press.read(answer)
+        let kind = head.headers.get(CONTENT_TYPE).cloned();
+        let handle = call.person.as_ref().map_or("", |who| who.expose());
+        press.read(head.status, kind, body, handle)
     }
 }
 
@@ -358,21 +400,31 @@ impl Press {
     }
 
     /// The JSON of a press that was done, or what is known of one that was not.
-    fn read(&self, answer: PressAnswer) -> Result<Bytes, PressError> {
-        let (status, kind) = (answer.0.status, answer.0.content_type.as_ref());
+    fn read(
+        &self,
+        status: StatusCode,
+        kind: Option<HeaderValue>,
+        body: Bytes,
+        handle: &str,
+    ) -> Result<Bytes, PressError> {
         if status == StatusCode::OK {
-            let json = error::is_type(kind, "application/json")
-                && serde_json::from_slice::<serde::de::IgnoredAny>(&answer.0.body).is_ok();
+            let json = error::is_type(kind.as_ref(), "application/json")
+                && serde_json::from_slice::<serde::de::IgnoredAny>(&body).is_ok();
             return if json {
-                Ok(answer.0.body)
+                Ok(body)
             } else {
                 Err(self.not_known("the answer does not read"))
             };
         }
-        if error::is_signed_out(status, kind, &answer.0.body) {
+        let out = error::is_signed_out(status, kind.as_ref(), &body);
+        // By a title that is none to show too: it says what was done all the same.
+        let speaks = status == StatusCode::SERVICE_UNAVAILABLE
+            && error::problem_title(kind.as_ref(), &body).is_some();
+        let answer = Answered::new(self.name, status, kind, body, handle);
+        let answer = PressAnswer(Box::new(answer));
+        if out {
             return Err(PressError::SignedOut(answer));
         }
-        let speaks = status == StatusCode::SERVICE_UNAVAILABLE && answer.title().is_some();
         if status.is_client_error() || speaks {
             return Err(PressError::Refused(answer));
         }

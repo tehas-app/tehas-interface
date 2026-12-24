@@ -118,6 +118,8 @@ pub struct State {
     pub(crate) factories: Vec<String>,
     /// The factories with a Milestones view.
     pub(crate) milestones: BTreeSet<String>,
+    /// The presses that went out, by the id their page gave each.
+    pub(crate) presses: Arc<web::press::once::Presses>,
 }
 
 impl State {
@@ -197,6 +199,7 @@ impl State {
             view_ancestors,
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),
+            presses: web::press::once::Presses::new(),
         })
     }
 
@@ -273,11 +276,28 @@ fn host_of(request: &Request) -> String {
     host.unwrap_or("").to_owned()
 }
 
+/// One request. A press that names an id is told what became of that id, also
+/// where a check refuses the request that brings it now.
+async fn answer(state: &Arc<State>, request: Request) -> Response {
+    let site = sites::pick(&state.origins, &host_of(&request));
+    if !site.is_some_and(|site| state.tables.takes_press(site, &request)) {
+        return answer_of(state, request).await;
+    }
+    match web::press::id_of(state, request.headers()) {
+        Ok(None) => answer_of(state, request).await,
+        Ok(Some(id)) => {
+            let answer = answer_of(state, request).await;
+            web::press::unless_sent(state, &id, answer)
+        }
+        Err(refusal) => *refusal,
+    }
+}
+
 /// One request of a people's site. Its `Host` names the site, or nobody's;
 /// a public route of industry is carried to endpoint 32; a file the site
 /// serves answers from U1a's arms; and the rest of the site's paths wait
 /// for its pages.
-async fn answer(state: &Arc<State>, request: Request) -> Response {
+async fn answer_of(state: &Arc<State>, request: Request) -> Response {
     let host = host_of(&request);
     match sites::pick(&state.origins, &host) {
         Some(site) => {
@@ -423,6 +443,8 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         };
     }
     match seats.gate(&here, request.uri().path(), request.headers()) {
+        // A page's script reads this, whatever the path: nothing was done.
+        Some(_) if state.tables.takes_press(site, &request) => web::press::sign_in_first(),
         // Nobody, and the gate answers: the sign-in card, the hand-off,
         // the 401 of a data path (the crate's words, as before N3a).
         Some(answer) => answer,
@@ -431,6 +453,7 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         None => match seats.session(&here, request.headers()) {
             Some(session) => past(state, site, Some(session), request).await,
             // It ended between the two looks: they are nobody now.
+            None if state.tables.takes_press(site, &request) => web::press::sign_in_first(),
             None => seats
                 .gate(&here, request.uri().path(), request.headers())
                 .unwrap_or_else(quiet_line),
@@ -609,7 +632,7 @@ fn plain_path(path: &str) -> bool {
 
 /// One public request, to endpoint 32 and back: the `Host`, the method,
 /// the path with its query, the headers and the body go as they came, and
-/// of the headers only the three the program owns are stripped — that is
+/// of the headers only the four the program owns are stripped — that is
 /// the client's rule, with the framing ones (the design's 2.3). The
 /// headers travel as their bytes: a header value is bytes on the wire,
 /// the senders are webs third to this programme whose words it does not

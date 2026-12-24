@@ -17,7 +17,7 @@ use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
 const WAITING: [&[(&str, &str)]; 4] = [PLANS, TICKETS, CHAT_READS, CHAT_PRESSES];
 
 /// The milestones and the releases.
-const PLANS: &[(&str, &str)] = &[(LANDING, "POST /factory/{factory}/milestones")];
+const PLANS: &[(&str, &str)] = &[];
 
 /// The acts of the ticket pages, on all three sites.
 const TICKETS: &[(&str, &str)] = &[

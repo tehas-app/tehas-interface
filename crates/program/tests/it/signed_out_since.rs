@@ -9,7 +9,7 @@ use tehas_interface_auth::COOKIE;
 use tehas_interface_fake_industry::Answer;
 
 use super::reader::hold_sign_in;
-use super::sessions::{Got, ask};
+use super::sessions::{Got, ask, ask_with};
 use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
 
 /// How late industry answers: long enough to sign out meanwhile.
@@ -319,12 +319,18 @@ async fn a_session_that_ends_between_two_looks_gives_nothing_out() {
 async fn a_press_is_not_looked_at_again() {
     let origin = format!("http://{LANDING}");
     let (run, cookie) = start().await;
-    let with = [("cookie", cookie.as_str()), ("origin", origin.as_str())];
-    // The gate looks, and the person is read: a third look would find them gone.
-    run.jump.store(3, Ordering::SeqCst);
-    let path = "/factory/acme/milestones";
-    let got = ask(run.port, LANDING, "POST", path, &with).await;
-    assert_eq!(got.status, 501, "{}", got.body);
+    let with = [
+        ("cookie", cookie.as_str()),
+        ("origin", origin.as_str()),
+        ("content-type", "application/json"),
+    ];
+    run.fake().record_presses("acme", 7);
+    // The gate looks, the person is read, and the press looks once it is here
+    // whole: a fourth look would find them gone.
+    run.jump.store(4, Ordering::SeqCst);
+    let at = (LANDING, "POST", "/factory/acme/milestones");
+    let got = ask_with(run.port, at, &with, "{}").await;
+    assert_eq!(got.status, 200, "{}", got.body);
     assert_eq!(run.jump.load(Ordering::SeqCst), 1);
     run.stop().await;
 }

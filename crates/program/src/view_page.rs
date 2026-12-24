@@ -78,6 +78,7 @@ pub(crate) async fn view_page(
         .filter_map(|e| e.view.as_ref())
         .chain(std::iter::once(&frame));
     Ok(page_under(
+        state,
         &framing_policy(frames),
         pages::view_page(&frame, &v.label, factory, Some(&shell)),
     ))

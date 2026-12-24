@@ -162,8 +162,8 @@ new secret, and a port).
 
 The program strips every `x-industry-*` header a browser sends before it
 adds its own. On industry's public routes (2.5) it strips only
-`x-industry-person`, `x-industry-viewer` and `x-industry-login`; the rest belong
-to the callers.
+`x-industry-person`, `x-industry-viewer`, `x-industry-login` and
+`x-industry-press`; the rest belong to the callers.
 
 **The page's person** goes no further than the program. A press goes with the
 session the browser has at that moment, which is another person's after a
@@ -362,6 +362,42 @@ a new setting); industry keeping a TCP listener of its own (a port).
     other 5xx that is a problem with a title. Both pass to the page as the ones
     above do.
   - On 25 and 26 a 503 with a title is a refusal like a 4xx (3.2).
+- A person's press goes one way on every site (`crates/program`, `web/press.rs`;
+  the list in 2.4 says what the client knows of it):
+  - It is taken when the page's person is the one signed in (2.3), the session
+    lives, the `Origin` is this site's own and the body is JSON. 21 to 24 name
+    their window too. The body has 30 seconds and its size. Then the session is
+    looked at once more, and one call goes out.
+  - One press is one call, also when the browser sends the request again by
+    itself, as it may when the connection ends before the answer. The page gives
+    each press an id in `x-industry-press`: the mark of the program's run, which
+    is on the root of every page (`data-run`), and 32 random hex digits. A request with an id
+    that came before makes no call. It waits for the answer of the first and is
+    told the same.
+  - The id is held to the sign-in, the address with its site, and the body it came
+    with. With another address or body it is a 400. From another sign-in it is the 504 of a
+    press that is not known, and so it is when a check refuses the request that
+    brings it again. An id of the wrong shape is a 400.
+  - The program keeps an id for five minutes after its answer, 64 of a login and
+    4,096 in all, and 32 MiB of answers. When there is no place, the one answered
+    longest ago goes. An id whose answer is not kept any more is a 504.
+  - Ids are not kept over a restart. A press with the mark of another run makes
+    no call and is a 504: it is not known, load the page again, sign in and look.
+  - The page waits 160 seconds for the answer to a press, a little longer than the
+    program works on one. Then it says that it is not known.
+  - A press without an id, as from a page with no mark, is taken as one that is new.
+  - The program asks industry nothing before it, so no read holds a press up.
+    Whether the person may do it is industry's to say.
+  - Who is not signed in gets a 401 on every address of a press.
+  - A call that went out runs to its end also when the browser has gone, so a
+    `signed-out` is heard.
+  - The page is told what is known. Industry's refusal, or its 5xx with a title,
+    goes on as written. Its words are kept back when they are too long, or have a
+    control character or the person's handle in them. Not reached is a 503, and
+    not sent a 400, that says that nothing was done. All else is a 504 that says that it is not known,
+    and to look before pressing again. So for a page's script a 4xx, or a 503 with
+    a title, means that nothing was done, and everything else but a 200 that it
+    is not known.
 - Both sides come from one industry tarball and one pinned Interface tag
   (4.3), so they never differ on a host. `hello` names industry's version,
   the Interface tag and the API version. The program stops with 78 on a

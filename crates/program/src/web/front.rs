@@ -31,6 +31,7 @@ async fn signin(asked: Asked<'_>) -> Result<Response, InsideError> {
     let path = asked.request.uri().path();
     let shell = bar_on(asked.state, asked.site, path, login_of(session), &plugins);
     Ok(page_under(
+        asked.state,
         &shell_policy(&shell),
         pages::signin("/auth/signin", Some(&shell)),
     ))

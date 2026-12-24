@@ -142,8 +142,18 @@ test("a drop asks first, and says where the milestone is closed by the label", a
   await opened({ view: view({ later: [empty] }) }, { "#ms-later .pad": pad });
   const drop = under(pad).find((n) => n.textContent === "Drop it");
   assert.ok(drop, "no button to drop an empty milestone");
+  const posts = [];
+  globalThis.document.querySelectorAll = () => [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === "POST") posts.push(init.body);
+    return { ok: true, status: 200, json: async () => ({ said: "Dropped." }) };
+  };
   drop.heard.click();
   assert.deepEqual(asked, ["Drop 2.3? It is closed on Forge."]);
+  assert.deepEqual(posts, [], "it dropped with no yes");
+  globalThis.confirm = () => true;
+  drop.heard.click();
+  assert.deepEqual(posts, [JSON.stringify({ action: "drop", milestone: 4 })]);
 });
 
 // A press answered 409, as one is once another person has signed in to the
@@ -235,9 +245,82 @@ async function pressing(answers) {
     patch: () => click(current, "Release a patch"),
     minor: () => click(next, "Release the minor"),
     buttons: () => under(next).map((n) => n.textContent),
+    drawn: () => [current, next].flatMap(under).filter((n) => n.className === "btn"),
+    settled,
     read: async () => (read(), settled()),
   };
 }
+
+// A release can take minutes, and the page reads again each minute. No button
+// may be there to press before the answer: not one drawn before the press, nor
+// one of a read that was under way at the press or came due after it.
+test("nothing can be pressed while a press is under way", async () => {
+  const p = await pressing([]);
+  const { shown } = p.page;
+  const all = () => [...p.drawn(), ...stale];
+  const stale = [];
+  globalThis.document.querySelectorAll = () => p.drawn();
+  const waiting = [];
+  let answer;
+  let posts = 0;
+  globalThis.fetch = (url, init = {}) => {
+    if (init.method === "POST") {
+      posts += 1;
+      return new Promise((done) => (answer = done));
+    }
+    return new Promise((done) => waiting.push(() => done({ json: async () => ({ view: p.page.shown }) })));
+  };
+  await p.read();
+  assert.equal(waiting.length, 1);
+  stale.push(...p.drawn());
+  assert.equal(stale.length, 2, "a patch and a minor");
+  assert.ok(stale.every((b) => !b.disabled));
+  await p.minor();
+  assert.equal(posts, 1);
+  const grey = async () => {
+    assert.ok(all().every((b) => b.disabled === true), "a button is there to press");
+    // Pressed all the same, as by a key held down.
+    await p.minor();
+    await p.patch();
+    assert.equal(posts, 1, "a second press went out");
+  };
+  await grey();
+  waiting.shift()();
+  await p.settled();
+  await grey();
+  await p.read();
+  assert.equal(waiting.length, 0, "it read during a press");
+  await grey();
+  // The press's own read draws what there is to press now.
+  p.page.shown = { ...shown, buttons: { patch: "0.10.5", minor: "0.11.0" } };
+  answer({ ok: true, status: 200, json: async () => ({ ok: true, said: "Done." }) });
+  await p.settled();
+  await grey();
+  waiting.shift()();
+  await p.settled();
+  assert.ok(p.drawn().every((b) => !b.disabled));
+  assert.ok(p.drawn().some((b) => b.textContent.includes("0.10.5")));
+  await p.patch();
+  assert.equal(posts, 2);
+});
+
+test("a read that failed after a press gives the buttons back", async () => {
+  const p = await pressing([problem(403, "Not yours."), problem(403, "Not yours.")]);
+  globalThis.document.querySelectorAll = () => p.drawn();
+  p.page.shown = new TypeError("Failed to fetch");
+  for (let n = 1; n < 3; n++) {
+    await p.minor();
+    assert.equal(p.posts.length, n);
+    assert.ok(p.drawn().every((b) => !b.disabled));
+  }
+});
+
+test("what the server says of a doubt is not said twice", async () => {
+  const why = "It is not known whether this was done. Look before you press again.";
+  const p = await pressing([problem(504, why)]);
+  await p.minor();
+  assert.equal(p.note.textContent, why);
+});
 
 const LOOK = " It is not known whether this was done: look at the milestones before you press again.";
 const problem = (status, title) => ({ status, body: JSON.stringify({ type: "about:blank", title, status }) });
@@ -309,5 +392,105 @@ test("a press that did nothing says why and no more", async () => {
     p.page.shown = { ...p.page.shown, pending: { version: "0.11.0", pull: 7, pressed_by: "person-1" } };
     await p.read();
     assert.equal(p.note.textContent, title, "a read took the sentence away");
+  }
+});
+
+// The read after a press ends the press whatever comes of it: the buttons are
+// there again, and the next press goes out.
+test("a read after a press that has no view gives the buttons back", async () => {
+  for (const body of ["{}", "null", "[]", '{"view":null}']) {
+    const p = await pressing([{ status: 200, body: '{"ok":true,"said":"Done."}' }, problem(403, "Not yours.")]);
+    const all = p.drawn();
+    globalThis.document.querySelectorAll = () => all;
+    const real = globalThis.fetch;
+    globalThis.fetch = (url, init = {}) =>
+      init.method === "POST" ? real(url, init) : Promise.resolve({ json: async () => JSON.parse(body) });
+    await p.minor();
+    assert.ok(all.length && all.every((b) => !b.disabled), body);
+    assert.equal(p.note.textContent, "Done.", body);
+    await p.minor();
+    assert.equal(p.posts.length, 2, body);
+  }
+});
+
+test("a read after a press that never ends is given up", async () => {
+  const p = await pressing([problem(403, "Not yours."), problem(403, "Not yours.")]);
+  const all = p.drawn();
+  globalThis.document.querySelectorAll = () => all;
+  const real = globalThis.fetch;
+  const timeout = AbortSignal.timeout;
+  const waits = [];
+  const ends = new AbortController();
+  AbortSignal.timeout = (ms) => (waits.push(ms), ends.signal);
+  globalThis.fetch = (url, init = {}) => {
+    if (init.method === "POST") return real(url, init);
+    return new Promise((_, no) => init.signal.addEventListener("abort", () => no(init.signal.reason)));
+  };
+  try {
+    await p.minor();
+    assert.ok(all.every((b) => b.disabled));
+    assert.deepEqual(waits, [160000, 30000]);
+    ends.abort();
+    await p.settled();
+    assert.ok(all.every((b) => !b.disabled));
+    await p.minor();
+    assert.equal(p.posts.length, 2);
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
+});
+
+// "Not known" in the words of another program is no doubt of the press.
+test("only a doubt of the press itself is not said twice", async () => {
+  const other = "The code host did not answer: name not known.";
+  let p = await pressing([problem(502, other)]);
+  await p.minor();
+  assert.equal(p.note.textContent, other + LOOK);
+  const part = "It is not known how much of this was done. Look first.";
+  p = await pressing([problem(502, part)]);
+  await p.minor();
+  assert.equal(p.note.textContent, part);
+});
+
+test("a press is sent as JSON, and its button is busy until the read is over", async () => {
+  const p = await pressing([]);
+  const button = p.drawn().find((b) => b.textContent.includes("0.11.0"));
+  const busy = [];
+  button.setAttribute = (k, v) => k === "aria-busy" && busy.push(v);
+  button.removeAttribute = (k) => k === "aria-busy" && busy.push(null);
+  let kind;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method !== "POST") return { json: async () => ({ view: p.page.shown }) };
+    kind = init.headers["Content-Type"];
+    assert.deepEqual(busy, ["true"]);
+    return { ok: true, status: 200, json: async () => ({ ok: true, said: "Done." }) };
+  };
+  await p.minor();
+  assert.equal(kind, "application/json");
+  assert.deepEqual(busy, ["true", null]);
+});
+
+test("a press that is never answered is told as not known", async () => {
+  const p = await pressing([]);
+  const all = p.drawn();
+  globalThis.document.querySelectorAll = () => all;
+  const timeout = AbortSignal.timeout;
+  const ends = new AbortController();
+  const waits = [];
+  AbortSignal.timeout = (ms) => (waits.push(ms), ms === 160000 ? ends.signal : timeout.call(AbortSignal, ms));
+  globalThis.fetch = (url, init = {}) => {
+    if (init.method !== "POST") return Promise.resolve({ json: async () => ({ view: p.page.shown }) });
+    return new Promise((_, no) => init.signal.addEventListener("abort", () => no(init.signal.reason)));
+  };
+  try {
+    await p.minor();
+    assert.deepEqual(waits, [160000]);
+    assert.ok(all.every((b) => b.disabled));
+    ends.abort();
+    await p.settled();
+    assert.equal(p.note.textContent, "No answer came." + LOOK);
+    assert.ok(all.every((b) => !b.disabled));
+  } finally {
+    AbortSignal.timeout = timeout;
   }
 });

@@ -9,12 +9,13 @@ import assert from "node:assert/strict";
 const SENTENCE = (who) => "You are signed in as " + who + " now, so nothing was posted. Load the page again to go on as " + who + ".";
 
 // A page drawn for `login`: what the scripts ask of it.
-function drawnFor(login) {
+function drawnFor(login, run) {
   const bar = { dataset: login === null ? {} : { login } };
+  const marked = run === undefined ? null : { dataset: { run } };
   const line = { hidden: true, textContent: "" };
   const element = { getAttribute: (k) => (k === "data-annex" ? "green" : null), relay: null };
   globalThis.document = {
-    querySelector: (sel) => (sel === ".shell-said" ? line : sel === "[data-login]" && login !== null ? bar : null),
+    querySelector: (sel) => (sel === ".shell-said" ? line : sel === "[data-run]" ? marked : sel === "[data-login]" && login !== null ? bar : null),
     querySelectorAll: () => [element],
     addEventListener: () => {},
   };
@@ -63,6 +64,24 @@ test("press and send name the page's person beside the caller's headers, and a r
   assert.equal(s.done.length, 5);
 });
 
+test("the kit's press is given up after its time, or by the caller's own signal", async () => {
+  drawnFor("person-1");
+  const timeout = AbortSignal.timeout;
+  const waits = [];
+  AbortSignal.timeout = (ms) => (waits.push(ms), AbortSignal.abort(new Error("late")));
+  globalThis.fetch = async (url, init) => {
+    init.signal.throwIfAborted();
+    return new Response("{}");
+  };
+  try {
+    await assert.rejects(press("/a", { body: "{}" }), /late/);
+    assert.deepEqual(waits, [160000]);
+    await press("/a", { signal: new AbortController().signal });
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
+});
+
 test("a page drawn for nobody names nobody", async () => {
   for (const login of [null, ""]) {
     drawnFor(login);
@@ -72,6 +91,25 @@ test("a page drawn for nobody names nobody", async () => {
     assert.deepEqual(s.named, [null, null]);
     assert.equal(s.done.length, 2);
   }
+});
+
+test("each press of a page with the program's mark has an id of its own, and a read has none", async () => {
+  drawnFor("person-1", "00ff00ff00ff00ff");
+  const ids = [];
+  globalThis.fetch = async (url, init = {}) => (ids.push(new Headers(init.headers).get("x-industry-press")), new Response("{}"));
+  await press("/a", { body: "{}" });
+  await press("/a", { body: "{}" });
+  await send("/a", { method: "POST" });
+  await send("/a", { method: "DELETE" });
+  for (const id of ids) assert.match(id, /^00ff00ff00ff00ff-[0-9a-f]{32}$/);
+  assert.equal(new Set(ids).size, 4);
+  await send("/a");
+  await send("/a", { method: "GET" });
+  drawnFor("person-1");
+  await press("/a", {});
+  drawnFor("person-1", "");
+  await send("/a", { method: "POST" });
+  assert.deepEqual(ids.slice(4), [null, null, null, null]);
 });
 
 let loads = 0;

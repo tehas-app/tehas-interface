@@ -3,7 +3,7 @@
 //! messages, `/host/*` and `/annex/<name>/*` keep their addresses on the
 //! people's sites, so the words that leave must be the words that came:
 //! the method, the `Host`, the path, the headers and the body go as they
-//! stand, of which only the program's own three headers are stripped (the
+//! stand, of which only the program's own four headers are stripped (the
 //! design's 2.3), and the answer comes back as it stands too.
 
 use std::pin::Pin;
@@ -22,11 +22,20 @@ use crate::error::Error;
 /// person and passes it on to nobody.
 pub const LOGIN_HEADER: &str = "x-industry-login";
 
+/// The header in which a page gives each of its presses an id, so that one which
+/// the browser sends again is known. It is said to the program alone.
+pub const PRESS_HEADER: &str = "x-industry-press";
+
 /// The headers of endpoint 32's request that never pass: the person and
 /// the window are the program's to say, and a caller cannot send them
-/// through a public route (the design's 2.3); [`LOGIN_HEADER`] is said to the
-/// program alone. Every other `x-industry-*` belongs to the caller and goes on.
-const STRIPPED: [&str; 3] = ["x-industry-person", "x-industry-viewer", LOGIN_HEADER];
+/// through a public route (the design's 2.3); [`LOGIN_HEADER`] and [`PRESS_HEADER`]
+/// are said to the program alone. Every other `x-industry-*` belongs to the caller and goes on.
+const STRIPPED: [&str; 4] = [
+    "x-industry-person",
+    "x-industry-viewer",
+    LOGIN_HEADER,
+    PRESS_HEADER,
+];
 
 /// The headers of endpoint 32's request that the transport owns, and
 /// that never ride along either: the client reframes the body it sends
@@ -59,7 +68,7 @@ pub struct PublicRequest {
     /// The headers as they came, their values the bytes of the wire: a
     /// header value is bytes, not text, and one that is no UTF-8 — a
     /// sender's own `content-disposition` — goes on whole like every
-    /// other (the design's 2.5). The three the program owns are stripped
+    /// other (the design's 2.5). The four the program owns are stripped
     /// by the client; the rest go as they stand, and the `x-request-id`
     /// is made when none came (the design's 2.3).
     pub headers: Vec<(String, Vec<u8>)>,
@@ -93,7 +102,7 @@ impl PublicRequest {
     }
 
     /// The headers of the call, as the people's listener received them.
-    /// The three the program owns are stripped on the way, whatever the
+    /// The four the program owns are stripped on the way, whatever the
     /// caller brings, and so are the framing and connection headers —
     /// those belong to the transport between this client and industry,
     /// which remakes them from what it actually sends (the design's
@@ -103,7 +112,7 @@ impl PublicRequest {
         self
     }
 
-    /// Whether a header of a public call is one of the three this family
+    /// Whether a header of a public call is one of the four this family
     /// strips (the design's 2.3). Public where the fake's tests check the
     /// same rule from the other side.
     pub fn is_stripped(name: &str) -> bool {

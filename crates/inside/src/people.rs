@@ -460,7 +460,7 @@ impl Endpoint {
             return Some(PeopleError::SignedOut { endpoint });
         }
         let title = error::problem_title(content_type, &answer.body);
-        let title = title.filter(|title| is_shown(title, hush));
+        let title = title.filter(|title| is_shown(title, TITLE_MAX, hush));
         let speaks = status == StatusCode::SERVICE_UNAVAILABLE && title.is_some();
         if status.is_server_error() && !speaks {
             return Some(self.quiet("it answered with a server error"));
@@ -488,11 +488,11 @@ impl Endpoint {
     }
 }
 
-/// Whether a refusal's title is a sentence to show: short, with no control
-/// character, and with none of `hush` in it.
-fn is_shown(title: &str, hush: &[&str]) -> bool {
+/// Whether a refusal's title is a sentence to show: of `max` characters at the
+/// most, with no control character, and with none of `hush` in it.
+pub(crate) fn is_shown(title: &str, max: usize, hush: &[&str]) -> bool {
     let mut hush = hush.iter().filter(|h| !h.is_empty());
-    title.chars().count() <= TITLE_MAX
+    title.chars().count() <= max
         && !title.contains(char::is_control)
         && !hush.any(|h| title.contains(*h))
 }

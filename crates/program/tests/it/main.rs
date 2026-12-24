@@ -10,6 +10,8 @@ mod named;
 mod pages;
 mod pass_through;
 mod plans;
+mod press;
+mod press_in_a_browser;
 mod reader;
 mod sessions;
 mod signed_out_since;
@@ -161,6 +163,14 @@ pub(crate) async fn answers_our_health(port: u16) -> bool {
     answer.status == 200
         && answer.content_type == "text/plain; charset=utf-8"
         && answer.body == "ok"
+}
+
+/// A page without the mark of the program's run, which is the program's own and
+/// another one at each start.
+fn unmarked(page: &str) -> String {
+    let (before, after) = page.split_once(" data-run=\"").expect("a mark");
+    let (_, after) = after.split_once('"').expect("its end");
+    format!("{before}{after}")
 }
 
 /// How the fake answers once the door is opened: the three shapes std5

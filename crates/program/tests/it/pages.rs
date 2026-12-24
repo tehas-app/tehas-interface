@@ -25,7 +25,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 
-use super::{Answer as Line, free_port, hello, wait_for};
+use super::{Answer as Line, free_port, hello, unmarked, wait_for};
 
 /// The time the clock keeps: a fixed second, so a drawn page says the
 /// same words twice and the frozen readings hold.
@@ -639,7 +639,7 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
     );
     let stub = tehas_interface_pages::pages::room(Some(&shell));
     assert!(
-        got.text().contains(&stub),
+        unmarked(&got.text()).contains(&stub),
         "the room is not the pages crate's stub under this bar"
     );
     seated.stop().await;
