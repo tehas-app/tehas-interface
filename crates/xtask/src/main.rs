@@ -1,11 +1,9 @@
 //! `cargo xtask tehas check` holds the vendored folder to its manifest and
 //! pulls the tag the folder names again to show the manifest itself is the
-//! release's. `cargo xtask tehas front <tag>` pins the front of that tehas
-//! release, checked with the vendored release key, in
-//! `vendor/tehas-front.pin`. `cargo xtask tehas kit <tehas checkout>
-//! [<commit>]` takes the front-end kit from the committed files of a local
-//! tehas checkout, at its HEAD or at the commit named, until a tag ships
-//! it; the check fails while it does.
+//! release's. `cargo xtask tehas kit <tehas checkout> [<commit>]` takes the
+//! front-end kit from the committed files of a local tehas checkout, at its
+//! HEAD or at the commit named, until a tag ships it; the check fails while
+//! it does.
 //! `cargo xtask web` writes the `assets.rs` of the pages, naming each
 //! script and style by a hash of its bytes; `cargo xtask web check` fails
 //! when one is not the one it would write. Both then check the scripts'
@@ -14,9 +12,10 @@
 //!
 //! This is tehas-industry's `crates/xtask/src/main.rs` at v2.1.0-beta.2
 //! with what the Interface does not have yet left out: the vendored
-//! folder's `pull` and its commit form, `surface`, `api-versions`,
-//! `config-check`, `hop`, `quick` and the oracle's fixture stay in
-//! industry (the plan's sections 3.1 and 3.2). `cargo xtask sync` is A9's:
+//! folder's `pull` and its commit form, the pin of tehas's front,
+//! `surface`, `api-versions`, `config-check`, `hop`, `quick` and the
+//! oracle's fixture stay in industry (the plan's sections 3.1 and 3.2).
+//! `cargo xtask sync` is A9's:
 //! unknown commands name the ticket that brings each pending step.
 //!
 //! A step whose files are not in the repository yet — `crates/pages/assets`,
@@ -29,12 +28,11 @@ use std::process::{ExitCode, exit};
 mod sync;
 
 use xtask::{
-    MANIFEST, Pin, VENDOR, check_folder, differences, kit_pin_refused, pin_refused, pull,
-    pull_front, pull_kit, read_folder, root, with_kit, without_kit, write,
+    MANIFEST, Pin, VENDOR, check_folder, differences, kit_pin_refused, pin_refused, pull, pull_kit,
+    read_folder, root, with_kit, without_kit, write,
 };
 
 const USAGE: &str = "usage: cargo xtask tehas check
-       cargo xtask tehas front <tag>
        cargo xtask tehas kit <tehas checkout> [<commit>]
        cargo xtask web [check]
        cargo xtask types";
@@ -52,7 +50,6 @@ fn main() -> ExitCode {
     let args: Vec<&str> = raw.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
         ["tehas", "check"] => check(),
-        ["tehas", "front", tag] => front_to_vendor(tag),
         ["tehas", "kit", checkout] => kit_to_vendor(checkout, None),
         ["tehas", "kit", checkout, commit] => kit_to_vendor(checkout, Some(commit)),
         ["web"] => web(false),
@@ -87,14 +84,6 @@ fn trusted_key(key: Option<&str>) -> Result<String, String> {
             path.display()
         )
     })
-}
-
-fn front_to_vendor(tag: &str) -> Result<(), String> {
-    let pin = pull_front(tag, &trusted_key(None)?)?;
-    let to = root().join(xtask::FRONT_PIN);
-    std::fs::write(&to, pin).map_err(|e| format!("{}: {e}", to.display()))?;
-    println!("{}: the front of tehas {tag}", xtask::FRONT_PIN);
-    Ok(())
 }
 
 fn kit_to_vendor(checkout: &str, at: Option<&str>) -> Result<(), String> {

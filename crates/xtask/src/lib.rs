@@ -49,11 +49,6 @@ use sha2::{Digest, Sha256};
 // value at v2.1.0-beta.2.
 const REPO: &str = "tehas-app/tehas-factory";
 
-/// What every front of tehas's releases is called before its tag.
-///
-/// tehas-industry's `crates/provision/src/layout/release.rs` `TEHAS_FRONT`.
-const TEHAS_FRONT: &str = "tehas-front-";
-
 /// tehas's release tarball of a tag: what a machine installs and what the
 /// vendoring takes its files from.
 ///
@@ -61,15 +56,6 @@ const TEHAS_FRONT: &str = "tehas-front-";
 /// `tehas_tarball`, local here like [`REPO`].
 pub fn tehas_tarball(tag: &str) -> String {
     format!("tehas-{tag}-linux-x86_64.tar.gz")
-}
-
-/// tehas's front of a tag: a small `tehas` for a machine that runs no
-/// factory.
-///
-/// tehas-industry's `crates/provision/src/layout/release.rs` `tehas_front`,
-/// local here like [`REPO`].
-pub fn tehas_front(tag: &str) -> String {
-    format!("{TEHAS_FRONT}{tag}-linux-x86_64")
 }
 
 /// The git program a caller runs when nothing names another.
@@ -415,43 +401,6 @@ fn verify_signed(
         ));
     }
     Ok(())
-}
-
-/// The pin of the tehas front industry puts on a host, from the repository's
-/// root. It is apart from the vendored folder: the front may come from a
-/// release whose other files industry does not take yet.
-pub const FRONT_PIN: &str = "vendor/tehas-front.pin";
-
-/// `data` is the front of `tag`, signed with `key`.
-pub fn verify_front(key: &str, data: &[u8], signature: &str, tag: &str) -> Result<(), String> {
-    verify_signed(key, data, signature, tag, &tehas_front(tag))
-}
-
-/// The pin's text: the tag, and the front's hash and name, which the host
-/// checks its download against.
-pub fn front_pin(tag: &str, data: &[u8]) -> String {
-    format!(
-        "# The tehas front industry installs as /usr/local/bin/tehas on a host\n\
-         # that has no tehas, written by `cargo xtask tehas front <tag>`, which\n\
-         # checked its signature with the vendored release key. Never edit this\n\
-         # file by hand: run the step with the new tag.\n\
-         tag {tag}\n\
-         file {} {}\n",
-        sha256_hex(data),
-        tehas_front(tag)
-    )
-}
-
-/// Take the front of `tag`, trusting `key` alone, and give its pin.
-pub fn pull_front(tag: &str, key: &str) -> Result<String, String> {
-    release_tag(tag).ok_or_else(|| not_a_release_tag(tag))?;
-    let file = tehas_front(tag);
-    let base = release_url(tag, &file);
-    let data = fetch(&base)?;
-    let sig = String::from_utf8(fetch(&format!("{base}.minisig"))?)
-        .map_err(|e| format!("{file}.minisig: {e}"))?;
-    verify_front(key, &data, &sig, tag)?;
-    Ok(front_pin(tag, &data))
 }
 
 /// The commit a tag points at, from `git ls-remote` output: the peeled line

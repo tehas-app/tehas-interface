@@ -28,7 +28,7 @@ The workspace is a plain Cargo workspace: `cargo test --workspace
 lint for names and addresses, rustfmt, clippy with every warning an
 error, the workspace's tests, the property tests at their larger
 numbers, the assets' node tests, the xtask checks (the generated assets, the vendored tehas
-front, the sync against the recorded industry tag), the architecture
+files, the sync against the recorded industry tag), the architecture
 test and the prototype oracle. CI runs it on every pull request; the
 release workflow runs it strict before a tag, where no step may be
 skipped. Agents: see [AGENTS.md](AGENTS.md).
