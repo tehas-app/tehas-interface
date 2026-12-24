@@ -45,6 +45,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
 hyper = { version = "1", default-features = false }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+# The listener systemd hands the program: it takes a descriptor by its number,
+# which safe Rust cannot, and this workspace forbids unsafe. At industry's version.
+listenfd = "1.0.2"
 minisign-verify = "0.2"
 ring = "0.17"
 serde = { version = "1", features = ["derive"] }
@@ -55,6 +58,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # vendored pull (A3) hashes the release files with the same sha2 and reads
 # the release tarball with tar.
 sha2 = "0.10"
+# Whether a socket handed over listens. tokio brings the same crate.
+socket2 = { version = "0.6", features = ["all"] }
 tar = { version = "0.4", default-features = false }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml_edit = "0.22"

@@ -186,6 +186,7 @@ impl Seated {
             let life = tokio::spawn(async move {
                 run_with(
                     &path,
+                    &tehas_interface_program::Listener::BindsItself,
                     async move {
                         let _ = stopped.await;
                     },

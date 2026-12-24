@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Answer, Error, FakeIndustry, Started, exit_code, hello, hold_problem};
-use tehas_interface_program::{UI_SOCK, run_from};
+use tehas_interface_program::{Listener, PEOPLE_SOCKET, UI_SOCK, run_from, run_with, sessions};
 
 /// The hello of a whole release at `port`, as `hello` must name the
 /// address and the program binds exactly what it says.
@@ -449,6 +449,63 @@ async fn origins_that_do_not_agree_are_a_plain_start_failure() {
     }
 }
 
+/// The binary, handed no listener: it ends with 78 and one line at its start.
+#[test]
+fn the_program_opens_no_listener_by_itself() {
+    // One that went on would have the 124 of `timeout`.
+    let program = std::process::Command::new("timeout")
+        .args(["-k", "1", "10", env!("CARGO_BIN_EXE_industry-interface")])
+        .output()
+        .expect("it does not start");
+    assert_eq!(program.status.code(), Some(78));
+    let log = String::from_utf8(program.stderr).expect("a log that reads");
+    let says = "industry-interface: a broken install: systemd handed over no socket called \
+                \"people\", and this program does not open the people's address by itself\n";
+    assert_eq!(log, says);
+}
+
+/// Two lives on one listener that was handed over, as the program's own rounds
+/// are: it stays open between them, and who asks meanwhile is answered by the
+/// second one.
+#[tokio::test]
+async fn a_listener_handed_over_outlives_a_life() {
+    let handed = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    handed.set_nonblocking(true).expect("non-blocking");
+    let port = handed.local_addr().expect("its address").port();
+    let listener = Listener::Handed(handed);
+    let industry = FakeIndustry::new(hello_at(port)).await;
+    for life in 1..=2 {
+        // It asks before the life begins, and its answer is the life's end.
+        let asks = tokio::spawn(super::call(port, "industry.example", "/health"));
+        super::until("the call", || waiting(port)).await;
+        let (answered, stop) = tokio::sync::oneshot::channel::<()>();
+        let answer = async {
+            let answer = asks.await.expect("no answer");
+            let _ = answered.send(());
+            answer
+        };
+        let stop = async move {
+            let _ = stop.await;
+        };
+        let mount = sessions::through_industry(&industry.path);
+        let runs = run_with(&industry.path, &listener, stop, mount);
+        let both = async { tokio::join!(runs, answer) };
+        let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+        let (ended, answer) = both.expect("it hangs");
+        ended.expect("it ended badly");
+        assert_eq!((answer.status, answer.body.as_str()), (200, "ok"), "{life}");
+    }
+}
+
+/// Whether a connection to `port` of this machine is open, taken in or not.
+fn waiting(port: u16) -> bool {
+    let table = std::fs::read_to_string("/proc/net/tcp").expect("the connections");
+    let to = format!(" 0100007F:{port:04X} ");
+    // The state 01 is an open one; the local address comes before the other's.
+    let open = |line: &str| line.contains(&to) && line.split_whitespace().nth(3) == Some("01");
+    table.lines().any(open)
+}
+
 /// The program as a binary runs it, with no industry there: it says so once and
 /// not at every try, and either signal ends it during the pause with success.
 #[test]
@@ -460,7 +517,14 @@ fn a_signal_ends_the_program_while_it_waits() {
     let mut fastest = Duration::MAX;
     for (signal, after) in [("-TERM", 0), ("-INT", 0), ("-TERM", 4)] {
         let start = std::time::Instant::now();
-        let mut program = Command::new(env!("CARGO_BIN_EXE_industry-interface"))
+        let people = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        // `$$` is the program's pid too: `exec` keeps it.
+        let mut program = Command::new("sh")
+            .args(["-c", "LISTEN_PID=$$ exec \"$0\" 3<&0 </dev/null"])
+            .arg(env!("CARGO_BIN_EXE_industry-interface"))
+            .env("LISTEN_FDS", "1")
+            .env("LISTEN_FDNAMES", PEOPLE_SOCKET)
+            .stdin(std::os::fd::OwnedFd::from(people))
             .stderr(Stdio::piped())
             .spawn()
             .expect("it does not start");
