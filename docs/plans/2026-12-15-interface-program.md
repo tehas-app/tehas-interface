@@ -323,6 +323,10 @@ shape is a path nobody knows, and so is every one on another site. Each leaves w
 These routes are public and keep their addresses, so this is no address kept for
 its own sake (the implementation plan, section 8.1).
 
+An answer goes back as industry wrote it, but for `proxy-status`: with that
+header industry's proxy marks an answer of its own, so the program sends it on
+no answer, neither before a body nor after it.
+
 An annex's view site passes none of them on, as industry answers none of them
 there: it has the views' own 404 for each.
 

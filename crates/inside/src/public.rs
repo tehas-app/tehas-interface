@@ -11,8 +11,8 @@ use std::task::{Context, Poll};
 
 use bytes::Bytes;
 use http_body_util::BodyExt;
-use hyper::body::Incoming;
-use hyper::header::HeaderValue;
+use hyper::body::{Frame, Incoming};
+use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, StatusCode};
 
 use crate::error::Error;
@@ -51,6 +51,17 @@ const FRAMING: [&str; 6] = [
     "upgrade",
     "host",
 ];
+
+/// The header by which industry's proxy marks an answer as its own. It is
+/// the proxy's to say alone, so no answer of the public family has it.
+const PROXY_STATUS: HeaderName = HeaderName::from_static("proxy-status");
+
+/// Takes out of `headers`, an answer's own or those after its body, what is
+/// not the answer's to say to the people: [`PROXY_STATUS`], as often as it is
+/// there.
+pub(crate) fn clear(headers: &mut HeaderMap) {
+    headers.remove(PROXY_STATUS);
+}
 
 /// One public call, as the people's listener received it.
 pub struct PublicRequest {
@@ -128,7 +139,9 @@ impl PublicRequest {
     }
 }
 
-/// The answer of the public family: as it stands. The statuses the pages
+/// The answer of the public family: as it stands, but for `proxy-status`,
+/// which is industry's proxy's own word and is in no answer, neither before
+/// the body nor after it. The statuses the pages
 /// read pass — 403, 404, 409, 423, 429 (the design's 2.6) — and a 5xx or
 /// no socket is the one quiet answer, which the caller draws plain.
 #[derive(Debug)]
@@ -153,7 +166,7 @@ pub struct PublicResponse {
 /// whole attachments).
 ///
 /// It is also a body of the transport: [`hyper::body::Body`] is
-/// implemented here, forwarding frame by frame to the `Incoming` of the
+/// implemented here, forwarding frame by frame from the `Incoming` of the
 /// answer, so a caller that has the people's listener in front of it can
 /// hand an answer on without holding any of these futures across its own
 /// polls.
@@ -169,10 +182,17 @@ impl hyper::body::Body for PublicBody {
     fn poll_frame(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<hyper::body::Frame<Bytes>, Error>>> {
+    ) -> Poll<Option<Result<Frame<Bytes>, Error>>> {
         let this = self.get_mut();
         match Pin::new(&mut this.body).poll_frame(cx) {
-            Poll::Ready(Some(Ok(frame))) => Poll::Ready(Some(Ok(frame))),
+            Poll::Ready(Some(Ok(frame))) => match frame.into_trailers() {
+                Ok(mut trailers) => {
+                    clear(&mut trailers);
+                    let left = (!trailers.is_empty()).then(|| Frame::trailers(trailers));
+                    Poll::Ready(left.map(Ok))
+                }
+                Err(frame) => Poll::Ready(Some(Ok(frame))),
+            },
             Poll::Ready(Some(Err(e))) => Poll::Ready(Some(Err(Error::Quiet(format!(
                 "the answer broke off: {e}"
             ))))),

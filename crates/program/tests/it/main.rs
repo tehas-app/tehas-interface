@@ -12,6 +12,7 @@ mod pass_through;
 mod plans;
 mod press;
 mod press_in_a_browser;
+mod proxy_status;
 mod reader;
 mod sessions;
 mod signed_out_since;
@@ -189,6 +190,9 @@ fn unmarked(page: &str) -> String {
 enum Mode {
     /// `GET /v1/hello` gets the document, anything else 500.
     Answers(String),
+    /// `GET /v1/hello` gets the first, and anything else the second as it is
+    /// written: a whole answer, head and body, byte for byte.
+    Writes(String, &'static str),
     /// Industry is up and nothing is right: every request 500s.
     Silent,
     /// Industry is up and stuck: the connection is held, nothing read,
@@ -215,6 +219,11 @@ impl FakeIndustry {
     /// else with 500.
     pub async fn new(hello: Value) -> FakeIndustry {
         FakeIndustry::build(Mode::Answers(hello.to_string())).await
+    }
+
+    /// A socket that answers `hello`, and writes `answer` for anything else.
+    pub async fn writing(hello: Value, answer: &'static str) -> FakeIndustry {
+        FakeIndustry::build(Mode::Writes(hello.to_string(), answer)).await
     }
 
     /// A socket where industry is up and `hello` is not: every request,
@@ -279,8 +288,15 @@ impl FakeIndustry {
                                 .lines()
                                 .next()
                                 .is_some_and(|line| line.starts_with("GET /v1/hello"));
+                            if let (Mode::Writes(_, answer), false) = (&mode, asked_hello) {
+                                let _ = stream.write_all(answer.as_bytes()).await;
+                                let _ = stream.shutdown().await;
+                                return;
+                            }
                             let (status, reason, body) = match (&mode, asked_hello) {
-                                (Mode::Answers(document), true) => (200, "OK", document.clone()),
+                                (Mode::Answers(document) | Mode::Writes(document, _), true) => {
+                                    (200, "OK", document.clone())
+                                }
                                 _ => (500, "Internal Server Error", "{}".to_string()),
                             };
                             let answer = format!(
@@ -325,9 +341,15 @@ impl Started {
     /// first and named into the document, because the program binds
     /// exactly what `hello` says to.
     pub async fn against(hello_for: impl Fn(u16) -> Value) -> Started {
+        Started::over(async |port| FakeIndustry::new(hello_for(port)).await).await
+    }
+
+    /// Start the program over the industry that `industry_for` makes for the
+    /// port the run is given.
+    pub async fn over(industry_for: impl AsyncFn(u16) -> FakeIndustry) -> Started {
         for _ in 0..3 {
             let (port, held) = own_port();
-            let industry = FakeIndustry::new(hello_for(port)).await;
+            let industry = industry_for(port).await;
             let (stop, stopped) = oneshot::channel();
             let stop_future = async move {
                 let _ = stopped.await;

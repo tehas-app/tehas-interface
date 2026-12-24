@@ -37,7 +37,7 @@ use crate::connect::UiConnector;
 use crate::error::{self, Error};
 use crate::live::{Events, Live};
 use crate::people::Once;
-use crate::public::{PublicBody, PublicRequest, PublicResponse};
+use crate::public::{self, PublicBody, PublicRequest, PublicResponse};
 
 /// `x-request-id`, "made when absent" (the design's 2.3).
 pub(crate) const X_REQUEST_ID: hyper::header::HeaderName =
@@ -308,8 +308,9 @@ impl Inside {
     /// `x-industry-person`, `x-industry-viewer` and `x-industry-login` are
     /// stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
-    /// back as it stands: 4xx pass to the page as they do everywhere; a
-    /// 5xx or no socket is the one quiet answer (the design's 2.6).
+    /// back as it stands, but for `proxy-status`: 4xx pass to the page as
+    /// they do everywhere; a 5xx or no socket is the one quiet answer (the
+    /// design's 2.6).
     pub async fn public(&self, request: PublicRequest) -> Result<PublicResponse, Error> {
         const ENDPOINT: &str = "32 public";
         if request.host.is_empty()
@@ -374,14 +375,16 @@ impl Inside {
         }
         // The headers as industry wrote them, bytes kept: a value that
         // is no UTF-8 still reaches the page (the design's 2.5).
+        let (mut head, body) = answer.into_parts();
+        public::clear(&mut head.headers);
         let mut headers = Vec::new();
-        for (name, value) in answer.headers() {
+        for (name, value) in &head.headers {
             headers.push((name.as_str().to_owned(), value.clone()));
         }
         Ok(PublicResponse {
             status,
             headers,
-            body: PublicBody::new(answer.into_body()),
+            body: PublicBody::new(body),
         })
     }
 
