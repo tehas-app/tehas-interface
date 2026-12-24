@@ -41,7 +41,7 @@ use axum::routing::any;
 use tower_service::Service;
 
 use tehas_interface_auth::Session;
-use tehas_interface_inside::{Inside, PublicRequest, PublicResponse};
+use tehas_interface_inside::{Inside, PublicRequest, PublicResponse, is_host};
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
@@ -234,7 +234,8 @@ pub fn router(state: Arc<State>) -> Router {
                 let state = Arc::clone(&health_state);
                 async move {
                     // A factory's own site has `/host/` and nothing else.
-                    let site = sites::pick(&state.origins, &host_of(&request));
+                    let host = host_of(&request);
+                    let site = host.and_then(|host| sites::pick(&state.origins, &host));
                     if matches!(site, Some(Site::Factory { .. })) {
                         answer(&state, request).await
                     } else if !matches!(*request.method(), Method::GET | Method::HEAD) {
@@ -269,17 +270,21 @@ pub fn router(state: Arc<State>) -> Router {
         })
 }
 
-/// The `Host` of `request`, empty when it has none that reads.
-fn host_of(request: &Request) -> String {
-    let host = request.headers().get(HOST);
-    let host = host.and_then(|value| value.to_str().ok());
-    host.unwrap_or("").to_owned()
+/// The `Host` of `request`: the one it has, and only one that names a host.
+fn host_of(request: &Request) -> Option<String> {
+    let mut hosts = request.headers().get_all(HOST).iter();
+    let (Some(host), None) = (hosts.next(), hosts.next()) else {
+        return None;
+    };
+    let host = host.to_str().ok()?;
+    is_host(host).then(|| host.to_owned())
 }
 
 /// One request. A press that names an id is told what became of that id, also
 /// where a check refuses the request that brings it now.
 async fn answer(state: &Arc<State>, request: Request) -> Response {
-    let site = sites::pick(&state.origins, &host_of(&request));
+    let host = host_of(&request);
+    let site = host.and_then(|host| sites::pick(&state.origins, &host));
     if !site.is_some_and(|site| state.tables.takes_press(site, &request)) {
         return answer_of(state, request).await;
     }
@@ -298,7 +303,13 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// file the site serves answers from U1a's arms; and the rest of the site's
 /// paths wait for its pages.
 async fn answer_of(state: &Arc<State>, request: Request) -> Response {
-    let host = host_of(&request);
+    let Some(host) = host_of(&request) else {
+        return problem(
+            StatusCode::BAD_REQUEST,
+            "bad-request",
+            "the request needs one Host: a name, with a port or without",
+        );
+    };
     match sites::pick(&state.origins, &host) {
         Some(site) => {
             // The site's own first word, before any route of it: a path

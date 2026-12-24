@@ -16,11 +16,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Empty};
+use http_body_util::{BodyExt, Empty, LengthLimitError, Limited};
 use hyper::header::{ACCEPT, AGE, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Response, StatusCode};
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
 use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
 use tehas_interface_model::activity;
@@ -29,6 +29,7 @@ use tehas_interface_model::hello::Hello;
 use tehas_interface_model::reading::{Failure, NOT_READ_YET, Reading};
 use tehas_interface_model::status;
 use tehas_interface_model::usage;
+use tokio::sync::Semaphore;
 
 use crate::CallBody;
 use crate::call::{self, Call, PersonHandle};
@@ -37,7 +38,7 @@ use crate::connect::UiConnector;
 use crate::error::{self, Error};
 use crate::live::{Events, Live};
 use crate::people::Once;
-use crate::public::{self, PublicBody, PublicRequest, PublicResponse};
+use crate::public::{self, PublicBody, PublicRequest, PublicResponse, is_host};
 
 /// `x-request-id`, "made when absent" (the design's 2.3).
 pub(crate) const X_REQUEST_ID: hyper::header::HeaderName =
@@ -78,12 +79,39 @@ pub enum Start {
 /// has none.
 const READ_LIMIT: Duration = Duration::from_secs(10);
 
+/// How many reads are under way at once. A read past them waits
+/// [`PLACE_WAIT`] for a place, so that a burst of pages takes longer and does
+/// not use up the program's open files. The landing page makes five reads at
+/// once, so this is the first round of 25 of them.
+const READS_AT_ONCE: usize = 128;
+
+/// How long a read waits for its place, before its own [`READ_LIMIT`] begins.
+/// One that gets none counts as not answered.
+const PLACE_WAIT: Duration = Duration::from_secs(2);
+
+/// The most bytes of one read's answer, which is held whole. A page's script
+/// may ask for a long chat in one, so it is far more than a page needs.
+const READ_MAX: usize = 64 << 20;
+
+/// How many connections of ended reads stay open for the next ones.
+const IDLE_MAX: usize = 32;
+
+/// How long one of them stays with nothing to do. The client looks once in
+/// each such span, so it is closed within twice of it.
+const IDLE_FOR: Duration = Duration::from_secs(30);
+
 /// The client of the internal API, over one `ui.sock`. Cheap to clone? It
 /// is not built to be: one per program, its hyper pool inside, holding the
 /// pool's share of sockets to the one socket.
 pub struct Inside {
     path: PathBuf,
+    /// The way of the reads.
     client: Client<UiConnector, CallBody>,
+    /// The places of the reads.
+    places: Semaphore,
+    /// The way of the public family (32), with a connection for each call:
+    /// one kept would be kept for its `Host` alone.
+    passing: Client<UiConnector, CallBody>,
     /// The way of the people's calls and of the presses.
     pub(crate) once: Once,
 }
@@ -95,7 +123,15 @@ impl Inside {
     pub fn new(ui_sock: impl AsRef<Path>) -> Inside {
         let path = ui_sock.as_ref().to_path_buf();
         Inside {
-            client: Client::builder(TokioExecutor::new()).build(UiConnector::new(&path)),
+            client: Client::builder(TokioExecutor::new())
+                .pool_timer(TokioTimer::new())
+                .pool_idle_timeout(IDLE_FOR)
+                .pool_max_idle_per_host(IDLE_MAX)
+                .build(UiConnector::new(&path)),
+            places: Semaphore::new(READS_AT_ONCE),
+            passing: Client::builder(TokioExecutor::new())
+                .pool_max_idle_per_host(0)
+                .build(UiConnector::new(&path)),
             once: Once::new(&path),
             path,
         }
@@ -161,6 +197,14 @@ impl Inside {
     /// — every page's bar and the ticket setups.
     pub async fn known(&self, call: &Call) -> Result<Known, Error> {
         read("5 known", self.ask("5 known", "/v1/known", call).await?)
+    }
+
+    /// [`known`](Inside::known) for the gate, which a press or a passed-on
+    /// call may stand behind: it takes no place and waits for none.
+    pub async fn known_at_once(&self, call: &Call) -> Result<Known, Error> {
+        const ENDPOINT: &str = "5 known";
+        let asked = self.document(ENDPOINT, "/v1/known", call);
+        read(ENDPOINT, within(ENDPOINT, asked).await?)
     }
 
     /// Endpoint 6, `GET activity`: millwright's actions for the landing,
@@ -313,8 +357,7 @@ impl Inside {
     /// design's 2.6).
     pub async fn public(&self, request: PublicRequest) -> Result<PublicResponse, Error> {
         const ENDPOINT: &str = "32 public";
-        if request.host.is_empty()
-            || request.host.contains(['/', ' ', '@'])
+        if !is_host(&request.host)
             || !request.path.starts_with('/')
             || request.path.chars().any(|c| c <= ' ' || c == '\u{7f}')
         {
@@ -364,7 +407,7 @@ impl Inside {
         })?;
         listed(&request);
         let answer = self
-            .client
+            .passing
             .request(request)
             .await
             .map_err(|e| self.quiet(e))?;
@@ -391,12 +434,37 @@ impl Inside {
     /// or no answer, is quiet, and nothing on these endpoints is a person's
     /// doing (the design's 2.6).
     async fn ask(&self, endpoint: &'static str, path: &str, call: &Call) -> Result<Bytes, Error> {
-        within(endpoint, async {
-            let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
-            let answer = unless_refused(endpoint, answer, Passes::Models).await?;
-            collect(endpoint, answer.into_body()).await
-        })
-        .await
+        self.in_place(endpoint, self.document(endpoint, path, call))
+            .await
+    }
+
+    /// The document one typed `GET` answers, with no limit of its own.
+    async fn document(
+        &self,
+        endpoint: &'static str,
+        path: &str,
+        call: &Call,
+    ) -> Result<Bytes, Error> {
+        let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
+        let answer = unless_refused(endpoint, answer, Passes::Models).await?;
+        collect(endpoint, answer.into_body()).await
+    }
+
+    /// `answered` [`within`] its limit, once one of the [`READS_AT_ONCE`]
+    /// places is free. The place is free again when this future ends or is
+    /// dropped; a stream gives it back when it has begun.
+    async fn in_place<T>(
+        &self,
+        endpoint: &'static str,
+        answered: impl Future<Output = Result<T, Error>>,
+    ) -> Result<T, Error> {
+        let place = tokio::time::timeout(PLACE_WAIT, self.places.acquire()).await;
+        let Ok(Ok(_place)) = place else {
+            let wait = PLACE_WAIT.as_secs();
+            let why = format!("{endpoint} found no place among the reads in {wait} seconds");
+            return Err(Error::Quiet(why));
+        };
+        within(endpoint, answered).await
     }
 
     /// One typed `GET` of what industry reads on its own clock: the last good
@@ -408,7 +476,7 @@ impl Inside {
         call: &Call,
         model: impl FnOnce(Bytes) -> Result<T, Error>,
     ) -> Result<Reading<T>, Error> {
-        within(endpoint, async {
+        self.in_place(endpoint, async {
             let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
             let headers = answer.headers();
             let age = headers.get(AGE).and_then(whole_seconds);
@@ -461,12 +529,13 @@ impl Inside {
         call: &Call,
     ) -> Result<Bytes, Error> {
         let with = carried(endpoint, who)?;
-        let body = within(endpoint, async {
-            let answer = self.get(endpoint, path, with, call).await?;
-            let answer = unless_refused(endpoint, answer, Passes::AsWritten).await?;
-            collect(endpoint, answer.into_body()).await
-        })
-        .await?;
+        let body = self
+            .in_place(endpoint, async {
+                let answer = self.get(endpoint, path, with, call).await?;
+                let answer = unless_refused(endpoint, answer, Passes::AsWritten).await?;
+                collect(endpoint, answer.into_body()).await
+            })
+            .await?;
         serde_json::from_slice::<serde::de::IgnoredAny>(&body).map_err(|e| Error::Answer {
             endpoint,
             why: format!("the answer is no JSON: {e}"),
@@ -490,11 +559,12 @@ impl Inside {
             .map(|id| (LAST_EVENT_ID, id));
         let mut with = carried(endpoint, who.into_iter().chain(last))?;
         with.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
-        let answer = within(endpoint, async {
-            let answer = self.get(endpoint, path, with, call).await?;
-            unless_refused(endpoint, answer, passes).await
-        })
-        .await?;
+        let answer = self
+            .in_place(endpoint, async {
+                let answer = self.get(endpoint, path, with, call).await?;
+                unless_refused(endpoint, answer, passes).await
+            })
+            .await?;
         if !answer
             .headers()
             .get(CONTENT_TYPE)
@@ -654,7 +724,13 @@ fn whole_seconds(value: &HeaderValue) -> Option<u64> {
 /// streams and the public family read theirs chunk by chunk (the design's
 /// 2.2 — bodies are streamed where they must be).
 async fn collect(endpoint: &'static str, body: hyper::body::Incoming) -> Result<Bytes, Error> {
-    body.collect().await.map(|b| b.to_bytes()).map_err(|e| {
+    let whole = Limited::new(body, READ_MAX).collect().await;
+    whole.map(|b| b.to_bytes()).map_err(|e| {
+        if e.is::<LengthLimitError>() {
+            let most = READ_MAX >> 20;
+            let why = format!("the answer is over {most} MiB");
+            return Error::Answer { endpoint, why };
+        }
         Error::Quiet(format!(
             "industry answered {endpoint} and then stopped: {e}"
         ))

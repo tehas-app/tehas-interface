@@ -158,7 +158,7 @@ async fn the_host_is_read_lowercase_and_without_a_port() {
 #[tokio::test]
 async fn an_unknown_host_is_no_site() {
     let started = Started::against(hello_at).await;
-    for host in ["elsewhere.example", "industry.example.evil", ""] {
+    for host in ["elsewhere.example", "industry.example.evil"] {
         let answer = started.get(host, "/").await;
         hold_problem(
             &answer,
@@ -167,6 +167,107 @@ async fn an_unknown_host_is_no_site() {
             "no site of this listener answers that Host",
         );
     }
+    started.stop().await;
+}
+
+/// A `Host` that is no name, with a port in digits or none, is a bad request
+/// before a site is looked for, also when its first part is a site's name.
+#[tokio::test]
+async fn a_host_that_is_no_name_is_a_bad_request() {
+    let started = Started::against(hello_at).await;
+    for host in [
+        "",
+        "chat.example:",
+        "chat.example:?",
+        "chat.example:#x",
+        "chat.example:80:90",
+        "chat.example:65536",
+        "chat.example:+80",
+        "chat.example?",
+        "person-1@chat.example",
+        "chat.example/x",
+        "chat.example\r\nHost: chat.example",
+    ] {
+        for path in ["/", "/host/x"] {
+            let answer = started.get(host, path).await;
+            let title = "the request needs one Host: a name, with a port or without";
+            hold_problem(&answer, 400, "bad-request", title);
+        }
+        let health = started.get(host, "/health").await;
+        assert_eq!(health.status, 200, "{host:?}: health asks for no host");
+    }
+    let answer = started.get("chat.example:65535", "/").await;
+    assert_eq!(answer.status, 501, "a port is a port");
+    started.stop().await;
+}
+
+/// The hosts of `hello` that no start can make sense of: one that two sites
+/// have, one with an empty part, and a web host that is no name.
+#[tokio::test]
+async fn hosts_that_cannot_be_are_a_plain_start_failure() {
+    let mut twice = hello_at(1);
+    let view = json!({"host": "GREEN-view.example", "origin": "http://green-view.example",
+        "site": "annex-view", "annex": "other"});
+    twice["origins"].as_array_mut().expect("them").push(view);
+    let mut gap = hello_at(1);
+    gap["origins"][4]["host"] = json!(".example");
+    gap["origins"][4]["origin"] = json!("http://.example");
+    let mut web = hello_at(1);
+    web["adapter"]["web_host"] = json!("forge.example.org:443");
+    for (document, named) in [
+        (twice, "\"GREEN-view.example\" for two sites"),
+        (gap, "\".example\", which has an empty part"),
+        (web, "\"forge.example.org:443\", which is no name"),
+    ] {
+        let industry = FakeIndustry::new(document).await;
+        let error = run_from(&industry.path, std::future::pending())
+            .await
+            .expect_err("no such host may stand");
+        assert!(matches!(error, Error::Hello(_)), "{named}: {error}");
+        assert_eq!(exit_code(&error), 1, "{named}");
+        assert!(error.to_string().contains(named), "{error}");
+    }
+}
+
+/// Names of any length start: first labels of 63 characters, also where they
+/// make a host longer than 253.
+#[tokio::test]
+async fn long_names_are_no_reason_not_to_start() {
+    let factory = "f".repeat(58);
+    let suffix = format!("{0}.{0}.{0}.{0}", "s".repeat(47));
+    let annex = "a".repeat(58);
+    let started = Started::against(|port| {
+        let mut document = super::hello_under(&format!("127.0.0.1:{port}"), "https", "");
+        let site = |name: String, mut site: Value| {
+            let host = format!("{name}.{suffix}");
+            site["origin"] = json!(format!("https://{host}"));
+            site["host"] = json!(host);
+            site
+        };
+        document["origins"] = json!([
+            site("industry".to_owned(), json!({"site": "landing"})),
+            site("chat".to_owned(), json!({"site": "chat"})),
+            site(
+                format!("{factory}-host"),
+                json!({"site": "host", "factory": factory})
+            ),
+            site(
+                factory.clone(),
+                json!({"site": "factory", "factory": factory})
+            ),
+            site(
+                format!("{annex}-view"),
+                json!({"site": "annex-view", "annex": annex})
+            ),
+        ]);
+        document["factories"] = json!([factory]);
+        document["milestones"] = json!([factory]);
+        document
+    })
+    .await;
+    let host = format!("{factory}-host.{suffix}");
+    assert!(host.len() > 253, "{}", host.len());
+    assert_eq!(started.get(&host, "/").await.status, 501);
     started.stop().await;
 }
 

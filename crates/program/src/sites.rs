@@ -3,7 +3,10 @@
 //! one, site. Caddy has already chosen which address the request came to;
 //! the `Host` is what says which person's site it is for.
 
+use std::collections::BTreeSet;
+
 use tehas_interface_auth::names;
+use tehas_interface_inside::is_host;
 use tehas_interface_model::hello::{self, Hello, OriginSite};
 
 /// The site a request's `Host` picks. The pages of each come with N3 and
@@ -73,6 +76,30 @@ pub fn pick<'a>(origins: &'a [Origin], host: &str) -> Option<&'a Site> {
         .map(|origin| &origin.site)
 }
 
+/// What is wrong with the hosts of `hello`, if anything: one with an empty
+/// part, one that two sites have, or a web host that is no name. A length is
+/// no reason not to start, and neither is a web host left empty.
+pub(crate) fn check_hosts(hello: &Hello) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for hello::Origin { host, .. } in &hello.origins {
+        if host.split('.').any(str::is_empty) {
+            return Err(format!(
+                "hello names the host {host:?}, which has an empty part"
+            ));
+        }
+        if !seen.insert(host.to_ascii_lowercase()) {
+            return Err(format!("hello names the host {host:?} for two sites"));
+        }
+    }
+    let web_host = &hello.adapter.web_host;
+    if !web_host.is_empty() && (web_host.contains(':') || !is_host(web_host)) {
+        return Err(format!(
+            "hello names the web host {web_host:?}, which is no name"
+        ));
+    }
+    Ok(())
+}
+
 /// Whether `origin` is one a browser writes for `host`: `http` or `https`,
 /// that name in lower case, and a port only when it is not the scheme's own.
 /// Anything more, a path or a `;`, would end up in a page's policy.
@@ -93,8 +120,7 @@ pub(crate) fn is_origin_of(origin: &str, host: &str) -> bool {
         port.parse::<u16>()
             .is_ok_and(|n| n != 0 && n != own && n.to_string() == port)
     });
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'.';
-    port_stands && !name.is_empty() && name.bytes().all(plain) && name == host.to_ascii_lowercase()
+    port_stands && is_host(name) && name == host.to_ascii_lowercase()
 }
 
 /// Whether the origins of `hello` are of one landing site, as the sign-in takes

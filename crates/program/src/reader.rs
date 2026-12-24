@@ -73,7 +73,7 @@ pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: 
         }
         (_, None) => May::SignIn,
         (Reads::No, Some(_)) => May::NotReader,
-        (Reads::Unsure, Some(_)) => match state.inside.known(&Call::none()).await {
+        (Reads::Unsure, Some(_)) => match state.inside.known_at_once(&Call::none()).await {
             Ok(known) if !has_one(state, &known, factory) => {
                 if known.factories.contains(factory) {
                     May::Nothing

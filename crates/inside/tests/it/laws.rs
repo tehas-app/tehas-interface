@@ -427,6 +427,62 @@ async fn a_401_that_is_no_json_is_a_problem_and_ends_nothing() {
     }
 }
 
+/// An answer that is held whole has a longest length, and one byte more is
+/// none, with its length named ahead or not. A refusal has the same.
+#[tokio::test]
+async fn a_read_has_a_longest_answer() {
+    const LONGEST: usize = 64 << 20;
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let inside = caller(&fake);
+    let with = |status: u16, length: usize| {
+        let text = format!("\"{}\"", "x".repeat(length - 2));
+        Answer::bytes(status, "application/json", text)
+    };
+    let of = |length: usize| with(200, length);
+    fake.record("GET", "/v1/factories", of(LONGEST));
+    let whole = inside.factories(&Call::none()).await.expect("it fits");
+    assert_eq!(whole.len(), LONGEST);
+    let refusal = with(403, LONGEST + 1);
+    for over in [of(LONGEST + 1), of(LONGEST + 1).left_open(), refusal] {
+        fake.record("GET", "/v1/factories", over);
+        let got = inside.factories(&Call::none()).await;
+        assert!(
+            matches!(&got, Err(Error::Answer { why, .. }) if why.ends_with("over 64 MiB")),
+            "{:?}",
+            got.map(|b| b.len())
+        );
+    }
+}
+
+/// The host of a passed-on call goes out as part of an address, so it is a
+/// name with a port or without one, and nothing else leaves.
+#[tokio::test]
+async fn a_public_call_goes_out_for_a_host_and_for_nothing_else() {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    fake.record_prefix("GET /v1/public", Answer::bytes(200, "text/plain", "ok"));
+    let inside = caller(&fake);
+    let ask = |host: &str| {
+        let get = hyper::Method::GET;
+        inside.public(tehas_interface_inside::PublicRequest::new(get, host, "/x"))
+    };
+    let odd = [
+        "", ":80", "a:", "a?b", "a#b", "a:1:2", "a:x", "p@a", "a/b", "a b",
+    ];
+    for host in odd {
+        let got = ask(host).await;
+        assert!(
+            matches!(got, Err(Error::Answer { .. })),
+            "{host:?}: {got:?}"
+        );
+    }
+    assert!(fake.requests().is_empty());
+    for host in ["chat.example.org", "Chat.example.org:8490"] {
+        ask(host).await.expect(host);
+        let seen = fake.requests().pop().expect("it left");
+        assert_eq!(seen.header("host"), Some(host));
+    }
+}
+
 #[tokio::test]
 async fn the_two_headers_are_stripped_whatever_their_case() {
     // Header names are case-insensitive on the wire, and the strip of

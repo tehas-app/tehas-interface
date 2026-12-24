@@ -51,6 +51,22 @@ const FRAMING: [&str; 6] = [
     "host",
 ];
 
+/// Whether `host` is a `Host` as browsers write one: a name of letters,
+/// digits, `-` and `.`, and behind a `:` a port in digits, if any.
+pub fn is_host(host: &str) -> bool {
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'.';
+    let digits = |port: &str| {
+        (1..=5).contains(&port.len())
+            && port.bytes().all(|b| b.is_ascii_digit())
+            && port.parse::<u16>().is_ok()
+    };
+    !name.is_empty() && name.bytes().all(plain) && port.is_none_or(digits)
+}
+
 /// The header by which industry's proxy marks an answer as its own. It is
 /// the proxy's to say alone, so no answer of the public family has it.
 const PROXY_STATUS: HeaderName = HeaderName::from_static("proxy-status");

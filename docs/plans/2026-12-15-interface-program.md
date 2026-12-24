@@ -3,6 +3,7 @@
 Status: draft
 Date: 2026-12-15. Issue #62.
 Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3.
+Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has `proxies` in `hello`.
 Changed 2026-12-24, in 1, 2.3, 2.5 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
@@ -375,7 +376,8 @@ program that strangers can reach).
   - The program waits ten seconds for the whole answer of a read (1 to 17, and
     30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
     of 18 to 29. What has not come by then is no answer. A stream that has begun
-    has no limit of its own, nor has 32.
+    has no time limit of its own, nor has 32. How many reads go out at once,
+    and how long an answer may be, is in 2.7.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
   - On 3 and 6 a 503 of the type `not-read-yet` is an answer: industry is there
@@ -432,6 +434,37 @@ program that strangers can reach).
 - Industry keeps all its own checks: the operator, the control lock, the
   sender's key, the reader's right. The program's audience checks come first
   and do not replace them.
+
+### 2.7 The program's own limits
+
+| What | Limit | At the limit |
+| --- | --- | --- |
+| Reads under way at once (1 to 17, and 30) | 128 | the next one waits for a place, 2 seconds at most, and then counts as not answered |
+| Connections of ended reads kept for the next | 32, for 30 seconds | closed; the program looks every 30 seconds, so within a minute |
+| The answer of a read | 64 MiB | it counts as an answer that does not read |
+| One event of a stream (its id, its name and its data together), and one line of it | 8 MiB | the events before it are handed on, and the stream ends |
+| A request's `Host` | one, a name with a port in digits or none | 400, before a site is looked for; `/health` answers all the same |
+| The code host's label | 40 characters | a page shows it cut, with `…` |
+
+- **What waits, and how long.** A read waits 2 seconds at most for its place
+  and then has its own 10, so 12 at the longest. A stream has its place until
+  it begins. These take no place and never wait for one: 25 to 29, 32, and the
+  read of `known` that the gate makes when 27 could not be answered. So a press
+  or a passed-on call never fails for want of a place. These waits come on top of
+  the times named elsewhere in this plan.
+- **Why 128.** The landing page makes five reads at once, so 25 such pages go
+  out in the first round. Measured in four runs, with a stand-in at the other
+  end of `ui.sock` that takes 50 ms for an answer: 400 landing pages asked for
+  at the same moment all came whole, the last after 1.2 to 1.6 seconds, and the
+  program had at most 386 to 542 files open.
+- **A passed-on call has a connection of its own**, closed after its answer.
+  The client keeps idle connections for each `Host` apart, so kept ones would
+  be of little use to the next call.
+- **A long line** costs the same for each of its bytes, in however many pieces
+  it comes. One run took 18 ms for 4 MiB in pieces of 8 KiB.
+- **At the start** the program refuses a `hello` that names one host for two
+  sites, a host with an empty part, or a web host that is no name. A long name
+  is no reason not to start, and an empty web host is none.
 
 ## 3. Sessions and sign-in
 
