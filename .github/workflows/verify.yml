@@ -1,8 +1,9 @@
 # The gate, on every pull request and on main: scripts/verify.sh, which
 # runs rustfmt, clippy, the workspace's tests, the node tests of the
 # assets, and the xtask checks (the generated assets, the vendored tehas
-# files, the sync). release.yml runs it again, strict, before a tag. The
-# Interface holds no secrets: a run needs no credential.
+# files, the sync). It runs strict, so nothing is skipped; release.yml runs
+# it again, strict too, before a tag. The Interface holds no secrets: a run
+# needs no credential.
 #
 # The org is on GitHub Free, so a private repository cannot require this
 # check: a red run warns, it does not block a merge.
@@ -72,37 +73,12 @@ jobs:
           fi
           test "$("$bin" --version)" = "v$NODE_VERSION"
           echo "$dir/bin" >> "$GITHUB_PATH"
-      - name: the headless browser the page tests run in
-        env:
-          # A new version: one from Chrome for Testing's known-good list, and
-          # the sha256 of its chrome-headless-shell-linux64.zip. The same
-          # pair industry's gate pins, so the copied browser.rs tests run
-          # the same pages here (A6).
-          BROWSER_VERSION: 157.0.8103.50
-          BROWSER_SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+      - name: the browser the page tests run in
         run: |
-          # Kept between runs, like the node: the archive is 128 MB.
-          dir=$HOME/.cache/tehas-interface-browser/$BROWSER_VERSION
-          bin=$dir/chrome-headless-shell-linux64/chrome-headless-shell
-          if [ ! -x "$bin" ]; then
-            rm -rf "$dir" && mkdir -p "$dir"
-            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
-              -o "$dir/shell.zip" \
-              "https://storage.googleapis.com/chrome-for-testing-public/$BROWSER_VERSION/linux64/chrome-headless-shell-linux64.zip"
-            echo "$BROWSER_SHA256  $dir/shell.zip" | sha256sum -c -
-            if command -v unzip > /dev/null; then
-              unzip -q "$dir/shell.zip" -d "$dir"
-            else
-              python3 -m zipfile -e "$dir/shell.zip" "$dir"
-              chmod +x "$bin"
-            fi
-            rm -f "$dir/shell.zip"
-          fi
-          # Named in INDUSTRY_TEST_BROWSER, so the pages must run: a browser
-          # that will not start fails the gate, here and in the tests (the
-          # copied browser.rs reads this name, as it does in industry). It
-          # needs the system libraries in its deb.deps (glib, nss, atk,
-          # X11, gbm and so on); a runner without them is a runner to fix.
+          # The version, its sha256 and the fetch are the script's, for this
+          # workflow and release.yml alike. Named in INDUSTRY_TEST_BROWSER, so
+          # the tests must run: a browser that will not start fails this step.
+          bin=$(scripts/test-browser.sh)
           "$bin" --version
           echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
       - name: the type checker the pages' scripts pass
@@ -147,4 +123,7 @@ jobs:
           fi
           echo "INDUSTRY_CHECKOUT=$dir" >> "$GITHUB_ENV"
       - name: scripts/verify.sh
+        env:
+          # A step or a test that is skipped fails, as it does at a release.
+          GATE_STRICT: "1"
         run: scripts/verify.sh

@@ -21,8 +21,11 @@
 # whose target folder is not in the repository yet prints a line with
 # XTASK-SKIP (A3's protocol: web and types wait for crates/pages/assets,
 # which A5 brings), and this script counts that line as a skip as well.
-# With GATE_STRICT=1 a skip line is a failure: the release workflow sets
-# it, so no tag goes out while any step is still a stub or missing.
+# A test that cannot run for want of a browser or another tool passes with a
+# line that starts with SKIPPED, and this script prints that line.
+# With GATE_STRICT=1 either skip is a failure: both workflows set it, so
+# nothing is merged or tagged on a step or a test that did not run. The browser
+# is the one INDUSTRY_TEST_BROWSER names; scripts/test-browser.sh fetches it.
 #
 # Needs cargo with rustfmt and clippy, and node once the assets' tests are
 # here (A6): the workflow puts a pinned node on the PATH, and a test that
@@ -40,14 +43,38 @@ cd "$root" || exit 1
 failed=0
 strict=${GATE_STRICT:-0}
 
+no_skip="did not run, and GATE_STRICT=1 allows no skip:"
+
+# Runs a command. Where no skip is allowed it fails when a test of it says that it
+# did not run, and prints those tests alone: every other one passed.
+whole() { # command...
+  local out rc=0 skips
+  out=$("$@" 2>&1) || rc=$?
+  skips=$(printf '%s\n' "$out" | grep -ao 'SKIPPED .*' | sort -u)
+  if [ "$strict" = 1 ] && [ "$rc" = 0 ] && [ -n "$skips" ]; then
+    printf '%s\n%s\n' "$no_skip" "$skips"
+    return 1
+  fi
+  printf '%s\n' "$out"
+  return "$rc"
+}
+
+# What a step that failed says: its last lines, or each test that did not run.
+ending() { # output
+  if [[ $1 == "$no_skip"* ]]; then printf '%s\n' "$1"; else printf '%s\n' "$1" | tail -n 40; fi
+}
+
 step() { # name command...
   local name=$1 out
   shift
+  set -- whole "$@"
   if out=$("$@" 2>&1); then
     echo "ok    $name"
+    # What a test says that it did not run, for want of a browser or another tool.
+    printf '%s\n' "$out" | grep -o 'SKIPPED .*' | sed 's/^/      /'
   else
     echo "FAIL  $name"
-    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    ending "$out" | sed 's/^/      /'
     failed=1
   fi
 }
@@ -80,10 +107,10 @@ skip() { # name reason
 xtask_step() { # name command...
   local name=$1 out rc
   shift
-  out=$("$@" 2>&1) && rc=0 || rc=1
+  out=$(whole "$@" 2>&1) && rc=0 || rc=1
   if [ "$rc" -ne 0 ]; then
     echo "FAIL  $name"
-    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    ending "$out" | sed 's/^/      /'
     failed=1
   elif printf '%s' "$out" | grep -q "the A1 stub answers"; then
     skip "$name" "the placeholder xtask answers for it; A3 and A9 make it real"
@@ -91,6 +118,7 @@ xtask_step() { # name command...
     skip "$name" "$(printf '%s\n' "$out" | grep "XTASK-SKIP" | head -n 1)"
   else
     echo "ok    $name"
+    printf '%s\n' "$out" | grep -o 'SKIPPED .*' | sed 's/^/      /'
   fi
 }
 
@@ -103,6 +131,8 @@ step "tests (cargo test)" cargo test --workspace --all-targets --locked
 # runner takes only this word for the setting and refuses any other.
 step "the changelog's collector (scripts/collect_changelog_test.py)" \
   python3 -I scripts/collect_changelog_test.py
+step "this gate's skips and its browser (scripts/verify_test.py)" \
+  python3 -I scripts/verify_test.py
 step "the property tests at their larger numbers (node)" \
   env INDUSTRY_PROPERTY_RUNS=release \
   cargo test -q -p tehas-interface-pages --test it --locked \

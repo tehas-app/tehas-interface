@@ -29,8 +29,11 @@ lint for names and addresses, rustfmt, clippy with every warning an
 error, the workspace's tests, the property tests at their larger
 numbers, the assets' node tests, the xtask checks (the generated assets, the vendored tehas
 files, the sync against the recorded industry tag), the architecture
-test and the prototype oracle. CI runs it on every pull request; the
-release workflow runs it strict before a tag, where no step may be
-skipped. Agents: see [AGENTS.md](AGENTS.md).
+test and the prototype oracle. CI runs it on every pull request, and the
+release workflow before a tag, both with `GATE_STRICT=1`: no step and no
+test may be skipped there. Without it a test that finds no browser or
+other tool says `SKIPPED` and passes. `scripts/test-browser.sh` fetches the
+browser CI uses and prints the path to name in `INDUSTRY_TEST_BROWSER`.
+Agents: see [AGENTS.md](AGENTS.md).
 
 Apache-2.0, see `LICENSE` and `NOTICE`.

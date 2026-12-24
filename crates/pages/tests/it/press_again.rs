@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use crate::support::browser::{find_browser, launch, stop, workspace_root};
+use crate::support::browser::{find_browser, launch, skipped, stop, workspace_root};
 
 const PAGE: &str = r#"<!doctype html><html><body data-run="00ff00ff00ff00ff">
 <script type="module">
@@ -75,6 +75,7 @@ fn serve(mut out: TcpStream, posts: &Sender<[String; 3]>) -> std::io::Result<()>
 #[test]
 fn a_press_that_the_browser_sends_again_has_the_same_id() {
     let Some(browser) = find_browser() else {
+        skipped("a_press_that_the_browser_sends_again_has_the_same_id");
         return;
     };
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
