@@ -11,7 +11,7 @@ use tehas_interface_fake_industry::{Answer, FakeIndustry, Seen, people as made_u
 use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads};
 use tehas_interface_model::people::Secret;
 
-use crate::caller;
+use crate::{caller, has_a_call};
 
 const SITE: &str = "https://industry.example.org";
 const ANNEX: &str = "https://obeya.example.org";
@@ -562,9 +562,7 @@ async fn a_call_that_is_not_answered_ends_by_itself() {
             };
             // Once the fake has the call, the clock runs ahead.
             let heard = async {
-                while industry.requests().is_empty() {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                }
+                has_a_call(&industry).await;
                 tokio::time::pause();
             };
             let began = tokio::time::Instant::now();

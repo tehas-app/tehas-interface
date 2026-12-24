@@ -25,10 +25,10 @@ use tehas_interface_program::{Error, run_with_copies};
 use tehas_interface_views::annex_view;
 use tehas_interface_views::view_lists::Kept;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 
-use super::{Answer as Line, free_port, hello, hold_problem, wait_for};
+use super::{Answer as Line, hello, hold_problem, own_port, wait_for};
 
 /// The time the clock keeps: a fixed second, so a drawn page says the
 /// same words twice.
@@ -262,6 +262,7 @@ impl Exchange for Provider {
 /// holding the annex's copy with its set beside it.
 pub(super) struct Seated {
     port: u16,
+    _held: TcpSocket,
     pub(super) fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
@@ -277,7 +278,7 @@ impl Seated {
     /// endpoint 30 answers `annexes`.
     pub(super) async fn with(copies: &Path, factories: &[&str], annexes: Answer) -> Seated {
         for _ in 0..3 {
-            let port = free_port();
+            let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello_at(port);
             hello["factories"] = json!(factories);
@@ -343,6 +344,7 @@ impl Seated {
             if wait_for(port).await && super::answers_our_health(port).await {
                 return Seated {
                     port,
+                    _held: held,
                     fake,
                     stop: Some(stop),
                     life: Some(life),

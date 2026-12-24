@@ -2,6 +2,7 @@
 //! a code, and where it is posted.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine;
 use sha2::{Digest, Sha256};
@@ -17,6 +18,17 @@ fn rig() -> Rig {
 /// The codes the provider was asked for.
 fn asked(r: &Rig) -> Vec<[String; 3]> {
     r.provider.frames.lock().unwrap().clone()
+}
+
+/// Waits until the provider was asked, ten seconds at the most.
+async fn asked_once(r: &Rig) {
+    let asked = async {
+        while asked(r).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let asked = tokio::time::timeout(Duration::from_secs(10), asked).await;
+    asked.expect("the provider was never asked");
 }
 
 /// Holds `got` to the sign-in page whose way back is `path`, with no code.
@@ -231,9 +243,7 @@ async fn a_code_of_a_session_that_has_ended_is_not_handed_over() {
     let cookie = r.landing("jules");
     let path = frame_path(OBEYA, CHALLENGE);
     let out = async {
-        while asked(&r).is_empty() {
-            tokio::task::yield_now().await;
-        }
+        asked_once(&r).await;
         r.sign_in.auth().sign_out(Some(&cookie));
         held.add_permits(1);
     };
@@ -269,9 +279,7 @@ async fn a_code_of_a_session_whose_time_ran_out_is_not_handed_over() {
             }
             let path = frame_path(OBEYA, CHALLENGE);
             let wait = async {
-                while asked(&r).is_empty() {
-                    tokio::task::yield_now().await;
-                }
+                asked_once(&r).await;
                 r.pass_time(during - short);
                 held.add_permits(1);
             };

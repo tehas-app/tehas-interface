@@ -11,10 +11,23 @@ mod presses;
 mod reads;
 mod round_trip;
 
+use std::time::Duration;
+
 use tehas_interface_fake_industry::FakeIndustry;
 use tehas_interface_inside::Inside;
 
 /// The client of one fake, on its path.
 pub(crate) fn caller(fake: &FakeIndustry) -> Inside {
     Inside::new(fake.path())
+}
+
+/// Waits until the fake has a call, ten seconds at the most.
+pub(crate) async fn has_a_call(fake: &FakeIndustry) {
+    let called = async {
+        while fake.requests().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    let called = tokio::time::timeout(Duration::from_secs(10), called).await;
+    called.expect("the fake was never called");
 }

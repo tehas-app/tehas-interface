@@ -22,10 +22,10 @@ use tehas_interface_pages::{pages, usage};
 use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::{Error, run_with};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 
-use super::{Answer as Line, free_port, hello, unmarked, wait_for};
+use super::{Answer as Line, hello, own_port, unmarked, wait_for};
 
 /// The time the clock keeps: a fixed second, so a drawn page says the
 /// same words twice and the frozen readings hold.
@@ -118,6 +118,7 @@ fn live_line() -> String {
 /// clock.
 struct Seated {
     port: u16,
+    _held: TcpSocket,
     fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
@@ -135,7 +136,7 @@ impl Seated {
     /// The known ones are always [`FACTORY`] and `acme-api`.
     async fn with(factories: &[&str]) -> Seated {
         for _ in 0..3 {
-            let port = free_port();
+            let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             fake.record("GET", "/v1/hello", Answer::json(&hello_at(port, factories)));
             fake.record("GET", "/v1/status", Answer::json(&fixture("status.json")));
@@ -195,6 +196,7 @@ impl Seated {
             if wait_for(port).await && super::answers_our_health(port).await {
                 return Seated {
                     port,
+                    _held: held,
                     fake,
                     stop: Some(stop),
                     life: Some(life),

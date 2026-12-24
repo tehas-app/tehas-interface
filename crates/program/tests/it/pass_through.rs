@@ -11,12 +11,12 @@ use bytes::Bytes;
 use serde_json::{Value, json};
 use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame, Seen};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 
 use tehas_interface_program::{Error, run_from};
 
-use super::{Answer as Line, free_port, hello, hold_problem, wait_for};
+use super::{Answer as Line, hello, hold_problem, own_port, wait_for};
 
 /// The `hello` of a whole release at `port`, as `hello` must name the
 /// address and the program binds exactly what it says.
@@ -29,6 +29,7 @@ fn hello_at(port: u16) -> Value {
 /// what it was shown and nothing else.
 struct Running {
     port: u16,
+    _held: TcpSocket,
     fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
@@ -37,7 +38,7 @@ struct Running {
 impl Running {
     async fn start() -> Running {
         for _ in 0..3 {
-            let port = free_port();
+            let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
             let (stop, stopped) = oneshot::channel();
@@ -54,6 +55,7 @@ impl Running {
             if wait_for(port).await && super::answers_our_health(port).await {
                 return Running {
                     port,
+                    _held: held,
                     fake,
                     stop: Some(stop),
                     life: Some(life),
