@@ -149,6 +149,36 @@ async fn what_is_no_route_is_not_found() {
     run.stop().await;
 }
 
+/// What the program answers by itself has the headers of every other answer: it
+/// is asked for anew each time, and taken for no other type.
+#[tokio::test]
+async fn the_program_s_own_answers_have_the_headers_of_the_rest() {
+    let (run, _) = signed_in().await;
+    for (host, path, status) in [
+        (LANDING, "/health", 200),
+        ("none-host.example", "/ticket/7", 404),
+    ] {
+        let got = run.get(host, path, None).await;
+        assert_eq!(got.status, status, "{host}{path}");
+        assert_eq!(got.header("cache-control"), Some("no-cache"), "{path}");
+        let own = got.header("x-content-type-options");
+        assert_eq!(own, Some("nosniff"), "{path}");
+    }
+    run.stop().await;
+}
+
+/// The sign-in's page marks Chat in its bar for the chat of a factory too.
+#[tokio::test]
+async fn the_sign_in_s_page_marks_the_chat_of_a_factory() {
+    let (run, _) = signed_in().await;
+    let marked = "aria-current=\"page\" href=\"/chat\"";
+    for (path, is) in [("/chat", true), ("/chat/none", true), ("/room", false)] {
+        let got = run.get(LANDING, path, None).await;
+        assert_eq!(got.body.contains(marked), is, "{path}: {}", got.body);
+    }
+    run.stop().await;
+}
+
 /// The way to the chat keeps the path and the query. It leads to a route of the
 /// chat's site that is served, or that is in the list.
 #[tokio::test]

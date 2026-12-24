@@ -160,6 +160,7 @@ fn bar(path: &str) -> Shell {
         label: label.to_owned(),
         href: href.to_owned(),
         current: path == href,
+        annex: None,
         view: None,
     });
     Shell::bar(None, entries.into())

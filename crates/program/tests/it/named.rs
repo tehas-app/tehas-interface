@@ -12,10 +12,9 @@ const LANDING: &str = "industry.example";
 const CHAT: &str = "chat.example";
 const HOST: &str = "acme-host.example";
 
-/// Each kind of press the pages send, on the sites that have it; a message and
-/// a host route, which are carried to industry; and two routes nobody has yet,
+/// Each kind of press the pages send, on the sites that have it; and routes nobody has yet,
 /// since the rule is no route's own.
-const PRESSES: [(&str, &str, &str); 13] = [
+const PRESSES: [(&str, &str, &str); 12] = [
     (LANDING, "POST", "/api/acme/ticket/7/act"),
     (LANDING, "POST", "/factory/acme/milestones"),
     (LANDING, "POST", "/api/acme/of-tomorrow"),
@@ -24,7 +23,6 @@ const PRESSES: [(&str, &str, &str); 13] = [
     (CHAT, "POST", "/api/acme/waits"),
     (CHAT, "POST", "/api/acme/queue"),
     (CHAT, "POST", "/api/acme/control"),
-    (CHAT, "POST", "/api/acme/messages"),
     (CHAT, "DELETE", "/api/acme/of-tomorrow"),
     (HOST, "POST", "/api/ticket/7/act"),
     (HOST, "PUT", "/host/thing"),
@@ -39,10 +37,7 @@ const SENTENCE: &str = "You are signed in as person-2 now, so nothing was posted
 async fn signed_in() -> (Seated, String) {
     let seated = Seated::start().await;
     let answer = Answer::json(&json!({"done": true}));
-    for method in ["POST", "PUT", "GET"] {
-        let prefix = format!("{method} /v1/public");
-        seated.fake.record_prefix(&prefix, answer.clone());
-    }
+    seated.fake.record_prefix("GET /v1/public", answer);
     let cookie = seated.sign_in(LANDING, "again").await;
     (seated, cookie)
 }
@@ -94,30 +89,24 @@ async fn a_press_for_its_own_person_or_for_nobody_goes_on() {
     for at in PRESSES {
         let mut said = Vec::new();
         for name in [None, Some("person-2"), Some("PerSon-2")] {
-            let before = carried(&seated).len();
             let got = press(&seated, at, &cookie, name).await;
             assert!(!got.body.contains("signed in as"), "{at:?}: {got:?}");
-            said.push((got.status, got.body, carried(&seated).len() - before));
+            said.push((got.status, got.body));
         }
         assert!(said.iter().all(|s| *s == said[0]), "{at:?}: {said:?}");
     }
-    // A message is carried to industry: it was done.
-    let before = carried(&seated).len();
-    let message = (CHAT, "POST", "/api/acme/messages");
-    let got = press(&seated, message, &cookie, Some("PERSON-2")).await;
-    assert_eq!((got.status, carried(&seated).len() - before), (200, 1));
     seated.stop().await;
 }
 
-/// A read, the sign-in's own routes and an annex's call are compared with
-/// nobody.
+/// A read and the sign-in's own routes are compared with nobody, and the calls
+/// of programs are refused as programs' whomever they name.
 #[tokio::test]
-async fn a_read_the_sign_in_and_an_annexs_call_are_left_alone() {
+async fn a_read_the_sign_in_and_a_programs_call_are_left_alone() {
     let (seated, cookie) = signed_in().await;
     let name = Some("person-1");
     for (at, want) in [
         ((LANDING, "GET", "/room"), 200),
-        ((LANDING, "POST", "/annex/obeya/take"), 200),
+        ((LANDING, "POST", "/annex/obeya/take"), 404),
         ((LANDING, "POST", "/auth/signout"), 303),
     ] {
         let origin = format!("http://{LANDING}");
@@ -129,22 +118,15 @@ async fn a_read_the_sign_in_and_an_annexs_call_are_left_alone() {
     seated.stop().await;
 }
 
-/// The header goes no further than the program: industry, and an annex behind
-/// it, never see it, on any route that is carried.
+/// The header goes no further than the program: industry never sees it on the
+/// route that is carried.
 #[tokio::test]
 async fn the_named_person_is_passed_on_to_nobody() {
     let (seated, cookie) = signed_in().await;
-    let calls = [
-        (CHAT, "POST", "/api/acme/messages"),
-        (HOST, "PUT", "/host/thing"),
-        (LANDING, "POST", "/annex/obeya/f/acme/ticket/7/act"),
-        (HOST, "GET", "/host/thing"),
-    ];
-    for at in calls {
-        press(&seated, at, &cookie, Some("PERSON-2")).await;
-    }
+    let at = ("acme.example", "GET", "/host/thing");
+    press(&seated, at, &cookie, Some("PERSON-2")).await;
     let seen = carried(&seated);
-    assert_eq!(seen.len(), calls.len());
+    assert_eq!(seen.len(), 1);
     for call in seen {
         assert_eq!(call.header(LOGIN_HEADER), None, "{call:?}");
         let said = format!("{call:?}");

@@ -30,6 +30,7 @@ mod chat;
 mod chat_presses;
 mod data;
 mod front;
+mod menu;
 mod plans;
 pub(crate) mod press;
 mod stream;
@@ -310,8 +311,8 @@ pub(crate) async fn dispatch(
             )
             .await
         }
-        // What the listener answers before the gate: its health, the public
-        // family and the sign-in's own routes.
+        // What the listener answers before the gate: its health, the calls of
+        // programs, which it refuses, and the sign-in's own routes.
         Handler::Health
         | Handler::PostMessage
         | Handler::MessageAnswer
@@ -389,9 +390,7 @@ async fn landing(
         activity: activity_panel::section(&activity, &known.factories, &links, now),
         login: login.map(str::to_owned),
         line,
-        // Industry does not say yet which annex has a page for people, so
-        // no page says where one is (tehas-app/tehas-industry#3224).
-        obeya: None,
+        annexes: plugins.read.pages(&plugins.readable),
         shell: Some(shell),
     };
     Ok(page_under(
@@ -491,11 +490,11 @@ async fn factory_page(
 /// swaps the block inside it.
 async fn factory_usage(state: &Arc<State>, binds: Vec<String>) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
-        return Ok(not_found());
+        return Ok(not_found_problem());
     };
     let known = known_or_quiet(state).await?;
     if !known.factories.contains(&name) {
-        return Ok(not_found());
+        return Ok(not_found_problem());
     }
     let body = factory_draw(
         state,
@@ -893,7 +892,8 @@ pub(crate) struct Plugins {
     pub(crate) read: Read,
     pub(crate) views: Vec<PluginView>,
     /// The factories with a chat that the person may read, and no other: the
-    /// bar names these alone.
+    /// bar names these alone, and the landing page links an annex's page for
+    /// these alone.
     pub(crate) readable: BTreeSet<String>,
 }
 
@@ -902,98 +902,17 @@ pub(crate) fn login_of(session: Option<&Session>) -> Option<&str> {
     session.map(|s| s.person.login.as_str())
 }
 
-/// The shell's bar over the unit's pages (industry's `shell_bar`, over
-/// its `shell_entries`, in this unit's slice of the core menu and its
-/// order): Industry, Sign in while no one is signed in, Chat always, one
-/// entry per factory with a chat that the signed-in person may read, labelled
-/// by the factory's own name, Room, and then Releases for each of those
-/// factories that has milestones, by the factory's name too where several
-/// have them. Then the plugin views the bar may frame (N5), each by its own number, labelled by its plugin — the id follows
-/// where a plugin has several views — and framing on its annex's view
-/// site. The Releases claims of the kept lists draw nothing yet: they
-/// are N3b's. The core menu's own numbers belong to the full port of
-/// `shell_entries` with the chat pages (N3b): until that table is the
-/// program's, the core's run keeps its own order and the views follow
-/// it, ordered among themselves as industry's sort of them orders them
-/// — order, annex, then the plugin before its view's id. A view its manifest
-/// opens as a page is linked and not framed ([`page_links`]).
+/// The shell's bar of the page at `path`, with the menu [`menu::entries`] makes. A
+/// view its manifest opens as a page is linked and not framed ([`page_links`]).
 pub(crate) fn bar(
     state: &State,
     path: &str,
     login: Option<&str>,
     plugins: &Plugins,
 ) -> pages::Shell {
-    let views = &plugins.views;
-    let may_name = |f: &str| plugins.readable.contains(f);
-    let mut menu = vec![("Industry".to_owned(), "/".to_owned())];
-    if login.is_none() {
-        menu.push(("Sign in".to_owned(), "/signin".to_owned()));
-    }
-    menu.push(("Chat".to_owned(), "/chat".to_owned()));
-    if login.is_some() {
-        for factory in state.factories.iter().filter(|f| may_name(f)) {
-            menu.push((factory.clone(), format!("/factory/{factory}")));
-        }
-    }
-    menu.push(("Room".to_owned(), "/room".to_owned()));
-    if login.is_some() {
-        let having = |f: &&String| state.milestones.contains(*f) && may_name(f);
-        let several = state.factories.iter().filter(having).count() > 1;
-        for factory in state.factories.iter().filter(having) {
-            let label = if several {
-                format!("{factory} · Releases")
-            } else {
-                "Releases".to_owned()
-            };
-            menu.push((label, format!("/factory/{factory}/releases")));
-        }
-    }
-    let mut entries: Vec<pages::MenuEntry> = menu
-        .into_iter()
-        .map(|(label, href)| pages::MenuEntry {
-            label,
-            current: path == href,
-            href,
-            view: None,
-        })
-        .collect();
-    // One order, industry's: by the view's number, then its annex, and
-    // the plugin's name before its view's id, so two plugins of one
-    // annex that name a view alike keep one order and are both drawn.
-    let mut run: Vec<&PluginView> = views.iter().collect();
-    run.sort_by(|a, b| {
-        (a.order, a.annex.as_str(), a.plugin.as_str(), a.id.as_str()).cmp(&(
-            b.order,
-            b.annex.as_str(),
-            b.plugin.as_str(),
-            b.id.as_str(),
-        ))
-    });
-    for p in run {
-        let several = views
-            .iter()
-            .any(|q| q.annex == p.annex && q.plugin == p.plugin && q.id != p.id);
-        let label = if several {
-            format!("{} · {}", p.label, p.id)
-        } else {
-            p.label.clone()
-        };
-        let src = p.src();
-        entries.push(pages::MenuEntry {
-            label,
-            href: src.clone(),
-            current: false,
-            view: Some(pages::PluginFrame {
-                name: p.plugin.clone(),
-                origin: p.origin.clone(),
-                version: p.version.clone(),
-                src,
-                annex: p.annex.clone(),
-                view: p.id.clone(),
-            }),
-        });
-    }
-    pages::Shell::bar(login, page_links(state, entries, plugins, path))
+    let entries = menu::entries(state, path, login, plugins);
+    let entries = menu::one_marked(page_links(state, entries, plugins, path));
+    pages::Shell::bar(login, entries)
 }
 
 /// A factory the page cannot tell known from unknown because industry

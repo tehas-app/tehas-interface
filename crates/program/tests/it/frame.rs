@@ -295,24 +295,3 @@ async fn only_a_whole_question_reaches_industry() {
     assert!(run.asked(FRAME).is_empty());
     run.stop().await;
 }
-
-/// A path under a name of another shape is one nobody knows: the sign-in for
-/// nobody, and 404 for a person. The call of an annex wants no cookie.
-#[tokio::test]
-async fn an_ill_formed_annex_s_path_is_an_unknown_one() {
-    let run = Run::start().await;
-    let cookie = run.sign_in(LANDING).await;
-    let odd = "/annex/Memo/who";
-    let page = run.get(LANDING, odd, None).await;
-    assert_eq!(page.status, 200);
-    assert!(page.body.contains("/auth/signin?back="), "{}", page.body);
-    let (got, other) = (
-        run.get(LANDING, odd, Some(&cookie)).await,
-        run.get(LANDING, "/nonsense", Some(&cookie)).await,
-    );
-    assert_eq!((got.status, &got.body), (404, &other.body));
-    let who = Answer::json(&json!({"login": "person-1"}));
-    run.fake().record("GET", "/v1/public/annex/memo/who", who);
-    assert_eq!(run.get(LANDING, "/annex/memo/who", None).await.status, 200);
-    run.stop().await;
-}

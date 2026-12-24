@@ -1,10 +1,9 @@
-//! N8: the public routes industry keeps on the people's sites are
-//! carried by the program to endpoint 32 and back as they stand (the
-//! design's 2.5, 2.3): the senders' messages, everything under `/host/`
-//! and everything under `/annex/<name>/`. The recording fake industry of
-//! N2a stands at `ui.sock` — it answers what it has been shown and
-//! remembers every call — and the people come to the listener as Caddy
-//! writes it. The words that came are the words that left, and the ones
+//! N8: what is under `/host/` of a factory's own site is carried by the
+//! program to endpoint 32 and back as it stands (the design's 2.5, 2.3), and
+//! the calls that a program makes with a key of its own are refused. The
+//! recording fake industry of N2a stands at `ui.sock` — it answers what it has
+//! been shown and remembers every call — and the people come to the listener as
+//! Caddy writes it. The words that came are the words that left, and the ones
 //! the program owns are gone from the way out.
 
 use bytes::Bytes;
@@ -171,131 +170,172 @@ async fn ask(
     }
 }
 
-/// The senders' message: the method, the path, the body and the caller's
-/// own header ride to endpoint 32 whole, the headers the program
-/// owns never pass, the request id is made, and the answer of the route
-/// comes back as industry wrote it (the design's 2.3, 2.5, 2.6).
+/// What is asked under `/host/` goes on with its site, its query and the
+/// caller's own headers, and with neither the program's headers nor a body.
 #[tokio::test]
-async fn the_senders_message_reaches_industry_as_it_came() {
-    let running = Running::start().await;
-    running.fake.record(
-        "POST",
-        "/v1/public/api/acme/messages",
-        Answer::bytes(201, "application/json", r#"{"id":"line-7"}"#),
-    );
-    let said = ask(
-        running.port,
-        "chat.example",
-        "POST",
-        "/api/acme/messages",
-        &[
-            ("content-type", b"application/json"),
-            ("x-industry-person", b"person-1"),
-            ("x-industry-viewer", b"window-1"),
-            ("x-industry-obeya", b"key-of-the-caller"),
-            // 0xE9 is é in Latin-1 and no start of a UTF-8 sequence:
-            // a sender's bytes are the sender's, and ride whole.
-            ("x-industry-note", b"caf\xe9"),
-        ],
-        br#"{"text":"the word"}"#,
-    )
-    .await;
-    assert_eq!(said.status, 201, "the answer of the route is its own");
-    assert_eq!(&said.body[..], &br#"{"id":"line-7"}"#[..]);
-    assert_eq!(
-        said.header("content-type").as_deref(),
-        Some("application/json")
-    );
-    let seen = running
-        .public_calls()
-        .pop()
-        .expect("the fake saw no public call");
-    assert_eq!(seen.method, "POST");
-    assert_eq!(seen.path, "/v1/public/api/acme/messages");
-    assert_eq!(
-        seen.header("host"),
-        Some("chat.example"),
-        "the route must read the origin it was written for"
-    );
-    assert_eq!(
-        seen.header("x-industry-obeya"),
-        Some("key-of-the-caller"),
-        "the caller's own headers belong to the caller"
-    );
-    assert_eq!(
-        seen.header("x-industry-person"),
-        None,
-        "the person is the program's to say"
-    );
-    assert_eq!(
-        seen.header("x-industry-viewer"),
-        None,
-        "the window is the program's to say"
-    );
-    assert!(
-        seen.header("x-request-id").is_some(),
-        "every call comes with a request id"
-    );
-    assert_eq!(
-        seen.header_bytes("x-industry-note"),
-        Some(&b"caf\xe9"[..]),
-        "a value that is no UTF-8 rides as its bytes and is not dropped"
-    );
-    assert_eq!(&seen.body[..], &br#"{"text":"the word"}"#[..]);
-    running.stop().await;
-}
-
-/// The answer a sender takes away over `GET /api/<factory>/messages/<id>`
-/// passes back as it came.
-#[tokio::test]
-async fn the_senders_own_answer_passes_back() {
-    let running = Running::start().await;
-    running.fake.record(
-        "GET",
-        "/v1/public/api/acme/messages/7",
-        Answer::json(&json!({"line": 7, "says": "the word"})),
-    );
-    let got = ask(
-        running.port,
-        "chat.example",
-        "GET",
-        "/api/acme/messages/7",
-        &[],
-        &[],
-    )
-    .await;
-    assert_eq!(got.status, 200);
-    assert_eq!(got.body, Bytes::from(r#"{"line":7,"says":"the word"}"#));
-    let seen = running.public_calls().pop().expect("no public call");
-    assert_eq!(seen.path, "/v1/public/api/acme/messages/7");
-    assert_eq!(seen.header("host"), Some("chat.example"));
-    running.stop().await;
-}
-
-/// The bridge of the host: what is under `/host/` reaches industry with
-/// its path and its origin whole (the design's 2.5).
-#[tokio::test]
-async fn the_host_bridge_reaches_industry() {
+async fn a_call_under_host_reaches_industry_as_it_came() {
     let running = Running::start().await;
     running.fake.record(
         "GET",
         "/v1/public/host/bridge.json",
-        Answer::json(&json!({"bridge": 1, "chat": null})),
+        Answer::json(&json!({"bridge": 1, "chat": null})).header("x-of-the-host", "word"),
     );
-    let got = ask(
-        running.port,
-        "acme-host.example",
-        "GET",
-        "/host/bridge.json",
-        &[],
-        &[],
-    )
-    .await;
+    let with: [(&str, &[u8]); 4] = [
+        ("x-industry-person", b"person-1"),
+        ("x-industry-viewer", b"window-1"),
+        ("x-industry-obeya", b"key-of-the-caller"),
+        // 0xE9 is é in Latin-1 and no start of a UTF-8 sequence.
+        ("x-industry-note", b"caf\xe9"),
+    ];
+    let path = "/host/bridge.json?v=1";
+    let got = ask(running.port, "acme.example", "GET", path, &with, b"a body").await;
     assert_eq!(got.status, 200);
     assert_eq!(got.body, Bytes::from(r#"{"bridge":1,"chat":null}"#));
-    let seen = running.public_calls().pop().expect("no public call");
+    assert_eq!(got.header("x-of-the-host").as_deref(), Some("word"));
+    let calls = running.public_calls();
+    let [seen] = calls.as_slice() else {
+        panic!("one call: {calls:?}");
+    };
+    assert_eq!(seen.method, "GET");
     assert_eq!(seen.path, "/v1/public/host/bridge.json");
-    assert_eq!(seen.header("host"), Some("acme-host.example"));
+    assert_eq!(seen.query.as_deref(), Some("v=1"));
+    assert_eq!(seen.header("host"), Some("acme.example"));
+    assert_eq!(seen.header("x-industry-obeya"), Some("key-of-the-caller"));
+    assert_eq!(seen.header_bytes("x-industry-note"), Some(&b"caf\xe9"[..]));
+    assert_eq!(seen.header("x-industry-person"), None);
+    assert_eq!(seen.header("x-industry-viewer"), None);
+    assert!(seen.header("x-request-id").is_some());
+    assert!(seen.body.is_empty(), "{:?}", seen.body);
+    running.stop().await;
+}
+
+/// The sites of the people, where no program is answered.
+const SITES: [&str; 3] = ["industry.example", "chat.example", "acme-host.example"];
+
+/// The calls of an annex and of a sender are refused on each of the people's
+/// sites, in whatever way the path is written and by whatever method. The answer
+/// comes before the body, says the same to everybody, and industry hears of
+/// nothing.
+#[tokio::test]
+async fn an_annex_and_a_sender_are_refused_unread() {
+    let running = Running::start().await;
+    let methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+    for method in methods {
+        let any = format!("{method} /v1/public");
+        running.fake.record_prefix(&any, Answer::json(&json!({})));
+    }
+    let paths = [
+        "/annex",
+        "/annex/",
+        "/annex/green",
+        "/annex/green/",
+        "/annex/green/take",
+        "/annex/obeya/f/acme/ticket/3/act?room=1",
+        "/ANNEX/green/take",
+        "/Annex/Green/take/",
+        "//annex/green/take",
+        "/annex//green/take",
+        "/annex/me%20mo/take",
+        "/api/acme/messages",
+        "/api/acme/messages/",
+        "/api/acme/messages?wait=1",
+        "/api/acme/messages/7",
+        "/api/acme/messages/7/more",
+        "/api/nobody/messages",
+        "/api/%61cme/messages",
+        "/API/acme/Messages",
+        "//api//acme/messages",
+    ];
+    let mut first = None;
+    for site in SITES {
+        for method in methods {
+            for path in paths {
+                let at = format!("{method} {site}{path}");
+                let mut stream = TcpStream::connect(("127.0.0.1", running.port))
+                    .await
+                    .expect("up");
+                // The body that it names never comes.
+                let head = format!(
+                    "{method} {path} HTTP/1.1\r\nHost: {site}\r\n\
+                     authorization: Bearer made-up-key\r\n\
+                     x-industry-annex-key: made-up-key\r\n\
+                     x-industry-session: made-up-session\r\n\
+                     content-length: 5000\r\n\r\n"
+                );
+                stream.write_all(head.as_bytes()).await.expect("the head");
+                let mut got = Vec::new();
+                let end = stream.read_to_end(&mut got);
+                let end = tokio::time::timeout(std::time::Duration::from_secs(5), end);
+                end.await.expect("at once").expect("an answer");
+                let got = String::from_utf8_lossy(&got).into_owned();
+                let (head, body) = got.split_once("\r\n\r\n").expect("an answer");
+                assert!(head.starts_with("HTTP/1.1 404 "), "{at}: {head}");
+                if method == "HEAD" {
+                    assert_eq!(body, "", "{at}");
+                    continue;
+                }
+                assert_eq!(body, first.get_or_insert_with(|| body.to_owned()), "{at}");
+            }
+        }
+    }
+    let said: Value = serde_json::from_str(&first.expect("an answer")).expect("a problem");
+    assert_eq!(
+        said,
+        json!({
+            "type": "https://interface.tehas/problems/not-for-programs",
+            "title": "Annexes and senders are not answered here. The proxy in front has to \
+                      send their calls to industry itself. Nothing was done.",
+            "status": 404,
+        })
+    );
+    let asked = running.fake.requests();
+    let asked: Vec<&str> = asked.iter().map(|call| call.path.as_str()).collect();
+    assert_eq!(asked, ["/v1/hello"], "industry heard of a refused call");
+    running.stop().await;
+}
+
+/// A path that only looks like one of those is a path of the site, and so is
+/// what is under `/host/` where the site is no factory's own. Nothing goes on.
+#[tokio::test]
+async fn nothing_else_of_the_people_s_sites_goes_on() {
+    let running = Running::start().await;
+    let any = Answer::json(&json!({}));
+    for method in ["GET", "POST"] {
+        let prefix = format!("{method} /v1/public");
+        running.fake.record_prefix(&prefix, any.clone());
+    }
+    for site in SITES {
+        for path in [
+            "/host",
+            "/host/",
+            "/host/bridge.json",
+            "/host/ticket/5",
+            "/annexes/green",
+            "/annex-green/take",
+            "/%61nnex/green/take",
+            "/api/annex/green",
+            "/api/messages",
+            "/api/acme/message",
+            "/api/acme/mess%61ges",
+            "/factory/acme/messages",
+            "/f/annex/t/5",
+        ] {
+            for method in ["GET", "POST"] {
+                let got = ask(running.port, site, method, path, &[], &[]).await;
+                hold_problem(
+                    &got.line(),
+                    501,
+                    "not-implemented",
+                    "the site's pages are not served yet",
+                );
+            }
+        }
+    }
+    for path in ["/annex/%2e%2e/x", "/annex/../x", "/api/acme%2fmessages"] {
+        let got = ask(running.port, "industry.example", "GET", path, &[], &[]).await;
+        assert_eq!(got.status, 400, "{path}");
+    }
+    assert!(running.public_calls().is_empty());
     running.stop().await;
 }
 
@@ -369,36 +409,6 @@ async fn a_factory_s_own_site_is_the_host_bridge_alone() {
     running.stop().await;
 }
 
-/// Obeya's words: method, path, query and body all ride, and a header
-/// the route puts on its answer rides back (the design's 2.5).
-#[tokio::test]
-async fn the_obeya_words_reach_industry_with_their_query() {
-    let running = Running::start().await;
-    running.fake.record(
-        "POST",
-        "/v1/public/annex/obeya/f/acme/ticket/3/act",
-        Answer::json(&json!({"state": "done"})).header("x-obeya-kind", "board"),
-    );
-    let got = ask(
-        running.port,
-        "industry.example",
-        "POST",
-        "/annex/obeya/f/acme/ticket/3/act?room=1",
-        &[("content-type", b"application/json")],
-        br#"{"close":true}"#,
-    )
-    .await;
-    assert_eq!(got.status, 200);
-    assert_eq!(got.body, Bytes::from(r#"{"state":"done"}"#));
-    assert_eq!(got.header("x-obeya-kind").as_deref(), Some("board"));
-    let seen = running.public_calls().pop().expect("no public call");
-    assert_eq!(seen.method, "POST");
-    assert_eq!(seen.path, "/v1/public/annex/obeya/f/acme/ticket/3/act");
-    assert_eq!(seen.query.as_deref(), Some("room=1"));
-    assert_eq!(&seen.body[..], &br#"{"close":true}"#[..]);
-    running.stop().await;
-}
-
 /// A 404 of the route itself is the route's answer, not the program's:
 /// 4xx pass to the person as they do everywhere (the design's 2.6). The
 /// fake answers what it was not shown with exactly that.
@@ -407,7 +417,7 @@ async fn a_404_of_the_route_passes_to_the_person() {
     let running = Running::start().await;
     let got = ask(
         running.port,
-        "acme-host.example",
+        "acme.example",
         "GET",
         "/host/nowhere.json",
         &[],
@@ -435,7 +445,7 @@ async fn a_quiet_industry_answers_the_503_line() {
     );
     let got = ask(
         running.port,
-        "acme-host.example",
+        "acme.example",
         "GET",
         "/host/sick.json",
         &[],
@@ -503,11 +513,10 @@ async fn no_public_route_rides_a_stranger_s_host() {
     running.stop().await;
 }
 
-/// The family is the family: an `/api/<factory>/…` path that is not one
-/// of the senders' two is none of the pass-through's, and it waits for
-/// the site's pages like any other path of it.
+/// An `/api/<factory>/…` path that is not the senders' is no call of a
+/// program, and it waits for the site's pages like any other path of it.
 #[tokio::test]
-async fn an_api_path_outside_the_family_still_waits() {
+async fn an_api_path_that_is_not_the_senders_waits_for_the_pages() {
     let running = Running::start().await;
     let got = ask(
         running.port,
@@ -526,7 +535,7 @@ async fn an_api_path_outside_the_family_still_waits() {
     );
     assert!(
         running.public_calls().is_empty(),
-        "the chat's lines are the pages' to bring, not the family's"
+        "the chat's lines are the pages' to bring"
     );
     running.stop().await;
 }
@@ -542,7 +551,7 @@ async fn a_streamed_answer_arrives_whole() {
     let running = Running::start().await;
     running.fake.record(
         "GET",
-        "/v1/public/annex/obeya/board/stream",
+        "/v1/public/host/stream",
         Answer::sse(&[
             Frame::Event {
                 id: None,
@@ -559,9 +568,9 @@ async fn a_streamed_answer_arrives_whole() {
     );
     let got = ask(
         running.port,
-        "industry.example",
+        "acme.example",
         "GET",
-        "/annex/obeya/board/stream",
+        "/host/stream",
         &[],
         &[],
     )
@@ -578,116 +587,6 @@ async fn a_streamed_answer_arrives_whole() {
     running.stop().await;
 }
 
-/// Every annex's calls pass on under its own name, with its key and its
-/// session. The program knows no annex: whose key it is, industry says.
-#[tokio::test]
-async fn each_annex_s_calls_pass_on_by_its_name() {
-    let running = Running::start().await;
-    let longest = "a".repeat(63);
-    for name in ["obeya", "memo", "memo-2", "7", &longest] {
-        let path = format!("/annex/{name}/take");
-        let answer = Answer::json(&json!({"session": name})).header("x-industry-apis", "door=2.0");
-        running
-            .fake
-            .record("POST", &format!("/v1/public{path}"), answer);
-        let with: [(&str, &[u8]); 4] = [
-            ("x-industry-annex", name.as_bytes()),
-            ("x-industry-annex-key", b"made-up-key"),
-            ("x-industry-session", b"made-up-session"),
-            ("x-industry-person", b"made-up-handle"),
-        ];
-        let body = br#"{"code":"c","verifier":"v"}"#;
-        let got = ask(running.port, "industry.example", "POST", &path, &with, body).await;
-        assert_eq!(got.status, 200, "{name}");
-        assert_eq!(got.body, Bytes::from(json!({"session": name}).to_string()));
-        assert_eq!(got.header("x-industry-apis").as_deref(), Some("door=2.0"));
-        let seen = running.public_calls().pop().expect("no public call");
-        assert_eq!(seen.path, format!("/v1/public{path}"));
-        assert_eq!(&seen.body[..], &body[..]);
-        for (header, value) in &with[..3] {
-            assert_eq!(seen.header_bytes(header), Some(*value), "{name}");
-        }
-        assert_eq!(seen.header("x-industry-person"), None);
-    }
-    running.stop().await;
-}
-
-/// A name of another shape than an annex's is no public route, and industry is not asked.
-#[tokio::test]
-async fn an_annex_s_name_of_another_shape_passes_nothing_on() {
-    let running = Running::start().await;
-    let long = "a".repeat(64);
-    for name in [
-        "", "Memo", "me_mo", "me.mo", "-memo", "memo-", "me%20mo", "me;mo", &long,
-    ] {
-        let path = format!("/annex/{name}/take");
-        let got = ask(running.port, "industry.example", "POST", &path, &[], b"{}").await;
-        hold_problem(
-            &got.line(),
-            501,
-            "not-implemented",
-            "the site's pages are not served yet",
-        );
-    }
-    assert!(running.public_calls().is_empty());
-    running.stop().await;
-}
-
-/// Industry answers an annex's calls on the landing site alone, so no other
-/// site passes them on, whoever asks and by whatever method.
-#[tokio::test]
-async fn another_site_passes_no_annex_s_call_on() {
-    let running = Running::start().await;
-    let path = "/annex/memo/who";
-    let answer = Answer::json(&json!({"login": "person-1"}));
-    for method in ["GET", "POST"] {
-        running
-            .fake
-            .record(method, &format!("/v1/public{path}"), answer.clone());
-        for (host, status) in [
-            ("chat.example", 501),
-            ("acme-host.example", 501),
-            ("acme.example", 404),
-            ("green-view.example", 404),
-        ] {
-            let got = ask(running.port, host, method, path, &[], &[]).await;
-            assert_eq!(got.status, status, "{method} {host}");
-        }
-        assert!(running.public_calls().is_empty(), "{method}");
-    }
-    let got = ask(running.port, "industry.example", "GET", path, &[], &[]).await;
-    assert_eq!(got.status, 200);
-    running.stop().await;
-}
-
-/// The bare prefixes carry no route: `/host/` and `/annex/<name>/` are
-/// nobody's words, and stand with the site's pages, which are not served
-/// yet — the 501, and no public call (the design's 2.5: the family is
-/// `/host/*` and `/annex/<name>/*`, below the head).
-#[tokio::test]
-async fn the_bare_prefixes_stand_with_the_site() {
-    let running = Running::start().await;
-    for (host, path) in [
-        ("acme-host.example", "/host/"),
-        ("industry.example", "/annex/obeya/"),
-        ("industry.example", "/annex/memo/"),
-        ("industry.example", "/annex/memo"),
-    ] {
-        let got = ask(running.port, host, "GET", path, &[], &[]).await;
-        hold_problem(
-            &got.line(),
-            501,
-            "not-implemented",
-            "the site's pages are not served yet",
-        );
-    }
-    assert!(
-        running.public_calls().is_empty(),
-        "the bare head of a prefix is no route to carry"
-    );
-    running.stop().await;
-}
-
 /// A `x-request-id` the caller brought rides as it came: the client
 /// makes one when none came and never overwrites the caller's (the
 /// design's 2.3).
@@ -696,14 +595,14 @@ async fn a_brought_request_id_rides_as_it_came() {
     let running = Running::start().await;
     running.fake.record(
         "GET",
-        "/v1/public/api/acme/messages/7",
-        Answer::json(&json!({"line": 7})),
+        "/v1/public/host/bridge.json",
+        Answer::json(&json!({"bridge": 1})),
     );
     ask(
         running.port,
-        "chat.example",
+        "acme.example",
         "GET",
-        "/api/acme/messages/7",
+        "/host/bridge.json",
         &[("x-request-id", b"r-7")],
         &[],
     )
@@ -734,22 +633,22 @@ async fn a_brought_request_id_rides_as_it_came() {
 async fn every_line_of_a_repeated_owned_header_is_dropped() {
     let running = Running::start().await;
     running.fake.record(
-        "POST",
-        "/v1/public/api/acme/messages",
-        Answer::bytes(201, "application/json", "{}"),
+        "GET",
+        "/v1/public/host/bridge.json",
+        Answer::json(&json!({"bridge": 1})),
     );
     ask(
         running.port,
-        "chat.example",
-        "POST",
-        "/api/acme/messages",
+        "acme.example",
+        "GET",
+        "/host/bridge.json",
         &[
             ("x-industry-person", b"person-1"),
             ("x-industry-person", b"person-2"),
             ("x-industry-viewer", b"window-1"),
             ("x-industry-viewer", b"window-2"),
         ],
-        b"{}",
+        &[],
     )
     .await;
     let seen = running
@@ -783,17 +682,17 @@ async fn every_line_of_a_repeated_owned_header_is_dropped() {
 async fn an_owned_header_named_in_another_casing_never_passes() {
     let running = Running::start().await;
     running.fake.record(
-        "POST",
-        "/v1/public/api/acme/messages",
-        Answer::bytes(201, "application/json", "{}"),
+        "GET",
+        "/v1/public/host/bridge.json",
+        Answer::json(&json!({"bridge": 1})),
     );
     ask(
         running.port,
-        "chat.example",
-        "POST",
-        "/api/acme/messages",
+        "acme.example",
+        "GET",
+        "/host/bridge.json",
         &[("X-Industry-Person", b"person-1")],
-        b"{}",
+        &[],
     )
     .await;
     let seen = running

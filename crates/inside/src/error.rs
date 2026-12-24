@@ -97,9 +97,12 @@ fn kind_of(problem_type: &str) -> &str {
 
 /// Whether an answer says that the provider no longer takes the person's
 /// credential, and so ends the sessions of that login: a 401 that is a JSON
-/// problem of the kind `signed-out` (the design's 2.6). The one rule for it,
-/// for the client's own calls and for the family it passes on.
-pub fn is_signed_out(status: StatusCode, content_type: Option<&HeaderValue>, body: &[u8]) -> bool {
+/// problem of the kind `signed-out` (the design's 2.6). The one rule for it.
+pub(crate) fn is_signed_out(
+    status: StatusCode,
+    content_type: Option<&HeaderValue>,
+    body: &[u8],
+) -> bool {
     status == StatusCode::UNAUTHORIZED && is_problem_of("signed-out", content_type, body)
 }
 

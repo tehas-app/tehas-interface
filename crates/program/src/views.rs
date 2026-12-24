@@ -33,12 +33,10 @@
 //! What waits on endpoints this program does not have: [`Registry::door`]
 //! answers None, because none of the endpoints of N2a carries the
 //! bridge's door — the bridge and its signing are the door family,
-//! endpoint 31 with N2b and R2 — so the list poll has nothing to ask
-//! through and is not started (the poll that cannot reach an annex says
-//! `no door` of it, which is what None says; starting it to say that
-//! forever would only be noise). The bar draws the plugin views of the
-//! vouched copies, which need no door; the kept surface views of the
-//! poll stay empty until the door's endpoints land.
+//! endpoint 31 with N2b and R2 — so the list poll is not started here.
+//! Industry asks the annexes for their lists, and endpoint 30 says what each
+//! puts in the menu ([`Read::menu`]). The plugin views of the vouched copies
+//! need no list.
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -51,8 +49,11 @@ use axum::extract::Request;
 use axum::response::Response;
 
 use tehas_interface_inside::{Call, Error, Inside};
-use tehas_interface_model::annexes::{Annex, Annexes};
+use tehas_interface_model::AnnexPage;
+use tehas_interface_model::annexes::{Annex, Annexes, MenuView};
 use tehas_interface_views::annex_view::{self, LARGEST};
+use tehas_interface_views::view_list::BODY_MAX;
+use tehas_interface_views::wire::view_list::hides;
 use tehas_interface_views::{Registry, Vouched};
 
 use crate::serve::State;
@@ -129,6 +130,72 @@ impl Read {
         self.annex(annex)
             .is_some_and(|a| a.factories.iter().any(|f| f == factory))
     }
+
+    /// What the annexes' own lists put in the menu, each with its annex. A list
+    /// is a stranger's text, so it is held to a list's own limits here too: one
+    /// that is longer than a list may be, or has a character that hides, gives
+    /// nothing at all, and an address that is no plain path of the pages' own
+    /// site is left out.
+    pub(crate) fn menu(&self) -> impl Iterator<Item = (&str, &MenuView)> {
+        let annexes = self.annexes.annexes.iter();
+        let annexes = annexes.filter(|a| plain_part(&a.name) && !hides(&a.name));
+        annexes.filter(|a| within_limits(&a.menu)).flat_map(|a| {
+            let views = a.menu.iter().filter(|v| same_site_path(&v.path));
+            views.map(|v| (a.name.as_str(), v))
+        })
+    }
+
+    /// The pages the annexes have for people, each for the factories of
+    /// `readable` that its annex is on for. An annex that says none has none, and
+    /// so has one whose address is no page of its own origin.
+    pub(crate) fn pages(&self, readable: &BTreeSet<String>) -> Vec<AnnexPage> {
+        let annexes = self.annexes.annexes.iter().filter_map(|a| {
+            let path = a
+                .page
+                .as_deref()
+                .filter(|p| same_site_path(p) && !hides(p))?;
+            let shown = plain_part(&a.name) && !hides(&a.name) && is_web_origin(&a.origin);
+            let on = a.factories.iter().filter(|f| readable.contains(*f));
+            shown.then(|| AnnexPage {
+                name: a.name.clone(),
+                url: format!("{}{path}", a.origin),
+                factories: on.cloned().collect(),
+            })
+        });
+        annexes.collect()
+    }
+}
+
+/// Whether `origin` is a scheme of the web and a host, with a port if any, so that
+/// a path after it leads to that host.
+fn is_web_origin(origin: &str) -> bool {
+    let host = ["http://", "https://"]
+        .iter()
+        .find_map(|scheme| origin.strip_prefix(scheme));
+    host.is_some_and(|host| {
+        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':');
+        !host.is_empty() && host.chars().all(plain)
+    })
+}
+
+/// Whether the words of `list` are no longer than a whole list may be, and all
+/// of them show.
+fn within_limits(list: &[MenuView]) -> bool {
+    let words = |v: &MenuView| v.id.len() + v.title.len() + v.path.len();
+    list.iter().map(words).sum::<usize>() <= BODY_MAX
+        && !list
+            .iter()
+            .any(|v| hides(&v.id) || hides(&v.title) || hides(&v.path))
+}
+
+/// Whether `path` stays on the site of the page that links it: it starts with
+/// one `/`, so it names no scheme and no other host, and has no backslash, which
+/// a browser reads as a slash, and no control character, which it strips.
+fn same_site_path(path: &str) -> bool {
+    path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains('\\')
+        && !path.chars().any(char::is_control)
 }
 
 impl Registry for Read {
@@ -375,6 +442,29 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::path::PathBuf;
+
+    #[test]
+    fn an_origin_of_the_web_is_a_scheme_and_a_host() {
+        for good in ["http://memo.example", "https://memo-1.example:8443"] {
+            assert!(is_web_origin(good), "{good}");
+        }
+        let bad = [
+            "",
+            "http://",
+            "memo.example",
+            "javascript://a",
+            "ftp://a.example",
+        ];
+        let more = [
+            "http://a.example/b",
+            "http://me@a.example",
+            "http://a b",
+            "//a.example",
+        ];
+        for bad in bad.into_iter().chain(more) {
+            assert!(!is_web_origin(bad), "{bad}");
+        }
+    }
 
     /// A failed read of the annexes is in the log by its kind, once per change
     /// and at most every ten minutes, with nothing that industry wrote.

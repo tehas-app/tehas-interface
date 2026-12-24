@@ -159,7 +159,7 @@ fn every_page(shell: Option<&pages::Shell>) -> Vec<String> {
         activity: String::new(),
         login: None,
         line: None,
-        obeya: None,
+        annexes: Vec::new(),
         shell: shell.cloned(),
     };
     vec![
@@ -183,6 +183,7 @@ fn bar() -> pages::Shell {
             label: "Factories".to_owned(),
             href: "/".to_owned(),
             current: true,
+            annex: None,
             view: None,
         }],
     )
@@ -222,10 +223,10 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// Without the hand-in, the page's person and the line that says why a framed
-/// view's press was refused (tehas-app/tehas-interface#149) the shell's bar is
-/// industry's file byte for byte, at the commit sync.toml names. B4 and B6
-/// prove the move on that.
+/// Without the hand-in, the page's person, an entry's annex and the line that
+/// says why a framed view's press was refused (tehas-app/tehas-interface#149) the
+/// shell's bar is industry's file byte for byte, at the commit sync.toml names.
+/// B4 and B6 prove the move on that.
 #[test]
 fn the_shells_bar_without_the_hand_in_is_industrys() {
     let here = "crates/pages/assets/shell-bar.html";
@@ -237,6 +238,21 @@ fn the_shells_bar_without_the_hand_in_is_industrys() {
     assert_eq!(text.matches(person).count(), 1);
     let line = "{% if sh.framed %}\n<p class=\"shell-said\" role=\"alert\" hidden></p>{% endif %}";
     assert_eq!(text.matches(line).count(), 1);
+    let of = |what: &str| format!("{{% if let Some(a) = &e.annex %}}{what}{{% endif %}}");
+    let named = "<small class=\"shell-nav-of\">from {{ a }}</small>";
+    let annex = [
+        of(" from {{ a }}") + "\"></tehas-plugin-view>" + &of(&format!("{named}</span>")),
+        "{{ e.label }}".to_owned() + &of(&format!(" {named}")) + "</a>",
+    ];
+    let without = ["\"></tehas-plugin-view>", "{{ e.label }}</a>"];
+    for annex in &annex {
+        assert_eq!(text.matches(annex).count(), 1, "{annex}");
+    }
+    let framed = "{% if let Some(a) = &e.annex %}<span class=\"shell-nav-framed\">{% endif %}";
+    assert_eq!(text.matches(framed).count(), 1);
+    let text = text.replacen(framed, "", 1);
+    let text = text.replacen(&annex[0], without[0], 1);
+    let text = text.replacen(&annex[1], without[1], 1);
     let text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
     let sha = sha256(&text.replacen(line, "", 1));
     let sync = toml("sync.toml");

@@ -17,8 +17,7 @@ const RELAYS_REFUSAL: (&str, &str) = ("x-industry-relay", "refused");
 /// The 409 for a press that names another person than `login`, who is signed
 /// in now, and `None` for everything else: a read, a press that names nobody,
 /// and one with no session, which the gate answers. The sign-in's own routes
-/// are no presses, and under `/annex/` the person is in the annex's session and
-/// not in a cookie. The header is no proof and gives nobody a right: it is read
+/// are no presses. The header is no proof and gives nobody a right: it is read
 /// here alone, only to refuse, and goes no further than this program
 /// ([`tehas_interface_inside::PublicRequest::is_stripped`]).
 pub(crate) fn refused(
@@ -26,10 +25,7 @@ pub(crate) fn refused(
     login: impl FnOnce() -> Option<String>,
 ) -> Option<Response> {
     let path = request.uri().path();
-    if matches!(*request.method(), Method::GET | Method::HEAD)
-        || path.starts_with("/auth/")
-        || path.starts_with("/annex/")
-    {
+    if matches!(*request.method(), Method::GET | Method::HEAD) || path.starts_with("/auth/") {
         return None;
     }
     let named = request.headers().get(LOGIN_HEADER)?;

@@ -54,10 +54,13 @@ pub struct Endpoint {
     pub models: Vec<String>,
 }
 
-/// Where Obeya is, `[annex.obeya] url`, and the factories it is on for.
+/// The page an annex has for people, and the factories it is linked for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ObeyaLinks {
-    pub origin: String,
+pub struct AnnexPage {
+    /// The annex's name, as its `[annex.<name>]` entry registers it.
+    pub name: String,
+    /// The whole address, in which `{factory}` stands for a factory's name.
+    pub url: String,
     pub factories: BTreeSet<String>,
 }
 

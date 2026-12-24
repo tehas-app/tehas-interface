@@ -7,8 +7,9 @@
 //! the gate, over the route table of the pages crate ([`web`]); what the
 //! table holds and its unit has not landed yet is still the 501. A file
 //! the site serves answers already, from U1a's arms in the server crate
-//! (N4, #53); the public routes industry keeps on the people's sites are
-//! carried to endpoint 32 and back as they stand (N8, the design's 2.5).
+//! (N4, #53); what is under `/host/` of a factory's own site is carried to
+//! endpoint 32 and back as it stands, and the calls that programs make with
+//! a key of their own are refused (N8, the design's 2.5).
 //! The sessions and the gate are the program's since N6a (the design's
 //! 3.1 and 3.2): the sign-in family under `/auth` answers on each site,
 //! the gate of the crate answers what is not open to all before it reaches
@@ -32,22 +33,18 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::http::StatusCode;
-use axum::http::header::{ALLOW, CONTENT_TYPE, HOST, HeaderName};
+use axum::http::header::{
+    ALLOW, CACHE_CONTROL, CONTENT_TYPE, HOST, HeaderName, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
-use bytes::Bytes;
-use http_body_util::BodyExt;
-use hyper::body::Frame;
 use tower_service::Service;
 
 use tehas_interface_auth::Session;
-use tehas_interface_inside::{
-    BoxError, CallBody, Inside, PublicRequest, PublicResponse, is_signed_out,
-};
+use tehas_interface_inside::{Inside, PublicRequest, PublicResponse};
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
-use tehas_interface_routes::Part;
 use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
 use tehas_interface_auth::Person;
@@ -67,9 +64,8 @@ pub struct State {
     /// Set when `hello` answered at the start, and every time the internal
     /// API is reached after it (N2a brings the calls that say so).
     hello_answered: AtomicBool,
-    /// The door to the internal API: the public routes industry keeps on
-    /// the people's sites are carried through it to endpoint 32 (N8, the
-    /// design's 2.5). The path is the compiled one, or the fake's in the
+    /// The door to the internal API: what is under `/host/` of a factory's
+    /// site is carried through it to endpoint 32 (N8, the design's 2.5). The path is the compiled one, or the fake's in the
     /// tests; the client dials it when a public call comes, and nothing
     /// else.
     pub(crate) inside: Arc<Inside>,
@@ -104,8 +100,8 @@ pub struct State {
     pub(crate) copies: PathBuf,
     /// What the view-list keeper holds (N5): the plugin views the bar
     /// frames are read through it, so a fault of one is said once and
-    /// not every round. The list poll itself waits on the door's
-    /// endpoints (`Registry::door`, the design's 2.4 with N2b).
+    /// not every round. The annexes' own lists are industry's to ask for
+    /// ([`crate::views::Read::menu`]).
     pub(crate) views: tehas_interface_views::view_lists::Kept,
     /// What the log last said of the read of the annexes.
     pub(crate) annexes_said: crate::views::Said,
@@ -246,7 +242,11 @@ pub fn router(state: Arc<State>) -> Router {
                     } else if state.healthy() {
                         (
                             StatusCode::OK,
-                            [(CONTENT_TYPE, "text/plain; charset=utf-8")],
+                            [
+                                (CONTENT_TYPE, "text/plain; charset=utf-8"),
+                                (CACHE_CONTROL, "no-cache"),
+                                (X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                            ],
                             "ok",
                         )
                             .into_response()
@@ -294,9 +294,9 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 }
 
 /// One request of a people's site. Its `Host` names the site, or nobody's;
-/// a public route of industry is carried to endpoint 32; a file the site
-/// serves answers from U1a's arms; and the rest of the site's paths wait
-/// for its pages.
+/// what is under `/host/` of a factory's site is carried to endpoint 32; a
+/// file the site serves answers from U1a's arms; and the rest of the site's
+/// paths wait for its pages.
 async fn answer_of(state: &Arc<State>, request: Request) -> Response {
     let host = host_of(&request);
     match sites::pick(&state.origins, &host) {
@@ -322,14 +322,14 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             if matches!(site, Site::Factory { .. }) {
                 let bridge = request.method() == Method::GET && under_host(request.uri().path());
                 return if bridge {
-                    through(state, &host, None, request).await
+                    through(state, &host, request).await
                 } else {
                     web::not_found_of(request.uri().path())
                 };
             }
             // An annex's own view site is the views' (N5, #2528): it
             // reads no session and sets no cookie, so it is answered before
-            // the person a press names, industry's public routes, the gate,
+            // the person a press names, the refusal of programs, the gate,
             // the sign-in and every table. The files come from the
             // copy in the folder of the copies through the program's
             // `Vouched`, at the tag endpoint 30 pins now; every other
@@ -337,6 +337,11 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             // path that is not plain, which is refused above.
             if let Site::AnnexView { annex } = site {
                 return crate::views::answer_site(state, annex, request).await;
+            }
+            // A call that a program makes with a key of its own is not for
+            // this address, whoever sends it and whatever it names.
+            if programs_call(request.uri().path()) {
+                return not_for_programs();
             }
             // A press that names another person than the one signed in now
             // does nothing, whatever route it is for ([`named`]).
@@ -347,23 +352,6 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             };
             if let Some(answer) = named::refused(&request, login) {
                 return answer;
-            }
-            // Industry keeps its public routes on the people's sites, and
-            // the program owns the listener: the senders' messages, what
-            // is under `/host/` and what is under an annex's own name go to
-            // endpoint 32 as they stand (the design's 2.5).
-            if public_route(site, &request) {
-                // Who is riding on this call, if anyone: a public call is
-                // the person's like any other, and if industry answers it
-                // `signed-out` the login ends everywhere (the design's
-                // 2.6). Read before the body is taken apart, as the
-                // cookie rides in the headers.
-                let riding = state.seats.as_ref().and_then(|seats| {
-                    seats
-                        .session(&auth_site(site), request.headers())
-                        .map(|session| session.person)
-                });
-                return through(state, &host, riding, request).await;
             }
             match held_file(site, &request) {
                 // The files the pages load, from U1a's arms in the server
@@ -395,7 +383,7 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
     }
 }
 
-/// What the sessions answer of a path that is no public route and no
+/// What the sessions answer of a path that is no call of a program and no
 /// file of the site: the sign-in's own routes under `/auth`, as the
 /// crate mounts them for this site, and the gate before everything else
 /// that is not open to all (the design's 3.2, and the crate's rule that
@@ -441,6 +429,7 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
                 .gate(&here, request.uri().path(), request.headers())
                 .unwrap_or_else(quiet_line),
             May::NotReader => reader::not_a_reader(),
+            May::Nothing => web::not_found_of(request.uri().path()),
             May::Unsure => reader::unsure(),
         };
     }
@@ -578,44 +567,36 @@ enum Hand {
     Ticket,
 }
 
-/// Whether this request asks one of the public routes industry keeps on
-/// the people's sites: the senders' two routes — `POST` to
-/// `/api/<factory>/messages` and the `GET` of a sender's own answer at
-/// `/api/<factory>/messages/<id>` — and everything under `/host/` or
-/// under `/annex/<name>/` on the landing site, the one industry answers
-/// it on (the design's 2.5, industry's `docs/contract.md`). The prefixes
-/// alone carry no route: what is under them is passed, and what is not
-/// stands with the site's pages. A factory's own site and an annex's view
-/// site are answered before this is asked.
-fn public_route(site: &Site, request: &Request) -> bool {
-    let path = request.uri().path();
-    if under_host(path) || (*site == Site::Landing && under_annex(path)) {
-        return true;
-    }
-    let parts: Vec<&str> = path
-        .strip_prefix('/')
-        .unwrap_or_default()
-        .split('/')
-        .collect();
-    match (request.method(), parts.as_slice()) {
-        (&Method::POST, ["api", factory, "messages"]) => !factory.is_empty(),
-        (&Method::GET, ["api", factory, "messages", id]) => !factory.is_empty() && !id.is_empty(),
+/// Whether `path` is one that a program asks with a key of its own: what is
+/// under `/annex/`, and the senders' `/api/<factory>/messages` and what is
+/// under it. It is known in any case of letters, with empty parts anywhere,
+/// and for any method, since the key has come with it either way.
+fn programs_call(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let is = |part: &str, word: &str| part.eq_ignore_ascii_case(word);
+    match parts.as_slice() {
+        [first, ..] if is(first, "annex") => true,
+        [api, _, messages, ..] => is(api, "api") && is(messages, "messages"),
         _ => false,
     }
+}
+
+/// The answer to a [`programs_call`]: 404, as nothing is here, with a sentence
+/// for whoever has set up such a program by hand. It is the same for every name,
+/// factory and key, industry is not asked, and the body stays unread.
+fn not_for_programs() -> Response {
+    problem(
+        StatusCode::NOT_FOUND,
+        "not-for-programs",
+        "Annexes and senders are not answered here. \
+         The proxy in front has to send their calls to industry itself. Nothing was done.",
+    )
 }
 
 /// Whether `path` is one under `/host/`.
 fn under_host(path: &str) -> bool {
     path.strip_prefix("/host/")
         .is_some_and(|rest| !rest.is_empty())
-}
-
-/// Whether `path` is one under `/annex/<name>/`, for any name of an annex's
-/// shape. Which annexes there are, and whose key a call brings, industry says.
-fn under_annex(path: &str) -> bool {
-    path.strip_prefix("/annex/")
-        .and_then(|rest| rest.split_once('/'))
-        .is_some_and(|(name, rest)| Part::parse(name).is_ok() && !rest.is_empty())
 }
 
 /// Whether this path is a plain one: no hidden slash, dot or percent,
@@ -634,28 +615,16 @@ fn plain_path(path: &str) -> bool {
             .any(|segment| segment == "." || segment == "..")
 }
 
-/// One public request, to endpoint 32 and back: the `Host`, the method,
-/// the path with its query, the headers and the body go as they came, and
-/// of the headers only the four the program owns are stripped — that is
-/// the client's rule, with the framing ones (the design's 2.3). The
-/// headers travel as their bytes: a header value is bytes on the wire,
-/// the senders are webs third to this programme whose words it does not
-/// read, and a value that is no UTF-8 goes on whole — like the answer's
-/// unreadable values do on the way back (the design's 2.5). An industry
-/// that cannot answer — no socket, silence, a 5xx — is the one quiet
-/// line (the design's 2.6). The client answers two of the three itself,
-/// the 5xx and the dead socket; it holds no clock, so a silent industry
-/// hangs this call until the door's 15 s rule holds it with N3a — the
-/// waiting is the door's to bring, and the tests beside endpoint 32 pin
-/// the two the client answers. The one answer told apart from the rest
-/// is the `signed-out` 401 (the design's 2.6): where a person was
-/// riding, the call was theirs, and the problem of that type ends their
-/// login everywhere at once, as industry's `end_login` does today. The
-/// answer itself goes on as industry wrote it: the family is byte for
-/// byte, and the ending is added beside it, not instead of it. Where no
-/// session rode, nothing ends.
-async fn through(state: &State, host: &str, riding: Option<Person>, request: Request) -> Response {
-    let (parts, body) = request.into_parts();
+/// One `GET` under `/host/`, to endpoint 32 and back: the `Host`, the path
+/// with its query and the headers go as they came, and of the headers only
+/// those the program owns are stripped — that is the client's rule, with the
+/// framing ones (the design's 2.3). The headers travel as their bytes, and a
+/// value that is no UTF-8 goes on whole. A `GET` has no body that says
+/// anything, so none goes on. It is for nobody: no session is looked for. An
+/// industry that cannot answer, by no socket or a 5xx, is the one quiet line
+/// (the design's 2.6).
+async fn through(state: &State, host: &str, request: Request) -> Response {
+    let (parts, _) = request.into_parts();
     let path = match parts.uri.query() {
         Some(query) => format!("{}?{}", parts.uri.path(), query),
         None => parts.uri.path().to_owned(),
@@ -664,135 +633,13 @@ async fn through(state: &State, host: &str, riding: Option<Person>, request: Req
     for (name, value) in &parts.headers {
         headers.push((name.as_str().to_owned(), value.as_bytes().to_vec()));
     }
-    let call = PublicRequest {
-        method: parts.method,
-        host: host.to_owned(),
-        path,
-        headers,
-        body: CallBody::new(body.map_err(box_it as fn(axum::Error) -> BoxError)),
-    };
+    let call = PublicRequest::new(parts.method, host, path).headers(headers);
     match state.inside.public(call).await {
-        Ok(answer) => match (&state.seats, riding) {
-            // A 401 for a riding person is the one answer that speaks
-            // of the session itself: its type is read, and the whole of
-            // it rides on to the page as it came.
-            (Some(seats), Some(person)) if answer.status == StatusCode::UNAUTHORIZED => {
-                ended_or_carried(seats, &person, answer).await
-            }
-            _ => carried(answer),
-        },
-        // The quiet, whatever its shape: the client answers the 5xx and
-        // the dead socket itself, and it holds no clock. No `signed-out`
-        // error reaches here to end a session: the family's 4xx, that
-        // 401 among them, arrive as answers (the client's rule), and
-        // the ending reads them there, where the answer can ride on as
-        // it came (the design's 2.6).
-        // The words this program passes
-        // here are the ones hyper already accepted, so a refusal to
-        // assemble is made impossible by the accepted forms; what is
-        // left besides industry's silence is a caller whose body broke
-        // off mid-upload — and its socket is gone with it, so the line
-        // is read by nobody but the record. The attribution of the
-        // quiet gets its own words with N3's error line (pile).
+        Ok(answer) => carried(answer),
+        // The words this program passes here are the ones hyper already
+        // accepted, so what is left is industry's silence.
         Err(_) => quiet_line(),
     }
-}
-
-/// How far of a 401's body is read to find its type: a problem is one
-/// small document (the design's 2.6), and the crate's own body cap is
-/// the same shape's measure. A 401 whose head is no problem within the
-/// cap is no `signed-out`: it carries back as it came.
-const PROBLEM_HEAD: usize = 64 << 10;
-
-/// The 401 of a person's call, told apart from a route's own 401: the
-/// problem of the type `signed-out` ends the riding login's sessions up to
-/// the riding person's sign-in (the design's 2.6), and the answer says so
-/// in its own words alone, so a word that says nothing of the credential
-/// ends nothing. The whole of the answer carries back as industry wrote it:
-/// the head the program read is chained before the rest of the body, and
-/// what the person reads is the bytes that came.
-async fn ended_or_carried(
-    seats: &Arc<dyn Seats>,
-    person: &Person,
-    answer: PublicResponse,
-) -> Response {
-    let PublicResponse {
-        status,
-        headers,
-        mut body,
-    } = answer;
-    let content_type = headers
-        .iter()
-        .find(|(name, _)| name == CONTENT_TYPE.as_str())
-        .map(|(_, value)| value.clone());
-    // Bytes that are no whole document yet say nothing: the read goes on.
-    let ends = |head: &[u8]| is_signed_out(status, content_type.as_ref(), head);
-    let mut head: Vec<u8> = Vec::new();
-    while !ends(&head) && head.len() < PROBLEM_HEAD {
-        match body.next_chunk().await {
-            Ok(Some(chunk)) => head.extend_from_slice(&chunk),
-            // The body ended, or it died on the way: what was read says
-            // what it says, and the rest of the reading is the person's,
-            // as it is for every answer that breaks off.
-            Ok(None) | Err(_) => break,
-        }
-    }
-    if ends(&head) {
-        seats.end_login(person);
-    }
-    let mut builder = Response::builder().status(status);
-    for (name, value) in headers {
-        let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
-            return quiet_line();
-        };
-        builder = builder.header(name, value);
-    }
-    builder
-        .body(Body::new(Chained {
-            head: Bytes::from(head),
-            handed: false,
-            rest: body,
-        }))
-        .unwrap_or_else(|_| quiet_line())
-}
-
-/// The head of a 401 the program read for its type, handed on before the
-/// rest of the answer's body: what the person reads are the bytes that
-/// came, whether or not the program read the first of them (the design's
-/// 2.5). A read of the head that reached no document within the cap ends
-/// the read and not the answer: what was seen rides, and the person's
-/// poll sees what the stream then says.
-struct Chained {
-    head: Bytes,
-    /// Whether the head has been handed on: once whole, never again.
-    handed: bool,
-    rest: tehas_interface_inside::PublicBody,
-}
-
-impl hyper::body::Body for Chained {
-    type Data = Bytes;
-    type Error = tehas_interface_inside::Error;
-
-    fn poll_frame(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
-        let this = self.get_mut();
-        if !this.handed {
-            this.handed = true;
-            if !this.head.is_empty() {
-                return std::task::Poll::Ready(Some(Ok(Frame::data(std::mem::take(
-                    &mut this.head,
-                )))));
-            }
-        }
-        std::pin::Pin::new(&mut this.rest).poll_frame(cx)
-    }
-}
-
-/// The body's error, boxed for the client's transport.
-fn box_it(e: axum::Error) -> BoxError {
-    Box::new(e)
 }
 
 /// The answer of endpoint 32, carried back to the person as it stands:
@@ -811,8 +658,7 @@ fn carried(answer: PublicResponse) -> Response {
     // The body of the answer is a body of the transport (the inside
     // crate forwards its frames as they are polled): the pass-through
     // buffers nothing on the people's side and holds no future of the
-    // call across its polls (the design's 2.2) — a sender's whole
-    // attachment may ride it while the program keeps no line of it.
+    // call across its polls (the design's 2.2).
     builder
         .body(Body::new(answer.body))
         .unwrap_or_else(|_| quiet_line())
@@ -841,7 +687,11 @@ fn problem(status: StatusCode, kind: &str, title: &str) -> Response {
     });
     (
         status,
-        [(CONTENT_TYPE, "application/problem+json")],
+        [
+            (CONTENT_TYPE, "application/problem+json"),
+            (CACHE_CONTROL, "no-cache"),
+            (X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
         body.to_string(),
     )
         .into_response()

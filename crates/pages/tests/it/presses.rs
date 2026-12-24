@@ -23,6 +23,7 @@ fn bar(login: Option<&str>) -> Shell {
         label: "Room".to_owned(),
         href: String::new(),
         current: false,
+        annex: None,
         view: Some(frame()),
     };
     Shell::bar(login, vec![framed])

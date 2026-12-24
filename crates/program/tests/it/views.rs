@@ -10,6 +10,7 @@
 //! same inputs: the program composes no view answer of its own (rule 1,
 //! AGENTS.md).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -1209,8 +1210,8 @@ async fn the_view_site_reads_no_session_and_sets_no_cookie() {
     seated.stop().await;
 }
 
-/// The addresses that the program passes on to industry on other sites are no
-/// more on a view site than any other: each has the views' own 404, whatever
+/// The addresses of industry's public routes are no more on a view site than
+/// any other: each has the views' own 404, whatever
 /// the method and whoever asks, and industry hears of none.
 #[tokio::test]
 async fn the_view_site_passes_nothing_on_to_industry() {
@@ -1254,8 +1255,8 @@ async fn the_view_site_passes_nothing_on_to_industry() {
     let passed = seated.fake.requests();
     let passed = passed.iter().filter(|c| c.path.starts_with("/v1/public"));
     assert_eq!(passed.count(), 0);
-    // The other sites of the same program still pass them on.
-    let got = seated.get(LANDING, "/host/bridge.json", &[]).await;
+    // The factory's own site of the same program passes its bridge on.
+    let got = seated.get("acme.example", "/host/bridge.json", &[]).await;
     assert_eq!(
         (got.status, got.text().as_str()),
         (200, r#"{"from":"industry"}"#)
@@ -1308,18 +1309,20 @@ async fn the_signed_in_bar_frames_the_vouched_views() {
     // tell the frames apart.
     assert!(
         body.contains(&format!(
-            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{main_src}\" \
+            "<span class=\"shell-nav-framed\"><tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{main_src}\" \
              data-annex=\"{}\" view=\"main\" theme=\"beesknees26\" locale=\"en\" \
-             aria-label=\"Room · main\">",
+             aria-label=\"Room · main from green\"></tehas-plugin-view>\
+             <small class=\"shell-nav-of\">from green</small></span>",
             main.annex
         )),
         "the bar does not name the main view by its id: {body}"
     );
     assert!(
         body.contains(&format!(
-            "<tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{second_src}\" \
+            "<span class=\"shell-nav-framed\"><tehas-plugin-view class=\"shell-nav-view\" name=\"room\" src=\"{second_src}\" \
              data-annex=\"{}\" view=\"second\" theme=\"beesknees26\" locale=\"en\" \
-             aria-label=\"Room · second\">",
+             aria-label=\"Room · second from green\"></tehas-plugin-view>\
+             <small class=\"shell-nav-of\">from green</small></span>",
             second.annex
         )),
         "the bar does not name the second view by its id: {body}"
@@ -1353,6 +1356,113 @@ async fn the_signed_in_bar_frames_the_vouched_views() {
         room.text().contains("tehas-plugin-view"),
         "the room's bar frames it as the landing's does"
     );
+    seated.stop().await;
+}
+
+/// What an annex's own list puts in the menu is drawn as text and as a link of the
+/// landing site, on a page of each site; an answer without the field draws the
+/// same page as an empty one.
+#[tokio::test]
+async fn the_menu_has_the_views_of_the_annexes_own_lists() {
+    let d = TestDir::new("n5-view-menu");
+    let page = async |menu: Option<Value>| {
+        let mut annexes = fixture("annexes.json");
+        if let Some(menu) = menu {
+            annexes["annexes"][0]["menu"] = menu;
+        }
+        let seated = Seated::with(d.path(), &["acme"], Answer::json(&annexes)).await;
+        let cookie = seated.sign_in("good").await;
+        let got = seated.get(LANDING, "/room", &[("cookie", &cookie)]).await;
+        seated.stop().await;
+        assert_eq!(got.status, 200, "{}", got.text());
+        let menu = got.text();
+        let menu = menu.lines().filter(|l| l.contains("shell-nav-btn"));
+        menu.map(|l| l.trim().to_owned()).collect::<Vec<_>>()
+    };
+    let with = page(Some(json!([
+        {"id": "a", "title": "Memos & <b>more</b>", "order": 1, "path": "/memo/{factory}?a=\"b"},
+        {"id": "b", "title": "Off", "order": 2, "path": "//elsewhere.example"},
+    ])))
+    .await;
+    let link = "<a class=\"shell-nav-btn\" href=\"/memo/acme?a=&quot;b\">\
+                Memos &amp; &lt;b&gt;more&lt;/b&gt; \
+                <small class=\"shell-nav-of\">from green</small></a>";
+    assert_eq!(with[1], link);
+    let without = page(None).await;
+    assert_eq!((&with[..1], &with[2..]), without.split_at(1));
+    assert_eq!(page(Some(json!([]))).await, without);
+}
+
+/// The landing page links the page an annex has for people beside each factory the
+/// annex is on for and the person may read. An annex that says it has none has no
+/// link, and neither has one whose address leads elsewhere.
+#[tokio::test]
+async fn the_landing_page_links_an_annex_s_page_for_who_may_read_the_factory() {
+    let d = TestDir::new("landing-annex-page");
+    let of = |annexes: &[(&str, Option<&str>)]| {
+        let annex = |(name, page): &(&str, Option<&str>)| {
+            let mut one = fixture("annexes.json")["annexes"][0].take();
+            one["name"] = json!(name);
+            one["origin"] = json!(format!("http://{name}.example"));
+            one["factories"] = json!(["acme-web", "acme-api"]);
+            if let Some(page) = page {
+                one["page"] = json!(page);
+            }
+            one
+        };
+        Answer::json(&json!({"annexes": annexes.iter().map(annex).collect::<Vec<_>>()}))
+    };
+    let page = Some("/f/{factory}/");
+    let link = |label: &str, factory: &str| {
+        let to = format!("http://{}.example/f/{factory}/", label.to_lowercase());
+        format!("<a href=\"{to}\" target=\"_blank\" rel=\"noopener\">{label} ↗</a>")
+    };
+    let seated = Seated::with(d.path(), &["acme-web", "acme-api"], of(&[])).await;
+    let cookie = seated.sign_in("good").await;
+    let links = async || {
+        let got = seated.get(LANDING, "/", &[("cookie", &cookie)]).await;
+        assert_eq!(got.status, 200, "{}", got.text());
+        let all = got.text();
+        let all = all.split("<a ").skip(1).filter_map(|a| {
+            let whole = format!("<a {}</a>", a.split_once("</a>")?.0);
+            (whole.contains("↗") && whole.contains(".example/")).then_some(whole)
+        });
+        let annexes = all.filter(|a| !a.contains("dashboard"));
+        annexes.collect::<Vec<_>>()
+    };
+    assert_eq!(links().await, [""; 0]);
+    let says = |annexes: &[(&str, Option<&str>)]| {
+        seated.fake.record("GET", "/v1/annexes", of(annexes));
+    };
+    says(&[("memo", page), ("green", None), ("plans", page)]);
+    let both = |f: &str| [link("Memo", f), link("Plans", f)];
+    let shown: BTreeSet<_> = links().await.into_iter().collect();
+    let should: BTreeSet<_> = [both("acme-web"), both("acme-api")]
+        .concat()
+        .into_iter()
+        .collect();
+    assert_eq!(shown, should);
+
+    for word in ["no", "unsure"] {
+        let answer = Answer::json(&json!({ "reads": word }));
+        seated
+            .fake
+            .record("GET", "/v1/people/reads/acme-api", answer);
+        assert_eq!(links().await, both("acme-web"), "{word}");
+    }
+
+    for elsewhere in ["//x.example/", "x", "@x.example/", "/\\x", "/a\u{202e}b"] {
+        says(&[("memo", Some(elsewhere)), ("plans", page)]);
+        assert_eq!(links().await, [link("Plans", "acme-web")], "{elsewhere:?}");
+    }
+    // An address that is none of the web's.
+    let mut script = fixture("annexes.json");
+    script["annexes"][0]["origin"] = json!("javascript://memo.example");
+    script["annexes"][0]["factories"] = json!(["acme-web"]);
+    script["annexes"][0]["page"] = json!(page);
+    let script = Answer::json(&script);
+    seated.fake.record("GET", "/v1/annexes", script);
+    assert_eq!(links().await, [""; 0]);
     seated.stop().await;
 }
 

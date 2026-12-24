@@ -14,9 +14,7 @@
 //! can forget it: ten seconds, a hundred for the exchange (26), and a hundred
 //! and fifty for a press (18, 20 to 24). A stream
 //! (4, 13 and 15) has it until its answer begins; the waiting on an open one is
-//! the caller's. The public family (32) has none: its bodies are the sender's
-//! and industry's, of any length, and the program holds the request to the caps
-//! and the arrival time of the design's 2.2.
+//! the caller's. The public family (32) has none.
 
 #![cfg(feature = "unstable-routes")]
 
@@ -43,13 +41,10 @@ pub type BoxError = Box<dyn StdError + Send + Sync + 'static>;
 
 /// The body a call leaves with: boxed bytes behind a box of `Send`
 /// alone, so one client speaks for every body shape — the empty word of
-/// a typed `GET` and the streamed attachments of a public call (the
-/// design's 2.2: bodies are streamed, not buffered). A box of `Send`
+/// a typed `GET` and the stream that [`live`] reads. A box of `Send`
 /// and `Sync` — `http_body_util`'s `BoxBody` — would demand that every
-/// caller's body be shareable between threads; the program's own is not:
-/// `axum`'s body boxes its inner only behind `Send`, and the pass-through
-/// of N8 carries such a body to the client untouched, which needs no
-/// more than this.
+/// caller's body be shareable between threads, and nothing here needs
+/// that.
 pub struct CallBody {
     body: Pin<Box<dyn hyper::body::Body<Data = Bytes, Error = BoxError> + Send + 'static>>,
 }
@@ -90,7 +85,7 @@ pub use crate::call::{Call, PersonHandle};
 pub use crate::calls::{CALLS, Endpoint};
 pub use crate::client::{Inside, READ_FAILED, Start, UsageRead};
 pub use crate::connect::UiConnector;
-pub use crate::error::{Error, is_signed_out};
+pub use crate::error::Error;
 pub use crate::live::{Event, Events, Live};
 pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};

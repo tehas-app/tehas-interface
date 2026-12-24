@@ -57,7 +57,8 @@ repository.
    per ticket; the ticket's "Done when" is its acceptance.
 7. **Nothing merges on its own.** Open a pull request and stop. Merges
    are the lead's; tags need the programme manager's go. Gate files (`AGENTS.md`,
-   `.github/workflows/*`, `.pi/`) are the lead's, approved by the owner.
+   `.github/workflows/*`, `.pi/`, `api/public-names.txt`) are the lead's, approved
+   by the owner.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 
 ## The changelog

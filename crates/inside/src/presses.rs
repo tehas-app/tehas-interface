@@ -92,7 +92,7 @@ pub enum PressError {
     /// Industry did not take the press: a 4xx, or a 503 that says why.
     Refused(PressAnswer),
     /// Industry did not take the press, since the provider no longer takes the
-    /// person's credential ([`is_signed_out`](crate::is_signed_out)).
+    /// person's credential (`is_signed_out`).
     SignedOut(PressAnswer),
     /// The press was sent, and whether it was done is not known: the answer was
     /// lost or late, does not read or is too long, or it is any other 5xx. That one is in

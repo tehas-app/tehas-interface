@@ -169,6 +169,24 @@ impl Seated {
         self.ask(host, "GET", path, with).await
     }
 
+    /// A press of the person whose cookie it is, and `answer` from industry.
+    async fn press_milestones(&self, cookie: &str, answer: Answer) -> Got {
+        const CALL: &str = "/v1/f/acme/milestones";
+        self.fake.record("POST", CALL, answer);
+        let before = self.fake.arrived("POST", CALL);
+        let to = ("industry.example", "POST", "/factory/acme/milestones");
+        let with = [
+            ("cookie", cookie),
+            ("origin", "http://industry.example"),
+            ("content-type", "application/json"),
+        ];
+        let body = r#"{"version":"0.11.0","action":"release"}"#;
+        let got = ask_with(self.port, to, &with, body).await;
+        let arrived = self.fake.arrived("POST", CALL);
+        assert_eq!(arrived, before + 1, "{}", got.body);
+        got
+    }
+
     /// Ask it to stop, and hold it to the answer: a clean end.
     pub async fn stop(mut self) {
         let _ = self.stop.take().expect("already stopped").send(());
@@ -628,10 +646,9 @@ async fn hand_off(seated: &Seated, landing: &str) -> String {
 /// design's 2.6): after the person's call that got it the landing cookie
 /// is nobody, the second site's cookie is dead too, and the other
 /// person's sessions ride on, untouched, because it was that login and
-/// no other that the provider let go. The answer itself is not edited:
-/// the family is byte for byte, and the ending is added beside it. Where
-/// no session rode, nothing ended: the 401 that came for a stranger
-/// passed as it came and took nothing from anyone signed in.
+/// no other that the provider let go. What is passed on for nobody ends
+/// nothing: the 401 under `/host/` goes on as it came, whatever cookie the
+/// call has.
 #[tokio::test]
 async fn a_signed_out_answer_ends_every_session_of_that_login() {
     let seated = Seated::start().await;
@@ -647,51 +664,21 @@ async fn a_signed_out_answer_ends_every_session_of_that_login() {
             "the provider no longer takes this credential",
         ),
     );
-    // A call with no one riding: the family is byte for byte, the 401
-    // of the route passes as industry wrote it, and it ends nothing.
-    // Both people's sessions are the proof it stood.
-    let got = seated
-        .get("acme-host.example", "/host/quiet.json", &[])
-        .await;
-    assert_eq!(got.status, 401, "the route's own 401: {}", got.body);
-    assert!(
-        got.body.contains("signed-out"),
-        "the words are industry's: {}",
-        got.body
-    );
-    let got = seated
-        .get("industry.example", "/", &[("cookie", &one)])
-        .await;
-    assert_eq!(
-        got.status, 200,
-        "the first person's session still rides: {}",
-        got.body
-    );
-    let got = seated
-        .get("industry.example", "/", &[("cookie", &two)])
-        .await;
-    assert_eq!(
-        got.status, 200,
-        "the second person's sessions stand too: {}",
-        got.body
-    );
-    // A factory's own site reads no session, whatever cookie comes: the
-    // same answer there ends nothing.
-    let got = seated
-        .get("acme.example", "/host/quiet.json", &[("cookie", &one)])
-        .await;
-    assert_eq!(got.status, 401, "the route's own 401: {}", got.body);
-    let got = seated
-        .get("industry.example", "/", &[("cookie", &one)])
-        .await;
-    assert!(got.body.contains("person-1"), "nobody rode there");
-    // The person's own call: they rode on it, the provider let go, and
-    // the answer still carries back as industry wrote it.
-    let got = seated
-        .get("acme-host.example", "/host/quiet.json", &[("cookie", &one)])
-        .await;
-    assert_eq!(got.status, 401, "the answer is not edited: {}", got.body);
-    assert!(got.body.contains("signed-out"), "{}", got.body);
+    for with in [&[][..], &[("cookie", one.as_str())][..]] {
+        let got = seated.get("acme.example", "/host/quiet.json", with).await;
+        assert_eq!(got.status, 401, "the route's own 401: {}", got.body);
+        assert!(got.body.contains("signed-out"), "{}", got.body);
+    }
+    for (cookie, login) in [(&one, "person-1"), (&two, "person-2")] {
+        let got = seated
+            .get("industry.example", "/", &[("cookie", cookie)])
+            .await;
+        assert!(got.body.contains(login), "{login} is still signed in");
+    }
+    // The person's own call: the provider let go.
+    let gone = Answer::problem(401, "signed-out", "Sign in again.");
+    let got = seated.press_milestones(&one, gone).await;
+    assert_eq!(got.status, 401, "{}", got.body);
     // Every session of that login is gone, on every site: the landing
     // cookie meets the sign-in page again, and the second site's cookie
     // is dead too.
@@ -797,21 +784,19 @@ async fn a_path_that_is_not_plain_is_refused_before_anything() {
     );
     // The plain shape the disguises mimic still rides on: the refusal
     // holds disguises, not routes.
-    let got = seated
-        .get("acme-host.example", "/host/plain.json", &[])
-        .await;
+    let got = seated.get("acme.example", "/host/plain.json", &[]).await;
     assert_eq!(got.status, 200, "the plain call still passes: {}", got.body);
     seated.stop().await;
 }
 
-/// The family's answers end a login by the client's one rule: a riding 401
-/// that is a problem of the kind `signed-out`, in industry's spelling. What
-/// only comes near it rides back as industry wrote it and ends nothing.
+/// The answer to a person's call ends their login by one rule: a 401 that is a
+/// problem of the kind `signed-out`, in industry's spelling. What only comes
+/// near it ends nothing.
 #[tokio::test]
-async fn only_the_exact_signed_out_ends_a_riding_login() {
+async fn only_the_exact_signed_out_ends_a_login() {
     let seated = Seated::start().await;
     let one = seated.sign_in("industry.example", "good").await;
-    let riding = [("cookie", one.as_str())];
+    let with = [("cookie", one.as_str())];
     let problem = "application/problem+json";
     let near = [
         (401, "text/plain", "signed-out, says nobody"),
@@ -829,25 +814,16 @@ async fn only_the_exact_signed_out_ends_a_riding_login() {
         (403, problem, r#"{"type":"urn:tehas:industry:signed-out"}"#),
         (200, "application/json", r#"{"note":"signed-out"}"#),
     ];
-    let path = "/host/quiet.json";
-    let record = |status, content_type: &str, body: &str| {
-        let answer = Answer::bytes(status, content_type, body.to_owned());
-        seated
-            .fake
-            .record("GET", "/v1/public/host/quiet.json", answer);
-    };
     for (status, content_type, body) in near {
-        record(status, content_type, body);
-        let got = seated.get("acme-host.example", path, &riding).await;
-        assert_eq!((got.status, got.body.as_str()), (status, body));
-        let got = seated.get("industry.example", "/", &riding).await;
+        let answer = Answer::bytes(status, content_type, body);
+        seated.press_milestones(&one, answer).await;
+        let got = seated.get("industry.example", "/", &with).await;
         assert!(got.body.contains("person-1"), "{body} ended the login");
     }
     let gone = r#"{"type":"urn:tehas:industry:signed-out","title":"Sign in again."}"#;
-    record(401, problem, gone);
-    let got = seated.get("acme-host.example", path, &riding).await;
-    assert_eq!((got.status, got.body.as_str()), (401, gone));
-    let got = seated.get("industry.example", "/", &riding).await;
+    let gone = Answer::bytes(401, problem, gone);
+    seated.press_milestones(&one, gone).await;
+    let got = seated.get("industry.example", "/", &with).await;
     assert!(got.body.contains("Sign in with Example Forge"));
     seated.stop().await;
 }
@@ -911,50 +887,6 @@ async fn the_sign_in_goes_by_the_whole_origin() {
     }
 }
 
-/// The peek holds its head to the cap, and what it read rides back
-/// whole before the rest of the body: a 401 longer than the cap is no
-/// `signed-out`, and the person still reads every byte of what
-/// industry wrote, the head neither swallowed nor doubled. The fake
-/// records a body as one chunk, so the answer comes whole; the seam
-/// between the read head and the streamed rest, where a live stream
-/// would be read frame by frame, is the fake's limit, the same one the
-/// family's SSE test names (the pile).
-#[tokio::test]
-async fn a_401_longer_than_the_head_cap_rides_back_whole() {
-    let seated = Seated::start().await;
-    let one = seated.sign_in("industry.example", "good").await;
-    let long: Vec<u8> = vec![b'x'; (64 << 10) + 4096];
-    seated.fake.record(
-        "GET",
-        "/v1/public/host/long-401",
-        Answer::bytes(401, "text/plain; charset=utf-8", long),
-    );
-    let got = seated
-        .get("acme-host.example", "/host/long-401", &[("cookie", &one)])
-        .await;
-    assert_eq!(got.status, 401, "the long 401 rides: {}", &got.body[..80]);
-    assert_eq!(
-        got.body.len(),
-        (64 << 10) + 4096,
-        "every byte of what the peek read rides back"
-    );
-    assert!(
-        got.body.bytes().all(|b| b == b'x'),
-        "and as the bytes that came, none doubled"
-    );
-    // And it ended nothing: the head that was read says nothing of the
-    // credential, and the person still meets the landing.
-    let got = seated
-        .get("industry.example", "/", &[("cookie", &one)])
-        .await;
-    assert_eq!(
-        got.status, 200,
-        "the person still rides their session: {}",
-        got.body
-    );
-    seated.stop().await;
-}
-
 /// The person's handle is the session's private word: the crate keeps
 /// it in its table alone (the design's 3.2), so no answer the person
 /// reads ever speaks it, in a body or in a header, and no public
@@ -990,11 +922,7 @@ async fn the_person_s_handle_never_rides_on_an_answer() {
         Answer::json(&serde_json::json!({"ok": true})),
     );
     let got = seated
-        .get(
-            "acme-host.example",
-            "/host/token.json",
-            &[("cookie", &cookie)],
-        )
+        .get("acme.example", "/host/token.json", &[("cookie", &cookie)])
         .await;
     assert_eq!(got.status, 200, "the call rides: {}", got.body);
     says_no_handle(&got);

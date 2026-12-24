@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tehas_interface_auth::NONCE;
 use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
@@ -307,12 +307,11 @@ async fn a_refusal_is_the_one_of_industry_s_own_page() {
     run.stop().await;
 }
 
-/// The three kinds of name industry may be unsure of: a factory whose
-/// repository it knows, one whose repository it does not know just now, and a
+/// The kinds of name industry may be unsure of: a factory whose repository it
+/// knows, one that its greeting names and its list has no repository for, and a
 /// name it does not know. The first two are in doubt, on every route. The last
 /// has no rule, and the page itself answers a signed-in person. For nobody
-/// signed in all three are the ordinary sign-in. A plain no is a no all the
-/// same.
+/// signed in all are the ordinary sign-in. A plain no is a no all the same.
 #[tokio::test]
 async fn only_a_name_industry_does_not_know_is_the_page_s_to_answer() {
     let (run, cookies) = signed_in().await;
@@ -352,6 +351,51 @@ async fn only_a_name_industry_does_not_know_is_the_page_s_to_answer() {
         let got = run.get(LANDING, path, person).await;
         hold_refusal(&got, 502, UNSURE);
     }
+    run.stop().await;
+}
+
+/// A factory that industry knows and has no repository for has nothing here: each
+/// route says so to whoever is signed in, in the words of a path that names
+/// nothing, and nobody meets the sign-in. As long as anything speaks for a
+/// repository, or industry does not say, it is in doubt.
+#[tokio::test]
+async fn a_factory_with_no_repository_has_nothing_here() {
+    let (run, cookies) = signed_in().await;
+    says(&run, "bare", "unsure");
+    let knows = |factories: Value, repos: Value| {
+        let known = json!({"factories": factories, "repos": repos, "endpoints": []});
+        run.fake().record("GET", "/v1/known", Answer::json(&known));
+    };
+    let two = json!({"acme": "example/acme", "beta": "example/beta"});
+    let mut asked = 0;
+    for page in followed() {
+        let Some(path) = page.of("bare") else {
+            continue;
+        };
+        asked += 1;
+        let person = Some(on(&cookies, page.host));
+        knows(json!(["acme", "bare", "beta"]), two.clone());
+        let got = run.get(page.host, &path, person).await;
+        assert_eq!(got.status, 404, "{path}: {}", got.body);
+        let data = path.starts_with("/api/") || path.ends_with(".json");
+        if data {
+            assert!(got.body.contains("There is nothing here by that name."));
+            hold_refusal_headers(&got);
+        } else {
+            assert_eq!(got.body, "Not found.\n", "{path}");
+        }
+        hold_sign_in(&run.get(page.host, &path, None).await, &path);
+
+        // It has a repository, and industry cannot tell of it.
+        knows(json!(["bare"]), json!({"bare": "example/bare"}));
+        let got = run.get(page.host, &path, person).await;
+        hold_refusal(&got, 502, UNSURE);
+        let down = Answer::bytes(500, "text/plain", "x");
+        run.fake().record("GET", "/v1/known", down);
+        let got = run.get(page.host, &path, person).await;
+        hold_refusal(&got, 502, UNSURE);
+    }
+    assert!(asked > 5, "only {asked} name a factory in the path");
     run.stop().await;
 }
 

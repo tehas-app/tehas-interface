@@ -13,6 +13,7 @@ mod plans;
 mod press;
 mod press_in_a_browser;
 mod proxy_status;
+mod public_names;
 mod reader;
 mod sessions;
 mod signed_out_since;

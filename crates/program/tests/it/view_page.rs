@@ -18,7 +18,7 @@ use super::views::{
 /// `main` opens as a page, and `second` in the dock.
 const MIXED: &[u8] = br#"{"label":"Room","views":[{"id":"main","entry":"dist/view/index.html","open":"page","order":450},{"id":"second","entry":"dist/view/second.html","open":"dock"}]}"#;
 /// The one view opens as a page.
-const PAGE_VIEW: &[u8] = br#"{"label":"Room","views":[{"id":"main","entry":"dist/view/index.html","open":"page","order":450}]}"#;
+pub(super) const PAGE_VIEW: &[u8] = br#"{"label":"Room","views":[{"id":"main","entry":"dist/view/index.html","open":"page","order":450}]}"#;
 /// The 404 of a path with a segment that ends in `.json`.
 const NO_NAME: &str = "{\"type\":\"urn:tehas:industry:not-found\",\
     \"title\":\"There is nothing here by that name.\",\"status\":404}";
@@ -49,7 +49,7 @@ fn not_found(got: &Got, why: &str) {
 }
 
 /// The bar's links to a view's page: the label, the address, and whether it
-/// is the page the person is on.
+/// is the page the person is on. Each says which annex it is of.
 fn links(html: &str) -> Vec<(String, String, bool)> {
     let bar = html
         .split_once("<nav class=\"shell-nav\"")
@@ -62,6 +62,8 @@ fn links(html: &str) -> Vec<(String, String, bool)> {
         let label = rest.split_once("</a>")?.0;
         let to_view = href.starts_with("/v/");
         to_view.then(|| {
+            let of = " <small class=\"shell-nav-of\">from green</small>";
+            let label = label.strip_suffix(of).expect("the annex's name");
             (
                 label.to_owned(),
                 href.to_owned(),

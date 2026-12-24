@@ -95,7 +95,7 @@ pub enum PeopleError {
     /// Industry refused.
     Refused(Refusal),
     /// The provider no longer takes the person's credential
-    /// ([`is_signed_out`](crate::is_signed_out)). Only a call that named a
+    /// (`is_signed_out`). Only a call that named a
     /// person ends so.
     SignedOut { endpoint: &'static str },
     /// Industry did not answer: no socket, a 5xx that says nothing to a

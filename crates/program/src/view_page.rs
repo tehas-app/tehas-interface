@@ -124,6 +124,7 @@ pub(crate) fn page_links(
                 label,
                 href: format!("{at}?factory={f}"),
                 current: !several && path == at,
+                annex: e.annex.clone(),
                 view: None,
             });
         }
