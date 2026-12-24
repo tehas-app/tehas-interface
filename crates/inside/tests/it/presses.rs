@@ -11,7 +11,7 @@ use tehas_interface_inside::{
     ACT_BODY_MAX, Call, Inside, PRESS_BODY_MAX, PersonHandle, PressAnswer, PressError,
 };
 
-use crate::caller;
+use crate::{caller, has_a_call};
 
 /// The six: the name, the path, and whether the window goes with it.
 const MILESTONE: Kind = ("18 milestone press", "/v1/f/acme/milestones", false);
@@ -193,9 +193,7 @@ async fn a_press_that_is_held_back_ends_by_itself_and_is_sent_once() {
             let inside = caller(&industry);
             // Once the fake has the press, the clock runs ahead.
             let heard = async {
-                while industry.requests().is_empty() {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                }
+                has_a_call(&industry).await;
                 tokio::time::pause();
             };
             let began = tokio::time::Instant::now();

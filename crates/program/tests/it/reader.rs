@@ -15,6 +15,7 @@ use tehas_interface_routes::{Audience, Method, Methods};
 
 use super::sessions::{Got, ask, hold_refusal, state_in};
 use super::through_industry::{CHAT, HOST, LANDING, Run, ends, handle, open_stream, signed_out};
+use super::until;
 
 const SITES: [(Site, &str); 3] = [
     (Site::Landing, LANDING),
@@ -654,9 +655,7 @@ async fn a_second_question_with_no_answer_is_doubt() {
     };
     let streams = async {
         // Both streams and the page have asked, and one answer is lost for each.
-        while heard(&run, "/v1/known") < before + 3 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        until("three asks", || heard(&run, "/v1/known") >= before + 3).await;
         run.fake().record("GET", "/v1/known", Answer::json(&known));
         says(&run, "beta", "no");
         // Ten seconds for the lost answer, and `ends` waits for eight.
@@ -687,9 +686,7 @@ async fn a_factory_s_stream_ends_with_its_session_while_industry_is_silent() {
     }
     // The stream's next question is under way.
     let before = heard(&run, asks);
-    while heard(&run, asks) == before {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    until(asks, || heard(&run, asks) != before).await;
     run.sign_out(LANDING, &cookie).await;
     let both = tokio::join!(ends(&mut one), ends(&mut whole));
     assert_eq!(both, (true, true));

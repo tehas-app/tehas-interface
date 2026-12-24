@@ -16,12 +16,12 @@ use tehas_interface_program::sessions::{Industry, default_bar, through_industry}
 use tehas_interface_program::{Error, run_with};
 use tehas_interface_server::Sessions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
 use super::sessions::{Got, ask, hold_refusal, state_in};
-use super::{free_port, hello, wait_for};
+use super::{hello, own_port, until, wait_for};
 
 const NOW: i64 = 1_800_000_000;
 pub(super) const LANDING: &str = "industry.example";
@@ -37,6 +37,7 @@ pub(super) fn handle(d: char) -> String {
 
 pub(super) struct Run {
     pub(super) port: u16,
+    _held: TcpSocket,
     clock: Arc<AtomicI64>,
     /// At the reading of the clock with this number, from now on, the longest
     /// life of a session has gone by. 0 is never.
@@ -70,7 +71,7 @@ impl Run {
 
     async fn of(factories: &[&str], milestones: &[&str], web_host: &str) -> Run {
         for _ in 0..3 {
-            let port = free_port();
+            let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello(&format!("127.0.0.1:{port}"));
             hello["factories"] = json!(factories);
@@ -99,6 +100,7 @@ impl Run {
             if wait_for(port).await && super::answers_our_health(port).await {
                 return Run {
                     port,
+                    _held: held,
                     clock,
                     jump,
                     fake: Some(fake),
@@ -510,9 +512,8 @@ async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
         let late = signed_out().after(Duration::from_millis(600));
         run.fake().record("GET", call, late);
         let new = async {
-            while !run.fake().requests().iter().any(|c| c.path == call) {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            let asked = || run.fake().requests().iter().any(|c| c.path == call);
+            until(call, asked).await;
             let new = run.sign_in(LANDING).await;
             assert!(run.is_in(LANDING, &one).await, "{path}: not answered yet");
             new
@@ -550,9 +551,8 @@ async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
         let late = signed_out().after(Duration::from_millis(600));
         run.fake().record("GET", call, late);
         let out = async {
-            while !run.fake().requests().iter().any(|c| c.path == call) {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            let asked = || run.fake().requests().iter().any(|c| c.path == call);
+            until(call, asked).await;
             run.sign_out(LANDING, &new).await;
         };
         let (got, ()) = tokio::join!(run.get(host, path, Some(&here)), out);
@@ -637,9 +637,8 @@ async fn a_handle_nobody_waited_for_is_given_back() {
         begun.0, begun.1
     );
     browser.write_all(request.as_bytes()).await.unwrap();
-    while run.asked("/v1/people/exchange").is_empty() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let asked = || !run.asked("/v1/people/exchange").is_empty();
+    until("the exchange", asked).await;
     drop(browser);
     run.hears_of(&[handle('a')]).await;
     run.stop().await;

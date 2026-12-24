@@ -9,7 +9,7 @@ use serde_json::json;
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
 use tehas_interface_inside::{Call, Error, Inside};
 
-use crate::caller;
+use crate::{caller, has_a_call};
 
 #[tokio::test]
 async fn a_socket_that_takes_no_connection_is_quiet() {
@@ -45,9 +45,7 @@ async fn a_read_that_is_not_answered_ends_by_itself() {
             let inside = caller(&fake);
             // Once the fake has the call, the clock runs ahead.
             let heard = async {
-                while fake.requests().is_empty() {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                }
+                has_a_call(&fake).await;
                 tokio::time::pause();
             };
             let began = tokio::time::Instant::now();

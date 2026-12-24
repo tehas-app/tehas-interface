@@ -11,6 +11,7 @@ use tokio::time::Instant;
 
 use super::sessions::{Got, ask, hold_refusal};
 use super::through_industry::{CHAT, LANDING, QUIET, Run, handle, signed_out};
+use super::until;
 
 const FRAME: &str = "/v1/people/frame";
 const OBEYA: &str = "http://obeya.example";
@@ -131,9 +132,7 @@ async fn a_sign_out_during_the_call_keeps_the_code_back() {
     let late = code.after(Duration::from_millis(600));
     run.fake().record("POST", FRAME, late);
     let out = async {
-        while run.asked(FRAME).is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until(FRAME, || !run.asked(FRAME).is_empty()).await;
         run.sign_out(LANDING, &cookie).await;
     };
     let page = path(OBEYA);
@@ -154,9 +153,7 @@ async fn a_signed_out_answer_about_an_ended_sign_in_ends_no_other() {
     let late = signed_out().after(Duration::from_millis(600));
     run.fake().record("POST", FRAME, late);
     let out = async {
-        while run.asked(FRAME).is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until(FRAME, || !run.asked(FRAME).is_empty()).await;
         run.sign_out(LANDING, &new).await;
     };
     let page = path(MEMO);
@@ -178,9 +175,7 @@ async fn a_code_of_the_person_before_is_kept_back() {
     let late = code.clone().after(Duration::from_millis(900));
     run.fake().record("POST", FRAME, late);
     let change = async {
-        while run.asked(FRAME).is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until(FRAME, || !run.asked(FRAME).is_empty()).await;
         run.signs_in("person-2", &handle('b'));
         let (state, nonce) = run.begin(LANDING).await;
         let begun = (state, format!("{first}; {nonce}"));

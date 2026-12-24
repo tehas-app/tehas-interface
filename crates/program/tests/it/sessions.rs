@@ -22,10 +22,10 @@ use tehas_interface_program::sessions::Mount;
 use tehas_interface_program::{Error, run_with};
 use tehas_interface_routes::{Audience, Method, Methods};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::oneshot;
 
-use super::{Answer as Line, free_port, hello, wait_for};
+use super::{Answer as Line, hello, own_port, wait_for};
 
 /// The time the clock keeps, until a test moves it.
 const NOW: i64 = 1_800_000_000;
@@ -96,6 +96,7 @@ fn hello_at(port: u16) -> Value {
 /// been shown its `hello`, and over the test's own provider and clock.
 pub struct Seated {
     port: u16,
+    _held: TcpSocket,
     pub fake: FakeIndustry,
     provider: Provider,
     stop: Option<oneshot::Sender<()>>,
@@ -114,7 +115,7 @@ impl Seated {
 
     async fn with_hello(provider: Provider, hello_at: impl Fn(u16) -> Value) -> Seated {
         for _ in 0..3 {
-            let port = free_port();
+            let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
             let (stop, stopped) = oneshot::channel();
@@ -145,6 +146,7 @@ impl Seated {
             if wait_for(port).await && super::answers_our_health(port).await {
                 return Seated {
                     port,
+                    _held: held,
                     fake,
                     provider,
                     stop: Some(stop),

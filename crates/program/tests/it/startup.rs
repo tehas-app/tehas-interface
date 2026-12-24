@@ -42,7 +42,7 @@ async fn it_starts_and_answers_health() {
 /// answer wrongly (the design's 4.1).
 #[tokio::test]
 async fn a_second_life_asks_the_same_socket_again() {
-    let port = super::free_port();
+    let (port, _held) = super::own_port();
     let industry = FakeIndustry::new(hello_at(port)).await;
     for life in 1..=2 {
         let (stop, stopped) = tokio::sync::oneshot::channel();
@@ -107,16 +107,8 @@ async fn a_stop_is_heard_while_hello_is_in_flight() {
         .await
     });
     // The round is in flight once the fake has taken the connection.
-    for _ in 0..200 {
-        if industry.connections.load(Ordering::Relaxed) > 0 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert!(
-        industry.connections.load(Ordering::Relaxed) > 0,
-        "the hello round never began"
-    );
+    let taken = || industry.connections.load(Ordering::Relaxed) > 0;
+    super::until("the hello round", taken).await;
     let _ = stop.send(());
     let life = tokio::time::timeout(Duration::from_secs(2), handle)
         .await
@@ -455,4 +447,25 @@ async fn origins_that_do_not_agree_are_a_plain_start_failure() {
         assert_eq!(exit_code(&error), 1, "{named}");
         assert!(error.to_string().contains(&format!("{named:?}")), "{error}");
     }
+}
+
+/// Two tests never have one port: whoever asks for any gets another, and who
+/// asks for this one is refused. The program listens on it all the same, and
+/// after it has stopped the port is still the test's.
+#[tokio::test]
+async fn a_port_is_the_test_s_own_while_it_holds_it() {
+    let (port, held) = super::own_port();
+    let at = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let refused = || {
+        let other = tokio::net::TcpSocket::new_v4().expect("a socket");
+        other.set_reuseaddr(false).expect("no SO_REUSEADDR");
+        let why = other.bind(at).expect_err("a port that another holds");
+        assert_eq!(why.kind(), std::io::ErrorKind::AddrInUse);
+    };
+    refused();
+    let listener = tokio::net::TcpListener::bind(at).await;
+    refused();
+    drop(listener.expect("the program could not listen"));
+    refused();
+    drop(held);
 }

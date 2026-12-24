@@ -23,15 +23,14 @@ mod view_page;
 mod views;
 mod waiting;
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UnixListener};
+use tokio::net::{TcpSocket, TcpStream, UnixListener};
 use tokio::sync::{mpsc, oneshot};
 
 use tehas_interface_program::{Error, exit_code, run_from};
@@ -73,18 +72,29 @@ pub fn hello_under(listen: &str, scheme: &str, port: &str) -> Value {
     hello
 }
 
-/// A port nobody holds: bind 0, ask, let go. The program binds it next,
-/// as `hello` says to. No port is given twice: between the letting go and the
-/// bind another test could get the same one, and would then ask this test's
-/// program, whose `/health` is as good as its own.
-pub fn free_port() -> u16 {
-    static GIVEN: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
-    loop {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("no free port");
-        let port = listener.local_addr().expect("no local address").port();
-        if GIVEN.lock().expect("the ports given").insert(port) {
-            return port;
-        }
+/// A port of this test's own, as long as it keeps what it gets with it. The
+/// program binds the port next, as `hello` says to. A port that was let go for
+/// that could go to another test, in this process or in another, which would
+/// then ask this test's program: its `/health` is as good as its own.
+///
+/// The socket is bound and never listens. Beside such a one Linux lets another
+/// socket listen on the port when both have `SO_REUSEADDR`, as each listener of
+/// tokio's has. It gives the port to nobody who asks for any.
+pub fn own_port() -> (u16, TcpSocket) {
+    let held = TcpSocket::new_v4().expect("no socket");
+    held.set_reuseaddr(true).expect("no SO_REUSEADDR");
+    let any = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+    held.bind(any).expect("no free port");
+    let port = held.local_addr().expect("no local address").port();
+    (port, held)
+}
+
+/// Waits until `there` holds, twenty seconds at the most.
+pub async fn until(what: &str, there: impl Fn() -> bool) {
+    let end = tokio::time::Instant::now() + Duration::from_secs(20);
+    while !there() {
+        assert!(tokio::time::Instant::now() < end, "it never came: {what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -156,8 +166,7 @@ pub fn hold_problem(answer: &Answer, status: u16, kind: &str, title: &str) {
 }
 
 /// Is this our program's listener: the word `ok` in plain text on
-/// `/health`, from any `Host`. A stranger that took the port between
-/// the ask and the bind says otherwise.
+/// `/health`, from any `Host`.
 pub(crate) async fn answers_our_health(port: u16) -> bool {
     let answer = call(port, "health-check.nobody", "/health").await;
     answer.status == 200
@@ -303,6 +312,7 @@ impl Drop for FakeIndustry {
 /// holds its fake industry: the socket lives as long as the run does.
 pub struct Started {
     pub port: u16,
+    _held: TcpSocket,
     stop: Option<oneshot::Sender<()>>,
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
     industry: Option<FakeIndustry>,
@@ -315,7 +325,7 @@ impl Started {
     /// exactly what `hello` says to.
     pub async fn against(hello_for: impl Fn(u16) -> Value) -> Started {
         for _ in 0..3 {
-            let port = free_port();
+            let (port, held) = own_port();
             let industry = FakeIndustry::new(hello_for(port)).await;
             let (stop, stopped) = oneshot::channel();
             let stop_future = async move {
@@ -325,19 +335,17 @@ impl Started {
             let life = tokio::spawn(async move { run_from(&path, stop_future).await });
             // The port opens only after the hello round and the bind, and
             // the word on `/health` says the one who opened it is our
-            // program: another thing that grabbed the freed port between
-            // the ask and the bind says otherwise, and the attempt is
-            // had again.
+            // program.
             if wait_for(port).await && answers_our_health(port).await {
                 return Started {
                     port,
+                    _held: held,
                     stop: Some(stop),
                     life: Some(life),
                     industry: Some(industry),
                 };
             }
-            // Nothing bound it, or the wrong thing did. Stop the attempt
-            // and ask for another port.
+            // Nothing opened it. Stop the attempt and ask for another port.
             let _ = stop.send(());
             let _ = life.await;
         }
