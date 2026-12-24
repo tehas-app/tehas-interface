@@ -5,6 +5,164 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.9] (2026-12-24)
+
+A person can act from the program's own pages: on a ticket, on all three sites
+that show it, and on a factory's milestones. Each press goes to industry once,
+also when the browser sends it twice, and a page says when it is not known
+whether a press was done. The program's whole run is a function of its library,
+so that industry can build the program from this tag. It needs an industry that
+answers the calls named below.
+
+This version is not for people yet. Do not set up the program's socket on a
+host.
+
+The ticket and milestones pages were shown against the made-up industry of the
+tests. Not shown yet on a real industry: signing in and out, a press by a person,
+a ticket page's live events, and the program started by systemd. The chat's page
+still answers that it is not served yet.
+
+- **What an industry has to answer.** The calls of 2.3.0-alpha.8, and the six by
+  which a person's presses go to industry. Each brings the person, and the
+  window where one is named.
+
+  | Call | Path | What the program sends |
+  | --- | --- | --- |
+  | 18 | `POST /v1/f/{f}/milestones` | a release and a patch with `version`, the one the page showed |
+  | 20 | `POST /v1/f/{f}/ticket/{n}/act` | an answer and a reply with `question`, where the view named one; a text for the logbook with `key` |
+  | 21 | `POST /v1/f/{f}/say` | a message, with `key` |
+  | 22 | `POST /v1/f/{f}/waits` | a press on what waits |
+  | 23 | `POST /v1/f/{f}/queue` | a move in the queue |
+  | 24 | `POST /v1/f/{f}/control` | taking control |
+
+  This version of the program asks 18 and 20. The other four are in the client
+  and are not asked yet. An industry that takes these presses has to accept
+  `version`, `question` and `key`.
+- The client has the calls by which a signed-in person's presses go to industry,
+  18 and 20 to 24 (tehas-app/tehas-interface#106): a press on the milestones, an
+  act on a ticket, a word in the chat, a wait pressed, a move in the queue, and
+  control taken. Each goes out once and is never tried again, and has 150
+  seconds. Its error says whether industry refused the
+  press, whether the press never reached it, or whether it is not known if it was
+  done. No error shows what was sent.
+- A word in the chat can carry a key, 200 bytes at the most, by which industry
+  can tell a second press of the same text from a new one.
+- On the reads for a page's script, 9 to 17, any 5xx that is a problem with a
+  title is now an `Error::Problem` with its sentence, as a 503 was already. It
+  was an `Error::Quiet`.
+- What the crates offer changes with it.
+  - tehas-interface-inside, new: `Inside::press_milestone`,
+    `Inside::act_on_ticket`, `Inside::say`, `Inside::press_wait`,
+    `Inside::move_queue` and `Inside::take_control`; `PressError` and
+    `PressAnswer`; the limits `PRESS_BODY_MAX` and `ACT_BODY_MAX`; and `CALLS`,
+    the list of every call the client can make, each an `Endpoint` with its
+    number, method and path.
+  - tehas-interface-fake-industry, new: `FakeIndustry::record_presses`,
+    `FakeIndustry::arrived`, `FakeIndustry::messages`, `Answer::cut_off`,
+    `Answer::begun`, `Answer::locked` and `SAY_KEY`.
+- The program answers by the route table on the chat's site and on each
+  factory's host site too, not on the landing site alone
+  (tehas-app/tehas-interface#108). A page that the program does not serve yet
+  still answers 501. For who is signed in, what is no route of a site is now 404
+  there, and so is a path under `/auth` that the sign-in does not have. A
+  visitor gets the sign-in or the 401, as before.
+- On the landing site `/chat` and `/chat/<factory>` lead to the same path of the
+  chat's site, and `/signin` is there for who is signed in.
+- What the crates offer changes with it.
+  - tehas-interface-model: `TicketLinks::base`, the address of a factory's
+    tickets that a number ends, is new.
+  - tehas-interface-pages: `Handler::TicketSay` and its three routes are gone,
+    as the ticket's chat is. In the table of routes a factory's queue follows
+    its repository, and a move in it needs a sign-in, as the program does
+    already.
+- On the ticket page "Reply to the planner" opens a form for the words of the
+  reply, up to 4,000 characters (tehas-app/tehas-interface#108). An empty or too
+  long reply is told there and not sent.
+- The words stay in the form until the reply is taken: after a refusal, when it
+  is not known whether it was done, and when the page draws itself anew. When
+  another question waits by then, the page says so, and sends the words only once
+  the person has said that they are for it. When the question changes again under
+  that warning, the page says that too, and the next press only takes note of it.
+- When the ticket takes no reply just now, the form says why.
+- tehas-interface-pages: `ticket_parts::REPLY_MAX`, the longest reply, is new.
+- A sign-in that another website starts waits for a press: a link from there to
+  `/auth/signin` shows the sign-in page, and its button begins the sign-in and
+  keeps the way back. A link on the industry's own sites, a typed address and a
+  bookmark begin it at once, as before, and so does a browser that does not say
+  where it comes from, as over plain http.
+- The program serves a factory's milestones and releases, the pages and their
+  data (tehas-app/tehas-interface#108). They follow the factory's repository,
+  and only the factory's dashboard may frame the releases.
+- On the milestones page a release and a patch name the version that the page
+  showed, in a new field `version` of the press, so that industry can refuse one
+  that is no longer that version. The page shows why and draws itself anew.
+- When a press on the milestones page has no answer of its own, or a 5xx but for
+  a 503 that says why, the page says that it is not known whether it was done,
+  and to look at the milestones before pressing again. The sentence stays until
+  the next press, beside the release that waits, if one does.
+- A page or data that is still being made when the person signs out is not
+  handed over. The browser gets what somebody who is not signed in gets there:
+  the sign-in page, the way to it, or a 401 for data. The same holds when the
+  browser signs in anew meanwhile, and for a live stream that has not begun. A
+  press that is under way is answered as before.
+- A press on a factory's milestones page works in the program
+  (tehas-app/tehas-interface#108): a release, a patch, an epic moved, a milestone
+  dropped. It goes to industry once, in the name of the person who is signed in,
+  with what the page wrote. Industry says who may do it, and its answer is the
+  page's.
+- Every press of a signed-in person is to go by the one function that this one
+  goes by. It takes a press only from a page of the same site, as JSON and up to
+  its size, and only while the person's session lives. For who is not signed in a
+  press is a 401 on every address, and no longer the sign-in's page on one.
+- One press is one call, also when the browser sends it again by itself, as it may
+  when the connection ends before the answer. The page gives each press an id, in
+  the header `x-industry-press`. A press that comes a second time makes no call
+  and gets the answer of the first. The program keeps an id for five minutes after
+  its answer. After a restart of the program a press of a page from before it is
+  not taken: the page says that it is not known whether it was done, and to look
+  before pressing again.
+- What a page hears of a press is what is known of it. When industry was not
+  reached, it is that nothing was done. When the answer was lost or does not
+  read, it is that this is not known, and to look before pressing again.
+- On the milestones page nothing can be pressed while a press is under way, also
+  when the page reads its data again meanwhile. The read that follows a press has
+  30 seconds, and whatever comes of it the buttons can be pressed again. A press
+  that has no answer after 160 seconds is told as not known.
+- What the crates offer changes with it. In tehas-interface-inside
+  `PressAnswer::shown` is new: the answer for the page's script, if its words are
+  fit to show. `PressAnswer::title` and `PressAnswer::holder` leave out what is
+  not, as a sentence that is too long or has a control character, and give
+  `&str`. `PRESS_HEADER` is new, and the calls of the public routes take that
+  header out.
+- A press on a ticket's page works in the program, on the landing site, the
+  chat's site and a factory's host site (tehas-app/tehas-interface#108): an answer
+  to a question, a reply, the other actions, and a text for the logbook. It goes
+  to industry once, in the name of the person who is signed in, with what the
+  page wrote, the question it showed and the text's key among it. Industry says
+  who may do it, and its answer is the page's.
+- When the answer to a press on the ticket page says itself that it is not known
+  whether it was done, the page does not say so a second time. When the answer
+  says that the press is done, or the comment posted, the page adds no doubt.
+- After a restart the program finds industry sooner. In its first minute it tries
+  again 1.5 seconds after a try ended, and later after 30 seconds, as before. In
+  that minute the log has one line for each new reason.
+- The log says that a start went well only once the people's port is bound.
+- The program ends at once when it is stopped while it waits for industry.
+- In tehas-interface-program `run` is new: the whole program, for a `main` that
+  does nothing else.
+- The program serves the ticket page on the landing site, the chat's site and a
+  factory's host site, with its data and its live events
+  (tehas-app/tehas-interface#108).
+- On the ticket page an answer to a question, and a reply, name the question that
+  the page showed, in a new field `question` of the press. When the ticket has
+  changed in the meantime, the page says so and draws itself anew.
+- When a press on the ticket page has no answer of its own, or a 5xx but for a
+  501 or a 503 that says why, the page says that it is not known whether it was
+  done, and to look at the ticket before pressing again. On the milestones page
+  a 501 that says why is told as it is too.
+- tehas-interface-model: `ISSUE_MAX`, the largest number of a ticket, and
+  `issue_number`, which reads one from an address, are new.
+
 ## [2.3.0-alpha.8] (2026-12-23)
 
 The Interface's own program signs people in through its industry, and an annex
