@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Answer, Error, FakeIndustry, Started, exit_code, hello, hold_problem};
-use tehas_interface_program::run_from;
+use tehas_interface_program::{UI_SOCK, run_from};
 
 /// The hello of a whole release at `port`, as `hello` must name the
 /// address and the program binds exactly what it says.
@@ -447,6 +447,55 @@ async fn origins_that_do_not_agree_are_a_plain_start_failure() {
         assert_eq!(exit_code(&error), 1, "{named}");
         assert!(error.to_string().contains(&format!("{named:?}")), "{error}");
     }
+}
+
+/// The program as a binary runs it, with no industry there: it says so once and
+/// not at every try, and either signal ends it during the pause with success.
+#[test]
+fn a_signal_ends_the_program_while_it_waits() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::{Command, Stdio};
+    assert!(!Path::new(UI_SOCK).exists(), "an industry runs here");
+    // At once after its first try, and past a try or two more.
+    let mut fastest = Duration::MAX;
+    for (signal, after) in [("-TERM", 0), ("-INT", 0), ("-TERM", 4)] {
+        let start = std::time::Instant::now();
+        let mut program = Command::new(env!("CARGO_BIN_EXE_industry-interface"))
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("it does not start");
+        let mut log = BufReader::new(program.stderr.take().expect("its log"));
+        let mut first = String::new();
+        log.read_line(&mut first).expect("no line");
+        fastest = fastest.min(start.elapsed());
+        let says = "industry-interface: ui.sock did not answer: ";
+        assert!(first.starts_with(says), "{first}");
+        assert!(first.contains("; /run/industry/ui.sock is asked again 1.5 "));
+        std::thread::sleep(Duration::from_secs(after));
+        let from = std::time::Instant::now();
+        let sent = Command::new("kill")
+            .args([signal, &program.id().to_string()])
+            .status();
+        assert!(sent.expect("no kill").success());
+        let ended = loop {
+            if let Some(ended) = program.try_wait().expect("no word of its end") {
+                break ended;
+            }
+            if from.elapsed() > Duration::from_secs(10) {
+                program.kill().expect("it cannot be killed");
+                program.wait().expect("it did not end");
+                panic!("{signal} did not end it");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(ended.code(), Some(0), "{signal}");
+        let mut more = String::new();
+        log.read_to_string(&mut more).expect("its log");
+        assert_eq!(more, "", "{signal}");
+    }
+    // One of three, as a busy machine can hold one up.
+    let bound = Duration::from_secs(2);
+    assert!(fastest < bound, "the first try came after {fastest:?}");
 }
 
 /// Two tests never have one port: whoever asks for any gets another, and who

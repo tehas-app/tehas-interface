@@ -4,8 +4,8 @@
 //! the people's listener `hello` names, answer `/health` and let every
 //! other request's `Host` pick its site, and stop cleanly when asked.
 //! [`run_with`] is the same life with the people's sessions mounted
-//! (N6a), which is what the binary of `main.rs` takes — it only names the
-//! compiled socket and the signals.
+//! (N6a). [`run`] is the whole program, one such life after another until it is
+//! stopped; a binary calls it and does nothing else.
 //!
 //! The program reads no setting and no secret (decision 1, the E6
 //! condition, the design's 4.1): the socket path is compiled in, and
@@ -19,6 +19,7 @@ mod reader;
 pub mod serve;
 pub mod sessions;
 pub mod sites;
+mod start;
 pub mod unix;
 mod view_page;
 pub mod views;
@@ -43,6 +44,8 @@ use tokio::sync::watch;
 
 use crate::sessions::{Mount, Mounted, auth_from};
 use crate::unix::UiConnector;
+
+pub use crate::start::run;
 
 /// The socket `industry-workshop` serves the internal API on, made by
 /// systemd in a folder of root's (the design's 2.1). Compiled in: the
@@ -125,7 +128,7 @@ pub fn exit_code(error: &Error) -> u8 {
 
 /// The stop of a life, made from the word of a [`watch`] channel: the
 /// same future shape [`run_from`] asks for, from the signal task of
-/// `main.rs` and from the tests. The word is held, so a stop that lands
+/// [`run`] and from the tests. The word is held, so a stop that lands
 /// between attempts stops the next one at once.
 pub async fn stop_word(mut stopping: watch::Receiver<bool>) {
     while !(*stopping.borrow_and_update()) {
@@ -256,12 +259,6 @@ async fn life(
     };
     check_origins(&hello)?;
     sites::check(&hello).map_err(|why| Error::Hello(format!("ui.sock: {why}")))?;
-    // The line of a life well begun: what industry said it is, once
-    // (the design's 4.3).
-    eprintln!(
-        "industry-interface: industry {}, interface {}, api {}",
-        hello.industry, hello.interface, hello.api
-    );
     // The pages name the version they were drawn at, and they learn it
     // from `hello` alone (the design's 2.4 endpoint 1).
     let shown = SHOWN_VERSION.get_or_init(|| hello.industry.clone());
@@ -274,6 +271,12 @@ async fn life(
         .await
         .map_err(Error::Bind)?;
     let router = router(&hello, ui_sock)?;
+    // The line of a life well begun: what industry said it is, once
+    // the port is bound (the design's 4.3).
+    eprintln!(
+        "industry-interface: industry {}, interface {}, api {}",
+        hello.industry, hello.interface, hello.api
+    );
     axum::serve(listener, router)
         .with_graceful_shutdown(stop_word(stopping))
         .await

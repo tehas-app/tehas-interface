@@ -628,7 +628,9 @@ far from the state).
   workshop's programs (`PROGRAMS`, `workshop.rs` line 152).
 - **User:** `interface`, a system user with no shell; not `millwright`.
 - **Unit:** `industry-interface.service` in `deploy/workshop/`, `After=` and
-  `Requires=` the workshop, `Restart=always`, written by `workshop create`.
+  `PartOf=` the workshop, written by `workshop create`. `Restart=always`, but not
+  after 78 (`RestartPreventExitStatus=78`): a restart does not mend a pair of
+  versions that do not match (2.6).
 - **Listener:** the program binds `[workshop] listen`, which `hello` hands
   it. `industry-workshop` takes its two sockets from systemd instead (2.1). The port is the
   same, so Caddy and `names.rs` do not change.
@@ -656,11 +658,17 @@ line 633). It adds a unit and a user, which industry makes itself
   its unit, restarts the workshop on its sockets, then starts the program on
   the port. There are a few seconds with no pages. People sign in again, as
   after any restart today.
+- **Until industry answers.** Industry answers on `ui.sock` at the end of its own
+  start. In the first minute after its start the program tries again 1.5 seconds
+  after a try ended, and later 30 seconds after. In that minute the log has one
+  line for each new reason, and later one for each failed try. The line that names
+  industry's version comes once the port is bound. A broken pair of versions ends
+  the program with 78 at once (2.6), and a stop during the pause ends it at once.
 - **A failed workshop step** reports and asks for `create` again, as today.
 - **Back to an older tag.** The older `create` does not know the unit. The
-  program then finds no socket, gets no `hello`, binds nothing and restarts
-  every 30 s, while the older workshop takes the port. That is harmless, but
-  the unit must still go. 2.3's `create` removes units it does not want, and
+  program then finds no socket, gets no `hello`, binds nothing and tries again,
+  after its first minute every 30 s, while the older workshop takes the port.
+  That is harmless, but the unit must still go. 2.3's `create` removes units it does not want, and
   2.3 removes the unit itself when `ui-program` is off. Below 2.3, the
   release text says how to remove it (decision 7).
 - **The hops:** B8's `cargo xtask hop 2.1`, and one from 2.2, start the
