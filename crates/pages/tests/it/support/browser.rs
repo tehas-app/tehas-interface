@@ -20,16 +20,15 @@
 //!
 //! The browser is `INDUSTRY_TEST_BROWSER` (a path) when it is set, and then
 //! it must run: a browser that is not there, will not start or ends before
-//! the verdict fails the test. The verify workflow (verify.yml, on every pull
-//! request and on main) always sets it to the browser it installs, as it
-//! names its `tsc` in `INDUSTRY_TSC`, so there the pages run or the gate
-//! fails. Otherwise it is the first of the usual names on `PATH`. With
+//! the verdict fails the test. Both workflows (verify.yml, on every pull
+//! request and on main, and release.yml, before a tag's release) set it to
+//! the browser that `scripts/test-browser.sh` fetches, as they name their
+//! `tsc` in `INDUSTRY_TSC`, so there the pages run or the gate fails.
+//! Otherwise it is the first of the usual names on `PATH`. With
 //! neither, the pages are skipped, and said so on the test's stderr past
 //! cargo's capture and in the GitHub Actions job summary: a machine without
-//! a browser, such as a laptop, still runs the rest of the gate. The release
-//! workflow (release.yml) runs the gate again and installs no browser, so
-//! there the pages are skipped this way: the gate a release passes is not
-//! whole until release.yml installs and names the same browser.
+//! a browser, such as a laptop, still runs the rest of the gate. With
+//! `GATE_STRICT=1`, as in both workflows, scripts/verify.sh fails on it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -175,7 +174,7 @@ pub fn open_page(page: &str, width: u32, height: u32) -> Option<Verdict> {
 /// Tells that `page` did not run. Straight to stderr, not through
 /// `eprintln!`, which cargo's test harness keeps for failing tests only; and
 /// to the job summary in GitHub Actions, which shows on a green run too.
-fn skipped(page: &str) {
+pub fn skipped(page: &str) {
     let line = format!(
         "SKIPPED {page}: no headless browser, so this page did not run and the gate \
          is not whole. Install Chromium or Chrome (one of {} on PATH) or name one in \

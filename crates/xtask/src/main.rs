@@ -213,7 +213,7 @@ fn types_run() -> Result<(), String> {
             println!("the scripts pass the type check (tsc {TSC_VERSION})");
         }
         None => println!(
-            "type check skipped: no tsc {TSC_VERSION}; name one in {TSC_VAR} or put it on PATH"
+            "SKIPPED the scripts' type check: no tsc {TSC_VERSION}. Name it in {TSC_VAR} or put it on PATH."
         ),
     }
     Ok(())

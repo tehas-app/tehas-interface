@@ -29,6 +29,7 @@ fn a_failing_page_gives_its_report() {
 #[test]
 fn a_failing_page_fails_the_test() {
     if find_browser().is_none() {
+        crate::support::browser::skipped("a_failing_page_fails_the_test");
         return;
     }
     let failed = std::panic::catch_unwind(|| {
@@ -82,61 +83,59 @@ fn every_test_page_is_run_by_a_test() {
     }
 }
 
-/// CI names the browser it installs, so the pages run there or the gate
-/// fails: a browser that will not start is not a warning and a skip.
+/// Both workflows name the browser they fetch and run the gate strict, so the
+/// pages run there or the gate fails: a browser that will not start is not a
+/// warning and a skip.
 #[test]
 fn ci_names_the_browser_it_installs() {
-    let workflow =
-        std::fs::read_to_string(workspace_root().join(".github/workflows/verify.yml")).unwrap();
-    let step = workflow
-        .split("- name: ")
-        .find(|s| s.starts_with("the headless browser"))
-        .expect("verify.yml installs a browser");
-    let lines: Vec<&str> = step.lines().map(str::trim).collect();
-    let named = lines
-        .iter()
-        .position(|l| *l == r#"echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV""#)
-        .expect("and names it in INDUSTRY_TEST_BROWSER");
-    assert_eq!(
-        lines[named - 1],
-        r#""$bin" --version"#,
-        "after a start that fails the step"
-    );
-    assert!(
-        !step.contains("::warning"),
-        "a browser that will not start fails the run, it does not warn"
-    );
-    // Nothing lets the step go on past a start that failed, or skip it.
-    for line in &lines {
+    for (name, gate) in [
+        ("verify.yml", "scripts/verify.sh"),
+        ("release.yml", "the gate, strict"),
+    ] {
+        let path = workspace_root().join(".github/workflows").join(name);
+        let workflow = std::fs::read_to_string(path).unwrap();
+        // The lines of a step, trimmed and without its comments, and its place.
+        let step = |title: &str| -> (usize, Vec<&str>) {
+            let title = format!("- name: {title}\n");
+            let at = workflow
+                .find(&title)
+                .unwrap_or_else(|| panic!("{name} has the step {title}"));
+            let rest = &workflow[at + title.len()..];
+            let rest = rest.split("- name: ").next().unwrap_or(rest);
+            let lines = rest.lines().map(str::trim);
+            (
+                at,
+                lines
+                    .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                    .collect(),
+            )
+        };
+        let (fetched, browser) = step("the browser the page tests run in");
+        let (run, gate) = step(gate);
         assert!(
-            !line.starts_with("continue-on-error:") && !line.starts_with("if:"),
-            "the browser step runs on every run and its failure fails the job: {line}"
+            fetched < run,
+            "{name}: the browser is there before the gate"
         );
-        assert!(
-            !line.contains("set +e") && !line.contains("set +o errexit"),
-            "the browser step stops at the first command that fails: {line}"
-        );
-    }
-    // And no later step unsets or renames it before the gate reads it.
-    let code: String = workflow
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert_eq!(
-        code.matches("INDUSTRY_TEST_BROWSER").count(),
-        1,
-        "only the browser step names INDUSTRY_TEST_BROWSER"
-    );
-    let gate = workflow
-        .split("- name: ")
-        .find(|s| s.starts_with("scripts/verify.sh"))
-        .expect("verify.yml runs scripts/verify.sh");
-    for line in gate.lines().map(str::trim) {
-        assert!(
-            !line.starts_with("continue-on-error:") && !line.starts_with("if:"),
-            "the gate runs on every run and its failure fails the job: {line}"
-        );
+        // A script that fails, or a browser that will not start, fails the step,
+        // and nothing lets the job go on past it.
+        let fetch = [
+            "run: |",
+            "bin=$(scripts/test-browser.sh)",
+            r#""$bin" --version"#,
+            r#"echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV""#,
+        ];
+        assert_eq!(browser, fetch, "{name}");
+        let strict = ["env:", r#"GATE_STRICT: "1""#, "run: scripts/verify.sh"];
+        assert_eq!(gate, strict, "{name}");
+        // And no other step unsets or renames either.
+        let code: Vec<&str> = workflow
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .collect();
+        for word in ["INDUSTRY_TEST_BROWSER", "GATE_STRICT"] {
+            let named = code.iter().filter(|l| l.contains(word)).count();
+            assert_eq!(named, 1, "{name}: only one step names {word}");
+        }
     }
 }
 

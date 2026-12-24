@@ -11,7 +11,8 @@
 # first release is v2.3.0, with tehas-factory 2.3 and tehas-industry 2.3.
 #
 # The gate runs strict (GATE_STRICT=1): a step that scripts/verify.sh
-# would skip, because its file is not here yet, fails the release. At an
+# would skip, because its file is not here yet, fails the release, and so
+# does a test that finds no browser or other tool to run with. At an
 # rc or the final, the property tests also run at their larger numbers.
 # The release body is the tag's section of CHANGELOG.md.
 #
@@ -116,29 +117,20 @@ jobs:
           fi
           test "$("$bin" --version)" = "v$NODE_VERSION"
           echo "$dir/bin" >> "$GITHUB_PATH"
-      - name: the browser and the type checker the pages' tests need
+      - name: the browser the page tests run in
+        run: |
+          # The version, its sha256 and the fetch are the script's, for this
+          # workflow and verify.yml alike. Named in INDUSTRY_TEST_BROWSER, so
+          # the tests must run: a browser that will not start fails this step.
+          bin=$(scripts/test-browser.sh)
+          "$bin" --version
+          echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
+      - name: the type checker the pages' scripts pass
         env:
-          BROWSER_VERSION: 157.0.8103.50
-          BROWSER_SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+          # The same pair verify.yml installs.
           TSC_VERSION: 7.0.2
           TSC_SHA256: 7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3
         run: |
-          # The same two tools verify.yml installs, under the same cache
-          # roots: the release gate runs what the pull-request gate runs.
-          dir=$HOME/.cache/tehas-interface-browser/$BROWSER_VERSION
-          bin=$dir/chrome-headless-shell-linux64/chrome-headless-shell
-          if [ ! -x "$bin" ]; then
-            rm -rf "$dir" && mkdir -p "$dir"
-            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
-              -o "$dir/shell.zip" \
-              "https://storage.googleapis.com/chrome-for-testing-public/$BROWSER_VERSION/linux64/chrome-headless-shell-linux64.zip"
-            echo "$BROWSER_SHA256  $dir/shell.zip" | sha256sum -c -
-            python3 -m zipfile -e "$dir/shell.zip" "$dir"
-            chmod +x "$bin"
-            rm -f "$dir/shell.zip"
-          fi
-          "$bin" --version
-          echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
           dir=$HOME/.cache/tehas-interface-tsc/$TSC_VERSION
           bin=$dir/package/lib/tsc
           if [ ! -x "$bin" ]; then

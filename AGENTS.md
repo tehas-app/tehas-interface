@@ -79,7 +79,7 @@ A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
 of branch `v2.3`, which may be broken, and then has a tag and no release. Pushing the tag runs
 `.github/workflows/release.yml`: it checks the tag against the workspace
 version, runs the gate strict (`GATE_STRICT=1 scripts/verify.sh`, where
-any skipped step is a failure), runs the property tests at their larger
+any step or test that is skipped is a failure; `verify.yml` runs it so too), runs the property tests at their larger
 numbers at an rc or final, and publishes a GitHub release, marked
 prerelease for alphas, betas and rcs, with the tag's `CHANGELOG.md`
 section as its body. There are no binaries in it.

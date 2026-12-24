@@ -6,6 +6,7 @@
 mod files;
 mod frame;
 mod how_old;
+mod in_a_browser;
 mod named;
 mod pages;
 mod pass_through;
