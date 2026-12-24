@@ -11,9 +11,9 @@ const HOST_SITE: &str = "acme-web-host";
 /// The fake provider's link, and the one the snapshots were recorded with.
 const LINK: [&str; 2] = [
     "https://provider.example/sign-in?back=",
-    "https://github.example.org/login/oauth/authorize?client_id=client-id&redirect_uri=",
+    "https://github.com/login/oauth/authorize?allow_signup=false&client_id=client-id&redirect_uri=",
 ];
-const MORE: [&str; 2] = ["&more=1", "&allow_signup=false"];
+const MORE: [&str; 2] = ["&more=1", ""];
 
 /// An answer as the snapshot keeps it.
 #[derive(Debug, PartialEq)]
@@ -94,6 +94,10 @@ fn kept(got: &Got) -> Kept {
                 .split_once("<title>")
                 .and_then(|(_, r)| r.split_once("</title>"))
                 .map_or("<no title>", |(t, _)| t);
+            // The foot names the release, so the length is taken with it at
+            // one stand-in, as the record was.
+            let foot = format!("tehas industry v{}", crate::VERSION);
+            let text = text.replace(&foot, "tehas industry v<version>");
             format!("<html title={title} len={}>", text.len())
         }
         _ => text.clone(),

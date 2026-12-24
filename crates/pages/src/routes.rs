@@ -12,15 +12,14 @@
 //! exhaustive, so a handler added here does not compile there until it is
 //! bound. A handler may answer more than one route.
 //!
-//! The table was read from `crates/workshop/src/web.rs` of industry 2.2,
-//! ahead of the commit `sync.toml` records, and from its `web/reader.rs`,
-//! the read gate. Its tests compare it with `web.rs` at the recorded commit:
-//! the routes, the handlers' names, and hashes of the gate and of the
-//! functions that hold the checks named here. What 2.2 changed since is named
-//! in the tests. They see nothing of what those functions call in other
-//! files: `back_of`, `is_challenge`, `same_origin`, the codes and the
-//! sessions of `workshop-auth`, and `milestones`. Where more is not held, the
-//! [`Handler`] says so.
+//! The table was read from `crates/workshop/src/web.rs` and its
+//! `web/reader.rs`, the read gate, at the commit `sync.toml` records, and its
+//! tests compare the two: the routes, the handlers' names, and hashes of the
+//! gates and of the functions that hold the checks named here. They see
+//! nothing of what those functions call in other files: `back_of`,
+//! `is_challenge`, `same_origin`, the codes and the sessions of
+//! `workshop-auth`, and `milestones`. Where more is not held, the [`Handler`]
+//! says so.
 //!
 //! # Audiences
 //!

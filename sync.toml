@@ -1,7 +1,7 @@
 [source]
 repository = "tehas-app/tehas-industry"
-tag = "df6bec32cd15790c42dd85c7fb589c12ca5bbbf9"
-commit = "df6bec32cd15790c42dd85c7fb589c12ca5bbbf9"
+tag = "v2.2.1"
+commit = "97a224b8840cd89652b323ddce6aa28218b178f6"
 
 [[file]]
 industry = ".cargo/config.toml"
@@ -22,6 +22,12 @@ sha256 = "a921a3e0e157bbc4e9d73cd384c6fd00250409b08edb739626416140ba2e1463"
 mode = "verbatim"
 
 [[file]]
+industry = "LICENSE"
+here = "LICENSE"
+sha256 = "c0e69c21a78b60c7163402ee00848dab851eaad9eb21d67e04f56e1feae08f72"
+mode = "verbatim"
+
+[[file]]
 industry = "vendor/tehas/LICENSE"
 here = "vendor/tehas/LICENSE"
 sha256 = "c0e69c21a78b60c7163402ee00848dab851eaad9eb21d67e04f56e1feae08f72"
@@ -30,9 +36,9 @@ mode = "verbatim"
 [[file]]
 industry = "vendor/tehas/MANIFEST"
 here = "vendor/tehas/MANIFEST"
-sha256 = "a3e6b3711b7d706de552982fdac9693c5ac94e4b050dc9fc459e14f40f654878"
+sha256 = "554b8ae1ad10564df74515f1d75b2c5b2f90a20fd20d1892384f44c33363f7ef"
 mode = "edited"
-reason = "trimmed to the lines of the files copied here: the removed vendor lines name files that stayed in industry — api/**, the vendored ports crate, console/ops/src/update/**, bootstrap.sh, host/docs/api.md, host/labels.tsv, host/markers.tsv, host/release/install, host/release/minisign.pub, host/versions.env — none of them part of the vendored front"
+reason = "trimmed to the lines of the files copied here: the removed vendor lines name files that stayed in industry — api/**, the vendored ports crate, console/ops/src/update/**, bootstrap.sh, host/docs/api.md, host/labels.tsv, host/markers.tsv, host/release/install, host/versions.env — none of them part of the vendored front"
 
 [[file]]
 industry = "vendor/tehas/NOTICE"
@@ -43,7 +49,13 @@ mode = "verbatim"
 [[file]]
 industry = "vendor/tehas/PIN"
 here = "vendor/tehas/PIN"
-sha256 = "03c10b624a09c013daa5cec343cc9a168d46060d85912d4c88647e2269a59d63"
+sha256 = "c0971f4f1c8c7843a3b5a47b2acfa665756cef9834be691a99dfd758588f9539"
+mode = "verbatim"
+
+[[file]]
+industry = "vendor/tehas/host/release/minisign.pub"
+here = "vendor/tehas/host/release/minisign.pub"
+sha256 = "7276c02d9a7cd77f4bcaa573c7e9509a31b571f25d584ee91ec8c5c0f7890188"
 mode = "verbatim"
 
 [[file]]
@@ -470,14 +482,14 @@ reason = "written here: package tehas-interface-site, dependencies from the work
 [[file]]
 industry = "crates/site/src/lib.rs"
 here = "crates/site/src/html.rs"
-sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+sha256 = "319893858057b07bdb2861d4dd5733a0957e67a8b19c289a0a75e383943927e3"
 mode = "edited"
-reason = "slice of lib.rs lines 167-198 at the tag (escape, Html); module doc added, askama's Escaper import brought in with it"
+reason = "escape and Html of lib.rs, as they are there; module doc added, askama's Escaper import brought in with it"
 
 [[file]]
 industry = "crates/site/src/lib.rs"
 here = "crates/site/src/lib.rs"
-sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+sha256 = "319893858057b07bdb2861d4dd5733a0957e67a8b19c289a0a75e383943927e3"
 mode = "edited"
 reason = "written here: the wiring of the four pieces; industry's lib.rs holds the escaper import and more"
 
@@ -493,7 +505,7 @@ industry = "crates/workshop/src/usage.rs"
 here = "crates/site/src/numbers.rs"
 sha256 = "0a2a60b1eb5019316345440cc5955a911389ab28dc0b9c748fe1d40b4f200bc0"
 mode = "edited"
-reason = "full, compact, plural, ago taken from usage.rs (docs 189-245); pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry; full's comment no longer names the achievements panel (tehas-app/tehas-industry#3128); a test of two bands of ago added"
+reason = "full, compact, plural, ago taken from usage.rs; pub(crate) to pub on full, plural, ago; module doc added; the tokens and total helpers stay in industry; full's comment no longer names the achievements panel (tehas-app/tehas-industry#3128); a test of two bands of ago added"
 
 [[file]]
 industry = "crates/site/src/theme.rs"
@@ -526,9 +538,9 @@ mode = "verbatim"
 [[file]]
 industry = "prototype/index.html"
 here = "prototype/index.html"
-sha256 = "b28cb2c61b994a1d689fbf696b52613bd4f8a9c7dd49065c0583c5af6047ac71"
+sha256 = "5e3ba526c7caaff8466360f479185e64a4ca09006bdfb511594744df210427a0"
 mode = "edited"
-reason = "one stray closing brace removed at line 2095, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129), of two rows (tehas-app/tehas-interface#146); and the room's stub speaks of an annex, not of Obeya (tehas-app/tehas-interface#112); industry 2.2's one changed comment, of the sign-in, ported ahead of the sync; the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
+reason = "one stray closing brace removed, a slip of the wizard drop (df801e6e4), reported upstream as tehas-app/tehas-industry#2780; and the achievements panel is out, its data, drawing and styles (tehas-app/tehas-industry#3128); and the ticket's chat is out, with the logbook's box in (tehas-app/tehas-industry#3129), of two rows (tehas-app/tehas-interface#146); and the room's stub speaks of an annex, not of Obeya (tehas-app/tehas-interface#112); the rest is the tag byte for byte; the next sync onto a tag carrying both returns this file to verbatim — do not let this stay edited once upstream has them"
 
 [[file]]
 industry = "prototype/oracle/kit.sha256"
@@ -638,7 +650,7 @@ reason = "the checks of the achievements panel left out of three scenarios (teha
 [[file]]
 industry = "crates/workshop/Cargo.toml"
 here = "crates/pages/Cargo.toml"
-sha256 = "54c7dd41850e6a0c1bed00285687ca74e43c885db87be5381a0906578ae63d6d"
+sha256 = "e55380d14d7819a547d3c470551f95e233fd35e6d9b323c2ce845b68add12e2a"
 mode = "edited"
 reason = "written here: the package tehas-interface-pages, dependencies the plan's 4.2 set and the interface-site and interface-model paths (plan 4.4); the A6 tests add [dev-dependencies] sha2 for the prototype kit's hash-list check; F2 adds serde, and toml_edit for its tests"
 [[file]]
@@ -656,9 +668,9 @@ reason = "the rules of the achievements panel left out, nothing else (tehas-app/
 [[file]]
 industry = "crates/workshop/assets/chat.html"
 here = "crates/pages/assets/chat.html"
-sha256 = "846c859f36ecd0363a0788981076cd18cf78a8293aafe5ad417acbc918ea2400"
+sha256 = "cd1220878bb581e47a3dfed3f0084ea6c3603a619a0389a309173598cc154e09"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the label is handed in with pages::set_adapter where industry reads port_site::entry::label(); the login stands on the bar, and here only without one (tehas-app/tehas-interface#149)"
+reason = "the adapter's label is handed in with pages::set_adapter where industry reads port_site::entry::label(); the login stands on the bar, and here only without one (tehas-app/tehas-interface#149)"
 [[file]]
 industry = "crates/workshop/assets/chat.js"
 here = "crates/pages/assets/chat.js"
@@ -668,9 +680,9 @@ reason = "who is signed in is read by pageLogin (tehas-app/tehas-interface#149)"
 [[file]]
 industry = "crates/workshop/assets/chat.test.html"
 here = "crates/pages/assets/chat.test.html"
-sha256 = "14b79343ef76f08fee38e83224527f689ff3c698f819c9e1e385b538406af606"
+sha256 = "f65094c0ab9d3ff1141d5266e9ba5d54a63fe7fbe45611d1964f79bb64c9a32f"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the check that no press is made as another person (tehas-app/tehas-interface#149)"
+reason = "the check that no press is made as another person (tehas-app/tehas-interface#149)"
 [[file]]
 industry = "crates/workshop/assets/factory.html"
 here = "crates/pages/assets/factory.html"
@@ -700,15 +712,13 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-queue.model.js"
 here = "crates/pages/assets/industry-chat-queue.model.js"
-sha256 = "da085ee72b2056abb5076503ba00b633fe267dcead93c0388c5a2bdee0375f84"
-mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+sha256 = "03dfe565ed6bb50c737f63c88392592877911f8ccd7c343b903dac56a7c49452"
+mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-queue.render.js"
 here = "crates/pages/assets/industry-chat-queue.render.js"
-sha256 = "853a73a20630a423cd52454128f566ce0c5b8b7b161b27f5166f11d80381a28b"
-mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+sha256 = "0b8e58c8457ee0d64ffb27cf5039e490fe0f8b0420446ef1a83d0dd4e15288f6"
+mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-talk.js"
 here = "crates/pages/assets/industry-chat-talk.js"
@@ -717,9 +727,8 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-talk.model.js"
 here = "crates/pages/assets/industry-chat-talk.model.js"
-sha256 = "76ff5e0f09ade09205eaa0dd93ecda3f8616f38db16de33e8fbe677dfef77b85"
-mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+sha256 = "9ec4f04aa5230cf3cfc412b2b1749ce5be92deacac7a2a0fe8f55faccfb919a9"
+mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat-talk.render.js"
 here = "crates/pages/assets/industry-chat-talk.render.js"
@@ -728,9 +737,8 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat.state.js"
 here = "crates/pages/assets/industry-chat.state.js"
-sha256 = "253276f8a10f4b546027d5516bed02969768faa1acbe1c52cc52d7f24e5014c3"
-mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds"
+sha256 = "c3d17255141b213678ffc466ae028ba40429d654df0f560ac362e1b5b1b2750d"
+mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/industry-chat.wire.js"
 here = "crates/pages/assets/industry-chat.wire.js"
@@ -746,9 +754,9 @@ reason = "the file rules, a file's size and the Send word of the ticket's chat a
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.render.js"
 here = "crates/pages/assets/industry-ticket.render.js"
-sha256 = "86aa4476519fb31070ff09de6e362a4d2f2f05afe925f8bda79dc695392fe6c1"
+sha256 = "a83adf40a051b48130cd6bdfb142b46b06113089d72598b15a26be49d5f57fa7"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); who is signed in is read by pageLogin (tehas-app/tehas-interface#149); after a press that came too late the ticket is followed anew, a press that may have been done is said to be so, and the stream has a last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
+reason = "the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); who is signed in is read by pageLogin (tehas-app/tehas-interface#149); after a press that came too late the ticket is followed anew, a press that may have been done is said to be so, and the stream has a last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.wire.js"
 here = "crates/pages/assets/industry-ticket.wire.js"
@@ -779,15 +787,15 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/milestones.html"
 here = "crates/pages/assets/milestones.html"
-sha256 = "424b838923482d249dea929894703cf4a2f34bcdca1a2946fb7d7fe6f20800a0"
+sha256 = "161c3c6fe22ab35054225f53361646abc2beb3e59da2a0bf8108e3bf4768486b"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the label is handed in with pages::set_adapter where industry reads port_site::entry::label()"
+reason = "the adapter's label is handed in with pages::set_adapter where industry reads port_site::entry::label()"
 [[file]]
 industry = "crates/workshop/assets/milestones.js"
 here = "crates/pages/assets/milestones.js"
-sha256 = "a060120ecdd32c46145330bd1823be46e2d7a3ef049008a7ab2e63927ffda1cf"
+sha256 = "b45d89bc23677e915cae9c724ad3ad6d5dc32c0e7e65279612c5377d684459a0"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; and a refusal's title said as its reason, of industry v2.1.1 (tehas-app/tehas-industry#2952): then byte for byte industry v2.2.0-rc.1's; a press goes by page-press.wire.js, a 409's sentence stays past the next read, and so does the milestone picked (tehas-app/tehas-interface#149); a release and a patch name the version the page showed, and the page says of a press whether it may have been done, where a 501 or a 503 that says why did nothing, and takes no second one while one is under way (tehas-app/tehas-interface#108)"
+reason = "a press goes by page-press.wire.js, a 409's sentence stays past the next read, and so does the milestone picked (tehas-app/tehas-interface#149); a release and a patch name the version the page showed, and the page says of a press whether it may have been done, where a 501 or a 503 that says why did nothing, and takes no second one while one is under way (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/assets/room.html"
 here = "crates/pages/assets/room.html"
@@ -797,9 +805,9 @@ reason = "its heading, its sentence and its link's words speak of an annex, not 
 [[file]]
 industry = "crates/workshop/assets/shell-bar.html"
 here = "crates/pages/assets/shell-bar.html"
-sha256 = "c59fc8cd5ba5e88516430da30e0b2c7d9d5688483a54ca23ba968d65d479c2e2"
+sha256 = "b213d7262449612262c5223509efc08f9726a142b316ef4af4974b377bac7b8f"
 mode = "edited"
-reason = "data-flags and data-apis on the header, written only when industry hands them in (F2); the framed annex view of industry v2.1.1, on the 2.2 line too: the element is told its annex, its view, the theme and the locale, and the bar loads the relay; the page's person in data-login, and under the bar the line that says why a framed press was refused (tehas-app/tehas-interface#149); without these and the hand-in it is industry v2.2.0-rc.1's file byte for byte, which tests/it/flags.rs holds"
+reason = "data-flags and data-apis on the header, written only when industry hands them in (F2); the page's person in data-login, and under the bar the line that says why a framed press was refused (tehas-app/tehas-interface#149); without these it is industry's file byte for byte, which tests/it/flags.rs holds"
 [[file]]
 industry = "crates/workshop/assets/shell-foot.html"
 here = "crates/pages/assets/shell-foot.html"
@@ -807,11 +815,32 @@ sha256 = "1f0a3ffc26cec87e0e64abbbef1eb33587e1f778d381a3bd8032667162a90be9"
 mode = "edited"
 reason = "the one template edit of the plan (1.3, 1.4): VERSION to version(), the OnceLock page version"
 [[file]]
+industry = "crates/workshop/assets/shell-relay.wire.js"
+here = "crates/pages/assets/shell-relay.wire.js"
+sha256 = "42f98b74f6d84689a65be0ca0681c0bea624328df3987155d3515cb273da0d6a"
+mode = "edited"
+reason = "a write of a framed view names the person the page was drawn for, by page-press.wire.js, and the page shows why one was refused, outside the frame"
+
+[[file]]
+industry = "crates/workshop/assets/view.html"
+here = "crates/pages/assets/view.html"
+sha256 = "2d09a011a7124379f264f622b5a766c94c43f7b48e7f7434688a8abee6effebe"
+mode = "edited"
+reason = "the line .shell-said, where the page shows why a write of the view was refused"
+
+[[file]]
+industry = "crates/workshop/assets/signin.html"
+here = "crates/pages/assets/signin-failed.html"
+sha256 = "78ffce5fdadd480063aeee95080cfa241f31ec35db665cace1a56939bb4d775c"
+mode = "edited"
+reason = "the sign-in page as the page of a sign-in that failed: it says why and begins again, without the bar, the logo and the foot"
+
+[[file]]
 industry = "crates/workshop/assets/signin.html"
 here = "crates/pages/assets/signin.html"
-sha256 = "b102909500a56b1aa5673439324e0b627af08befce4a989777ca0c1612465406"
+sha256 = "78ffce5fdadd480063aeee95080cfa241f31ec35db665cace1a56939bb4d775c"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the label is handed in with pages::set_adapter where industry reads port_site::entry::label()"
+reason = "the adapter's label is handed in with pages::set_adapter where industry reads port_site::entry::label()"
 [[file]]
 industry = "crates/workshop/assets/swap.js"
 here = "crates/pages/assets/swap.js"
@@ -820,9 +849,9 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/assets/theme-industry.css"
 here = "crates/pages/assets/theme-industry.css"
-sha256 = "9b64e10978a443b48f6115622d5f2fae099beb1e3c10a06f9be808b7c618ca45"
+sha256 = "ef319530985fd30993629f74e768d06be3f336b3779885843f00854eb90aa12f"
 mode = "edited"
-reason = "industry v2.1.1's rules of a view opened as a page, ported ahead of the sync; the rule of the line .shell-said (tehas-app/tehas-interface#149)"
+reason = "the rule of the line .shell-said (tehas-app/tehas-interface#149)"
 [[file]]
 industry = "crates/workshop/assets/ticket.css"
 here = "crates/pages/assets/ticket.css"
@@ -832,9 +861,9 @@ reason = "the rules of the ticket's chat are out, and the logbook's box has its 
 [[file]]
 industry = "crates/workshop/assets/ticket.html"
 here = "crates/pages/assets/ticket.html"
-sha256 = "c4463378fd85e1890d0092b072008f816930cee33875bb57944f46f44e8ba169"
+sha256 = "2debac607a72bc654784fb9876a1f975bcf5c1eacbb02aacb585ffe9caaae0ea"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the label is handed in with pages::set_adapter where industry reads port_site::entry::label(); the pane that was the chat is named Activity (tehas-app/tehas-industry#3129); the login stands on the bar, and here only without one (tehas-app/tehas-interface#149)"
+reason = "the adapter's label is handed in with pages::set_adapter where industry reads port_site::entry::label(); the pane that was the chat is named Activity (tehas-app/tehas-industry#3129); the login stands on the bar, and here only without one (tehas-app/tehas-interface#149)"
 [[file]]
 industry = "crates/workshop/assets/ticket.js"
 here = "crates/pages/assets/ticket.js"
@@ -850,33 +879,33 @@ reason = "written by tests/it/ticket_parts.rs from the renderer here, without th
 [[file]]
 industry = "crates/workshop/assets/ticket.test.html"
 here = "crates/pages/assets/ticket.test.html"
-sha256 = "600db9bdddb6d4aa8d5aaa58fd5cddb1848810320402ebfce84e77e6448e045c"
+sha256 = "82f17cb84485af4bcd3b9e19de272a0a0e3822d818025418d63f3c6fe7986af9"
 mode = "edited"
-reason = "the adapter's label of industry 2.2 (v2.2.0-beta.2), ported ahead of the sync: the scripts say the label the body's data-adapter holds; the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); the checks that no press is made as another person (tehas-app/tehas-interface#149); the checks of a press that came too late or may have been done, and of the stream's last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
+reason = "the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); the checks that no press is made as another person (tehas-app/tehas-interface#149); the checks of a press that came too late or may have been done, and of the stream's last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 [[file]]
 industry = "crates/workshop/src/assets.rs"
 here = "crates/pages/src/assets.rs"
-sha256 = "e99d7fdfe62c2a902c0599917b0a732624ca094c8d6e164310e9c328ffd9da7e"
+sha256 = "c6a3d5b6c3d5fd8aee6b51dc4e0dfb65e99f5844cab27e23719202ded1dc5a6c"
 mode = "edited"
-reason = "generated by cargo xtask web, never hand-written; workshop's assets.rs at the tag plus the entries of features.pure.js and flags.pure.js (F2); regenerated by cargo xtask web for the ports of industry 2.2 ahead of the sync"
+reason = "generated by cargo xtask web, never hand-written; it differs from workshop's assets.rs in the entries of features.pure.js, flags.pure.js and page-press.wire.js, which are written here, in the lists of imports that name them, and in the hashes of the files that are edited here"
 [[file]]
 industry = "crates/workshop/src/lib.rs"
 here = "crates/pages/src/lib.rs"
-sha256 = "2f43a034cd871433d151f690aa41ff48880c145ad1405bfc3353d7af7b9a1c06"
+sha256 = "b6130522cbd94e84a705f642a1f3106b1e7e39cea6d099e6c711b58672390c05"
 mode = "edited"
 reason = "written here: the wiring of the crate and ASSETS_DIR (plan 4.3), the panels of P1 to P3 and the features and flags of F2 among its modules"
 [[file]]
 industry = "crates/workshop/src/pages.rs"
 here = "crates/pages/src/pages.rs"
-sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
+sha256 = "2ae04b8d5e2f6b53ea48037359ccb1bda00ec5fe9e00556f6b35d34e2bc2966c"
 mode = "edited"
-reason = "interface_site and interface_model paths, ObeyaLinks and TicketLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock, landing_page, and Shell::handed with Shell::handing (F2); set_adapter, adapter_label and adapter_host over a OnceLock, the label and web host industry 2.2 reads from port_site::entry; PluginFrame's annex and view, VIEW_THEME, VIEW_LOCALE and view_page of industry v2.1.1; the achievements panel is out (tehas-app/tehas-industry#3128); a comment no longer names the ticket's chat (tehas-app/tehas-industry#3129)"
+reason = "interface_site and interface_model paths, ObeyaLinks and TicketLinks re-exported from the model, Landing::line (the LineRows record::panel draws), ago from numbers, three pub widenings, set_version/version over a OnceLock, landing_page, and Shell::handed with Shell::handing (F2); set_adapter, adapter_label and adapter_host over a OnceLock, the label and web host industry reads from port_site::entry; the achievements panel is out (tehas-app/tehas-industry#3128); a comment no longer names the ticket's chat (tehas-app/tehas-industry#3129)"
 [[file]]
 industry = "crates/workshop/src/ticket_parts.rs"
 here = "crates/pages/src/ticket_parts.rs"
-sha256 = "4c28eb1941afbc53c16b50d253cf0083354d906b514d2ff083c125c06e22fd21"
+sha256 = "451c5663a056489d9d804a45388d1b71c2ccbb6eeb92266d1f2172d418863891"
 mode = "edited"
-reason = "use paths and the module doc to the site crate; industry 2.2's item_url (v2.2.0-beta.2) in place of github_url, on the web host handed in with set_adapter by the ports' item_link rule (item_url_on), and the adapter's label in its texts; the ticket's chat is out, its message box, files and the rows of the assistant, and the logbook has a box that posts a comment, of at most LOG_MAX characters, which the [[const]] law holds to web.rs (tehas-app/tehas-industry#3129); an answer and a reply name the question they are for (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
+reason = "use paths and the module doc to the site crate; item_url on the web host handed in with set_adapter by the ports' item_link rule (item_url_on), and the adapter's label in its texts; the ticket's chat is out, its message box, files and the rows of the assistant, and the logbook has a box that posts a comment, of at most LOG_MAX characters, which the [[const]] law holds to web.rs (tehas-app/tehas-industry#3129); an answer and a reply name the question they are for (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 
 # The limits ticket_parts.rs carries by hand, the logbook's and a reply's: the
 # law of the check compares the block, docs and definition, against industry at
@@ -899,11 +928,25 @@ mode = "edited"
 reason = "the run-instruction comment, crates/workshop to crates/pages"
 
 [[file]]
+industry = "crates/workshop/tests/shell_relay.test.mjs"
+here = "crates/pages/tests/shell_relay.test.mjs"
+sha256 = "c502ab4524ec00c05fa3fcf3e9296df642efc85a6b6adeffbf59c7d2639cda61"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
+
+[[file]]
+industry = "crates/workshop/tests/milestones_page.test.mjs"
+here = "crates/pages/tests/milestones_page.test.mjs"
+sha256 = "8d6c8f1274971b5622dfd3d62915b599decfce2af1a2080ae71fecfc1c89d262"
+mode = "edited"
+reason = "the run-instruction comment, crates/workshop to crates/pages; the stand-in document names the page's person and has what a press needs; the tests of a press are written here"
+
+[[file]]
 industry = "crates/workshop/tests/chat_models.test.mjs"
 here = "crates/pages/tests/chat_models.test.mjs"
-sha256 = "0d634b0b4415c391ec11f5543e9561a0d5a299bfc5ccdf8816b60e9c5526f08c"
+sha256 = "dd78e324a1edd54ac9fe61ffd6be3fab2bd735b636bc8b09291c76aa3406de91"
 mode = "edited"
-reason = "the run-instruction comment, crates/workshop to crates/pages; industry 2.2's two adapter-label cases (v2.2.0-beta.2), ported ahead of the sync"
+reason = "the run-instruction comment, crates/workshop to crates/pages"
 
 [[file]]
 industry = "crates/workshop/tests/kit_page.js"
@@ -949,16 +992,16 @@ reason = "the single-copy check covers the pages' scripts alone; the wizard arm 
 [[file]]
 industry = "crates/workshop/tests/it/main.rs"
 here = "crates/pages/tests/it/main.rs"
-sha256 = "89e9b350a63952c7afbaacc9400534bca7e144a6e403a2bef79ae1011a58364f"
+sha256 = "1c976d473247722407bedab69c1dbe0d13f0786656631ac6798ddf4759eb23bf"
 mode = "edited"
-reason = "thirteen modules kept of the industry file's thirty-nine, the ones the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14); feature_record and flags are written here (F2); ask_readers, markdown_shown, node, test_pages and page_scripts came with the checks B6 left to this repository (#22); presses is written here (tehas-app/tehas-interface#149)"
+reason = "the modules of the tests of what the pages crate ships; the rest are named drops in tehas-app/tehas-interface#9; the property suite arrived with B1's sync from v2.1.0-beta.6 (decision 205, ruling of 2026-12-14); feature_record and flags are written here (F2); ask_readers, markdown_shown, node, test_pages and page_scripts came with the checks B6 left to this repository (#22); presses is written here (tehas-app/tehas-interface#149)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
 here = "crates/pages/tests/it/pages.rs"
-sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
+sha256 = "46a4d40365a24c7c2147ae1498b20f064a0accb93ea1bc2f3ce8190f174871ed"
 mode = "edited"
-reason = "the tests that call pages:: directly kept, with interface_model paths and the line table computed by support/line.rs; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9; industry 2.2's three adapter-label tests and one for the milestones' reading line, over set_adapter; the framed view's and the view page's tests, from industry v2.1.1's web.rs and web/view_lists.rs tests over the pages drawn here; the achievements panel is out (tehas-app/tehas-industry#3128), with a test that no page draws it"
+reason = "the tests that call pages:: directly kept, with interface_model paths and the line table computed by support/line.rs; the rest of the industry file tests workshop-only surfaces and is named dropped in tehas-app/tehas-interface#9; the three adapter-label tests and one for the milestones' reading line, over set_adapter; the framed view's and the view page's tests, from industry's web.rs and web/view_lists.rs tests over the pages drawn here; the achievements panel is out (tehas-app/tehas-industry#3128), with a test that no page draws it"
 
 [[file]]
 industry = "crates/workshop/tests/it/prototype_kit.rs"
@@ -969,7 +1012,7 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop/tests/it/support.rs"
 here = "crates/pages/tests/it/support.rs"
-sha256 = "8d75d73b443686da5dc03bcf081ce1449c9597f639d7d9ae01ba489a4c060e51"
+sha256 = "a135182bb524e1e219731c29884d90e56fc5a9d6bd8ae5c6c027552f39a97ee0"
 mode = "edited"
 reason = "the module list of the runners and of line.rs (P1); the queue, sessions and Obeya-grant machinery the pages' tests never touch stayed in industry, and the wizard constants dropped with the wizard (owner decisions 90 through 93, industry tehas-app/tehas-industry#2745); the adapter the tests hand in with set_adapter"
 
@@ -984,15 +1027,14 @@ reason = "written here: the testing crate's headless-browser runner, brought in 
 industry = "crates/testing/src/node.rs"
 here = "crates/pages/tests/it/support/node.rs"
 sha256 = "c015d83be130d9d916c12c33410e75377c4d2ebbf36bb6b905f0ee72328737ca"
-mode = "edited"
-reason = "written here: the testing crate's Node runner, brought in as a test-only module of the pages crate because the interface ships no testing crate (plan 4.4)"
+mode = "verbatim"
 
 [[file]]
 industry = "crates/workshop/tests/it/ticket_parts.rs"
 here = "crates/pages/tests/it/ticket_parts.rs"
-sha256 = "78edb7d92bdebe563aa07f428a0a2a9504ac9051508d0bb8d43399aaf9eb4169"
+sha256 = "e72cfc75c56d72471be5a015492976c957653993bf767c9465e3de282650800d"
 mode = "edited"
-reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte; industry 2.2's item_url tests (v2.2.0-beta.2) and one of the host handed in; the tests of the ticket's chat are out, and those of the logbook's box and of the rows that are gone are in (tehas-app/tehas-industry#3129); a test of the link of a row that is in the logbook (tehas-app/tehas-interface#146); a test that an answer names its question (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
+reason = "the imports point here instead of at workshop: interface_site::markdown, tehas_interface_pages' pages and ticket_parts (Sent and the parts, head, progress call sites read the local copies), and the UPDATE_TICKET_PARTS comment names this crate; the generated node-test header keeps the tag bytes because the guard compares the A5 asset byte for byte; the item_url tests and one of the host handed in; the tests of the ticket's chat are out, and those of the logbook's box and of the rows that are gone are in (tehas-app/tehas-industry#3129); a test of the link of a row that is in the logbook (tehas-app/tehas-interface#146); a test that an answer names its question (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108)"
 
 # The property suites, their runner and their vendored libraries (decision
 # 205, arriving with B1 from v2.1.0-beta.3; plan 1.5).
@@ -1123,7 +1165,7 @@ mode = "verbatim"
 [[file]]
 industry = "api/status.sample.json"
 here = "api/status.sample.json"
-sha256 = "84f0d9bc0a6bf46a2ec9d525c6d5e480fe41bc22ae2094d5cbf8b3eac5403fee"
+sha256 = "7066aa48cd21621ba2f15c98ea68fb4c705d7b3b161ece24ddb02b8efbba7778"
 mode = "verbatim"
 
 # The activity panel (P2, plan 2): the model industry fills from its own
@@ -1132,21 +1174,21 @@ mode = "verbatim"
 [[file]]
 industry = "crates/workshop-sync/src/activity.rs"
 here = "crates/model/src/activity.rs"
-sha256 = "60b4f3c489fe711a320b92e03ee58fc150ddcf7cdb9c66fe803a1321c99bc5ef"
+sha256 = "8bbf85d2762f6936cf4e194971fba464eb91086f5d9e571eaefca2fbb93c2b07"
 mode = "edited"
 reason = "LATEST, NOT_ACTIONS, Act, is_action, latest and Kept, with serde derives; the read of millwright's memory stays in industry"
 
 [[file]]
 industry = "crates/settings/src/lib.rs"
 here = "crates/model/src/lib.rs"
-sha256 = "8c3e1273be1a506ea8b3b0617bd90ddd6b23b96ff09653fcc2c50d9427fb8b45"
+sha256 = "96ef1a4ee3b3be4760ce53695f3b039fe5957990f879064e7f0d0fe7406fa2c7"
 mode = "edited"
 reason = "is_name, private, which TicketLinks::href asks (plan 2)"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/model/src/lib.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "P_SHELL_TICKET and shell_ticket_path, private, which TicketLinks::href writes (plan 2); ISSUE_MAX and issue_number, which the program refuses a bad address with (tehas-app/tehas-interface#108)"
 
@@ -1160,7 +1202,7 @@ reason = "use paths workshop_sync to interface_model, TicketLinks without its li
 [[file]]
 industry = "crates/workshop/tests/it/activity.rs"
 here = "crates/pages/tests/it/activity.rs"
-sha256 = "a74952368bec5ce08d0d9b0e2a7a2d14d0c59b55cfb3d8e3d477e9ff4f0c3173"
+sha256 = "574d33ece82be324f07dace49af39b1f30f3a98265b7fdf23072f9c7c34067cf"
 mode = "edited"
 reason = "the panel tests and those of latest, use paths and an owned TicketLinks; the tests of the memory's read stay in industry; the test of the words of a failure is new (tehas-app/tehas-interface#151)"
 
@@ -1231,21 +1273,21 @@ reason = "Seconds and present; the module doc and LineRows written here"
 [[file]]
 industry = "crates/workshop-sync/src/board.rs"
 here = "crates/model/src/lib.rs"
-sha256 = "2e03ac99c02d068307f06fa2a9c4d20fe5d8bc195d46879e7604fffa0ab79a22"
+sha256 = "66bbc82d7def4b38e2565a37273f6f500bd97f4c41c4ffb5c5f77f5d8f411386"
 mode = "edited"
 reason = "Known, with serde derives"
 
 [[file]]
 industry = "crates/settings/src/view/workshop.rs"
 here = "crates/model/src/lib.rs"
-sha256 = "bfe7b129a5c0e3ebb724ff3a70eebdee5f744915b2a61dbdf2f2dfefb1bc4a04"
+sha256 = "1b678290c5032c89d77698b8847a6ffac35cbe6ddcc69304cbafd8a154db8cb5"
 mode = "edited"
 reason = "Endpoint, with serde derives"
 
 [[file]]
 industry = "crates/workshop/src/pages.rs"
 here = "crates/model/src/lib.rs"
-sha256 = "badd57f4d740c39060e46360e6d7dfae7c44b2924706edc472c255f5341fa739"
+sha256 = "2ae04b8d5e2f6b53ea48037359ccb1bda00ec5fe9e00556f6b35d34e2bc2966c"
 mode = "edited"
 reason = "ObeyaLinks and TicketLinks, with derives, TicketLinks owning its fields so that it can be read back"
 
@@ -1299,7 +1341,7 @@ reason = "the banner tests, use paths and Landing::line; the chat tests stay in 
 [[file]]
 industry = "crates/workshop/tests/it/record.rs"
 here = "crates/pages/tests/it/record.rs"
-sha256 = "47b04d62cb7c5d9fb84dc86442883153e4fa591bc042af35a399ae9b4f6b9636"
+sha256 = "6db4c4ae9239a461e36b8b0bbbfde634cc4d117823864d9a757d6d34afa23c5c"
 mode = "edited"
 reason = "the panel tests, over the rows of support/line.rs; one test of the head's bytes added; the record-writing tests stay in industry"
 
@@ -1329,7 +1371,7 @@ reason = "whole; the module doc says what else is here, and the use of chrono fo
 [[file]]
 industry = "crates/workshop-sync/src/board.rs"
 here = "crates/model/src/usage.rs"
-sha256 = "2e03ac99c02d068307f06fa2a9c4d20fe5d8bc195d46879e7604fffa0ab79a22"
+sha256 = "66bbc82d7def4b38e2565a37273f6f500bd97f4c41c4ffb5c5f77f5d8f411386"
 mode = "edited"
 reason = "read_live, its checks of the seconds apart in whole, which sent_line asks too (tehas-app/tehas-interface#151), SLOTS, USAGE_DAYS, Book and Usage with its impls; Usage gains serde derives through Answer (try_from and into); KeptUsage and the board stay in industry"
 
@@ -1433,77 +1475,77 @@ reason = "whole; pub for pub(crate), use paths, and one doc link to the fragment
 [[file]]
 industry = "crates/workshop/src/web/view_lists.rs"
 here = "crates/views/src/web/view_lists.rs"
-sha256 = "327112c39e0ba5d50b46db69d23b716e02692ead164eba7fab02938fd27158c9"
+sha256 = "b54d7ff89ee93bfbb08644c4d0fed7aa79038032f667a766ce8a58b8d68f2a63"
 mode = "edited"
 reason = "annexes, plugin_views and the poll loop over the Registry and Vouched traits in place of App, the settings and the disk; the folder listing and the file write handed in; the client over any connector; the struct Vouched named Views; pub and doc links; the two tests of the shell bar stay in industry, those of a view's page and the bar's links to it are the program's (crates/program/tests/it/view_page.rs), one test of the poll loop is new"
 
 [[file]]
 industry = "crates/workshop/src/web/annex_view.rs"
 here = "crates/views/src/web/annex_view.rs"
-sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+sha256 = "71b62a490dc31f7874df22f442612e7ce2f6612d6f8bca819e42a9f8ceb42a03"
 mode = "edited"
 reason = "over the Registry and Vouched traits: FOLDER, SET_BESIDE, served, Pins and read_plain stay in industry, with the tests of the pins, of a linked copy and of the session cookie; the program has a read_plain of its own, with the two tests of the limit LARGEST; site added from web.rs; the two door tests ask site; one test of serves_version is new"
 
 [[file]]
 industry = "crates/workshop/src/web/ask.rs"
 here = "crates/views/src/web/ask.rs"
-sha256 = "aa8256bf82e745049ef8fde6c33038b79937fe2c067964f8bd15ca0eb1f19730"
+sha256 = "becd7b10891b2ae31a9f0c87cd04b307940168bebf4b8b0ab0e1227baea9c349"
 mode = "edited"
 reason = "Raw, ask_door and fault_said with their tests, over any connector and with no key; ask_obeya and the key header stay in industry for the fragments, and so does the ask of the relay until tehas-app/tehas-interface#141"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/views/src/web.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "Out, lock, kit, full and not_found, the last with the body of site"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/views/src/web/annex_view.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "App::annex_view as site, over the two traits, the framing origins handed in"
 
 [[file]]
 industry = "crates/site/src/lib.rs"
 here = "crates/views/src/web.rs"
-sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+sha256 = "319893858057b07bdb2861d4dd5733a0957e67a8b19c289a0a75e383943927e3"
 mode = "edited"
 reason = "reply, and the status, type and body of not_found"
 
 [[file]]
 industry = "crates/settings/src/lib.rs"
 here = "crates/views/src/settings.rs"
-sha256 = "8c3e1273be1a506ea8b3b0617bd90ddd6b23b96ff09653fcc2c50d9427fb8b45"
+sha256 = "96ef1a4ee3b3be4760ce53695f3b039fe5957990f879064e7f0d0fe7406fa2c7"
 mode = "edited"
 reason = "is_name, origin_host and is_origin, crate-private"
 
 [[file]]
 industry = "crates/settings/tests/it/settings.rs"
 here = "crates/views/src/settings.rs"
-sha256 = "836190be2c3701feba9bebffd7cc57a54014f7ca3c015acd3e6b67426470a566"
+sha256 = "a66957f7a246bab2198e299d3aecdcaaad9a4f76d4a27da9a7dc2eb8ae2505ef"
 mode = "edited"
 reason = "the test origins alone"
 
 [[file]]
 industry = "crates/settings/src/view/annex.rs"
 here = "crates/views/src/settings/view/annex.rs"
-sha256 = "1190da17a77c0d374772bdba651ff22243d7d4e4262fb686f76874f04727fb20"
+sha256 = "aff945e0ad1c551c0e2b6bd7d512fab1b2cfddc92e56b40767eeb5d4aa5a7f64"
 mode = "edited"
 reason = "VIEW_LABEL alone, held by the [[const]] below"
 
 [[file]]
 industry = "crates/testing/src/lib.rs"
 here = "crates/views/src/testing.rs"
-sha256 = "52638d69447c75c9c528d33d3e7746c7da2cc2a1a1f2c68f4a359496121a8add"
+sha256 = "1d31fc77a53dc12aae9781546645d744f3337831b83e1ac89cb8b723184b3c4e"
 mode = "edited"
 reason = "TestDir with its path, deref and drop; the fakes of the two traits are written here"
 
 [[file]]
 industry = "crates/workshop/src/web/annex_view.rs"
 here = "crates/views/src/testing.rs"
-sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+sha256 = "71b62a490dc31f7874df22f442612e7ce2f6612d6f8bca819e42a9f8ceb42a03"
 mode = "edited"
 reason = "read_plain for the tests' copies on disk, without the limit, which the program's reader holds"
 
@@ -1524,14 +1566,14 @@ name = "VIEW_LABEL"
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/server/src/files.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "the asset arms and what they call (kit, full, not_found, asset_reply, tag_of, names_tag, unless_held, asset_arm, h_asset, h_ticket_asset), with the tests of the tag, the 304 and the plugin-view element, whose page helper has no policy; names to interface_pages and crate::gzip, the two handlers pub; the route lists are written here"
 
 [[file]]
 industry = "crates/site/src/lib.rs"
 here = "crates/server/src/files.rs"
-sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+sha256 = "319893858057b07bdb2861d4dd5733a0957e67a8b19c289a0a75e383943927e3"
 mode = "edited"
 reason = "reply, pub(crate), and the words of not_found"
 
@@ -1564,34 +1606,34 @@ reason = "use path site:: to tehas_interface_server::, nothing else"
 [[file]]
 industry = "crates/workshop/tests/fixtures/route-snapshots.json"
 here = "crates/pages/tests/fixtures/route-snapshots.json"
-sha256 = "f903a3cb682de9d726d37adc15f4370359c3450a571b5312eabce82b06843922"
+sha256 = "fa6c3464cf0d6d9637dc7b97bb13c624fa55ddb1e1b4cfae88f888f756c493ff"
 mode = "verbatim"
 
 [[file]]
 industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/server/tests/it/files.rs"
-sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+sha256 = "a9405ff163f6028cda017c2c44e260e9224122f08d66d4116c0da0aaf9944aeb"
 mode = "edited"
 reason = "the five asset cases with case, read_answer and the comparison, over this crate's router; the JSON, HTML and stream arms and the other routes' cases stay in industry; chat.css is compared with the recorded one less the achievements panel's rules, which left here first (tehas-app/tehas-industry#3128); ticket.css is compared with the recorded one less the rules of the ticket's chat (tehas-app/tehas-industry#3129)"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
 here = "crates/server/tests/it/files.rs"
-sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
+sha256 = "46a4d40365a24c7c2147ae1498b20f064a0accb93ea1bc2f3ce8190f174871ed"
 mode = "edited"
 reason = "what the two tests of the chat page and of gzip ask of the files, every assertion on a file kept; what they ask of the pages stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/ticket_page.rs"
 here = "crates/server/tests/it/files.rs"
-sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
+sha256 = "0c70faf51674fa2e0483670b7b7bae899dcdadeb7b9ffc4ead7fe2c54e92dee7"
 mode = "edited"
 reason = "the files a host site serves and does not, from the test of the ticket page on its host site; the rest stays in industry"
 
 [[file]]
 industry = "crates/workshop-auth/src/auth.rs"
 here = "crates/auth/src/auth.rs"
-sha256 = "0b283ccfc396ae17e2189efe844c63141bd924f2b6b724d9272a9300e7666b34"
+sha256 = "0d11bb11cb42e8bd96760e3dc8cfad53ca5456f5178ebbd1929d1d15038e1f3a"
 mode = "edited"
 reason = "names to crate::names, crate::secret and crate::secrets, and callback is here, which industry has in crates/site; Person is a login, industry's handle and the end of the sign-in at the provider, with no account, token or key, and there is no person_by_key; a session ends at that end or SESSION_MAX after the sign-in, a handed-on one too, and a use of one session is a use of its whole family; a sign-in under way is in its state and its cookie (marks.rs), so there is no table of them; each cookie has the __Host- name on every https site, and of two with one name neither counts, while a sign-out ends the session of each; the session's cookie lasts SESSION_MAX; only a space and a tab are left out around a pair; take opens a session only while one of the family lives, and sign_out and end_login end the family's hand-offs; end, dropped, sweep and alive say which handles are used no more; a person has the number of their sign-in, and end_login takes the person asked about and ends their login's sign-ins up to that one, which end_login_in does only while a session with that person's handle lives; no code, session, seat or challenge of a frame is made here, and Served stays in industry, which keeps them (tehas-app/tehas-interface#112)"
 
@@ -1610,7 +1652,7 @@ mode = "verbatim"
 [[file]]
 industry = "crates/settings/src/secrets.rs"
 here = "crates/auth/src/secrets.rs"
-sha256 = "306759940b0ae3eadd97c8deb52bb95a604fa8cfa3c5da0e937ae71f53c485e5"
+sha256 = "b97db3aa6780a13e1b3a284a48f58bc5c43f73ce3e235a6edf1d77f6a6d388d4"
 mode = "edited"
 reason = "hex, same, random and random_id; the readers of secret files and the variables' names stay in industry"
 
@@ -1624,42 +1666,42 @@ reason = "the three tests of hex, same and random_id; those of the secret files 
 [[file]]
 industry = "crates/settings/src/lib.rs"
 here = "crates/auth/src/names.rs"
-sha256 = "8c3e1273be1a506ea8b3b0617bd90ddd6b23b96ff09653fcc2c50d9427fb8b45"
+sha256 = "96ef1a4ee3b3be4760ce53695f3b039fe5957990f879064e7f0d0fe7406fa2c7"
 mode = "edited"
 reason = "HOST_LABEL, CHAT_NAME, INDUSTRY_NAME, host_origin, dashboard_origin, and is_name, origin_host and is_origin, crate-private, alone"
 
 [[file]]
 industry = "crates/settings/tests/it/settings.rs"
 here = "crates/auth/src/names.rs"
-sha256 = "836190be2c3701feba9bebffd7cc57a54014f7ca3c015acd3e6b67426470a566"
+sha256 = "a66957f7a246bab2198e299d3aecdcaaad9a4f76d4a27da9a7dc2eb8ae2505ef"
 mode = "edited"
 reason = "the tests of host_origin and dashboard_origin alone"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/answers.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "POLICY, kit and full as one, page_under as page, tag_of, js_string, frame_page, error and redirect; names to axum, and no sentence of Obeya's names a refusal's kind, since the sign-in says none of them; sign_in_failed added, the page of a sign-in that failed, and only, a value the query has once"
 
 [[file]]
 industry = "crates/site/src/lib.rs"
 here = "crates/auth/src/answers.rs"
-sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+sha256 = "319893858057b07bdb2861d4dd5733a0957e67a8b19c289a0a75e383943927e3"
 mode = "edited"
 reason = "TYPE_PREFIX, kind_of, param, the words of not_found, and a problem's three members without the rest"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more; frame holds the shape of the origin and the challenge alone and asks Exchange for the code, which the session has to outlive; and when a sign-in begins by itself is the program's own rule"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"
 here = "crates/auth/tests/it/auth.rs"
-sha256 = "a33b8a3d7e9dd5fa3eb0e60452cc24b8435c98ca51cb1beb4948c7b450fd16c8"
+sha256 = "4d882fc52ad4b50945c3ad4b509450185bb366bd7ab1c1733c82aaec5debf212"
 mode = "edited"
 reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all; the states are read from the marks, not a table, the https cookies have their __Host- names, and the session's cookie lasts SESSION_MAX; of the tests of a frame's code and session, only that a challenge has its shape"
 
@@ -1687,35 +1729,35 @@ reason = "the two tests of Secret over the samples here; the third, of a holder 
 [[file]]
 industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/auth/tests/it/snapshots.rs"
-sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+sha256 = "a9405ff163f6028cda017c2c44e260e9224122f08d66d4116c0da0aaf9944aeb"
 mode = "edited"
-reason = "the /auth cases, four of the gate, and the host site's first ask, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX; every other route's case stays in industry"
+reason = "the /auth cases, four of the gate, and the host site's first ask, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX, and a page's length taken with a stand-in for the version in its foot; every other route's case stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/serve.rs"
 here = "crates/auth/tests/it/sign_in.rs"
-sha256 = "19e1adaac658255b7ff2cf3714b868784961c3388c40f980744aa4a72907200c"
+sha256 = "291dd1f98fe42378ef07177c6c16bc39c6169fb073df04d6636df516f43c8914"
 mode = "edited"
 reason = "the six tests of the sign-in that need no process, over the fake server; those of the secrets' files, the start-up refusals and the state on disk stay in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/web.rs"
 here = "crates/auth/tests/it/sign_in.rs"
-sha256 = "05ae4705e21d823bbdee8c6ed2e34126b32b0e6048b813952d4f1e3f9660e3c3"
+sha256 = "d2afeac4c8a8b185b2d84b2bbf498dc8297b53b6e872aa93f33d88bdd3d3b13f"
 mode = "edited"
 reason = "the 503 of a sign-in that cannot start, and the sentence of one that cannot finish; the port's sentences stay in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/ticket_page.rs"
 here = "crates/auth/tests/it/host_site.rs"
-sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
+sha256 = "0c70faf51674fa2e0483670b7b7bae899dcdadeb7b9ffc4ead7fe2c54e92dee7"
 mode = "edited"
 reason = "what four tests of the host site ask of its cookies, its hand-off, its sign-out and the origin of a press; what they ask of the ticket page stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/obeya_api.rs"
 here = "crates/auth/tests/it/frame.rs"
-sha256 = "f34b9b59711276e64f0c040c85fe8dface94b533931fd73ba03d308eedd092a0"
+sha256 = "6fafc10ead7a3aff39a8787e5f3849879f9367d8fec5c889d711696c7b2bcd6c"
 mode = "edited"
 reason = "the test of the frame's page, which asks for each annex by its origin; the trade of its code, the end of a frame session, the annex's key and its other routes stay in industry"
 
@@ -1740,40 +1782,46 @@ name = "INDUSTRY_NAME"
 [[file]]
 industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/pages/tests/fixtures/industry/route_snapshots.rs.txt"
-sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+sha256 = "a9405ff163f6028cda017c2c44e260e9224122f08d66d4116c0da0aaf9944aeb"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/workshop/src/web/reader.rs"
+here = "crates/pages/tests/fixtures/industry/reader.rs.txt"
+sha256 = "e2f918363cf52b666f135883115320ba15fc7fa8d95843f99ff5290c71e866dc"
 mode = "verbatim"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/pages/tests/fixtures/industry/web.rs.txt"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "verbatim"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
-reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; the bar's frames carry their annex and the view's id, as industry 2.2's do from v2.1.1, and a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, where a factory whose repository is not known is in doubt, and the bar names no factory that the person may not read; not here yet: the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, where a factory whose repository is not known is in doubt, and the bar names no factory that the person may not read; not here yet: the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web/front.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "h_shell_signin and h_chat_redirect, over the program's state, and the prefix of shell_bar's links; the tests are written here"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web/plans.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "h_milestones_page and releases_page over the program's state, and the paths of milestones_json and releases_json, whose answers come from the internal API as they are"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web/press.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "is_viewer, and the sentences of check_origin, viewer_of and read_body; the order of the checks and what is told of a press that has no good answer are the program's own (section 2.6 of the plan)"
 
@@ -1783,56 +1831,63 @@ reason = "is_viewer, and the sentences of check_origin, viewer_of and read_body;
 [[file]]
 industry = "crates/workshop/src/web/annex_view.rs"
 here = "crates/program/src/views.rs"
-sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+sha256 = "71b62a490dc31f7874df22f442612e7ce2f6612d6f8bca819e42a9f8ceb42a03"
 mode = "edited"
-reason = "read_plain with its limit and too_large, as industry 2.2 has them (tehas-app/tehas-industry#2557), the log line in the program's name, the limit itself from the views crate; with the two tests of the limit, over the program's reader"
+reason = "read_plain with its limit and too_large, the log line in the program's name, the limit itself from the views crate; with the two tests of the limit, over the program's reader"
 
 [[file]]
 industry = "crates/testing/src/lib.rs"
 here = "crates/program/src/views.rs"
-sha256 = "52638d69447c75c9c528d33d3e7746c7da2cc2a1a1f2c68f4a359496121a8add"
+sha256 = "1d31fc77a53dc12aae9781546645d744f3337831b83e1ac89cb8b723184b3c4e"
 mode = "edited"
 reason = "TestDir with new, path and drop, for the tests alone"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/serve.rs"
-sha256 = "94c8288e963daa1444e1e72387432cb6303aee751d146951601fe4f3cba7102b"
+sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
 reason = "plain_path alone; the refusal of a path that is not plain is written here"
 
 [[file]]
+industry = "crates/workshop/src/web/view_page.rs"
+here = "crates/program/src/view_page.rs"
+sha256 = "9c03ef95fb975efe908ca1612ec87f499320f4008fe757158f109fddc076b272"
+mode = "edited"
+reason = "page_view with its test, view_page and page_links over the program's state in place of App; annex_on_for asks the factories that hello and endpoint 30 name; the bar's links have no prefix"
+
+[[file]]
 industry = "crates/site/src/lib.rs"
 here = "crates/program/src/view_page.rs"
-sha256 = "452e6de44d2d523638f407cda526159beab2daaa227c07e47f26fab12095d80e"
+sha256 = "319893858057b07bdb2861d4dd5733a0957e67a8b19c289a0a75e383943927e3"
 mode = "edited"
-reason = "param alone; the rest of the file is from industry's web/view_page.rs, which the recorded commit does not have yet: its row comes when the source moves"
+reason = "param alone; the rest of the file is from industry's web/view_page.rs, in the row above"
 
 [[file]]
 industry = "crates/workshop/src/web/annex_view.rs"
 here = "crates/program/tests/it/views.rs"
-sha256 = "c079690b23dbd691a82c062759b6dac84f67c03d21cc98763097e82eaa885db6"
+sha256 = "71b62a490dc31f7874df22f442612e7ce2f6612d6f8bca819e42a9f8ceb42a03"
 mode = "edited"
 reason = "the tests of the view site, asked of the program's listener over an annex named green; what holds the crate's own rules is in crates/views"
 
 [[file]]
 industry = "crates/testing/src/lib.rs"
 here = "crates/program/tests/it/views.rs"
-sha256 = "52638d69447c75c9c528d33d3e7746c7da2cc2a1a1f2c68f4a359496121a8add"
+sha256 = "1d31fc77a53dc12aae9781546645d744f3337831b83e1ac89cb8b723184b3c4e"
 mode = "edited"
 reason = "TestDir with new, path and drop"
 
 [[file]]
 industry = "crates/workshop/src/web/view_lists.rs"
 here = "crates/program/tests/it/view_page.rs"
-sha256 = "327112c39e0ba5d50b46db69d23b716e02692ead164eba7fab02938fd27158c9"
+sha256 = "b54d7ff89ee93bfbb08644c4d0fed7aa79038032f667a766ce8a58b8d68f2a63"
 mode = "edited"
-reason = "industry 2.2's four tests of a view's page and of the bar's links to it (tehas-app/tehas-industry#2587), asked of the program over the made-up industry; the rest is written here"
+reason = "the four tests of a view's page and of the bar's links to it (tehas-app/tehas-industry#2587), asked of the program over the made-up industry; the rest is written here"
 
 [[file]]
 industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/program/tests/it/files.rs"
-sha256 = "a47d9aa691a9a974c16ea63611232d537aa4eff7f9f9630b9e436c5fbf07838e"
+sha256 = "a9405ff163f6028cda017c2c44e260e9224122f08d66d4116c0da0aaf9944aeb"
 mode = "edited"
 reason = "the asset cases with case and the comparison, asked of the program's listener"
 
@@ -1882,23 +1937,78 @@ reason = "the runner's root from crate::support::browser, this repository's step
 [[file]]
 industry = "crates/workshop/tests/it/ticket_page.rs"
 here = "crates/pages/tests/it/page_scripts.rs"
-sha256 = "e42c1e1a5e2230b8cf8183ea0e9c9926b94ee148d31f3f9065d6f7e43fe60fdd"
+sha256 = "0c70faf51674fa2e0483670b7b7bae899dcdadeb7b9ffc4ead7fe2c54e92dee7"
 mode = "edited"
 reason = "what four tests ask of the scripts and of pages:: directly; what they ask of the routes stays in industry; the press goes by page-press.wire.js (tehas-app/tehas-interface#149)"
 
 [[file]]
 industry = "crates/workshop/tests/it/web.rs"
 here = "crates/pages/tests/it/page_scripts.rs"
-sha256 = "05ae4705e21d823bbdee8c6ed2e34126b32b0e6048b813952d4f1e3f9660e3c3"
+sha256 = "d2afeac4c8a8b185b2d84b2bbf498dc8297b53b6e872aa93f33d88bdd3d3b13f"
 mode = "edited"
 reason = "the script half of the test that the chat and the milestones link tickets into the shell; the rest stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/pages.rs"
 here = "crates/pages/tests/it/page_scripts.rs"
-sha256 = "3c29b1a136d68b9a5d47612afbb99bba2071b2f45717ad582b0b08cd914bbea6"
+sha256 = "46a4d40365a24c7c2147ae1498b20f064a0accb93ea1bc2f3ce8190f174871ed"
 mode = "edited"
 reason = "what four tests ask of landing.js and the chat's talk scripts, read from the folder in place of the server; the rest stays in industry"
+
+[[file]]
+industry = "crates/xtask/src/lib.rs"
+here = "crates/xtask/src/lib.rs"
+sha256 = "4cb06474184d0434b9d7daf838f43453d9ca3468779a8947e2c16d793709ac55"
+mode = "edited"
+reason = "the vendored folder, the front's pin and the kit; the names it takes from other crates of industry are constants and functions here; the front is pinned by its own download, the branch and the file list of a pull are those of the folder here; the pull of a commit, the adapter's crate and pin, the table of token shapes, and the modules config_check, quick and surface stay in industry"
+
+[[file]]
+industry = "crates/xtask/src/main.rs"
+here = "crates/xtask/src/main.rs"
+sha256 = "e268e653c5e294c68d49e3a09fd0f1988765f26e00a20515d01e7fdf9b9526a9"
+mode = "edited"
+reason = "the commands tehas check, front and kit, and web; the other commands stay in industry; types and sync are commands of their own here, and a step whose files are missing says that it is skipped"
+
+[[file]]
+industry = "crates/xtask/src/types.rs"
+here = "crates/xtask/src/types.rs"
+sha256 = "123c223b28b036d9a562e03927b4db84cdffdf5eb6ed5a98fa06342ba945aa6c"
+mode = "verbatim"
+
+[[file]]
+industry = "crates/xtask/src/web.rs"
+here = "crates/xtask/src/web.rs"
+sha256 = "95c0fb482f1fc5f22a26f65ccb66d300e2ee7ad2f3a482df1f421a224d02cee7"
+mode = "edited"
+reason = "the pages' target in place of the workshop's, the theme from this repository's site crate, and url_dir, which serves a moved file at its old path"
+
+[[file]]
+industry = "crates/xtask/tests/it/main.rs"
+here = "crates/xtask/tests/it/main.rs"
+sha256 = "203ed412bfc36f95c2f5c8ef993c2f644180e31c6252f986a90badf979ca84b0"
+mode = "edited"
+reason = "the modules of the tests that are here, and support; the rest stay in industry with what they test"
+
+[[file]]
+industry = "crates/testing/src/lib.rs"
+here = "crates/xtask/tests/it/support.rs"
+sha256 = "1d31fc77a53dc12aae9781546645d744f3337831b83e1ac89cb8b723184b3c4e"
+mode = "edited"
+reason = "TestDir and write_exe alone, as a module of these tests; the rest of the testing crate stays in industry"
+
+[[file]]
+industry = "crates/xtask/tests/it/vendored.rs"
+here = "crates/xtask/tests/it/vendored.rs"
+sha256 = "1de6a943d4389af5e1022c9ee336b4099f9c770a9aa1c98d9e70335db5cedfa4"
+mode = "edited"
+reason = "the tests of the steps that are here, over the file list and the front's own download; those of a commit's pull, the adapter and the token shapes stay in industry; TestDir from crate::support"
+
+[[file]]
+industry = "crates/xtask/tests/it/web.rs"
+here = "crates/xtask/tests/it/web.rs"
+sha256 = "554300d34d7fe4bab06e82c69559f190be3e0a2e754bef954cd3725791b6fb69"
+mode = "edited"
+reason = "the pages' target and its assets folder in place of the workshop's; a test says that it is skipped when that folder is missing"
 
 [[file]]
 industry = "crates/xtask/tests/it/types.rs"
@@ -1910,13 +2020,13 @@ reason = "the pages' target alone, its assets folder, and TestDir and write_exe 
 [[file]]
 industry = "retired.names"
 here = "retired.names"
-sha256 = "ea855d6f8e9f00a09832770f3749e9e39b0bc2275ffbc34b422734a353fc7855"
+sha256 = "9042918c253c51c2d7f566b2192eb80013c9da8adc91e366e0abafab39274338"
 mode = "verbatim"
 
 [[file]]
 industry = "crates/xtask/tests/it/retired.rs"
 here = "crates/xtask/tests/it/retired.rs"
-sha256 = "9d6176e4416f52f4924e31bff7248d8445d70e746f0e667cab443cdd96f6b80f"
+sha256 = "36d75ec20b69c967fc0d196f6a6089ba6e7dd2f8dd86dd5f0dbd1ba18a3296db"
 mode = "edited"
 reason = "the scan reads the pages' crates alone and passes over the names of MOVED_HERE, whose code moved here; the tests of industry's own entries and of the standard's script stay in industry"
 
@@ -1939,6 +2049,42 @@ sha256 = "3c1891fa826d855e70a8d297979d12071751d0d62259ea11a42a299c919b9469"
 mode = "verbatim"
 
 [[file]]
+industry = "scripts/collect_changelog.py"
+here = "scripts/collect_changelog.py"
+sha256 = "a51135a0a0cf4f338482352076ef72899ac28ea732a41c9263cd1f7cab25e8c6"
+mode = "verbatim"
+
+[[file]]
+industry = "scripts/collect_changelog_test.py"
+here = "scripts/collect_changelog_test.py"
+sha256 = "12e1b2748f63a431aafdb17e125fc4c3b5e75368c6c35253ce9dac020e46bb95"
+mode = "verbatim"
+
+[[file]]
+industry = ".pi/lean-test.sh"
+here = ".pi/lean-test.sh"
+sha256 = "f9a2f9be667ef55b543fc210d901084860d0824b1a3e2e2fffa3c0c3f6087f2e"
+mode = "verbatim"
+
+[[file]]
+industry = ".pi/settings.json"
+here = ".pi/settings.json"
+sha256 = "9ae64ef8b325d9019c257c3a5aa984bcc0a1588aeca272e90f6e7cf3b3cb5a50"
+mode = "verbatim"
+
+[[file]]
+industry = ".pi/verify-cmd"
+here = ".pi/verify-cmd"
+sha256 = "b017f161f3b241da1d0001e2d0529d0bdb6cb169f613be58e1ecac8048981142"
+mode = "verbatim"
+
+[[file]]
+industry = ".pi/work.json"
+here = ".pi/work.json"
+sha256 = "9bc843477df2e2ac3ab71dc7c477a01365385d4a0ed4d59bde6a46de8efb6957"
+mode = "verbatim"
+
+[[file]]
 industry = "scripts/check-generic.sh"
 here = "scripts/check-generic.sh"
 sha256 = "d5a1dd3089230543b12dd2d02f6653afa7ea549299c05ae7d51b9a0470cfd51f"
@@ -1947,6 +2093,6 @@ mode = "verbatim"
 [[file]]
 industry = ".tehas/architecture.toml"
 here = ".tehas/architecture.toml"
-sha256 = "308ab6ad566afab5d7d060e2635e8cbb543d6dc4f3e048b6c7ec342fb60a394e"
+sha256 = "db0dd6ab941f7d83930cd6c32cebe2113da558c3a73454f6d44468dd20a6e00e"
 mode = "edited"
 reason = "the checks std5 requires and industry's checks of the pages' files, each scoped to this repository's layout at the count measured here"
