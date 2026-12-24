@@ -691,6 +691,45 @@ check("a_press_that_may_have_been_done_says_to_look_first", async () => {
   }
 });
 
+// One page through each kind of answer, one after the other: a doubt that the
+// answer says itself is not said again, a press that is done is not in doubt, a refusal after it says nothing of a
+// doubt, and a 409 has the page drawn anew under its own sentence.
+check("each_answer_of_a_press_is_said_as_what_it_is", async () => {
+  const known = "It is not known whether this was done. Look before you press again.";
+  const none = "The site's pages are not served yet.";
+  const asked = "Another question is asked by now.";
+  const done = "The press is done, but the ticket could not be shown again. Load the page again.";
+  const replies = [[504, known], [502, done], [501, none], [502, "The code host did not answer."], [409, asked]];
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: () => {
+    const [status, title] = replies.shift();
+    return [status, { status, title }];
+  } });
+  streams.all[0].send("failed", { error: "Too large.", last: true });
+  assert(await eventually(() => root.querySelector(".tk-error")), "the last word is not said");
+  const said = () => root.querySelector(".tk-chat .tk-said").textContent;
+  for (const words of [known, done, none, "The code host did not answer. It is not known whether this was done: look at the ticket before you press again.", asked]) {
+    root.querySelector('.tk-quick button[data-kind="top"]').click();
+    assert(await eventually(() => said() === words), said());
+    assert(streams.all.length === (words === asked ? 2 : 1), "streams after: " + words);
+  }
+  assert(await eventually(() => !root.querySelector(".tk-error")), "the line of the ended stream stays");
+  streams.all[1].view("question");
+  assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
+  assert(said() === asked, said());
+});
+
+// The logbook's box says no more than the answer does, and keeps the text.
+check("a_comment_that_is_posted_is_not_in_doubt", async () => {
+  const posted = "The comment is posted, but the ticket could not be shown again.";
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [502, { status: 502, title: posted }] });
+  write(root, "Try this");
+  await add(root);
+  assert(adding(root).said.textContent === posted, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this", "the text is gone");
+  await add(root);
+  assert(keys(server).at(-1) === keys(server).at(-2), "another key");
+});
+
 // The page's own server has no answer for a press yet: nothing was done, and
 // neither the presses nor the logbook's box says otherwise.
 check("a_press_that_is_not_served_yet_did_nothing", async () => {

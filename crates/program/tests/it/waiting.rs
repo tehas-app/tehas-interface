@@ -19,12 +19,8 @@ const WAITING: [&[(&str, &str)]; 4] = [PLANS, TICKETS, CHAT_READS, CHAT_PRESSES]
 /// The milestones and the releases.
 const PLANS: &[(&str, &str)] = &[];
 
-/// The acts of the ticket pages, on all three sites.
-const TICKETS: &[(&str, &str)] = &[
-    (LANDING, "POST /api/{factory}/ticket/{n}/act"),
-    (CHAT, "POST /api/{factory}/ticket/{n}/act"),
-    (HOST, "POST /api/ticket/{n}/act"),
-];
+/// The ticket pages.
+const TICKETS: &[(&str, &str)] = &[];
 
 /// What the chat's page reads, and the page.
 const CHAT_READS: &[(&str, &str)] = &[

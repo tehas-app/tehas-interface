@@ -8,7 +8,7 @@ use tehas_interface_fake_industry::{Answer, Frame, Seen};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-use super::sessions::{Got, ask};
+use super::sessions::Got;
 use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
 use super::unmarked;
 
@@ -509,18 +509,5 @@ async fn a_stream_is_kept_ends_and_leaves_nothing_open() {
         }
         assert!(run.fake().open() < before, "the call stays open");
     }
-    run.stop().await;
-}
-
-/// The acts wait, also for who may read.
-#[tokio::test]
-async fn an_act_is_not_served_yet() {
-    let (run, cookies) = signed_in().await;
-    let origin = format!("http://{CHAT}");
-    let with = [("cookie", cookies[1].as_str()), ("origin", &origin)];
-    let path = format!("{}42/act", SITES[1].2);
-    let got = ask(run.port, CHAT, "POST", &path, &with).await;
-    assert_eq!(got.status, 501, "{}", got.body);
-    assert!(of_tickets(&run).is_empty());
     run.stop().await;
 }

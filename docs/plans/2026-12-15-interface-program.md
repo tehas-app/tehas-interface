@@ -271,6 +271,10 @@ On 18 and 20 to 24, a person's presses:
 - A 200 is `application/json`, or it is no answer. The body and the answer go on
   as they were written, so a field more in either needs no change of the client.
   24 has no body.
+- The body of 20 is the act as the page wrote it. An answer and a reply have
+  `question`, the number of the question that the page showed, where the view
+  named one. When another one waits now, or none, it is a 409 and nothing was
+  sent. A text for the logbook has a `key`, as a message on 21 has.
 - The body of 21 is `{"text","key"?}`. The page makes the key once for each text,
   200 bytes at the most, and a longer one is not sent. Industry answers a second
   press with it as it answered the first and posts nothing more.

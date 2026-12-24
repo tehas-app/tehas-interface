@@ -1,6 +1,6 @@
 - The program serves the ticket page on the landing site, the chat's site and a
   factory's host site, with its data and its live events
-  (tehas-app/tehas-interface#108). A press on the page still answers 501.
+  (tehas-app/tehas-interface#108).
 - On the ticket page an answer to a question, and a reply, name the question that
   the page showed, in a new field `question` of the press. When the ticket has
   changed in the meantime, the page says so and draws itself anew.
