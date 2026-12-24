@@ -7,7 +7,7 @@
 #                        warning an error), every test of the workspace,
 #                        the node tests of the assets and their tests,
 #                        the generated assets (cargo xtask web check),
-#                        the vendored tehas front (cargo xtask tehas
+#                        the vendored tehas files (cargo xtask tehas
 #                        check), the sync against the recorded industry
 #                        tag (cargo xtask sync check), the architecture
 #                        test (scripts/architecture.py) and the prototype
@@ -121,7 +121,7 @@ else
 fi
 
 xtask_step "the generated assets (cargo xtask web check)" cargo xtask web check
-xtask_step "the vendored tehas front (cargo xtask tehas check)" cargo xtask tehas check
+xtask_step "the vendored tehas files (cargo xtask tehas check)" cargo xtask tehas check
 # The sync against the industry tag recorded in sync.toml (A9): the tag
 # is read there, the checkout is the sibling clone, or INDUSTRY_CHECKOUT
 # where CI keeps one.

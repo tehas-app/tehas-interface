@@ -1,7 +1,7 @@
 # The gate, on every pull request and on main: scripts/verify.sh, which
 # runs rustfmt, clippy, the workspace's tests, the node tests of the
 # assets, and the xtask checks (the generated assets, the vendored tehas
-# front, the sync). release.yml runs it again, strict, before a tag. The
+# files, the sync). release.yml runs it again, strict, before a tag. The
 # Interface holds no secrets: a run needs no credential.
 #
 # The org is on GitHub Free, so a private repository cannot require this

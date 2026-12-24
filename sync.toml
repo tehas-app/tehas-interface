@@ -1960,14 +1960,14 @@ industry = "crates/xtask/src/lib.rs"
 here = "crates/xtask/src/lib.rs"
 sha256 = "4cb06474184d0434b9d7daf838f43453d9ca3468779a8947e2c16d793709ac55"
 mode = "edited"
-reason = "the vendored folder, the front's pin and the kit; the names it takes from other crates of industry are constants and functions here; the front is pinned by its own download, the branch and the file list of a pull are those of the folder here; the pull of a commit, the adapter's crate and pin, the table of token shapes, and the modules config_check, quick and surface stay in industry"
+reason = "the vendored folder and the kit; the names it takes from other crates of industry are constants and functions here; the branch and the file list of a pull are those of the folder here; the pull of a commit, the front's pin, the adapter's crate and pin, the table of token shapes, and the modules config_check, quick and surface stay in industry"
 
 [[file]]
 industry = "crates/xtask/src/main.rs"
 here = "crates/xtask/src/main.rs"
 sha256 = "e268e653c5e294c68d49e3a09fd0f1988765f26e00a20515d01e7fdf9b9526a9"
 mode = "edited"
-reason = "the commands tehas check, front and kit, and web; the other commands stay in industry; types and sync are commands of their own here, and a step whose files are missing says that it is skipped"
+reason = "the commands tehas check and kit, and web; the other commands stay in industry; types and sync are commands of their own here, and a step whose files are missing says that it is skipped"
 
 [[file]]
 industry = "crates/xtask/src/types.rs"
@@ -2001,7 +2001,7 @@ industry = "crates/xtask/tests/it/vendored.rs"
 here = "crates/xtask/tests/it/vendored.rs"
 sha256 = "1de6a943d4389af5e1022c9ee336b4099f9c770a9aa1c98d9e70335db5cedfa4"
 mode = "edited"
-reason = "the tests of the steps that are here, over the file list and the front's own download; those of a commit's pull, the adapter and the token shapes stay in industry; TestDir from crate::support"
+reason = "the tests of the steps that are here, over the file list of the folder here; those of a commit's pull, the front's pin, the adapter and the token shapes stay in industry; TestDir from crate::support"
 
 [[file]]
 industry = "crates/xtask/tests/it/web.rs"

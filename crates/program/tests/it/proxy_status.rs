@@ -36,6 +36,13 @@ const HEADERS: &str = "HTTP/1.1 403 Forbidden\r\n\
     content-length: 3\r\n\
     connection: close\r\n\r\nNo.";
 
+/// An answer whose only one names somebody else.
+const OF_ANOTHER: &str = "HTTP/1.1 403 Forbidden\r\n\
+    Proxy-Status: proxy.example; error=http_request_denied\r\n\
+    x-of-the-annex: proxy-status\r\n\
+    content-length: 3\r\n\
+    connection: close\r\n\r\nNo.";
+
 /// A stream with the header before it, and after it beside another.
 const TRAILERS: &str = "HTTP/1.1 200 OK\r\n\
     Proxy-Status: industry\r\n\
@@ -56,6 +63,15 @@ const TRAILER_ALONE: &str = "HTTP/1.1 200 OK\r\n\
     connection: close\r\n\r\n\
     9\r\ndata: 1\n\n\r\n0\r\n\
     Proxy-Status: industry\r\n\r\n";
+
+/// The same, and the one there names somebody else.
+const TRAILER_OF_ANOTHER: &str = "HTTP/1.1 200 OK\r\n\
+    content-type: text/event-stream\r\n\
+    trailer: Proxy-Status\r\n\
+    transfer-encoding: chunked\r\n\
+    connection: close\r\n\r\n\
+    9\r\ndata: 1\n\n\r\n0\r\n\
+    Proxy-Status: proxy.example\r\n\r\n";
 
 /// The program over an industry that writes `answer` for whatever is asked.
 async fn over(answer: &'static str) -> Started {
@@ -83,26 +99,28 @@ fn names(lines: &str) -> Vec<String> {
     names.map(|(name, _)| name.to_ascii_lowercase()).collect()
 }
 
-/// Before the body: in any letters and as often as it stands there. The rest of
-/// the answer is industry's own.
+/// Before the body: in any letters, as often as it stands there and whatever it
+/// says. The rest of the answer is industry's own.
 #[tokio::test]
 async fn an_answer_that_is_passed_on_has_it_in_no_header() {
-    let program = over(HEADERS).await;
-    for at in PASSED {
-        let answer = wire(program.port, at).await;
-        let (head, body) = answer.split_once("\r\n\r\n").expect("a head");
-        assert!(head.starts_with("HTTP/1.1 403 "), "{at:?}: {head}");
-        assert!(
-            !names(head).iter().any(|name| name == NAME),
-            "{at:?}: {head}"
-        );
-        assert!(
-            head.contains("x-of-the-annex: proxy-status"),
-            "{at:?}: {head}"
-        );
-        assert_eq!(body, "No.", "{at:?}");
+    for written in [HEADERS, OF_ANOTHER] {
+        let program = over(written).await;
+        for at in PASSED {
+            let answer = wire(program.port, at).await;
+            let (head, body) = answer.split_once("\r\n\r\n").expect("a head");
+            assert!(head.starts_with("HTTP/1.1 403 "), "{at:?}: {head}");
+            assert!(
+                !names(head).iter().any(|name| name == NAME),
+                "{at:?}: {head}"
+            );
+            assert!(
+                head.contains("x-of-the-annex: proxy-status"),
+                "{at:?}: {head}"
+            );
+            assert_eq!(body, "No.", "{at:?}");
+        }
+        program.stop().await;
     }
-    program.stop().await;
 }
 
 /// After the body, of a stream as of any answer in pieces. What else stands
@@ -116,6 +134,7 @@ async fn an_answer_that_is_passed_on_has_it_not_after_its_body() {
             "x-of-the-annex: the end\r\n",
         ),
         (TRAILER_ALONE, "data: 1\n\n", ""),
+        (TRAILER_OF_ANOTHER, "data: 1\n\n", ""),
     ] {
         let program = over(written).await;
         for at in PASSED {
