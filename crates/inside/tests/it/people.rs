@@ -211,18 +211,19 @@ async fn a_bad_login_handle_or_code_is_an_error() {
         |login: &str, handle: &str| json!({"login": login, "handle": handle, "ends_at": null});
     let mut bad = Vec::new();
     let long = "p".repeat(40);
+    // A person's token is longer than any login.
+    let token = format!("ghu_{}", "madeUp".repeat(6));
     for login in [
         "",
         "person 1",
         "person\n1",
         "\u{a0}",
         "p\u{e9}rson",
-        "person_1",
-        "ghu_madeUp",
+        "_person",
+        "person/1",
+        &token,
         "<b>",
         "-person",
-        "person-",
-        "person--1",
         &long,
     ] {
         bad.push((EXCHANGE, who(login, handle)));
@@ -272,11 +273,22 @@ async fn an_answer_with_no_login_gives_its_handle_back() {
     let inside = caller(&industry);
     let code = Secret::new(CODE);
     let long = "p".repeat(39);
+    let longer = "p".repeat(40);
     for (login, good) in [
         ("a", true),
         ("Person-1-b", true),
         (&long, true),
-        ("a_b", false),
+        ("person-1_acme", true),
+        ("a-", true),
+        ("a--b", true),
+        ("_a", false),
+        ("-a", false),
+        ("a b", false),
+        ("a/b", false),
+        ("..", false),
+        ("a\n", false),
+        ("", false),
+        (&longer, false),
     ] {
         let who = json!({"login": login, "handle": made_up::HANDLE, "ends_at": null});
         industry.record(EXCHANGE.1, EXCHANGE.2, Answer::json(&who));

@@ -507,15 +507,13 @@ fn is_on(url: &str, host: &str) -> bool {
     rest.is_some_and(|r| r.starts_with(['/', '?'])) && url.bytes().all(|b| b.is_ascii_graphic())
 }
 
-/// Whether `login` is one, by industry's own rule: letters, digits and single
-/// hyphens inside, 39 at most.
+/// Whether `login` may be carried as one, by industry's own rule: up to 39
+/// letters, digits, hyphens and underscores, a letter or a digit first. A
+/// managed user's is `<handle>_<shortcode>`, and an old account's may have a
+/// hyphen last or two together.
 fn is_login(login: &str) -> bool {
-    let odd = |c: char| !c.is_ascii_alphanumeric() && c != '-';
-    (1..=39).contains(&login.len())
-        && !login.contains(odd)
-        && !login.starts_with('-')
-        && !login.ends_with('-')
-        && !login.contains("--")
+    let odd = |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_';
+    (1..=39).contains(&login.len()) && !login.contains(odd) && !login.starts_with(['-', '_'])
 }
 
 /// Whether `id` is one industry's random source writes: 32 bytes as
