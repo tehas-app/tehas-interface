@@ -1,8 +1,9 @@
 //! The answers under `/auth`, and the gate's: tehas-industry's handlers,
 //! copied, over the seams in place of its `App`.
 
+use std::collections::VecDeque;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::{Request as AxumRequest, State};
@@ -15,10 +16,11 @@ use tokio::runtime::Handle;
 use tower_service::Service;
 
 use crate::answers::{
-    Out, error, frame_page, not_found, only, page, param, redirect, setting, sign_in_failed,
+    Out, busy, error, frame_page, not_found, only, page, param, redirect, setting, sign_in_failed,
 };
-use crate::auth;
+use crate::auth::{self, lock};
 use crate::names;
+use crate::places::{Full, Places, Rule, Who};
 use crate::sessions::Session;
 use crate::{Auth, Exchange, Framed, Given, Person, Secret, Told};
 
@@ -39,12 +41,44 @@ pub enum Site {
     AnnexView(String),
 }
 
-/// The sign-in of all our sites.
-pub struct SignIn<E> {
-    given: Given<E>,
+/// The starts under way at once: each waits for the provider's address.
+const STARTS: Rule = Rule::of(32, 4);
+/// The trades under way at once. They have places of their own, so whoever only
+/// starts sign-ins never stops one that comes back.
+const TRADES: Rule = Rule::of(64, 8);
+/// The connections that sign-ins under way hold at the most.
+pub const SIGN_INS: usize = STARTS.all + TRADES.all;
+
+/// How many handles industry is told of at once that they are used no more.
+const TELLING: usize = 4;
+/// How many more wait to be told of. One more, and the oldest is left out.
+const TO_TELL: usize = 1024;
+
+/// The people whose handles are used no more, until industry is told.
+#[derive(Default)]
+struct ToTell {
+    waiting: VecDeque<Person>,
+    /// How many tasks tell of one after the other, [`TELLING`] at most.
+    telling: usize,
 }
 
-impl<E> fmt::Debug for SignIn<E> {
+/// The sign-in of all our sites.
+pub struct SignIn<E: Exchange> {
+    given: Given<E>,
+    starts: Places,
+    trades: Places,
+    to_tell: Mutex<ToTell>,
+}
+
+/// Why [`SignIn::finish`] opened no session.
+enum Failed {
+    /// The sentence for the person. This way back is over.
+    Over(String),
+    /// Too many are under way. The state and its cookie are as good as before.
+    Busy(Full),
+}
+
+impl<E: Exchange> fmt::Debug for SignIn<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("SignIn").field(&self.given).finish()
     }
@@ -65,7 +99,7 @@ pub fn auth_routes(part: &Part) -> Vec<Registration> {
 }
 
 /// The sign-in on one site.
-struct Here<E> {
+struct Here<E: Exchange> {
     sign_in: Arc<SignIn<E>>,
     site: Site,
     past: MethodRouter,
@@ -113,13 +147,20 @@ fn cookies_in(headers: &HeaderMap) -> Option<String> {
     Some(pairs.collect::<Vec<_>>().join(";"))
 }
 
+/// Whom the sign-in of `req` is counted against, as the caller of the router
+/// says among the request's extensions.
+fn who_of(req: &AxumRequest) -> Who {
+    req.extensions().get().cloned().unwrap_or(Who::Unnamed)
+}
+
 fn query_of(req: &AxumRequest) -> &str {
     req.uri().query().unwrap_or("")
 }
 
 /// `/auth/take`: the landing site's code traded for the site's session, on
-/// the chat site and on a host site, each with its own cookie. Another site
-/// falls to the tail.
+/// the chat site and on a host site, each with its own cookie. Another sign-in
+/// that the site's cookie names ends, and industry is told, whose answer nobody
+/// waits for. Another site falls to the tail.
 async fn h_take<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out> {
     if !matches!(on.site, Site::Chat | Site::Host(_)) {
         return on.gate_after_arms(req).await;
@@ -134,6 +175,7 @@ async fn h_take<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
     let state = auth.state_of(code);
     match auth.take(&here, code, cookie, on.sign_in.now()) {
         Ok((id, back)) => {
+            on.sign_in.tell();
             let spent = if matches!(on.site, Site::Host(_)) {
                 auth::clear_host_site_nonce(&here)
             } else {
@@ -227,10 +269,11 @@ async fn h_pass<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out
 /// `/auth/signin`: the provider's sign-in starts, on the landing site and the
 /// chat site, each signing in through its own site; a host site signs in
 /// by the hand-off alone, so the tail answers it. The nonce is set with the
-/// address alone. This arm waits on industry.
+/// address alone. This arm waits on industry, and has a place for as long:
+/// it goes with the request.
 ///
 /// Led here by another website, a person gets the sign-in page first, whose
-/// button starts it with the same way back.
+/// button starts it with the same way back. That page takes no place.
 async fn h_signin<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out> {
     if !matches!(on.site, Site::Industry | Site::Chat) {
         return on.gate_after_arms(req).await;
@@ -246,6 +289,13 @@ async fn h_signin<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<O
     }
     let given = &on.sign_in.given;
     let headers = req.headers().clone();
+    let _place = match on.sign_in.starts.take(&who_of(&req)) {
+        Ok(place) => place,
+        Err(full) => {
+            on.sign_in.refused("the start, with too many under way");
+            return busy(&headers, full);
+        }
+    };
     drop(req);
     let cannot = |why: &str| sign_in_failed(&headers, StatusCode::SERVICE_UNAVAILABLE, why, &again);
     let start = match given.auth.start(&here, &back, on.sign_in.now()) {
@@ -274,19 +324,23 @@ async fn h_callback<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response
     let cookie = cookies_in(req.headers());
     let query = query_of(&req).to_owned();
     let headers = req.headers().clone();
+    let who = who_of(&req);
     drop(req);
     let code = param(&query, "code").unwrap_or("");
     let state = param(&query, "state").unwrap_or("");
     let finished = on
         .sign_in
-        .finish(&here, code, state, cookie.as_deref())
+        .finish(&here, code, state, cookie.as_deref(), &who)
         .await;
     match finished {
         Ok((id, back)) => redirect(
             &format!("{here}{back}"),
             &[auth::set_cookie(&here, &id), auth::clear_nonce(&here)],
         ),
-        Err(e) => {
+        // Nothing is used up and no cookie is cleared, so the same address
+        // finishes the sign-in a little later.
+        Err(Failed::Busy(full)) => busy(&headers, full),
+        Err(Failed::Over(e)) => {
             let again = "/auth/signin?back=%2F";
             let r = sign_in_failed(&headers, StatusCode::BAD_REQUEST, &e, again);
             let spent = auth::clear_nonce(&here);
@@ -354,7 +408,12 @@ fn from_another_website(headers: &HeaderMap) -> bool {
 
 impl<E: Exchange> SignIn<E> {
     pub fn new(given: Given<E>) -> Arc<SignIn<E>> {
-        Arc::new(SignIn { given })
+        Arc::new(SignIn {
+            given,
+            starts: Places::new(STARTS),
+            trades: Places::new(TRADES),
+            to_tell: Mutex::default(),
+        })
     }
 
     /// The sessions themselves. To end a login, ask [`SignIn::end_login`],
@@ -373,10 +432,11 @@ impl<E: Exchange> SignIn<E> {
     }
 
     /// Industry was asked with the handle of `person` and answered that the
-    /// provider no longer takes their credential: ends the sessions of their
-    /// login up to that sign-in, on every site, and tells industry of each
-    /// handle they had. A later sign-in stays. When no session with that handle
-    /// lives any more, the answer ends nothing ([`Auth::end_login_in`]).
+    /// provider no longer takes their credential: ends the sessions of that
+    /// person up to that sign-in, on every site, and tells industry of each
+    /// handle they had. A later sign-in stays. When the credential has run out,
+    /// that sign-in ends alone. When no session with that handle lives any more,
+    /// the answer ends nothing ([`Auth::end_login_in`]).
     pub fn end_login(self: &Arc<Self>, person: &Person) {
         self.auth().end_login_in(person, self.now());
         self.tell();
@@ -397,16 +457,63 @@ impl<E: Exchange> SignIn<E> {
     }
 
     /// Tells industry that the person's handle is used no more, beside
-    /// whatever goes on here. A runtime that is going down tells nobody.
+    /// whatever goes on here, a few at a time. A runtime that is going down
+    /// tells nobody.
     fn give_back(self: &Arc<Self>, person: Person) {
+        if Handle::try_current().is_err() {
+            return;
+        }
+        let left_out = {
+            let mut to_tell = lock(&self.to_tell);
+            to_tell.waiting.push_back(person);
+            let over = to_tell.waiting.len() > TO_TELL;
+            over.then(|| to_tell.waiting.pop_front())
+        };
+        if left_out.is_some() {
+            self.given.exchange.not_told();
+        }
+        self.telling();
+    }
+
+    /// Begins to tell of those who wait, unless enough tasks do.
+    fn telling(self: &Arc<Self>) {
         let Ok(runtime) = Handle::try_current() else {
             return;
         };
-        let me = Arc::clone(self);
+        {
+            let mut to_tell = lock(&self.to_tell);
+            if to_tell.telling >= TELLING || to_tell.waiting.is_empty() {
+                return;
+            }
+            to_tell.telling += 1;
+        }
+        let telling = Telling {
+            sign_in: Arc::clone(self),
+            begun: false,
+            counted: true,
+        };
         runtime.spawn(async move {
-            if me.given.exchange.sign_out(&person).await == Told::SignedOut {
-                me.auth().end_login(&person);
-                me.tell();
+            // The task has the whole of it, so that its end is the task's.
+            let mut telling = telling;
+            telling.begun = true;
+            let me = Arc::clone(&telling.sign_in);
+            loop {
+                let next = {
+                    let mut to_tell = lock(&me.to_tell);
+                    let next = to_tell.waiting.pop_front();
+                    if next.is_none() {
+                        // At once with the look: who comes after it finds a
+                        // task less, and begins one.
+                        to_tell.telling -= 1;
+                        telling.counted = false;
+                    }
+                    next
+                };
+                let Some(person) = next else { break };
+                if me.given.exchange.sign_out(&person).await == Told::SignedOut {
+                    me.auth().end_login(&person, me.now());
+                    me.tell();
+                }
             }
         });
     }
@@ -529,7 +636,9 @@ impl<E: Exchange> SignIn<E> {
     ///
     /// The trade is a task of its own. When the browser goes, the server drops
     /// this call and not the task, and the [`Fresh`] nobody takes gives its
-    /// handle back.
+    /// handle back. The task has the trade's place, until it ends, also when it
+    /// breaks. The place is taken once the state and its browser are known to be
+    /// good, so junk takes none, and before the state is used up.
     ///
     /// The browser gets the new session's cookie in place of the one it
     /// brought, so the session it brought ends, on every site it was handed to.
@@ -540,12 +649,23 @@ impl<E: Exchange> SignIn<E> {
         code: &str,
         state: &str,
         cookie: Option<&str>,
-    ) -> Result<(String, String), String> {
-        let finished = self.auth().finish(here, code, state, cookie, self.now());
-        let finished = finished.inspect_err(|_| self.refused("the way back from the provider"))?;
+        who: &Who,
+    ) -> Result<(String, String), Failed> {
+        let odd = |why| {
+            self.refused("the way back from the provider");
+            Failed::Over(why)
+        };
+        let (auth, now) = (self.auth(), self.now());
+        auth.may_finish(here, state, cookie, now).map_err(odd)?;
+        let place = self.trades.take(who).map_err(|full| {
+            self.refused("the way back, with too many under way");
+            Failed::Busy(full)
+        })?;
+        let finished = auth.finish(here, code, state, cookie, now).map_err(odd)?;
         let code = Secret::new(finished.code);
         let (me, site) = (Arc::clone(self), here.to_owned());
         let trade = tokio::spawn(async move {
+            let _place = place;
             let person = me.given.exchange.person(&site, &code).await?;
             let person = Some(me.auth().counted(person));
             Ok::<_, String>(Fresh {
@@ -556,8 +676,10 @@ impl<E: Exchange> SignIn<E> {
         let fresh = trade
             .await
             .inspect_err(|_| self.refused("the trade of the code, which ended by itself"))
-            .map_err(|_| "the sign-in did not come through".to_owned())??;
-        let id = fresh.open(here, cookie)?;
+            .map_err(|_| "the sign-in did not come through".to_owned())
+            .flatten()
+            .map_err(Failed::Over)?;
+        let id = fresh.open(here, cookie).map_err(Failed::Over)?;
         Ok((id, finished.path))
     }
 
@@ -599,6 +721,39 @@ impl<E: Exchange> SignIn<E> {
                 self.end_login(&session.person);
                 sign_in()
             }
+        }
+    }
+}
+
+/// A task that tells industry of one handle after the other. When it breaks,
+/// another begins if somebody still waits.
+/// One that a stopping runtime drops is the last: such a runtime drops a new
+/// one before it begins, also while its thread is breaking.
+struct Telling<E: Exchange> {
+    sign_in: Arc<SignIn<E>>,
+    begun: bool,
+    /// Whether it is one of [`ToTell::telling`] still.
+    counted: bool,
+}
+
+impl<E: Exchange> Drop for Telling<E> {
+    fn drop(&mut self) {
+        if !self.counted {
+            return;
+        }
+        lock(&self.sign_in.to_tell).telling -= 1;
+        if self.begun && std::thread::panicking() {
+            self.sign_in.telling();
+        }
+    }
+}
+
+impl<E: Exchange> Drop for SignIn<E> {
+    /// The program stops: nobody tells industry of those who still wait.
+    fn drop(&mut self) {
+        let left = lock(&self.to_tell).waiting.len();
+        if left > 0 {
+            self.given.exchange.left_at_stop(left);
         }
     }
 }

@@ -36,8 +36,8 @@
 //! may read it. On a host site no path names the factory, the host does. The
 //! gate answers so, and whoever takes the word must too:
 //!
-//! - Of a factory it knows no repository of, it says nothing: then the route
-//!   is as [`Audience::SignedIn`].
+//! - A factory it knows no repository of answers the people on its own list, and
+//!   nobody else.
 //! - Who is not signed in meets the sign-in, as on every other route, where
 //!   the repository is private or the code host does not say.
 //! - Who is signed in and may not read gets a 403, and an answer that is an

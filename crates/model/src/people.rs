@@ -70,8 +70,8 @@ pub struct ExchangeAsk {
     pub code: Secret,
 }
 
-/// 26 answers. Each of the three fields is there. A field more is refused, not
-/// passed over: it could be the person's token.
+/// 26 answers. The first three fields are there, and [`Exchanged::account`] may be.
+/// A field more is refused, not passed over: it could be the person's token.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchanged {
@@ -83,6 +83,20 @@ pub struct Exchanged {
     /// `null` when the provider names no end.
     #[serde(deserialize_with = "Option::deserialize")]
     pub ends_at: Option<i64>,
+    /// The person's account at the provider, by the text that stays the same when
+    /// their login changes. It is a text or it is not there: never `null`, and
+    /// never empty.
+    #[serde(
+        default,
+        deserialize_with = "named",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub account: Option<String>,
+}
+
+/// A field that is a text where it is there.
+fn named<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 /// 27 answers: whether the person, or anybody at all when the call names
@@ -94,12 +108,15 @@ pub struct ReadsAnswer {
     pub reads: ReadsWord,
 }
 
-/// The three words of 27, spelled `yes`, `no` and `unsure`.
+/// The four words of 27, spelled `yes`, `no`, `none` and `unsure`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "&'static str")]
 pub enum ReadsWord {
     Yes,
     No,
+    /// There is no factory of this name. Only a call that names a person hears
+    /// it: nobody hears `no`, as for a factory that is not theirs to read.
+    NoFactory,
     /// Industry could not find out.
     Unsure,
 }
@@ -109,6 +126,7 @@ impl From<ReadsWord> for &'static str {
         match word {
             ReadsWord::Yes => "yes",
             ReadsWord::No => "no",
+            ReadsWord::NoFactory => "none",
             ReadsWord::Unsure => "unsure",
         }
     }
@@ -118,10 +136,11 @@ impl TryFrom<String> for ReadsWord {
     type Error = &'static str;
 
     fn try_from(word: String) -> Result<ReadsWord, &'static str> {
-        [ReadsWord::Yes, ReadsWord::No, ReadsWord::Unsure]
+        use ReadsWord::{No, NoFactory, Unsure, Yes};
+        [Yes, No, NoFactory, Unsure]
             .into_iter()
             .find(|w| <&str>::from(*w) == word)
-            .ok_or("none of the three words")
+            .ok_or("not one of the four words")
     }
 }
 
@@ -173,7 +192,8 @@ mod tests {
                 Exchanged {
                     login,
                     handle: s(),
-                    ends_at: None
+                    ends_at: None,
+                    account: None
                 }
             ),
             format!(
@@ -210,10 +230,25 @@ mod tests {
     }
 
     #[test]
-    fn the_three_words_are_exact() {
+    fn an_account_is_a_text_or_is_not_there() {
+        for (more, account) in [("", None), (r#","account":"4711""#, Some("4711"))] {
+            let text = format!(r#"{{"login":"person-1","handle":"h","ends_at":null{more}}}"#);
+            let who: Exchanged = serde_json::from_str(&text).expect("reads");
+            assert_eq!(who.account.as_deref(), account);
+            assert_eq!(serde_json::to_string(&who).expect("writes"), text);
+        }
+        for odd in [r#""account":null"#, r#""account":4711"#, r#""number":"1""#] {
+            let text = format!(r#"{{"login":"person-1","handle":"h","ends_at":null,{odd}}}"#);
+            assert!(serde_json::from_str::<Exchanged>(&text).is_err(), "{odd}");
+        }
+    }
+
+    #[test]
+    fn the_four_words_are_exact() {
         for (reads, text) in [
             (ReadsWord::Yes, r#"{"reads":"yes"}"#),
             (ReadsWord::No, r#"{"reads":"no"}"#),
+            (ReadsWord::NoFactory, r#"{"reads":"none"}"#),
             (ReadsWord::Unsure, r#"{"reads":"unsure"}"#),
         ] {
             let answer = ReadsAnswer { reads };

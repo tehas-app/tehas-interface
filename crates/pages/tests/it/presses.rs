@@ -32,8 +32,11 @@ fn bar(login: Option<&str>) -> Shell {
 /// Every page a signed-in person can be drawn, as industry and the program
 /// draw them, and the two that name the person without a bar.
 fn every_page(login: Option<&str>) -> Vec<(&'static str, String)> {
-    let bar = bar(login);
-    let shell = Some(&bar);
+    every_page_under(login, &bar(login))
+}
+
+fn every_page_under(login: Option<&str>, bar: &Shell) -> Vec<(&'static str, String)> {
+    let shell = Some(bar);
     let name = "acme-web";
     let host = TicketHome::Host;
     vec![
@@ -66,6 +69,35 @@ fn every_page_names_its_person_once_and_never_on_a_framed_view() {
     for (page, html) in every_page(None) {
         let named = html.replace("data-login=\"\"", "");
         assert!(!named.contains("data-login"), "{page}: {html}");
+    }
+}
+
+/// The number of the person's account is on the bar of every page, once and as text,
+/// and on no framed view. A page that has none is as it is without.
+#[test]
+fn the_account_is_on_every_bar_and_never_on_a_framed_view() {
+    let odd = "\"><script>'&";
+    let written = " data-account=\"&quot;&gt;&lt;script&gt;&#39;&amp;\"";
+    let shell = bar(Some("person-1"));
+    let with = every_page_under(Some("person-1"), &shell.clone().of_account(Some(odd)));
+    let without = every_page_under(Some("person-1"), &shell);
+    for ((page, with), (_, without)) in with.iter().zip(&without) {
+        let bars = usize::from(!page.ends_with("no bar"));
+        assert_eq!(with.matches(written).count(), bars, "{page}: {with}");
+        assert_eq!(&with.replacen(written, "", 1), without, "{page}");
+        assert!(!without.contains("data-account"), "{page}: {without}");
+    }
+}
+
+/// Every page for a person, and one that a dashboard frames, has the script once
+/// by which it is loaded anew when the browser held it.
+#[test]
+fn every_page_of_a_person_is_loaded_anew_once_it_was_held() {
+    let mut pages = every_page(Some("person-1"));
+    pages.push(("releases", pages::releases("acme", None, None)));
+    for (page, html) in pages {
+        let held = html.matches("src=\"/page-held.").count();
+        assert_eq!(held, 1, "{page}: {html}");
     }
 }
 
@@ -186,12 +218,9 @@ fn no_script_posts_past_the_place_that_names_the_person() {
     }
     found.sort();
     let want = [
-        // Reads, and the browser's own fetch handed to them.
+        // The browser's own fetch, which the chat hands to `ask`. Every read goes by it.
         "chat.js: fetch: window.fetch.bind(window),",
-        "industry-chat.wire.js: const r = await env.fetch(\"/api/factories\", { headers: { \"X-Viewer\": me } });",
-        "industry-chat.wire.js: const r = await env.fetch(api(current, \"waits\"), { headers: { \"X-Viewer\": me } });",
-        "landing.js: const response = await fetch(answerAt, {",
-        "milestones.js: const r = await fetch(read, { signal: AbortSignal.timeout(READ_MS) });",
+        "industry-chat.wire.js: const by = (env) => ({ fetch: env.fetch, load: () => env.location.reload() });",
         // The sign-out's forms: under /auth/, where nobody is compared.
         "industry-chat-bar.render.js: the sign-out",
         "landing.html: the sign-out",
@@ -203,10 +232,10 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "industry-chat-talk.render.js: compose.requestSubmit();",
         // The milestones' press, through `send`.
         "milestones.js: method: \"POST\",",
-        // The relay: its `fetch` is `send`, which `install` hands it.
+        // The relay: its `fetch` is `named`, which goes by `send`, and `install` hands it.
+        "shell-relay.wire.js: install(document, { fetch: named, say: sayOnPage, stale: staleOnPage });",
         "shell-relay.wire.js: const res = await fetch(base + path, {",
         "shell-relay.wire.js: export function relayOf(annex, fetch, say = () => {}, factory = null, stale = () => {}) {",
-        "shell-relay.wire.js: install(document, { fetch: send, say: sayOnPage, stale: staleOnPage });",
         "shell-relay.wire.js: if (typeof annex === \"string\" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say, el.getAttribute(\"part\"), with_.stale);",
         "shell-relay.wire.js: method: \"GET\",",
         // The view's own method, which the relay checks and hands on.

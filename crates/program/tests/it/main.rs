@@ -3,6 +3,13 @@
 //! `hello` on it, and the callers come to the people's listener as Caddy
 //! does: raw HTTP/1.1 with a `Host` of the test's choosing.
 
+mod another_account;
+mod arriving;
+#[path = "../../../pages/tests/it/support/bound.rs"]
+mod bound;
+mod chat;
+mod chat_presses;
+mod door;
 mod files;
 mod frame;
 mod how_old;
@@ -21,12 +28,14 @@ mod sessions;
 mod signed_out_since;
 mod sites;
 mod startup;
+mod streams;
 mod through_industry;
 mod ticket_presses;
 mod tickets;
 mod view_page;
 mod views;
 mod waiting;
+mod whose;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -92,6 +101,19 @@ pub fn own_port() -> (u16, TcpSocket) {
     held.bind(any).expect("no free port");
     let port = held.local_addr().expect("no local address").port();
     (port, held)
+}
+
+/// This process may open many files from here on, whatever it was started with. A
+/// program that is started after this serves all its connections at once, and a
+/// test with more than a few needs that.
+pub fn many_files() {
+    let me = std::process::id().to_string();
+    let set = ["--pid", &me, "--nofile=16384:"];
+    let set = std::process::Command::new("prlimit").args(set).status();
+    assert!(
+        set.expect("no prlimit").success(),
+        "it may open too few files"
+    );
 }
 
 /// Waits until `there` holds, twenty seconds at the most.
@@ -180,11 +202,15 @@ pub(crate) async fn answers_our_health(port: u16) -> bool {
 }
 
 /// A page without the mark of the program's run, which is the program's own and
-/// another one at each start.
+/// another one at each start, and without the mark of the rights it was drawn by.
 fn unmarked(page: &str) -> String {
-    let (before, after) = page.split_once(" data-run=\"").expect("a mark");
-    let (_, after) = after.split_once('"').expect("its end");
-    format!("{before}{after}")
+    let without = |page: &str, mark: &str| {
+        let (before, after) = page.split_once(mark)?;
+        let (_, after) = after.split_once('"').expect("its end");
+        Some(format!("{before}{after}"))
+    };
+    let page = without(page, " data-run=\"").expect("a mark");
+    without(&page, " data-seen=\"").unwrap_or(page)
 }
 
 /// How the fake answers once the door is opened: the three shapes std5

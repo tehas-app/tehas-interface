@@ -3,8 +3,10 @@
 Status: draft
 Date: 2026-12-15. Issue #62.
 Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3. In 2.1, 2.3, 2.4, 2.6 and 3.5 (#141): the relay of a framed view's calls, 33.
-Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has `proxies` in `hello`.
-Changed 2026-12-24, in 1, 2.3, 2.5 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
+Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has `proxies` in `hello`. In 2.7, 3.2, 3.3 and 3.5: the places of a framed view's calls, and what an open page asks.
+Changed 2026-12-24, in 1, 2.3, 2.5, 2.7 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
+Changed 2026-12-24, in 2.4, 2.6, 2.7, 3.2, 3.3 and 3.5: whom the answers of all factories are for, and the word by which a page knows that they changed.
+Changed 2026-12-24, in 2.1, 2.4, 2.6 and 3.2: the table has the calls there are and no other, 14 says where it stops, what a 403 and what `unsure` say, and that the status document has a number of its own.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -109,7 +111,7 @@ socket in the program's way).
 
 | Socket | Callers | How each is known | What it serves |
 | --- | --- | --- | --- |
-| `ui.sock`, made by systemd in a folder of root's: owner `millwright`, group `interface`, mode 0660 | the program alone | the uid of the user `interface` | endpoints 1 to 33 below |
+| `ui.sock`, made by systemd in a folder of root's: owner `millwright`, group `interface`, mode 0660 | the program alone | the uid of the user `interface` | the endpoints below |
 | `mill.sock`, industry's own, made by systemd the same way | the `industry-workshop queue` command, which the millwright's skill scripts call | the uid industry runs its agents as: `millwright` today; after RipHub's I-PIUSER, the agents' own user, at the path that unit gives (its `agent.sock`) | the queue, read and moved as the millwright; nothing else |
 
 The rules:
@@ -165,23 +167,41 @@ new secret, and a port).
 The program strips every `x-industry-*` header a browser sends before it
 adds its own. On industry's public routes (2.5) it strips only
 `x-industry-person`, `x-industry-viewer`, `x-industry-login`,
-`x-industry-press` and `x-industry-factory`; the rest belong to the callers.
+`x-industry-account`, `x-industry-factory` and `x-industry-press`; the rest belong to the callers.
 
 **The page's person** goes no further than the program. A press goes with the
 session the browser has at that moment, which is another person's after a
 change in another tab. So each press of a page names in `x-industry-login` whom
-the page was drawn for (tehas-app/tehas-interface#149). The program compares it
-with the session's login, whatever the letters' case, once, for every request
-that is no read, before anything is done for it:
+the page was drawn for (tehas-app/tehas-interface#149), and in
+`x-industry-account` the number of their account, where the page has it. The
+program compares them with the session's login, whatever the letters' case, and
+its account, once, for every request that names them, before anything is done for
+it:
 
 - When they differ it answers 409, in the words of industry's own check, which
   the page shows. Nothing is asked of industry.
+- Another account of the same login is refused in the same way, with a sentence
+  that names no login. Where the page has no number, or an empty one, the
+  login alone decides. A page with a number is refused where the sign-in has none.
 - A press without the header is taken as before, and so is one with no session,
   which the gate answers. The header is no sign-in and gives no right.
 - `/auth/` is left alone, and what is under `/annex/` is refused before (2.5).
   Under `/relay/` the 409 carries `x-industry-relay: refused`, so a
   framed view hears that its press was refused and no more; the page around it
   shows the sentence.
+- Every read of a page names the same two, its live stream among them, so nothing of
+  somebody else is drawn into it. At the 409 the page loads itself anew. A framed
+  view's read does so too, where the 409 is the relay's `refused`: the annex's own 409
+  is the view's.
+- A load that brings the same person again does not help. So the page tells the next
+  one, in the tab's storage, what it had asked and whom it named. The next one takes
+  that out as it begins. Where it names the same person and is refused again before
+  that question was answered well, it shows one sentence, with nothing else of the
+  page, and rests.
+- A page asks the same each time it is shown or gets the focus, by a small file
+  that needs no call of industry and no place. So one that stood open while somebody
+  else signed in is loaded anew once it is looked at, also after its stream has
+  ended.
 - It is passed on to nobody: not with a call, not on a public route, to no
   annex, and it is in no log.
 
@@ -197,39 +217,81 @@ window as well.
 
 | # | Endpoint | Carries | For | New? |
 | --- | --- | --- | --- | --- |
-| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host; optional, as `proxies`: the addresses the people's proxy connects from, read and kept, not used yet | new |
-| 2 | `GET status` | | landing, factory page, panels | public |
-| 3 | `GET usage` | | landing, `usage.json`; how old it is and what failed since, as below; the last line of 4 in `live_line` | public |
-| 4 | `GET live` (stream, `?factory=`) | | `/live`, `factory/{f}/live` | public |
-| 5 | `GET known` | | every page's bar; ticket setups; every factory in `factories`, and in `repos` those whose repository is known (3.3) | new |
-| 6 | `GET activity` | | landing; how old it is and what failed since, as below | new |
-| 7 | `GET achievements` | | landing, factory page | new |
-| 8 | `GET line` | | landing's line panel | new |
+| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host; optional, as `proxies`: the addresses the people's proxy connects from, never null (2.7) | new |
+| 2 | `GET status` | P | landing, factory page, panels; with what is missing, as below | new |
+| 3 | `GET usage` | P | landing, `usage.json`; how old it is and what failed since, as below; the last line of 4 in `live_line` | new |
+| 4 | `GET live` (stream, `?factory=`) | P | `/live`, `factory/{f}/live` | new |
+| 5 | `GET known` | P | every page's bar; ticket setups; in `factories` those the person may read, and in `repos` those whose repository is known (3.3) | new |
+| 6 | `GET activity` | P | landing; how old it is and what failed since, as below | new |
+| 7 | | | unused: no page asks for the achievements | |
+| 8 | `GET line` | P | landing's line panel | new |
 | 9 | `GET factories` | P | chat's `factories` | new |
 | 10 | `GET f/{f}/milestones` | P | milestones page and JSON | new |
 | 11 | `GET f/{f}/releases` | P | releases page and JSON | new |
 | 12 | `GET f/{f}/ticket/{n}` | P | `ticket_json` | new |
-| 13 | `GET f/{f}/ticket/{n}/events` (stream) | P | `ticket_events` | new |
-| 14 | `GET f/{f}/lines?since=` | P | chat's `lines` | new |
+| 13 | `GET f/{f}/ticket/{n}/events` (stream) | P | `ticket_events`; its data is `parts`, each as the event of its name, under the law of 20 | new |
+| 14 | `GET f/{f}/lines?after=` | P | chat's `lines` | new |
 | 15 | `GET f/{f}/events` (stream, `?after=` or `?tail=`) | P, W | chat's `events`, presence | new |
 | 16 | `GET f/{f}/queue` | P | chat's `queue` | new |
 | 17 | `GET f/{f}/waits` | P | chat's `waits` | new |
 | 18 | `POST f/{f}/milestones` | P | a milestone press | new |
 | 19 | | | unused: the ticket's chat has left the pages | |
-| 20 | `POST f/{f}/ticket/{n}/act` | P | `ticket_act` | new |
-| 21 | `POST f/{f}/say` | P, W | the operator's word | new |
-| 22 | `POST f/{f}/waits` | P, W | a wait pressed | new |
+| 20 | `POST f/{f}/ticket/{n}/act` | P | `ticket_act`; `parts` is HTML that industry draws, and a page shows it as it is: that every value in it is text is held by industry's tests `parts_escaped::no_value_of_the_view_is_markup_in_a_part`, with `parts_escaped::the_law_of_the_parts_knows_every_field_they_are_drawn_from` for a new field, and `ticket_page::what_people_wrote_on_a_ticket_is_text_in_its_parts` for the stream and the answer of a press | new |
+| 21 | `POST f/{f}/say` `{"text","key"?}` | P, W | the operator's word; a text that comes again with its key is posted once | new |
+| 22 | `POST f/{f}/waits` `{"issue","question"?}` | P, W | a wait pressed; a row that asks another question than the page showed is a 409 | new |
 | 23 | `POST f/{f}/queue` | P, W | a move by a person | new |
 | 24 | `POST f/{f}/control` | P, W | control taken | new |
 | 25 | `POST people/link` `{"site","state"}` | | sign-in: the provider's address, `{"url"}`, https and on the web host of `hello` | new |
-| 26 | `POST people/exchange` `{"site","code"}` | | sign-in: the person, for a code, `{"login","handle","ends_at"}` and no other field; `ends_at` is when the sign-in ends at the provider, in seconds since 1970, or `null` | new |
-| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"unsure"}` and no other field | new |
+| 26 | `POST people/exchange` `{"site","code"}` | | sign-in: the person, for a code, `{"login","handle","ends_at","account"?}` and no other field; `ends_at` is when the sign-in ends at the provider, in seconds since 1970, or `null`; `account` is the person's account there (3.2) | new |
+| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"none"\|"unsure"}` and no other field | new |
 | 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
 | 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}`; the challenge is a SHA-256 in base64url with no padding, 43 characters | new |
-| 30 | `GET annexes` | | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
-| 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
-| 32 | `ANY public/...` | | industry's public routes (2.5) | public |
+| 30 | `GET annexes` | P, or nobody | names, origins, served, pins, the factories each is on for, whose sites may frame its views, as the landing site may and no other; which those are, and that the field is always written, `Annex::factories` in the model says; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
+| 31 | | | unused: what signs for the door gets a number when it is built | |
+| 32 | `GET public/host/...` | | the bridge of a factory's dashboard, `/host/*` on the factory's own site, and no other of industry's public routes (2.5) | public |
 | 33 | `GET, POST, PUT, PATCH, DELETE relay/{annex}/{path}` (a stream with `Accept: text/event-stream`) | P | one call of a framed annex view (3.5) | new |
+
+An unused number is not given again.
+
+14 has 500 lines at the most, the first of those that come after the one it names.
+It does not say whether there are more: ask again after the last one, until none
+come. A line numbered as the one it names, or lower, or with no whole number, makes
+it a wrong answer: the program hands none of it on.
+
+A line of 14 and 15 may have a `state`. `not-answered` is a message of a program
+that a restart of the workshop left without an answer
+(tehas-app/tehas-industry#3367): the page says so below its words. A line without
+one, or with one that the page does not know, is drawn as a line of its kind.
+
+2, 3, 4, 5, 6, 8, 9 and 30 are of all factories. Industry gives of them what the
+person of the call may read, and the program draws what it is given: it leaves
+nothing out by itself, and it adds no name that it knows from `hello`.
+
+- What belongs to a factory the person may not read is left out: its row in a
+  list, its card, its line. In 3 and 4 the numbers of such a factory stay, so that
+  the totals are true, and have `factory` `""`, `person` `"-"` and `issue` `null`.
+  `running` of a pool in 2 is of the whole pool. Where a number is short of
+  something the page says that, and not how much or of how many factories.
+- The endpoints of 5 and the disk of 2 are of the host, and are given to a person
+  whom at least one factory takes work from. For anybody else they are missing,
+  and the page has neither the panel nor a word on it. `hold` of 2 says to
+  everybody that the disk guard holds.
+- A call for nobody has what anybody may read. 30 for nobody names every annex,
+  its origins and its pin, each on for no factory: the view sites are served by it.
+- Each 200 has the header `x-industry-seen`: `whole` or `waiting`, a space, and 16
+  lowercase hexadecimal digits. The digits change when what the answer may hold
+  changed, and say no more: they are made of what this person may read. `waiting`
+  says that industry is still finding out about some factory. An answer without
+  the header, or with one that is not of this form, is no answer (`seen` in the
+  model).
+- On 4 for all factories the event `seen`, with `{"seen":"whole ..."}` as its data,
+  says the same: first when the stream opens, and then at each change. On 4 for
+  one factory, which is answered to its readers alone, there is neither the header
+  nor the event.
+
+While somebody is signed in, these calls alone name nobody: 1, 25, 26, the public
+32, and 30 for a view's own site. Every other names the person.
+`crates/program/tests/it/whose.rs` walks all addresses and holds it.
 
 On 3 and 6, what industry reads on its own clock and keeps (#151). Both say it
 in one way, in the headers and the refusal, so the bodies stay what they were
@@ -304,7 +366,7 @@ On 18 and 20 to 24, a person's presses:
 
 On 25 to 29:
 
-- The program waits 10 seconds for an answer, and on 26 it waits 100. It sends
+- The program waits 10 seconds for an answer, 5 on 25 and 28, and 45 on 26. It sends
   at most 8 KiB and reads at most 16 KiB.
 - A 200 is `application/json` on 25, 26, 27 and 29, or it is no answer.
 - The address of 25 begins with `https://` and the web host of `hello`, with no
@@ -340,9 +402,9 @@ On 33:
 - An answer with both headers, with one of them twice or with none of the three
   shapes is no answer.
 
-**33 endpoints.** 4 answer what is public already: 2, 3, 4 and the family
-at 32. 29 are new: 13 reads (2 of them streams, 13 and 15), 7 writes, 5 for
-people, 3 for annexes, their views and the door, and 1 to start. Obeya's 28 routes are not
+**30 endpoints**, by 33 numbers. 4 answer what is public already: 2, 3, 4 and the
+bridge at 32. 26 are new: 12 reads (2 of them streams, 13 and 15), 6 writes, 5 for
+people, 2 for annexes and their views, and 1 to start. Obeya's 28 routes are not
 here: they stay industry's and go to the annex API (R5).
 
 ### 2.5 Industry's public routes on the people's sites
@@ -381,21 +443,24 @@ An annex's view site passes none of them on, and a factory's own site only
 `hello` answers.
 
 Rejected: the program passing these calls on (their keys would go through the
-program that strangers can reach).
+program that strangers can reach, and their streams would take the places of the
+people).
 
 ### 2.6 Errors and versions
 
 - Errors are RFC 9457 problems, the one shape industry uses (#2093).
   - 401 with a type whose last part, after `/` or `:`, is `signed-out`: the
     provider no longer takes the person's credential. The program ends the
-    sessions of that login on every site, up to the sign-in it asked about, as
-    industry's `end_login` does today (`web.rs` lines 2985, 4479, 5362 and
-    5815), and industry drops the handle. 27 and 29 answer this for a handle
+    sessions of that person on every site, up to the sign-in it asked about, and
+    industry drops the handle. 27 and 29 answer this for a handle
     industry does not know, too. On 28 it does the same. For a handle industry
     does not know 28 answers 204. The answer speaks of the handle the call was
     made with. The program counts the sign-ins in the order in which their
-    answers of 26 reached it, with no clock, and ends those of that login up to
-    and with the one of that handle, and none that came after it. Two sign-ins
+    answers of 26 reached it, with no clock, and ends those of that person up to
+    and with the one of that handle, and none that came after it. Which are theirs
+    the account says that 26 named, and the login only where one of the two sign-ins
+    has no account. So a sign-in from before the login changed ends too, and
+    whoever had that login before them stays signed in. Two sign-ins
     of one person that cross can so be numbered the other way round; the bound
     of 3.2 holds for both. The answer counts only while a session with that
     handle still lives. Where that one has ended meanwhile, by a sign-out, by
@@ -403,15 +468,28 @@ program that strangers can reach).
     more: the answer then ends nothing, and the page that asked is answered as
     for nobody. 28 is asked after the end, so its answer always counts. A page's
     call that names nobody, and one of 32, counts as one with the handle of
-    whoever sent the request. Not so 30: any refusal of it means that there are no views. Of two handles of one login
+    whoever sent the request. Not so 30: any refusal of it means that there are no views. Of two handles of one person
     the later one lives until a call with it, or with a still later one, is
     answered so. A session handed to another site is of the sign-in it came
-    from, and so is a hand-off.
+    from, and so is a hand-off. Heard within five minutes before the end that
+    26 named for that sign-in, or after it, the answer says only that the
+    credential has run out: then that sign-in ends alone, on every site, and
+    the person's others stay.
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
+  - A 404 of the type `no-such-call`, or a 405, says that there is no such call. On
+    9 to 17 it is a wrong answer and says nothing of the ticket or the chat: the
+    page has the line that industry is not answering.
+  - A 403 is a no that industry is sure of: on 10 to 17 this person may not read
+    the repository, and on 18 and 20 to 24 they may not press this. Where it could
+    not be found out, the answer is a 503 of the type `unsure`, on 10 to 18, on 20
+    to 24 and on 4 for one factory. It is a doubt and no refusal of the person: it
+    passes to the page, which asks again by itself where it reads, and a press that
+    is answered so was not done. On 4 it is the line that industry is not
+    answering.
   - The program waits ten seconds for the whole answer of a read (1 to 17, and
     30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
     of 18 to 29, and 3.5 those of 33. What has not come by then is no answer. A stream that has begun
-    has no time limit of its own, nor has 32. How many reads go out at once,
+    has no time limit of its own; those of 32 are in 2.7. How many reads go out at once,
     and how long an answer may be, is in 2.7.
   - 503, or no socket: the page is drawn plain, with a line that industry is
     not answering. Sign-in is never blocked by it (UI layer rule 4).
@@ -421,11 +499,13 @@ program that strangers can reach).
     other 5xx that is a problem with a title. Both pass to the page as the ones
     above do.
   - On 25 and 26 a 503 with a title is a refusal like a 4xx (3.2).
+  - On 32 an answer of any status goes on whole, a 5xx with its words too. Only
+    where there is no answer does the line that industry is not answering stand.
 - A person's press goes one way on every site (`crates/program`, `web/press.rs`;
   the list in 2.4 says what the client knows of it):
   - It is taken when the page's person is the one signed in (2.3), the session
     lives, the `Origin` is this site's own and the body is JSON. 21 to 24 name
-    their window too. The body has 30 seconds and its size. Then the session is
+    their window too. It has a place (2.7). The body has its time (2.7) and its size. Then the session is
     looked at once more, and one call goes out.
   - One press is one call, also when the browser sends the request again by
     itself, as it may when the connection ends before the answer. The page gives
@@ -442,8 +522,8 @@ program that strangers can reach).
     longest ago goes. An id whose answer is not kept any more is a 504.
   - Ids are not kept over a restart. A press with the mark of another run makes
     no call and is a 504: it is not known, load the page again, sign in and look.
-  - The page waits 160 seconds for the answer to a press, a little longer than the
-    program works on one. Then it says that it is not known.
+  - The page waits 160 seconds for the answer to a press, the sending of its body
+    included. Then it says that it is not known.
   - A press without an id, as from a page with no mark, is taken as one that is new.
   - The program asks industry nothing before it, so no read holds a press up.
     Whether the person may do it is industry's to say.
@@ -459,8 +539,9 @@ program that strangers can reach).
     is not known.
 - Both sides come from one industry tarball and one pinned Interface tag
   (4.3), so they never differ on a host. `hello` names industry's version,
-  the Interface tag and the API version. The program stops with 78 on a
-  mismatch, which only a broken install gives. The API is internal and
+  the Interface tag and the API version. That version is the number of the calls of
+  2.4 alone: the status document of 2 has an `api` of its own, and the two move
+  apart. The program stops with 78 on a mismatch, which only a broken install gives. The API is internal and
   changes in any release, with both sides.
 - The program does not start on origins in `hello` that do not agree: the
   chat's, each host site's and each factory's own is what the landing site's
@@ -477,17 +558,40 @@ program that strangers can reach).
 | Reads under way at once (1 to 17, and 30) | 128 | the next one waits for a place, 2 seconds at most, and then counts as not answered |
 | Connections of ended reads kept for the next | 32, for 30 seconds | closed; the program looks every 30 seconds, so within a minute |
 | The answer of a read | 64 MiB | it counts as an answer that does not read |
-| One event of a stream (its id, its name and its data together), and one line of it | 8 MiB | the events before it are handed on, and the stream ends |
+| One event of a stream (its id, its name and its data together), and one line of it | 8 MiB | the events before it are handed on, and the stream ends as an answer that does not read, since the same event would come again |
+| `hello` | 8 MiB | the program does not start |
+| People's connections served at once | 1536, or fewer where the program may open few files | the next one waits until one ends, in the queue of the listener handed over |
+| The whole head of a connection's first request | 10 seconds | the connection is closed |
+| A connection between two requests | 150 seconds, the next head included | the connection is closed |
+| An answer that waits to be read | 64 KiB have to be taken in every 120 seconds | the connection is closed |
+| Pages drawn at once for visitors who are not signed in | 64; one address up to 32, and 8 when more are taken | the next one waits in a line of 256, one address 64 of them and those of no known address 192, for 2 seconds at most, and then meets a page and `Retry-After: 2`: 429 when it is the address's share, else 503 |
+| Pages drawn at once for the signed in | 128; 8 for one login | the same, in a line of 512, one login 64 of them |
+| Files of the views' sites on their way at once, and with them the visitors who wait for a page | 864; 160 for one address; 648 for all those of no known address | nobody waits; a word in plain text, with the same statuses and `Retry-After: 2` |
+| An answer after which its connection goes on | 32 KiB, to somebody signed in | a larger one is the last on its connection, and so are a stream and each answer to a request with no live session |
+| Live streams open at once | 256; 24 for one login; 64 for all visitors, or 48 where no address is known | 429 when it is one's share, else 503; the page says so and asks again by itself. A view hears `down`, 429, and may ask again |
+| Answers with the lines of a chat (14) on their way at once | 8; 2 for one login; 4 for all visitors, 1 for one address, or 3 for all where no address is known | 429 when it is one's share, else 503; `Retry-After: 2` |
+| Reads of framed views (33) under way at once | 256; 32 for one login | the view hears `down`, 429, and may ask again |
+| Writes of framed views (33) under way at once | 64; 4 for one login. Of those with a body over 64 KiB, or of no named length: 16; 2 for one login | the view hears `refused`, 429; nothing was done, and the page says so |
+| Presses on the program's own pages (18 and 20 to 24) under way at once | 256; 4 for one login | 429 before the body is read; nothing was done, and the page says so |
+| Sign-ins that begin (25), at once | 32; one address up to 16, and 4 when more are taken | a page and `Retry-After: 5`: 429 when it is the address's share, else 503 |
+| Sign-ins that come back (26), at once | 64; one address up to 32, and 8 when more are taken | the same. The state and its cookie stay good, so a reload finishes the sign-in |
+| Passed-on calls (32) under way at once | 64; one address up to 32, and 16 when more are taken | 429 when it is the address's share, else 503; `Retry-After: 2` |
+| The time a body has to arrive, of a press or a framed view's call | 30 seconds of rest between two pieces, and ten minutes in all | 400, `Connection: close`; nothing was done. The page of a press gives up 160 seconds after it was sent, before the ten minutes are over, and says that it is not known whether it was done |
+| The head of the answer of a passed-on call | 45 seconds | 504 |
+| An answer of a passed-on call that says nothing | 60 seconds | it breaks off |
+| A passed-on call whose connection breaks before the answer | | 502 |
+| A stop | 8 seconds for the requests under way | what is still open is closed |
+| Sign-outs told to industry (28), at once | 4, and 1024 wait | the one that waits longest is not sent |
+| One line of the log on a sign-in, or on 25 to 29 | once a minute | the same one is counted, and the number written at the end of the minute |
+| Sign-ins of one login | 16, with one session on each site | the one used longest ago ends |
 | A request's `Host` | one, a name with a port in digits or none | 400, before a site is looked for; `/health` answers all the same |
 | The code host's label | 40 characters | a page shows it cut, with `…` |
 
 - **What waits, and how long.** A read waits 2 seconds at most for its place
   and then has its own 10, so 12 at the longest. A stream has its place until
-  it begins. These take no place and never wait for one: 25 to 29, 32, and the
-  read of `known` that the gate makes when 27 could not be answered. So a press
-  or a passed-on call never fails for want of a place. These waits come on top of
-  the times named elsewhere in this plan.
-- **Why 128.** The landing page makes five reads at once, so 25 such pages go
+  it begins. These take no place and never wait for one: 25 to 29 and 32. So a press
+  or a passed-on call never waits for a read. They have places of their own.
+- **Why 128.** The landing page makes six reads at once, so 21 such pages go
   out in the first round. Measured in four runs, with a stand-in at the other
   end of `ui.sock` that takes 50 ms for an answer: 400 landing pages asked for
   at the same moment all came whole, the last after 1.2 to 1.6 seconds, and the
@@ -495,8 +599,100 @@ program that strangers can reach).
 - **A passed-on call has a connection of its own**, closed after its answer.
   The client keeps idle connections for each `Host` apart, so kept ones would
   be of little use to the next call.
+- **A passed-on call has its place** until its answer has ended or its browser
+  has gone. A factory's dashboard asks when its page opens and then once a minute
+  while it is seen, one call at a time, and a link to a ticket is one more. So the
+  32 of one address are 32 people behind it who ask at the same moment.
 - **A long line** costs the same for each of its bytes, in however many pieces
-  it comes. One run took 18 ms for 4 MiB in pieces of 8 KiB.
+  it comes. One run took 18 ms for 4 MiB in pieces of 8 KiB. A line that is too
+  long ends its stream. The page hears `failed` with `last` as the last event and
+  does not ask again, since it would end so each time: the landing page and a
+  factory's go on with the numbers they read every half minute.
+- **People's connections.** One takes at most one call of its own beside the
+  reads, and all such calls have places, 992 together, also those of a press whose
+  browser has gone. So the program looks up how many files it may open, takes 908 off for
+  everything else, and serves half of the rest as connections, 1536 at most and
+  16 at least. It says in its log when that is fewer than 1536. With 1536 it opens
+  3980 files at the most.
+- **What visitors hold.** All that visitors who are not signed in can hold at once is
+  1156 connections: 64 pages, 864 files of views and visitors who wait, 64 live
+  streams, 4 answers with the lines of a chat, 64 passed-on calls and 96 sign-ins. So
+  380 are left for the signed in, whatever visitors do. This holds with 1536
+  connections, not with fewer.
+  A test names every table of places and what visitors hold
+  of it, so a new one is counted too.
+- **An answer that nobody reads.** The time begins when a write has to wait,
+  and nothing is counted once all is written. So a stream that has nothing to
+  say stays open. The system keeps 64 KiB for each connection, and not its own
+  larger number, since it says that there is room only when much of it is free.
+  Measured over loopback, up to 0.4 MB are read before a write goes on. So who
+  reads 3.5 KB a second on a connection of their own is never closed. Behind a
+  proxy that shows only when its own buffers have room again, after up to 1.7 MB,
+  so there it takes up to 14 KB a second. That is for an answer larger than those
+  buffers, of 3 to 5.6 MB when measured with a plain one: a smaller answer the
+  proxy takes whole. An answer of 16 MiB may take eight and a half hours at the
+  slowest.
+- **Who a visitor is.** The limits on sign-ins, pages and passed-on calls give
+  each visitor a share, by address. The program is behind the people's proxy,
+  so it believes the last entry of `X-Forwarded-For`, and only on a connection
+  from one of the addresses `hello` names as `proxies`. It reads no other
+  header. An IPv6 address counts as its /64, and with it the /48 above, which
+  has two shares; an IPv4 address, also behind the translator's `64:ff9b::/96`, and a device of a tailnet count by
+  themselves. Where no address is known, all
+  such visitors are told apart by nothing: together they may have three
+  quarters of the places. The log says once, at the start, that `hello` names
+  no proxy.
+- **Places.** Where a share is spoken of, the first part of the places goes to
+  anybody, the next to whoever has less than a share, and the last quarter to
+  whoever has none. A place is free again when its work ends, when the browser
+  goes, and when the work breaks.
+- **A page's place** is taken before anything is asked for the page. A person's
+  is kept until the answer has left, a visitor's until it begins, so that one who
+  reads slowly keeps no page from the next. So who finds none meets the same answer whether the
+  factory is public, private or none at all. A place that comes free goes to the
+  first in the line who may have it. A visitor's page has one read under way at a
+  time, so visitors have 64 of the 128 reads at the most, and never hold up the
+  signed in. A page for a person has nine at the most. A
+  file of a view's site has places of its own, since that site knows nobody, and
+  keeps one until it has left. A browser asks for all the files of a view at once
+  and not again for a script it was refused, and then the view stays broken. So
+  there is room for thirty people who open a view of 28 scripts at one moment. All
+  who ask within a second of a question to industry about the views take its one
+  answer, unless it is there already, and all who
+  are sent the same file at one time are sent it from one copy in memory. So one
+  more file costs its connection and little else. What needs no answer
+  of industry's to be drawn has no place.
+- **The lines of a chat** may be 64 MiB in one answer, so eight are 512 MiB at the most.
+  No page asks for them by itself: a chat has its lines from its stream.
+- **A press's place** is taken before its body is read, and nobody waits for one. It
+  is kept until industry has answered, also when the browser has gone, since the
+  press goes on without it. A press counts with an id and without, and so does one
+  that a browser sends again. The body of an act on a ticket may have 785,536 bytes,
+  so 256 of them are 192 MiB at the most, and it is let go once industry has
+  answered.
+- **A slow body.** A line that is slow has ten minutes for what it sends, so 16 MiB
+  come at 28 KB a second. It is never a 408, after which a browser may send the
+  same press again by itself. It keeps its place meanwhile. For the signed in those
+  places are shares of a login: six logins with two large writes each hold 12 of
+  the 16, and each other login one of the last four.
+- **A framed view's call** has its place before industry is asked anything for it
+  and before its body is read, and nobody waits for one. It keeps it until its
+  answer has left. A body may be 16 MiB, and takes twice that for a moment while
+  its parts are put together, so the large ones have a number of their own: 512
+  MiB at the most.
+- **What the open pages ask.** All open streams that have the same question for
+  industry ask it together and once: 27 for each person and factory, and 30 for
+  each person. The questions for different persons and factories are spread over one
+  second, so that they do not all go out at once.
+- **When an answer has left.** Its last byte is with the system then, or the
+  connection is gone. The proxy may still wait for its visitor with the rest. So
+  a connection ends after an answer of more than 32 KiB, and after each answer to
+  a request with no live session, `/health` and the passed-on calls among them.
+  Measured over loopback, a connection for each answer costs 0.12 ms.
+- **A sign-in's place.** One that comes back has its place only after its state
+  and cookie were found good, and keeps it until industry has answered or the 45
+  seconds are over, also when the browser goes. One that begins loses its place
+  with the browser.
 - **At the start** the program refuses a `hello` that names one host for two
   sites, a host with an empty part, or a web host that is no name. A long name
   is no reason not to start, and an empty web host is none.
@@ -531,7 +727,14 @@ A sign-in that succeeds ends the session whose cookie the browser brought with
 it, and what was handed from that session to other sites, as a sign-out does. It
 does so once the new session stands, so a sign-in that fails ends nothing. The
 browser keeps the session's cookie for 24 hours, as long as a session can live.
+So does a site that takes a hand-off: where the cookie the browser brought there
+names a session of another sign-in, that sign-in ends on every site, once the new
+session stands. One of the same sign-in ends no other session, and a hand-off that
+is refused ends nothing.
 
+A sign-in has one session on each site: one handed over again takes the place of
+the one there. A login has 16 sign-ins at once, and one more ends the one that
+was used longest ago, on every site.
 A page or data that is still being made when its session ends is not handed over:
 the program looks at the session again once the answer is there, and gives what
 nobody signed in gets. A write is told in its own way, as it may have been done.
@@ -546,10 +749,20 @@ session of each.
 - At sign-in industry makes the person (endpoint 26). It answers the login,
   a new random handle for each sign-in, also of a login that has one already,
   64 lower-case hex digits, as every id of its random source, and when the
-  sign-in ends at the provider, or `null`. The program refuses an answer with
-  any other field, one that is not `application/json`, and a login that is
-  none: letters, digits and single hyphens inside, 39 at most. An end that has
-  passed is a failed sign-in.
+  sign-in ends at the provider, or `null`. It may name the person's account at the
+  provider too, by the text that stays when the login changes. The program refuses
+  an answer with any other field, one that is not `application/json`, and a login
+  that is none: letters, digits and single hyphens inside, 39 at most. An end that
+  has passed is a failed sign-in.
+- `account` is the account's id at the provider as a text, or it is not there: 1 to 19
+  letters, digits and hyphens, such as a number, or a UUID. Any other text, an empty
+  one, `null` or a JSON number is a failed sign-in. Both of these are good:
+
+      {"login":"person-1","handle":"<64 hex digits>","ends_at":1800000000,"account":"4711"}
+      {"login":"person-1","handle":"<64 hex digits>","ends_at":null}
+
+  The program keeps it with the session, for the end of a person's sign-ins alone
+  (2.6). It sends it nowhere. The shares of 2.7 go by the login.
 - The program sends each of 25 to 29 once. An answer that was lost is a failed
   sign-in. A refusal is a 4xx, or a 503 with a title. Its title is a sentence
   for the person: the program shows it in the page and writes only the status
@@ -566,10 +779,11 @@ session of each.
   ended: a sign-out, one of the ends of 3.1, or `signed-out`. It looks for
   sessions past their time every minute. It sends 28 too for a handle that got
   no session, because the program refused the person or the browser had gone.
-  Nobody waits for the answer. Only `signed-out` changes anything here: it ends
-  the login's sessions up to the sign-in of that handle (2.6), and no later
-  one. A 28 that is lost is not sent again, and a program that stops sends
-  none.
+  Nobody waits for the answer. Four go out at once and up to 1024 wait; past
+  that the oldest is left out, and the log says how many. Only `signed-out`
+  changes anything here: it ends the person's sessions up to the sign-in of that
+  handle (2.6), and no later one, or none but its own when it had run out. A 28
+  that is lost is not sent again, and a program that stops sends none.
 - So a later sign-in can live on a credential that the provider no longer
   takes. It does so for 24 hours after the sign-in at the most (`SESSION_MAX`),
   or until the end that 26 named, when that is earlier. The program holds both
@@ -578,18 +792,19 @@ session of each.
   one that is set back makes them longer by as much. An open live stream ends
   at its next check, five seconds later at the most. Before that such a sign-in
   ends when a call with its handle, or with one of a later sign-in of that
-  login, is answered `signed-out`, or after 12 hours without a request.
-- The calls with a handle, besides 28, are 9 to 24 for a person, 27, 29 and 31.
-  The program makes 27 now: for a factory's page, its numbers and its live
-  stream, there at each check, so every five seconds; and for the bar of every
-  page, the landing page, the room and the page of an annex's view too, once for
-  each factory with a chat (3.3). It makes 29 for `/auth/frame` (3.4). To 27
-  industry may answer for five minutes from what it kept: so about five minutes
-  for whoever uses one of these. A page whose bar is answered so meets the
-  sign-in. The landing page's numbers and its live stream ask nothing for a
-  person, and 32 carries no handle. Whoever uses these alone is signed in for
-  the whole time, and so is whoever uses the landing page or the room where no
-  factory has a chat.
+  person that had not run out, is answered `signed-out`, or after 12 hours
+  without a request.
+- The calls with a handle, besides 28, are 2 to 6 and 8 to 24 for a person, 27, 29,
+  30 and 33.
+  The program makes 27 for a factory's page, its numbers and its live
+  stream, there at each check, so every five seconds, and as often for the streams
+  of a view and of the landing page; and for each call of a view (3.5). It makes 5
+  and 30 for the bar of every page, the landing page, the room and the page of an
+  annex's view too (3.3), and 29 for `/auth/frame` (3.4). To 27 industry may answer
+  for five minutes from what it kept: so about five minutes for whoever uses one of
+  these. A page whose bar is answered so meets the sign-in. The landing page's live
+  stream asks for the first factory with a chat, and ends when the answer is
+  `signed-out`. 32 carries no handle.
 - So industry ends by itself a handle that nobody gives back: that of a 26 whose
   answer was lost, of a 28 that was lost, and of a program that stopped. No
   session of the program's lives longer than 24 hours after its 26.
@@ -597,8 +812,8 @@ session of each.
 **What a program gone wrong could do:** act only for people signed in now,
 through calls industry checks as theirs. It holds no token and no key. The
 door's keys stay in industry, which signs each door request for the
-handle's own login (endpoint 31: one local call per request, one per
-stream). Under that, `ui.sock` admits only the program's uid.
+handle's own login (one local call per request, one per stream; it has no
+number yet). Under that, `ui.sock` admits only the program's uid.
 
 Rejected: a signed header (a shared key, so a new secret); the program
 naming the login, trusted on the uid alone (it could name any login).
@@ -624,9 +839,10 @@ reads anything for the page:
 | 27 | Nobody signed in | A signed-in person |
 | --- | --- | --- |
 | `yes` | the page | the page |
-| `no` | the sign-in, as on any other page | 403, `not-a-reader` |
+| `no` | the sign-in, as on any other page | 403, `not-a-reader`, in the same words for a factory without a repository |
+| `none`: no factory has this name | not said to a call for nobody | the page itself answers: 404 |
 | `unsure`, or no answer | the sign-in | 502, `bad-gateway` |
-| `signed-out` | | the login's sessions up to this sign-in end (2.6), then the sign-in |
+| `signed-out` | | the person's sessions up to this sign-in end, or its own alone (2.6), then the sign-in |
 
 - A ticket's data and its events want a signed-in person of a public
   repository too. Every press does.
@@ -636,37 +852,36 @@ reads anything for the page:
 - For nobody signed in, 27 answers `yes` for a public repository and `no` for
   everything else: a private one, a name industry knows no repository of, and a
   repository it could not find out about. For a signed-in person it answers
-  `unsure` where industry knows no repository or could not find out, and the
-  program then reads `known` (5). A name in its
-  `factories` and not in its `repos` is a factory whose repository is not known
-  just now: that is in doubt, as any `unsure`, so the page is the 502 and an open
-  stream ends. Only for a name in neither does the page itself answer: 404 for
-  one that is no factory.
+  `none` where industry has no factory of this name, and `unsure` where it has
+  not read its list of factories yet or could not find out: then the page is the
+  502 and an open stream ends. A factory whose repository industry does not know
+  answers the people on its own list, `yes`, and everybody else `no`.
+  A word the program does not know is `unsure`.
 - An open stream of a factory ends at its next check when the answer is no
   longer `yes`. The checks are five seconds apart, and a call that is not
-  answered in ten seconds counts as `unsure`. For a signed-in person `known` is
-  asked after that, with the same limit. So the stream ends 25 seconds at the
-  most after industry stops saying `yes`, or 30 when a slow `yes` was under way.
-  When that happens while the stream begins it is up to 65 seconds: ten for the
-  `yes` of the gate, 30 for the three reads behind it, five to the first check,
-  and 20 for what that asks. Industry itself may say `yes` for up to five
-  minutes from what it kept. The session is looked at beside these questions and
-  waits for none of them.
-- The landing page, `/usage.json` and `/live` are of the whole industry and
-  follow no repository: they name every factory to whoever is signed in.
-- The bar names a signed-in person the factories they may read and no other,
-  its links to a view's page included. The page of a view answers for a factory
-  the person may not read as for one that does not exist. For this 27 is asked
-  once for every factory with a chat, side by side, on each page that has a
-  bar, within two seconds for all of them. What is not a yes by then is
-  left out, also a name with no repository.
+  answered in ten seconds counts as `unsure`. So the stream ends 15 seconds at the
+  most after industry stops saying `yes`, or 20 when a slow `yes` was under way.
+  A stream that begins has the `yes` of the gate first, then three reads, each with
+  its wait for a place (2.7), and then its first check. Industry itself may say
+  `yes` for up to five minutes from what it kept. The session is looked at
+  beside these questions and waits for none of them.
+- The landing page, `/usage.json` and `/live` follow no repository. Whoever is
+  signed in has them, with what industry gives that person (2.4).
+- The bar names the factories of 5 for the person, and no other. Of the annexes it
+  has those that 30 names for one of these factories, their links to a view's page
+  and the views of their own lists included: one that is on for no factory of the
+  person has nothing in the menu. The page of a view answers for a factory the person may not read as for
+  one that does not exist.
 - The menu has the views an annex names in its own list too, among the
   program's own items by number, but none before the first of those, Industry:
   one numbered lower comes right after it, and so does a plugin's view. A list is a stranger's text: one with more than
   64 KiB of words, or with a character that hides, puts nothing in the menu, and
-  a view that leads off the site is left out. So is one that has the address of a
-  page or the chat of a factory the person may not read, and `{factory}` in an
-  address is the first factory the bar names to them.
+  a view that leads off the site is left out. So is one whose address names a
+  factory that the person may not read or that nobody knows, or cannot be read.
+  An address names one in its path where a route of the landing site does, in the
+  `factory` of its query, and in the fragment on the chat; escapes are decoded.
+  One under `/auth` cannot be read. `{factory}` in an address is the first factory
+  the bar names to the person.
 - Each entry of an annex, of its list or of its plugin, has the annex's name
   under its title, at every width. One called as an item of the core's (Industry, Chat, Sign in, Sign
   out, Releases) or as a factory is left out, compared without case, spaces and
@@ -682,6 +897,58 @@ reads anything for the page:
   bar has a place of 160 by 40 pixels, also while it loads and where it does
   not. One entry at the most is marked as the page one is on, the program's own
   first.
+- A factory's row on the landing page links Obeya's room, `/v/obeya/room?factory=`,
+  where that page opens for the person and the factory, and else nothing of
+  Obeya's: a `page` that 30 has for it is not linked. Another annex's `page` is
+  linked as 30 gives it.
+- While industry is still finding out what the person may read, or has given no
+  answer to 5, each page with a bar says: "Industry is still finding out which
+  factories you may read. What is missing comes by itself." No page says meanwhile
+  that there is nothing. Once it is known, who may read none is told "No factory
+  here that you may read.", and in the chat "There is no chat here that you may
+  read."
+- A page has the value of `x-industry-seen` that it was drawn by, where all of its
+  answers have the same one. Its script takes the page anew when the stream or the
+  numbers come with another, and after 5 seconds, six times, and then every 30
+  while the page says that something may be missing. It puts in place what differs.
+  Only a framed view that is new in the bar comes with the next page, since the
+  page's policy names the frames it may load. The chat's page asks for its list of
+  factories again in the same way; it is a 202 while one may be missing.
+  The chat says so too, above its box, where the page has no such line, until the
+  whole list is known.
+- The tab that the chat's address names opens when it comes late, unless the person
+  has touched the message box, by its focus or by words: from then on the page opens
+  no tab by itself. The one that came is marked, and theirs to press. What is
+  written in the box stays with the factory whose chat was open, by whatever way
+  another is opened. While no chat is open the box takes no words and nothing
+  counts as a touch.
+- What is written in the chat's box and not sent is kept in the browser tab's own
+  storage, up to 4000 characters for each factory, with the key of a press whose
+  answer did not come, so that the same words are posted once. A ticket's page keeps
+  the text of the logbook's box in the same way. Both go by the number of the
+  person's account, which the bar of every page has as `data-account` where the
+  sign-in named one: a page for another account takes what is kept away, one for
+  nobody or with no number leaves it and keeps nothing. Where nothing is kept, the
+  page says to copy the message.
+- An answer to a person who is signed in, page or data, says `private, no-store`
+  and has no entity tag, so a browser asks for it again also when it goes back or
+  restores a tab. A page that the browser holds shows nothing when it comes again,
+  and is loaded anew; what was written on it is in none of its boxes. Every box says
+  `autocomplete="off"`, so the browser fills in none.
+- Once the sign-in has ended the chat says "Sign in again to go on.", a link to the
+  chat's address. It asks no more after a 401 or a 403. A list of factories that is
+  refused with a 401 while the chat's stream is open is said in the same words. When the
+  stream opens again after that, which it does for the page's own person alone
+  (2.3), the page asks for the list again.
+- A page looks no more, and says so, once its answer shows that the sign-in has
+  ended: a 401, the way to the sign-in or its page, or another person's page.
+- When the value changes on the landing page's stream, the numbers it had go, and
+  it draws the next second from numbers that were read after that.
+- The page of a view asks about its own factory first and by itself. It is the 404 only where the answer is known: no,
+  or no such factory or view. When it could not be found out the answer says so,
+  and can be asked for again. It asks 27 alone, for whatever name the
+  address has, known or not. So a factory the person may not read and a name that
+  is none have the same answer after the same calls.
 
 ### 3.4 Frame sessions stay industry's
 
@@ -703,8 +970,8 @@ reads anything for the page:
 - Whoever is not signed in gets the sign-in, whose way back leads here with the
   same two values. So a stranger's origin gets the sign-in first and the refusal
   after it, and no code in either; industry's own server refuses it before it
-  looks at a session. `signed-out` (2.6) ends the login's sessions and leads to
-  the sign-in too.
+  looks at a session. `signed-out` ends the sessions that 2.6 says and leads
+  to the sign-in too.
 - The annex trades the code at `POST /annex/<name>/take` with its key. Every
   later call carries `x-industry-session`. None of it comes to the program
   (2.5). Industry keeps the frame codes and sessions, resolves
@@ -736,10 +1003,11 @@ their order, with the word and the status of each refusal:
 | a call that is not the page's own: without the header, from another site, or a page load | `refused` 403 |
 | a header of the relay named twice | `refused` 400 |
 | nobody signed in | `refused` 401 |
+| too many calls or streams of that person, or of everybody, are under way (2.7) | a write `refused` 429, a read or a stream `down` 429 |
 | an annex that is not served or not pinned; or a factory the view's own page (`/v/<annex>/<view>?factory=`) would not open for | `refused` 404, one answer for all |
-| no answer to 30; or 27 is `unsure` or does not answer, where the annex is served and on for the factory | `down` 503: a doubt is no refusal, and the view may ask again |
+| no answer to 30; or 27 is `unsure` or does not answer, where the annex is served; or 27 says `yes` and 30 is `waiting` and does not name the factory | `down` 503: a doubt is no refusal, and the view may ask again |
 | the write's method (`x-industry-method`), the path, or the framed version | `refused` 400 |
-| a body over 16 MiB, one that does not arrive within 30 seconds, or no JSON | `refused` 413, 400 |
+| a body over 16 MiB, one that does not arrive in time (2.7), or no JSON | `refused` 413, 400 |
 | with a body, 27 and 30 once more before the call goes on | `refused` 404 or `down` 503, as above |
 | no live session when the call is to go on | `refused` 401 |
 
@@ -751,9 +1019,14 @@ their order, with the word and the status of each refusal:
 - 33 has 45 seconds for the whole answer, or for the head of a stream. The annex
   has 30 of them for its part alone, and industry's own checks come before it. A
   call goes out once.
-- The page waits 100 seconds for a call: the 10 of 27 and 30, the 30 of the body,
-  10 to ask again, the 45 of 33, and 5 more. A body that is too large it
-  does not send.
+- The page waits 62 seconds for a call with no body: 12 for 27 and 30, which has 10
+  and waits up to 2 for its place, the 45 of 33, and 5 more. For one with a body it
+  waits 674: the ten minutes of the body more, and 12 to ask again. A body that is
+  too large it does not send.
+- Of a write with no place nothing was done. It is `refused`, as every write that
+  surely did not go out, but for `down` with 503. The page says so and says nothing
+  of a doubt. A read or a stream with no place is `down`, since one may be free in a
+  moment, and a view takes `refused` for the last word.
 - A body is checked to be JSON and goes on byte for byte. The check builds nothing
   of it, so it takes no more memory than the body has.
 - A write whose answer did not come is `down`, and one whose answer is too large
@@ -773,6 +1046,15 @@ their order, with the word and the status of each refusal:
   gets no more updates and may be out of date. These words go when the view
   opens it after all. They stand beside those on a write, and neither takes the
   other away.
+- The page tells one stream from another by its path with the query, as the view
+  wrote it. So a view that opens a lost stream again keeps the same query. One that
+  asks with another, such as the number of the last event, is told as out of date
+  though it is live. It can ask for what it missed in a read of its own.
+- The page cannot tell a stream that the annex ended on purpose from a lost one, and
+  says the same of both. So an annex leaves a stream open when there is nothing more
+  to say, and the view stops it.
+- An event of more than 1 MiB is too large for a view. The view hears `failed`, its
+  stream ends, and the page says that it gets no more updates, as for a lost one.
 - The log has the kind of a failure alone: no annex, no person and no path.
 
 **What industry does with 33.** This half comes with 33. Its own words, with the
@@ -784,7 +1066,8 @@ status of each:
 | a handle that is unknown or has ended, before the annex is asked | 401 `signed-out`, with no word |
 | a header of the call twice; another method; a path, a query or a version of the wrong shape; a body that is no JSON or does not arrive | `refused` 400 |
 | a body over 16 MiB | `refused` 413 |
-| an annex that is unknown, not served or not pinned, or whose door is shut; a factory it is not on for, or anything but a plain yes that the person may read it | `refused` 404, one sentence for all |
+| an annex that is unknown, not served or not pinned, or whose door is shut; a factory it is not on for, or a plain no to whether the person may read it | `refused` 404, one sentence for all |
+| whether the person may read that factory cannot be found out just now, where the annex is on for it | `down` 503: a doubt is no refusal, and the annex is not asked |
 | a read with no live handle when the answer is handed over | `refused` 401 |
 | a framed version it does not serve now, or the annex's own `reload` | `reload` 409 |
 | the annex was not reached, so it got nothing | `down` 503 |
@@ -958,12 +1241,12 @@ RipHub changes what the pages draw and how they act, not only sign-in:
 
 So the Interface-only work goes in this order, least to redo first:
 
-1. **Now:** N0, N1, N2a (the reads RipHub does not touch: 1 to 8, 30, 32),
+1. **Now:** N0, N1, N2a (the reads RipHub does not touch: 1 to 6, 8, 30, 32),
    N4, N6a, N8.
 2. **Next:** N3a and N5, over N6a's sessions and the fake.
 3. **After RipHub's beta.1**, when its tree is whole and its interface frozen
    (RipHub plan section 8, stage discipline): N2b, N3b, N6b, and N7, which
-   needs endpoint 31 from N2b.
+   needs the call that signs for the door from N2b.
 4. **Industry's N9 to N11** start from `v22_riphub` after that beta.1 and
    land on industry's `v2.3`. The purge lands after 2.2.0, when the 2.3 line
    rebases onto it (RipHub plan section 5, item 5). Before beta.1, RipHub's
@@ -986,14 +1269,14 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N0 | Interface, S. Remove the five building features and their registries from `.tehas/features.toml`; update `docs/architecture.md`. F2 (#31) is closed, so this is a task of its own | `tehas-jig check`; the flags tests pass with no feature |
 | N1 | Interface, M. `crates/program`, the binary: connects to `ui.sock`, reads `hello`, binds the listener, picks the site by `Host`, answers `/health`, stops cleanly. No settings, no secrets | it starts against a fake industry; it exits 78 on a version mismatch |
 | N2a | Interface, M. `crates/inside`: the API's client and types for endpoints 1 to 8, 30 and 32. `crates/fake-industry`: a socket server with recorded answers and the peer check. After N1 | each endpoint round-trips its model over the fake |
-| N2b | Interface, M. Endpoints 9 to 29 and 31, with the person, the window and `last-event-id`. After N2a and RipHub's beta.1 | the same |
+| N2b | Interface, M. Endpoints 9 to 29 and the one that signs for the door, with the person, the window and `last-event-id`. After N2a and RipHub's beta.1 | the same |
 | N3a | Interface, M. The pages that read endpoints 2 to 8 alone: landing, factory page, room, `usage.json`, the live streams, with each `Handler`'s checks. After N2a, N6a | their cases of the route snapshots and `pages-frozen.json` pass over the fake |
 | N3b | Interface, L. The milestones and releases pages, the ticket and chat pages and every write, ported from `web.rs`. A queue move needs a person and a window: no rule takes a request with no person (2.1). After N2b, N3a, N6b | the remaining page cases pass; a queue move with no person is refused |
 | N4 | Interface, S. The files: U1a's handlers in the program. After N1 | the asset cases of the route snapshots pass |
 | N5 | Interface, M. The views: `Registry` over endpoint 30, `Vouched` over the folder (the comment on #57). After N2a, N6a | U2a's tests pass through the program |
 | N6a | Interface, M. Sessions and the gate in the program, with a fake `Exchange`: cookies, hand-offs, `end_login` on `signed-out`. After N1 | U3a's session tests pass through the program |
 | N6b | Interface, M. `Exchange` and `Readers` over endpoints 25 to 28; `/auth/frame` over 29. After N2b, N6a | a fake provider signs a person in and out through the fake industry |
-| N7 | Interface, M. The door: `Plants` over endpoint 30, signed by endpoint 31, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
+| N7 | Interface, M. The door: `Plants` over endpoint 30, signed by a call of its own, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
 | N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the `/host/*` cases pass through to the fake, and those of senders and annexes are refused |
 | N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
 | N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, its unit and the three `.socket` units, the workshop's two and the people's, in `workshop create`; the program's two units removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |

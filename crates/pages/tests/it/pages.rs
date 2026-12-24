@@ -126,6 +126,68 @@ fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
     );
 }
 
+/// Each value of a factory's row stands under its own heading, each factory in the
+/// panel of its pool.
+#[test]
+fn the_landing_page_draws_each_value_in_its_own_column() {
+    let opts = pages::Landing {
+        line: None,
+        annexes: Vec::new(),
+        login: None,
+        now: 1793280030,
+        domain: Some("example.org".to_owned()),
+        usage: String::new(),
+        activity: String::new(),
+        shell: None,
+    };
+    let html = landing_value(Some(&status()), &known(), &[], &opts);
+    let heads = "<th>Factory</th><th>Tag</th><th>Priority</th><th>Running</th>\
+                 <th>Allowance</th><th>Links</th>";
+    let pool = |name: &str| {
+        let from = html.split_once(&format!("<h2>Pool {name}</h2>"));
+        let (_, from) = from.expect("the pool has its panel");
+        from.split_once("</section>").expect("it ends").0.to_owned()
+    };
+    let (main, spare) = (pool("main"), pool("spare"));
+    assert!(
+        main.contains("1 of 4 cycles running · max wait 86400 s"),
+        "{main}"
+    );
+    assert!(
+        spare.contains("0 of 1 cycles running · max wait 3600 s"),
+        "{spare}"
+    );
+    let undecided = "<span class=\"quiet\">not decided yet</span>";
+    let held = "0 cycles, plan off: held for priority (held 600 s)";
+    for (panel, name, tag, rest) in [
+        (
+            &main,
+            "acme-web",
+            "v0.10.2",
+            ["high", "1", "2 cycles, plan on: given"],
+        ),
+        (&main, "acme-api", "v0.9.0", ["low", "0", held]),
+        (&spare, "acme-docs", "v0.10.1", ["normal", "0", undecided]),
+    ] {
+        assert!(panel.contains(heads), "{panel}");
+        let row = panel
+            .split("<tr>")
+            .find(|r| r.contains(&format!("<b>{name}</b>")));
+        let row = row.unwrap_or_else(|| panic!("no row of {name}: {panel}"));
+        // The tag's cell goes on with what the factory runs, where that differs.
+        assert!(
+            row.contains(&format!(
+                "<td data-label=\"Tag\"><span class=\"tag\">{tag}</span>"
+            )),
+            "{row}"
+        );
+        for (head, value) in ["Priority", "Running", "Allowance"].iter().zip(rest) {
+            let cell = format!("<td data-label=\"{head}\">{value}</td>");
+            assert!(row.contains(&cell), "{name}, {cell}: {row}");
+        }
+    }
+}
+
 /// Each factory an annex's page is for links to it, in a tab of its own, and no
 /// other factory does.
 #[test]
@@ -152,11 +214,17 @@ fn the_landing_page_links_an_annex_s_page_where_it_is_on() {
         page("obeya", "http://obeya.example.org/f/{factory}/", &[FACTORY]),
         page("memo", "http://memo.example.org/?a=\"b", &[FACTORY]),
         page("elsewhere", "http://elsewhere.example.org/", &["no-such"]),
+        // A page of this site opens in its place. Another host's does not.
+        page("green", "/v/green/main?factory={factory}", &[FACTORY]),
+        page("other", "//other.example.org/", &[FACTORY]),
     ]);
     let links = "<a href=\"http://obeya.example.org/f/acme-web/\" target=\"_blank\" \
                  rel=\"noopener\">Obeya ↗</a>\
                  <a href=\"http://memo.example.org/?a=&quot;b\" target=\"_blank\" \
-                 rel=\"noopener\">Memo ↗</a>";
+                 rel=\"noopener\">Memo ↗</a>\
+                 <a href=\"/v/green/main?factory=acme-web\">Green</a>\
+                 <a href=\"//other.example.org/\" target=\"_blank\" \
+                 rel=\"noopener\">Other ↗</a>";
     assert!(html.contains(links), "{html}");
     assert_eq!(html.matches("http://obeya.example.org/").count(), 1);
     assert!(!html.contains("elsewhere"), "{html}");
@@ -808,6 +876,111 @@ fn a_hold_is_a_banner_that_links_to_the_disk_panel() {
         b.contains("Hold</b>: every factory has a limit of 0"),
         "{b}"
     );
+}
+
+/// What belongs to no factory is shown to some and left out for others: where it
+/// is missing the page has neither its panel nor a word on it. The hold itself is
+/// everybody's, and its banner then leads nowhere.
+#[test]
+fn what_the_page_is_not_given_it_does_not_speak_of() {
+    let page = |hold: bool| {
+        let mut s = status();
+        s["hold"] = serde_json::json!(hold);
+        assert!(s.get("disk").is_none_or(serde_json::Value::is_null));
+        let mut known = known();
+        known.endpoints.clear();
+        landing_value(Some(&s), &known, &[], &nothing_beside())
+    };
+    let held = page(true);
+    let banner = held.split_once("<h2>The disk guard is on</h2>");
+    let banner = banner
+        .expect("a banner")
+        .1
+        .split_once("</section>")
+        .unwrap();
+    assert!(banner.0.contains("every factory has a limit of 0"));
+    assert!(!banner.0.contains("<a "), "{}", banner.0);
+    let free = page(false);
+    assert!(!free.contains("disk guard"), "{free}");
+    for html in [held, free] {
+        for word in [
+            "Disk panel",
+            "id=\"disk\"",
+            "#disk",
+            "ndpoint",
+            "href=\"#\"",
+        ] {
+            assert!(!html.contains(word), "{word}: {html}");
+        }
+    }
+}
+
+/// The pool says how many cycles run in the whole of it, also where the page has
+/// not all of its factories, and else as many as those have.
+#[test]
+fn a_pool_counts_the_cycles_of_all_its_factories() {
+    let mut s = status();
+    for (running, says) in [(None, "1 of 4"), (Some(3), "3 of 4")] {
+        if let Some(running) = running {
+            s["pools"][0]["running"] = serde_json::json!(running);
+        }
+        let html = pages::landing(Some(&snapshot(&s)), &known(), &[], &nothing_beside());
+        assert!(html.contains(&format!("{says} cycles running")), "{html}");
+    }
+}
+
+/// With no pool the page says so in words that are true for whoever reads it. As
+/// long as something may still come it does not say it.
+#[test]
+fn no_pool_is_said_once_it_is_known() {
+    let mut s = status();
+    s["pools"] = serde_json::json!([]);
+    let mut none = known();
+    none.factories.clear();
+    for (known, says, waiting) in [
+        (&none, "No factory here that you may read.", false),
+        (&none, "No factory here that you may read.", true),
+        (&known(), "No pools.", false),
+        (&known(), "No pools.", true),
+    ] {
+        let bar = pages::Shell::bar(Some("person-1"), Vec::new());
+        let shell = Some(bar.seen("whole 00000000000000aa".to_owned(), waiting));
+        let opts = pages::Landing {
+            shell,
+            ..nothing_beside()
+        };
+        let html = pages::landing(Some(&snapshot(&s)), known, &[], &opts);
+        for word in ["No factory here that you may read.", "No pools."] {
+            assert_eq!(html.contains(word), !waiting && word == says, "{html}");
+        }
+        assert_eq!(html.contains("What is missing comes by itself."), waiting);
+        assert!(html.contains(" data-seen=\"whole 00000000000000aa\""));
+        // So it is on a bar with no value for the rights.
+        let bar = pages::Shell::bar(Some("person-1"), Vec::new());
+        let opts = pages::Landing {
+            shell: Some(pages::Shell { waiting, ..bar }),
+            ..nothing_beside()
+        };
+        let bare = pages::landing(Some(&snapshot(&s)), known, &[], &opts);
+        assert_eq!(
+            bare,
+            html.replace(" data-seen=\"whole 00000000000000aa\"", "")
+        );
+    }
+}
+
+/// A landing page with the pools alone.
+fn nothing_beside() -> pages::Landing {
+    pages::Landing {
+        line: None,
+        annexes: Vec::new(),
+        login: None,
+        now: 1793280030,
+        domain: None,
+        usage: String::new(),
+        activity: String::new(),
+        shell: None,
+    }
 }
 
 /// The gone pause step makes no banner, whatever an older loop wrote.

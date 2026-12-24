@@ -5,7 +5,7 @@
 //! of cookies, states and hand-offs are the auth crate's; the program adds
 //! none. What the program owns is who holds them: its `State`, so every
 //! site's listener reads one table of sessions and a `signed-out` answer ends
-//! a login everywhere at once (the design's 2.6).
+//! on every site at once what it ends (the design's 2.6).
 //!
 //! [`Industry`] is who signs a person in: the calls 25 to 29 on `ui.sock`.
 //! It holds no provider's address, request, answer or credential, and no
@@ -33,6 +33,7 @@ use tehas_interface_pages::pages::{MenuEntry, Shell};
 use tehas_interface_server::Clock;
 
 use crate::Error;
+use crate::log::Lines;
 
 /// What a person reads when industry does not answer the start of a sign-in.
 const NO_INDUSTRY: &str = "industry is not answering, so nobody can sign in just now";
@@ -48,6 +49,7 @@ const REFUSED: &str = "industry refused the sign-in";
 pub struct Industry {
     inside: Arc<Inside>,
     web_host: String,
+    lines: Lines,
 }
 
 impl Industry {
@@ -57,6 +59,20 @@ impl Industry {
         Industry {
             inside: Arc::new(Inside::new(ui_sock)),
             web_host: web_host.to_owned(),
+            lines: Lines::default(),
+        }
+    }
+
+    /// The sentence for the person, and a line in the log, which has none of
+    /// what was sent or answered. Industry's own title goes to the page alone,
+    /// and only when the client finds it fit to show ([`Refusal::title`]).
+    ///
+    /// [`Refusal::title`]: tehas_interface_inside::Refusal::title
+    fn sentence(&self, error: &PeopleError, quiet: &str) -> String {
+        self.lines.say(&error.to_string());
+        match error {
+            PeopleError::Refused(r) => r.title().unwrap_or(REFUSED).to_owned(),
+            _ => quiet.to_owned(),
         }
     }
 }
@@ -68,27 +84,20 @@ pub(crate) async fn may_read(inside: &Inside, person: Option<&Person>, factory: 
     match inside.reads(factory, &call).await {
         Answered::Yes => Reads::Yes,
         Answered::No => Reads::No,
+        Answered::NoFactory => Reads::NoFactory,
         Answered::Unsure => Reads::Unsure,
         Answered::SignedOut => Reads::SignedOut,
     }
 }
 
+/// The call for the person of `session`, or for nobody.
+pub(crate) fn call_of(session: Option<&Session>) -> Call {
+    session.map_or_else(Call::none, |session| call_for(&session.person))
+}
+
 /// A call to industry for `person`, named by their handle.
 pub fn call_for(person: &Person) -> Call {
     Call::none().person(PersonHandle::new(person.handle().expose()))
-}
-
-/// The sentence for the person, and a line in the log, which has none of what
-/// was sent or answered. Industry's own title goes to the page alone, and only
-/// when the client finds it fit to show ([`Refusal::title`]).
-///
-/// [`Refusal::title`]: tehas_interface_inside::Refusal::title
-fn sentence(error: &PeopleError, quiet: &str) -> String {
-    eprintln!("industry-interface: {error}");
-    match error {
-        PeopleError::Refused(r) => r.title().unwrap_or(REFUSED).to_owned(),
-        _ => quiet.to_owned(),
-    }
 }
 
 impl Exchange for Industry {
@@ -97,15 +106,15 @@ impl Exchange for Industry {
         let (host, call) = (&self.web_host, Call::none());
         let link = self.inside.sign_in_link(host, site, &state, &call).await;
         link.map(|url| url.expose().to_owned())
-            .map_err(|e| sentence(&e, NO_INDUSTRY))
+            .map_err(|e| self.sentence(&e, NO_INDUSTRY))
     }
 
     async fn person(&self, site: &str, code: &Secret) -> Result<Person, String> {
         let code = Sent::new(code.expose());
         let who = self.inside.exchange(site, &code, &Call::none()).await;
-        let who = who.map_err(|e| sentence(&e, LOST))?;
+        let who = who.map_err(|e| self.sentence(&e, LOST))?;
         let handle = Secret::new(who.handle.expose());
-        Ok(Person::new(who.login, handle, who.ends_at))
+        Ok(Person::new(who.login, handle, who.ends_at).with_account(who.account))
     }
 
     async fn sign_out(&self, person: &Person) -> Told {
@@ -113,10 +122,21 @@ impl Exchange for Industry {
             Ok(()) => Told::Done,
             Err(PeopleError::SignedOut { .. }) => Told::SignedOut,
             Err(e) => {
-                eprintln!("industry-interface: {e}");
+                self.lines.say(&e.to_string());
                 Told::Done
             }
         }
+    }
+
+    fn not_told(&self) {
+        self.lines
+            .say("28 people sign-out: not sent: too many wait to be sent");
+    }
+
+    fn left_at_stop(&self, left: usize) {
+        self.lines.say(&format!(
+            "28 people sign-out: {left} not sent: the program stopped"
+        ));
     }
 
     /// Call 29. Industry's refusal keeps its status, and an industry that does
@@ -132,7 +152,7 @@ impl Exchange for Industry {
             PeopleError::Refused(refusal) => refusal.status(),
             _ => StatusCode::SERVICE_UNAVAILABLE,
         };
-        let why = sentence(&e, NO_INDUSTRY);
+        let why = self.sentence(&e, NO_INDUSTRY);
         Framed::Refused { status, why }
     }
 }
@@ -221,8 +241,8 @@ pub fn default_bar() -> Bar {
                 href: href.to_owned(),
                 // Chat is so for a factory's chat too, as in the pages' menu.
                 current: path == href || (href == "/chat" && path.starts_with("/chat/")),
-                annex: None,
                 view: None,
+                annex: None,
             })
             .to_vec(),
         )
@@ -253,9 +273,10 @@ pub trait Seats: Send + Sync + 'static {
     /// of it.
     fn alive(&self, session: &Session) -> bool;
 
-    /// Ends the sessions of `person`'s login up to their sign-in, on every
-    /// site, and tells industry of each handle, as the crate's `end_login` does.
-    /// It is for the `signed-out` answer to a call of that person's (the
+    /// Ends the sessions of `person` up to their sign-in, also those under another
+    /// login of the same account, or those of that one alone when its end was near,
+    /// on every site, and tells industry of each handle, as the crate's `end_login`
+    /// does. It is for the `signed-out` answer to a call of that person's (the
     /// design's 2.6).
     fn end_login(&self, person: &Person);
 }
@@ -288,5 +309,25 @@ impl<E: Exchange> Seats for Mounted<E> {
 
     fn end_login(&self, person: &Person) {
         self.0.end_login(person);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    #[test]
+    fn the_log_says_what_a_stop_left() {
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let mut industry = Industry::at(Path::new("/nowhere"), "code.example");
+        industry.lines = Lines::to({
+            let written = Arc::clone(&written);
+            move |line| written.lock().unwrap().push(line.to_owned())
+        });
+        industry.left_at_stop(3);
+        let line = "28 people sign-out: 3 not sent: the program stopped";
+        assert_eq!(*written.lock().unwrap(), [line]);
     }
 }

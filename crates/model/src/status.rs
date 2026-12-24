@@ -37,6 +37,10 @@ pub struct View {
     /// `--state`.
     #[serde(default)]
     pub disk: Option<Disk>,
+    /// That the disk guard holds every factory, also where [`View::disk`], which
+    /// has the host and the reason, is left out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hold: bool,
     /// Each registered annex (#2272, epic #2155 item 9): the factories it
     /// is on for, its release, whether it answered and when its view list
     /// last read, as the command puts the settings beside the view lists
@@ -105,7 +109,19 @@ pub struct Pool {
     pub name: String,
     pub ceiling: u32,
     pub max_wait: Seconds,
+    /// The cycles that run in the whole pool, also those of factories that are
+    /// not in `factories`. None where `factories` has them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<u64>,
     pub factories: Vec<Factory>,
+}
+
+impl Pool {
+    /// The cycles that run in it.
+    pub fn runs(&self) -> u64 {
+        let all = || self.factories.iter().map(|f| u64::from(f.running)).sum();
+        self.running.unwrap_or_else(all)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

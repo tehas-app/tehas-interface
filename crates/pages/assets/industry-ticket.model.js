@@ -143,13 +143,13 @@ export function openTries(tries, tried) {
 
 /**
  * What the tab kept, read back: the text in the box and the tries. Nothing
- * when it is not a draft, or is another person's.
- * @param {unknown} stored @param {string} login
+ * when it is not a draft, or is not of `account`.
+ * @param {unknown} stored @param {string} account
  * @returns {{ text: string, tries: Try[] }}
  */
-export function draftOf(stored, login) {
-  const v = /** @type {{ login?: unknown, text?: unknown, tries?: unknown } | null} */ (stored && typeof stored === "object" ? stored : null);
-  if (!v || v.login !== login || typeof v.text !== "string" || !Array.isArray(v.tries)) return { text: "", tries: [] };
+export function draftOf(stored, account) {
+  const v = /** @type {{ account?: unknown, text?: unknown, tries?: unknown } | null} */ (stored && typeof stored === "object" ? stored : null);
+  if (!v || v.account !== account || typeof v.text !== "string" || !Array.isArray(v.tries)) return { text: "", tries: [] };
   const tries = v.tries.filter((t) => t && typeof t.text === "string" && typeof t.key === "string" && t.key);
   return { text: v.text, tries: tries.map((t) => ({ text: t.text, key: t.key, unsure: t.unsure !== false })) };
 }

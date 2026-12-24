@@ -25,7 +25,8 @@
 // no more; the 409's own sentence, which names a person, is this page's to show.
 // So is that of a write whose answer did not come or cannot be passed on, since
 // the annex may have done it: the view hears `down` or `failed`, which do not
-// tell. And so is that of a stream that was lost and not opened again.
+// tell. And so is that of a stream that was lost, or that the element ended for an
+// event too large for a view, and not opened again.
 //
 // A call names the factory its view was opened for, the element's `part`, and
 // the server lets it by where it would open the view for that factory.
@@ -61,10 +62,13 @@ const PATH_MAX = 2048;
 // not sent.
 const CALL_MAX = 16 * 1024 * 1024;
 // The relay's own time limit on a call, so a call is always settled. It is past
-// the server's together: 10 seconds to look at the annexes and the right to
-// read, 30 for the body to arrive, 10 to look again and 45 for industry and the
-// annex to answer. A test of the program (relay.rs of crates/program) holds it to them.
-export const TIMEOUT_MS = 100000;
+// the server's together: 12 seconds to look at the annexes and the right to
+// read, 45 for industry and the annex to answer, and 5 more. A test of the
+// program (relay.rs of crates/program) holds both to them.
+export const TIMEOUT_MS = 62000;
+// The limit on a call with a body: ten minutes for it to arrive over a slow line,
+// and 12 seconds to look again after it.
+export const BODY_TIMEOUT_MS = 674000;
 // How long a view has to open a stream again that was lost, before the page says
 // that its updates are over.
 const AGAIN_MS = 5000;
@@ -138,6 +142,14 @@ function outcome(res) {
 }
 
 /**
+ * A call of a view, in the name of the page's person. A read that the relay itself
+ * refuses with a 409 is one of somebody else. The annex's own 409 is the view's, and
+ * so is the relay's word that the annex has another version now.
+ * @type {Fetch}
+ */
+const named = (url, init) => send(url, init, (res) => outcome(res) === "refused");
+
+/**
  * A text/event-stream reader: fed the stream's text in pieces of every size, it
  * calls `emit` with each event's name and data, by the stream's rules
  * (data lines joined by a newline, a blank line ends an event, one with no
@@ -196,15 +208,15 @@ function mayBeDone(word, res) {
 
 /**
  * What the page says of a write that ended with the relay's `word` in `res`: the
- * answer's own sentence for a 409 and for a write that may have been done, and
- * nothing for every other.
+ * answer's own sentence for a 409, for a 429, which is a write that found too many
+ * under way, and for a write that may have been done, and nothing for every other.
  * @param {string | null} word
  * @param {Response} res
  * @returns {Promise<string>}
  */
 async function sentence(word, res) {
   const unknown = mayBeDone(word, res);
-  if (!unknown && !(word === "refused" && res.status === 409)) return "";
+  if (!unknown && !(word === "refused" && [409, 429].includes(res.status))) return "";
   /** @type {{ title?: unknown } | null} */
   const problem = await res.json().catch(() => null);
   const title = problem?.title;
@@ -304,7 +316,7 @@ export function relayOf(annex, fetch, say = () => {}, factory = null, stale = ()
     }
     if (method !== "GET") headers[METHOD_HEADER] = method;
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => ctl.abort(), body === undefined ? TIMEOUT_MS : BODY_TIMEOUT_MS);
     try {
       const res = await fetch(base + path, {
         method: method === "GET" ? "GET" : "POST",
@@ -347,6 +359,9 @@ export function relayOf(annex, fetch, say = () => {}, factory = null, stale = ()
     const path = checkedPath(watch?.path);
     let open = true;
     let begun = false;
+    // While the element takes an event. One that it cannot hand to the view it
+    // answers with a stop, and ends the view's stream as `failed`.
+    let given = false;
     /** @param {string} why */
     const end = (why) => {
       if (!open) return;
@@ -355,7 +370,7 @@ export function relayOf(annex, fetch, say = () => {}, factory = null, stale = ()
       sink.end(why);
     };
     const stop = () => {
-      if (open && begun && path !== null) over(path, false);
+      if (open && begun && path !== null) over(path, given);
       open = false;
       ctl.abort();
     };
@@ -391,7 +406,10 @@ export function relayOf(annex, fetch, say = () => {}, factory = null, stale = ()
       began(path);
       const decoder = new TextDecoder();
       const read = sseReader((name, data) => {
-        if (open) sink.event(name, data);
+        if (!open) return;
+        given = true;
+        sink.event(name, data);
+        given = false;
       });
       try {
         for (;;) {
@@ -497,5 +515,5 @@ export async function install(doc, with_) {
 }
 
 if (typeof document !== "undefined" && typeof customElements !== "undefined") {
-  install(document, { fetch: send, say: sayOnPage, stale: staleOnPage });
+  install(document, { fetch: named, say: sayOnPage, stale: staleOnPage });
 }

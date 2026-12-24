@@ -8,7 +8,8 @@ use tehas_interface_fake_industry::{Answer, Frame, Seen};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-use super::sessions::Got;
+use super::plans::{OF_ONE, of_one};
+use super::sessions::{Got, ask};
 use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
 use super::unmarked;
 
@@ -64,6 +65,13 @@ fn recorded(name: &str) -> Got {
     }
 }
 
+/// The headers of a record as an answer for a person has them.
+fn of_a_person(record: &Got) -> Vec<(String, String)> {
+    let mut all = headers(record);
+    of_one(&mut all);
+    all
+}
+
 /// The names and values of the headers, sorted, less those of the wire. The
 /// value of an entity tag is its page's own.
 fn headers(got: &Got) -> Vec<(String, String)> {
@@ -116,7 +124,7 @@ async fn the_page_is_the_recorded_one_on_every_site() {
         assert_eq!(reads, 1, "{site}");
         let record = recorded(records[i]);
         assert_eq!(got.status, record.status, "{site}");
-        assert_eq!(headers(&got), headers(&record), "{site}");
+        assert_eq!(headers(&got), of_a_person(&record), "{site}");
         let (is, was) = (plain(&unmarked(&got.body)), plain(&pages[i]));
         for (is, was) in is.lines().zip(was.lines()) {
             assert_eq!(is, was, "{site}");
@@ -140,7 +148,7 @@ async fn the_data_is_industry_s_own_on_every_site() {
     for (i, (site, _, api)) in SITES.into_iter().enumerate() {
         let got = run.get(site, &format!("{api}42"), Some(&cookies[i])).await;
         assert_eq!(got.status, 200, "{site}: {}", got.body);
-        assert_eq!(headers(&got), headers(&record), "{site}");
+        assert_eq!(headers(&got), of_a_person(&record), "{site}");
         assert_eq!(got.body, record.body, "{site}");
     }
     let calls = of_tickets(&run);
@@ -174,7 +182,7 @@ async fn a_refusal_goes_through_as_it_is() {
             let got = run.get(site, path, Some(&cookies[1])).await;
             assert_eq!((got.status, &got.body), (status, &body), "{path}");
             assert_eq!(got.header("content-type"), Some(kind), "{path}");
-            assert_eq!(got.header("cache-control"), Some("no-cache"), "{path}");
+            assert_eq!(got.header("cache-control"), Some(OF_ONE), "{path}");
             assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
         }
         // An answer with no words for the page is as none, and no login ends.
@@ -234,7 +242,7 @@ async fn a_bad_number_and_a_factory_with_no_tickets_are_refused_here() {
                     (400, &letters.body),
                     "{site}{path}"
                 );
-                assert_eq!(headers(&got), headers(&letters), "{site}{path}");
+                assert_eq!(headers(&got), of_a_person(&letters), "{site}{path}");
             }
         }
         let got = run.get(site, &format!("{page}999999999"), cookie).await;
@@ -251,7 +259,7 @@ async fn a_bad_number_and_a_factory_with_no_tickets_are_refused_here() {
             let path = path.replace("acme", "quiet");
             let (got, record) = (run.get(site, &path, cookie).await, recorded(record));
             assert_eq!((got.status, &got.body), (404, &record.body), "{site}{path}");
-            assert_eq!(headers(&got), headers(&record), "{site}{path}");
+            assert_eq!(headers(&got), of_a_person(&record), "{site}{path}");
         }
     }
     assert!(of_tickets(&run).is_empty());
@@ -407,7 +415,7 @@ async fn every_event_goes_on_as_it_came() {
         let with = [("cookie", cookies[i].as_str()), ("last-event-id", "8")];
         let mut open = Open::at(&run, site, &format!("{api}42/events"), &with).await;
         let head = open.head.to_ascii_lowercase();
-        for (name, value) in recorded("chat api ticket events").headers {
+        for (name, value) in of_a_person(&recorded("chat api ticket events")) {
             assert!(head.contains(&format!("\r\n{name}: {value}\r\n")), "{head}");
         }
         let mut got = Vec::new();
@@ -452,6 +460,187 @@ async fn a_stream_ends_with_the_session_and_with_the_right_to_read() {
     run.sign_out(LANDING, &cookies[0]).await;
     let all = tokio::join!(a.ends(), b.ends(), c.ends());
     assert_eq!(all, (true, true, true));
+    run.stop().await;
+}
+
+/// A ticket's events are a live stream as any other: they have one of the places
+/// of the person's, and industry is not asked for one that finds none.
+#[tokio::test]
+async fn a_ticket_s_stream_has_a_place() {
+    let (run, cookies) = signed_in().await;
+    run.fake().record("GET", EVENTS, quiet());
+    let with = [("cookie", cookies[1].as_str())];
+    let path = format!("{}42/events", SITES[1].2);
+    let mut open = Vec::new();
+    for _ in 0..24 {
+        open.push(Open::at(&run, CHAT, &path, &with).await);
+    }
+    let asked = of_tickets(&run).len();
+    let full = async || {
+        let got = ask(run.port, CHAT, "GET", &path, &with);
+        let got = tokio::time::timeout(Duration::from_millis(300), got).await;
+        got.is_ok_and(|got| got.status == 429)
+    };
+    assert!(full().await);
+    assert_eq!(of_tickets(&run).len(), asked);
+    open.pop();
+    for _ in 0..200 {
+        if !full().await {
+            drop(open);
+            return run.stop().await;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no place came free");
+}
+
+/// Where all 256 are taken a ticket's page, which shows nothing without its stream,
+/// gets a 503 with a sentence that is true of it. After that it asks again by itself,
+/// and has its stream when one is free.
+#[tokio::test]
+async fn a_ticket_s_stream_waits_for_a_place() {
+    super::many_files();
+    let (run, cookies) = signed_in().await;
+    run.fake().record("GET", EVENTS, quiet());
+    let path = format!("{}42/events", SITES[0].2);
+    let mut open = Vec::new();
+    // Eight people with 24 each, and the last quarter goes to 64 others.
+    for n in 0..72 {
+        run.signs_in(&format!("person-{n}"), &format!("{n:064x}"));
+        let cookie = run.sign_in(LANDING).await;
+        let with = [("cookie", cookie.as_str())];
+        for _ in 0..if n < 8 { 24 } else { 1 } {
+            open.push(Open::at(&run, LANDING, &path, &with).await);
+        }
+    }
+    assert_eq!(open.len(), 256);
+    let asked = of_tickets(&run).len();
+    let with = [("cookie", cookies[0].as_str())];
+    let got = ask(run.port, LANDING, "GET", &path, &with).await;
+    assert_eq!(got.status, 503, "{}", got.body);
+    let why = "\"Too many live pages are open just now.\"";
+    assert!(got.body.contains(why), "{}", got.body);
+    assert_eq!(of_tickets(&run).len(), asked);
+    open.pop();
+    for _ in 0..200 {
+        let one = ask(run.port, LANDING, "GET", &path, &with);
+        let one = tokio::time::timeout(Duration::from_millis(300), one).await;
+        if one.is_err() {
+            drop(open);
+            return run.stop().await;
+        }
+    }
+    panic!("no place came free");
+}
+
+/// Once the person is told that they are signed out no event comes but one that
+/// was under way, and none at all when that was before the first.
+#[tokio::test]
+async fn a_stream_says_nothing_after_the_sign_out() {
+    let (run, cookies) = signed_in().await;
+    let talks = Answer::sse(&[part(None, "head", "1")]).again(Duration::from_millis(20));
+    run.fake().record("GET", EVENTS, talks);
+    let with = [("cookie", cookies[1].as_str())];
+    let path = format!("{}42/events", SITES[1].2);
+    let mut open = Open::at(&run, CHAT, &path, &with).await;
+    // Past the first look at the session, so that the next is far off.
+    let until = tokio::time::Instant::now() + Duration::from_millis(200);
+    while tokio::time::Instant::now() < until {
+        assert!(open.next().await.is_some());
+    }
+    {
+        // Read on while the sign-out is under way, so that nothing piles up.
+        let mut out = std::pin::pin!(run.sign_out(CHAT, &cookies[1]));
+        loop {
+            tokio::select! {
+                biased;
+                _ = &mut out => break,
+                piece = open.next() => assert!(piece.is_some()),
+            }
+        }
+    }
+    let mut more = 0;
+    let end = async {
+        while open.next().await.is_some() {
+            more += 1;
+        }
+    };
+    let end = tokio::time::timeout(Duration::from_secs(8), end).await;
+    assert!(end.is_ok(), "it goes on");
+    assert!(more <= 1, "{more} events more");
+    run.stop().await;
+
+    let (run, cookies) = signed_in().await;
+    let late = Answer::sse(&[part(None, "head", "1")]).left_open();
+    run.fake()
+        .record("GET", EVENTS, late.after(Duration::from_millis(1500)));
+    let opening = run.get(CHAT, &path, Some(&cookies[1]));
+    let out = async {
+        while run.fake().arrived("GET", EVENTS) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        run.sign_out(CHAT, &cookies[1]).await;
+    };
+    let (got, ()) = tokio::join!(opening, out);
+    assert_eq!(got.status, 401, "{}", got.body);
+    assert!(!got.body.contains("event:"), "{}", got.body);
+    run.stop().await;
+}
+
+/// The page is told at once that its stream is open, also when industry takes
+/// its time for the first part.
+#[tokio::test]
+async fn a_stream_opens_before_its_first_event() {
+    let (run, cookies) = signed_in().await;
+    let silent = Answer::sse(&[Frame::Comment(" soon".to_owned())]).left_open();
+    run.fake().record("GET", EVENTS, silent);
+    let with = [("cookie", cookies[1].as_str())];
+    let path = format!("{}42/events", SITES[1].2);
+    let open = Open::at(&run, CHAT, &path, &with);
+    let open = tokio::time::timeout(Duration::from_secs(8), open).await;
+    assert!(open.is_ok(), "it is not opened");
+    drop(open);
+    run.stop().await;
+}
+
+/// An event that is too large is the last, with the page's words and the mark.
+/// A `failed` of industry's own has no mark, and what follows it goes on.
+#[tokio::test]
+async fn only_what_is_too_large_is_the_last_word() {
+    let (run, cookies) = signed_in().await;
+    let with = [("cookie", cookies[1].as_str())];
+    let path = format!("{}42/events", SITES[1].2);
+    let failed = "{\"status\":502,\"error\":\"Not now.\"}";
+    // The name counts too.
+    let room = (8 << 20) - "logbook".len();
+    for (length, fits) in [(room, true), (room + 1, false)] {
+        let long = "x".repeat(length);
+        let frames = [
+            part(None, "failed", failed),
+            part(None, "head", "1"),
+            part(None, "logbook", &long),
+            part(None, "chat", "2"),
+        ];
+        run.fake().record("GET", EVENTS, Answer::sse(&frames));
+        let mut open = Open::at(&run, CHAT, &path, &with).await;
+        let first = open.next().await.expect("industry's own");
+        assert_eq!(first, format!("event: failed\ndata: {failed}\n\n"));
+        assert_eq!(
+            open.next().await.as_deref(),
+            Some("event: head\ndata: 1\n\n")
+        );
+        let next = open.next().await.expect("the long one or the last word");
+        if fits {
+            assert!(next == format!("event: logbook\ndata: {long}\n\n"));
+            let chat = open.next().await;
+            assert_eq!(chat.as_deref(), Some("event: chat\ndata: 2\n\n"));
+        } else {
+            let last = "event: failed\ndata: {\"error\":\"A part of this ticket is too large to be \
+                 shown here, so this page is not kept up to date any more.\",\"last\":true}\n\n";
+            assert_eq!(next, last);
+        }
+        assert_eq!(open.next().await, None);
+    }
     run.stop().await;
 }
 

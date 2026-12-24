@@ -27,9 +27,10 @@ fn the_proxies_are_addresses_or_left_out() {
     assert!(hello(None).expect("left out").proxies.is_empty());
 }
 
-/// A name, a port or a whole network is no address.
+/// A name, a port or a whole network is no address, and null is no list.
 #[test]
 fn what_is_no_address_does_not_read() {
+    assert!(hello(Some(Value::Null)).is_err(), "null");
     for odd in ["proxy.example", "192.0.2.1:80", "192.0.2.0/24", ""] {
         assert!(hello(Some(json!([odd]))).is_err(), "{odd:?}");
     }

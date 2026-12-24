@@ -1,10 +1,10 @@
 // The industry prototype's scenarios: named walks and presses across the
 // views, each acting as a person would and checking what the page shows,
-// only through `p` (kit/types.js, Page). What the built pages serve today
-// runs on both targets; what waits on the shell's move (#2098) or on a
-// fixture part not wired yet stays `designed` with the reason it waits.
+// only through `p` (kit/types.js, Page). What the program serves today runs
+// on the prototype and on its pages; what it does not serve yet is `designed`,
+// with the reason.
 
-import { designed, scenario, traverse } from "./kit/scenario.js";
+import { scenario, traverse } from "./kit/scenario.js";
 
 const view = (p) => p.d.getElementById("view");
 const texts = (p, sel) => p.all(sel).map((e) => e.textContent.trim());
@@ -54,7 +54,7 @@ scenario("the landing page draws its panels, and Industry leads to it", async (p
   check("the top bar's tabs name the sections", texts(p, ".topbar .tabs .tab").includes("Liveness"));
   check("the links say Chat and Sign out", !!p.byText(".topbar .links a", "Chat") && !!p.byText(".topbar .links button", "Sign out"));
   check("a factory's problem is text, never markup", !!p.byText(".problem", "<script>alert(1)</script>") && !view(p).querySelector("script"));
-  check("each factory row has its links", !!p.byText("td a", "tokens") && !!p.byText("td a", "Obeya ↗"));
+  check("each factory row has its links", !!p.byText("td a", "tokens") && !!p.byText("td a", "chat"));
 });
 
 // The bar offers Sign in only to a person not signed in (#2098).
@@ -128,7 +128,7 @@ scenario("a factory's page draws its tokens, and acme-web leads to it", async (p
 });
 
 scenario("the milestones draw the releases and the presses, and Milestones leads to them", async (p, check) => {
-  await byNav(p, check, "/", "Milestones", "/factory/acme-web/milestones");
+  await byNav(p, check, "/", "Milestones from obeya", "/factory/acme-web/milestones");
   await p.find("h1.factory-name", "Milestones");
   check("the target is said", p.d.getElementById("ms-target").textContent.startsWith("The factory works toward 0.10 Rohkea Karhu first"));
   check("Current and Next name their milestones", p.d.querySelector("#ms-current .panel-head span").textContent === "0.9 Ripeä Ilves" && p.d.querySelector("#ms-next .panel-head span").textContent === "0.10 Rohkea Karhu");
@@ -147,7 +147,9 @@ scenario("the milestones draw the releases and the presses, and Milestones leads
   check("an epic in no release opens its ticket in the shell", opens("#ms-epics .ms-list", 40));
   await p.press("#ms-current button.btn", "Release a patch");
   await p.quiet();
-  check("a press says what happened", !p.d.getElementById("ms-note").hidden);
+  // The note tells an error too, so its words are asked for.
+  const note = p.d.getElementById("ms-note");
+  check("a press says what happened", !note.hidden && note.textContent === "A pull request bumps the version to 0.9.2." && !note.classList.contains("bad"));
 });
 
 scenario("the releases are read only, and Releases leads to them", async (p, check) => {
@@ -181,17 +183,19 @@ scenario("the room's stub names no annex, and Room leads to it", async (p, check
 
 // The bar is one order by number (spec 7.2.1, N2 and N3): the core's
 // items in hundreds, a part's view slotted between them by its own number.
-designed("a part's view at 350 sits between Chat and acme-web", "the fixture's part lists no view at 350: the built bar's order around the core's numbers is held by the workshop's tests of the shell's menu (#2227)", async (p, check) => {
+scenario("a part's view at 350 sits between Chat and acme-web", async (p, check) => {
   await p.goto("/", "part-350");
   await p.find("main h2", "Pool main");
-  const bar = texts(p, ".shell-nav a");
-  check("the part's view is drawn", bar.includes("Plant view"));
-  check("it stands after Chat and before acme-web", bar.indexOf("Chat") < bar.indexOf("Plant view") && bar.indexOf("Plant view") < bar.indexOf("acme-web"));
-  check("the bar reads Industry, Chat, Plant view, acme-web, Milestones, Room, Releases", bar.join(",") === "Industry,Chat,Plant view,acme-web,Milestones,Room,Releases");
+  // The program names each factory with a chat, so acme-api too.
+  const drawn = () => texts(p, ".shell-nav a").filter((t) => t !== "acme-api");
+  const bar = drawn();
+  check("the part's view is drawn", bar.includes("Plant view from plant-a"));
+  check("it stands after Chat and before acme-web", bar.indexOf("Chat") < bar.indexOf("Plant view from plant-a") && bar.indexOf("Plant view from plant-a") < bar.indexOf("acme-web"));
+  check("the bar has one order, and names whose a part's entry is", bar.join(",") === "Industry,Chat,Plant view from plant-a,acme-web,Milestones from obeya,Room,Releases");
   // Today's world, with no view at 350, keeps today's order.
-  await p.goto("/");
+  await p.goto("/", "default");
   await p.find("main h2", "Pool main");
-  check("the default bar keeps today's order", texts(p, ".shell-nav a").join(",") === "Industry,Chat,acme-web,Milestones,Room,Releases");
+  check("the default bar keeps today's order", drawn().join(",") === "Industry,Chat,acme-web,Milestones from obeya,Room,Releases");
 });
 
 scenario("walk: the landing page, a factory, its milestones, and back", async (p, check) => {
@@ -217,7 +221,8 @@ scenario("walk: the chat, another tab, then a ticket at work", async (p, check) 
   await p.goto("/chat");
   await p.find(".panel.chat h2", "Millwright");
   // The first tab of the read is open: the alphabetical one (#2285).
-  check("the chat's address names its open tab", p.route() === "/chat/acme-api");
+  // The built page writes it once the tabs are read, a beat after the panel.
+  check("the chat's address names its open tab", await p.until(() => p.route() === "/chat/acme-api"));
   await p.press(".topbar .tabs .tab", "acme-web");
   check("a tab is an address of its own", p.route() === "/chat/acme-web");
   await traverse(p, () => p.back());
@@ -244,13 +249,68 @@ scenario("walk: signed out, every page is sign-in until you sign in", async (p, 
   await p.press(".signin-button", "Sign in with GitHub");
   await p.quiet();
   check("signing in carries the person onto the page", !!(await p.find("main h2", "Pool main")) && p.d.getElementById("shell-user").textContent.includes("snap-person"));
+  // The session is a real one: it opens a page of a private repository.
+  await p.press(".shell-nav a", "acme-web");
+  check("the person who signed in reads a factory's page", !!(await p.find("h1.factory-name", "acme-web")));
 });
 
-designed("walk: the landing page links Obeya on its own site", "Obeya is another service: this fixture does not stand it, so the walk into Obeya's own pages waits (#2098: the landing links there, and the room's stub is the shell's Room entry)", async (p, check) => {
+// The repositories of the sample are private, and a page is shown only to a
+// person who may read its repository (#2943). Here acme-api's is hidden from
+// the signed-in person; acme-web's page, in the same world and session,
+// shows that the refusal is the repository's and not a sign-out.
+scenario("a page of a repository the person may not read is refused", async (p, check) => {
+  for (const route of ["/factory/acme-api", "/chat/acme-api", "/f/acme-api/t/1"]) {
+    await p.goto(route, "not-a-reader");
+    check(route + " says the person may not read it", p.d.body.textContent.includes("This factory's pages are for those who may read its repository or, where it has none, for the people on its list."));
+    check(route + " shows nothing of the factory", !p.d.querySelector("h1.factory-name, .panel.chat, .tk-head"));
+  }
+  await p.goto("/factory/acme-web");
+  check("a repository they may read is still shown", !!(await p.find("h1.factory-name", "acme-web")));
+});
+
+// What is of all factories has those the person may read, and names no other.
+scenario("no page of all factories names one the person may not read", async (p, check) => {
+  await p.goto("/", "not-a-reader");
   await p.find("main h2", "Pool main");
-  const a = p.byText("td a", "Obeya ↗");
-  check("the link goes to Obeya, on its own site", !!a && a.getAttribute("href").startsWith("http://obeya.example.org/f/acme-web/"));
+  await p.quiet();
+  check("the factory they may read has its row", !!p.byText("td", "acme-web"));
+  const named = () => (view(p) || p.d.querySelector("main")).textContent.includes("acme-api") || texts(p, ".shell-nav a, .topbar a").some((t) => t.includes("acme-api")) || p.all("a[href*=acme-api]").length > 0;
+  check("the landing page does not name the other", !named());
+  await p.goto("/chat", "not-a-reader");
+  await p.find(".panel.chat h2", "Millwright");
+  await p.quiet();
+  check("the chat has the one tab", texts(p, ".tab[data-factory]").join(",") === "acme-web");
+  check("the chat does not name the other", !named());
+});
+
+scenario("walk: the landing page links Obeya's room where it opens", async (p, check) => {
+  await p.find("main h2", "Pool main");
+  check("without the room there is no link", !p.byText("td a", "Obeya"));
+  await p.goto("/", "obeyas-room");
+  await p.find("main h2", "Pool main");
+  const links = p.all("td a").filter((a) => a.textContent.includes("Obeya"));
+  check("one factory's row has it, with no arrow", links.map((a) => a.textContent).join(",") === "Obeya");
+  const [a] = links;
+  check("the link goes to the room, on this site", !!a && /^#?\/v\/obeya\/room\?factory=acme-web$/.test(a.getAttribute("href")));
+  check("it opens in its place", !!a && !a.hasAttribute("target"));
+  check("the bar has the room too", texts(p, ".shell-nav a").includes("Room from obeya"));
   check("the row keeps its chat link", !!p.byText("td a", "chat"));
+});
+
+scenario("a program's message that a restart left without an answer says so", async (p, check) => {
+  // Twice: it is there again after the page is loaded anew.
+  for (const time of ["first", "again"]) {
+    await p.goto("/chat", "not-answered");
+    await p.find(".panel.chat h2", "Millwright");
+    await p.press(".topbar .tabs .tab", "acme-web");
+    await p.find(".stream .note", "8 from work-session");
+    await p.quiet();
+    const [answered, left] = p.all(".stream .msg.sender");
+    check(time + ": the answered one says nothing more", !answered.querySelector(".left"));
+    const said = left.querySelector(".body").nextElementSibling;
+    check(time + ": the other says it below its words", said.textContent === "Not answered: the workshop started again. A part may be done: look below first.");
+    check(time + ": nothing of it is to be pressed", !left.querySelector("button:not(.copy)"));
+  }
 });
 
 scenario("walk: an empty chat says so", async (p, check) => {
@@ -291,15 +351,19 @@ scenario("a person sends a line and it joins the stream", async (p, check) => {
   // line as `.msg` and today's build as `.note`, which the shell's move
   // settles; the words are the check meanwhile.
   check("the line is in the stream", !!(await p.find(".stream", words)));
-  check("the box is empty again", (p.d.querySelector(".compose textarea").value || "") === "");
+  // Its answer may come after the line.
+  check("the box is empty again", !!(await p.until(() => p.d.querySelector(".compose textarea").value === "")));
 });
 
-designed("a press of a page drawn for another person does nothing, says why and keeps the text", "the built pages' server has one person: the pages' own tests hold it with a stand-in, and the program's with two sessions (tehas-app/tehas-interface#149)", async (p, check) => {
+scenario("a press of a page drawn for another person does nothing, says why and keeps the text", async (p, check) => {
   const why = "You are signed in as person-2 now, so nothing was posted.";
   await p.goto("/chat", "other-person");
   await p.find(".panel.chat h2", "Millwright");
   await p.press(".topbar .tabs .tab", "acme-web");
   check("the page names its person once", p.all("[data-login]").length === 1);
+  // Its lines come by the stream, a beat after the press.
+  await p.find(".stream .msg");
+  await p.quiet();
   const lines = p.all(".stream .msg").length;
   p.type(".compose textarea", "hello from the oracle");
   await p.press(".compose button", "Send");

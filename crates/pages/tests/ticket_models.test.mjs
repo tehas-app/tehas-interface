@@ -81,14 +81,14 @@ test("a doubt and a refused stream follow the reason as a sentence of their own"
   assert.match(parted("sign in first", false), /Copy it before you leave/);
 });
 
-test("what the tab kept is read back for its own person only", () => {
+test("what the tab kept is read back for its own account only, and nothing of the old form", () => {
   const tries = [{ text: "a", key: "k", unsure: true }];
   const none = { text: "", tries: [] };
-  const kept = stored(JSON.stringify({ login: "person-1", text: "a", tries }));
-  assert.deepEqual(draftOf(kept, "person-1"), { text: "a", tries });
-  assert.deepEqual(draftOf(kept, "person-2"), none);
-  for (const bad of [null, "", "{", "null", "[]", '{"login":"person-1"}', '{"login":"person-1","text":1,"tries":[]}']) assert.deepEqual(draftOf(stored(bad), "person-1"), none, String(bad));
-  assert.deepEqual(draftOf(stored('{"login":"person-1","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "person-1"), { text: "a", tries: [] });
+  const kept = stored(JSON.stringify({ account: "4711", text: "a", tries }));
+  assert.deepEqual(draftOf(kept, "4711"), { text: "a", tries });
+  assert.deepEqual(draftOf(kept, "4712"), none);
+  for (const bad of [null, "", "{", "null", "[]", '{"account":"4711"}', '{"account":"4711","text":1,"tries":[]}', '{"login":"4711","text":"a","tries":[]}']) assert.deepEqual(draftOf(stored(bad), "4711"), none, String(bad));
+  assert.deepEqual(draftOf(stored('{"account":"4711","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "4711"), { text: "a", tries: [] });
 });
 
 test("a pressed text is kept with at most one other, one in doubt before one refused", () => {

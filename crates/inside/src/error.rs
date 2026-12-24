@@ -9,8 +9,10 @@ use bytes::Bytes;
 use hyper::StatusCode;
 use hyper::header::HeaderValue;
 
-/// Why a call did not answer with its model.
+/// Why a call did not answer with its model. More may come, so who tells them
+/// apart has words for one it does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// Industry is not there to answer: `ui.sock` took no connection, or
     /// the call died before an answer, or industry answered 5xx — 503
@@ -22,9 +24,9 @@ pub enum Error {
     /// [`Problem`](Error::Problem).
     Quiet(String),
     /// A 401 of the type `signed-out`: the provider no longer takes the
-    /// person's credential. The program ends every session of that login
-    /// on every site, as industry's `end_login` does today, and industry
-    /// drops the handle (the design's 2.6).
+    /// person's credential. The program ends the person's sessions up to
+    /// that sign-in on every site, or those of that one alone when its end was
+    /// near, and industry drops the handle (the design's 2.6).
     SignedOut {
         /// The refusal as industry wrote it.
         body: Bytes,
@@ -41,6 +43,9 @@ pub enum Error {
         /// The refusal as industry wrote it, for a caller that passes it on.
         body: Bytes,
     },
+    /// The connection of a passed-on call broke before an answer came. What was
+    /// sent may have been done.
+    Broken(String),
     /// Industry answered, but not with what the endpoint answers: a body
     /// that does not read as the model, or a stream that is not a stream.
     /// This is not industry quiet — it is industry answering wrong, which
@@ -59,6 +64,7 @@ impl fmt::Display for Error {
             // The line the plain page says beside its empty panels; the
             // tests hold the reason of each quiet answer apart.
             Error::Quiet(why) => write!(f, "industry is not answering: {why}"),
+            Error::Broken(why) => write!(f, "industry did not answer: {why}"),
             Error::SignedOut { .. } => write!(f, "the provider no longer takes this credential"),
             Error::Problem {
                 status,

@@ -56,18 +56,17 @@ fn the_page_reads_its_ticket_from_one_stream_alone() {
     assert!(!js.contains("getReader("), "a stream reader of its own");
     assert!(!js.contains("fetch("), "a request of its own");
     assert_eq!(js.matches("base + \"/events\"").count(), 1);
-    assert!(js.contains("stream(base + \"/events\", { ...events(), on: onEvent })"));
-    // It imports the kit's stream and press and the shared helpers, and its
-    // page preloads them; the page keeps no copy.
-    assert!(
-        js.contains("import { stream } from \"../../../vendor/tehas/host/fun/kit/stream.js\";")
-    );
+    assert!(js.contains("followStream(base + \"/events\", { on: onEvent, heard })"));
+    // It imports the pages' one way to follow a stream, the kit's press and the
+    // shared helpers, and its page preloads them; the page keeps no copy.
+    assert!(js.contains("import { follow as followStream } from \"./page-stream.render.js\";"));
     // The press goes by the place that names the page's person.
     assert!(js.contains("import { PressError, press } from \"./page-press.wire.js\";"));
     assert!(js.contains("import { Kit } from \"./kit.js\";"));
     let page = pages::ticket(MANAGED, 398, None, None);
     for preload in [
         "/kit.js",
+        "/page-stream.render.js",
         "/vendor/tehas/host/fun/kit/stream.js",
         "/page-press.wire.js",
         "/vendor/tehas/host/fun/kit/press.js",

@@ -28,7 +28,7 @@ async fn holding() -> FakeIndustry {
     fake.record("GET", "/v1/known", Answer::json(&known));
     fake.record_people("acme");
     let passed = Answer::bytes(200, "text/plain", "passed on");
-    fake.record_prefix("POST /v1/public", passed);
+    fake.record_prefix("GET /v1/public", passed);
     fake
 }
 
@@ -181,8 +181,7 @@ async fn a_place_is_free_again_when_a_caller_goes() {
 }
 
 /// What a press or a passed-on call needs takes no place, so it goes through
-/// while every place is taken: the gate's question, the read behind it, and the
-/// call itself. The sign-in's calls neither.
+/// while every place is taken: the gate's question and the call itself. The sign-in's calls neither.
 #[tokio::test]
 async fn a_press_and_a_passed_on_call_wait_for_no_place() {
     let _one = ONE.lock().await;
@@ -192,10 +191,9 @@ async fn a_press_and_a_passed_on_call_wait_for_no_place() {
     let began = tokio::time::Instant::now();
     let call = Call::none().person(PersonHandle::new(people::HANDLE));
     assert_eq!(inside.reads("acme", &call).await, Reads::Yes);
-    inside.known_at_once(&Call::none()).await.expect("5");
     inside.sign_out(&call).await.expect("28");
-    let press = PublicRequest::new(Method::POST, "chat.example.org", "/api/acme/messages");
-    let answer = inside.public(press).await.expect("32");
+    let call = PublicRequest::new(Method::GET, "acme.example.org", "/host/ticket/7");
+    let answer = inside.public(call).await.expect("32");
     assert_eq!(answer.body.bytes().await.expect("its body"), "passed on");
     let took = began.elapsed();
     assert!(took < Duration::from_secs(1), "something waited: {took:?}");
@@ -258,9 +256,9 @@ async fn a_passed_on_call_leaves_no_connection() {
     let fake = holding().await;
     let inside = caller(&fake);
     for port in 1..=5 {
-        let host = format!("chat.example.org:{port}");
-        let press = PublicRequest::new(Method::POST, host, "/api/acme/messages");
-        let answer = inside.public(press).await.expect("32");
+        let host = format!("acme.example.org:{port}");
+        let call = PublicRequest::new(Method::GET, host, "/host/ticket/7");
+        let answer = inside.public(call).await.expect("32");
         answer.body.bytes().await.expect("its body");
     }
     until(|| fake.open() == 0).await;

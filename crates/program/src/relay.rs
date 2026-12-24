@@ -21,7 +21,6 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use axum::body::{Body, HttpBody};
 use axum::extract::Request;
@@ -32,15 +31,22 @@ use axum::http::header::{
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bytes::Bytes;
-use http_body_util::{BodyExt, LengthLimitError, Limited};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
+use tehas_interface_auth::places::{Full, Place, Who};
 use tehas_interface_auth::{Reads, Session, Site as People, same_origin};
 use tehas_interface_inside::{
-    Ask, FACTORY_HEADER, FRAMED_HEADER, PublicBody, RELAY_CALL_MAX, RELAY_HEADER, Relay,
-    RelayError, Relayed, Word,
+    Ask, FACTORY_HEADER, FRAMED_HEADER, PRESS_BODY_MAX, PublicBody, RELAY_CALL_MAX, RELAY_HEADER,
+    Relay, RelayError, Relayed, Word,
 };
 
+use tehas_interface_inside::Error as InsideError;
+
+use crate::arriving::{self, Unread, closing};
+use crate::door::StreamPlace;
+use crate::leaving::{self, Until};
+use crate::looks::{self, Asker};
 use crate::serve::State;
 use crate::sessions::{self, call_for};
 use crate::web::{self, Sse, watched};
@@ -56,13 +62,13 @@ const ONCE: [&str; 4] = [RELAY_HEADER, METHOD_HEADER, FRAMED_HEADER, FACTORY_HEA
 const WRITES: [&str; 4] = ["POST", "PUT", "PATCH", "DELETE"];
 /// The longest path with its query.
 const PATH_MAX: usize = 2048;
-/// How long the body of a call may take to arrive.
-const BODY_LIMIT: Duration = Duration::from_secs(30);
 /// Nothing in an answer loads, runs or is drawn as a page of the landing site.
 const ANSWER_POLICY: &str = "default-src 'none'; sandbox";
 
 const NOTHING_HERE: &str = "There is nothing here by that name.";
 const SIGN_IN: &str = "sign in first";
+/// The page's own sentence for a write that was refused.
+const REFUSED: &str = "The press was refused, so nothing was posted.";
 const NO_PATH: &str = "not a path the relay sends";
 
 /// Whether `path` is under the relay.
@@ -78,6 +84,7 @@ pub(crate) fn said(word: Word, status: StatusCode, why: &str) -> Response {
         403 => "forbidden",
         404 => "not-found",
         409 => "conflict",
+        429 => "too-many",
         413 => "too-large",
         502 => "bad-gateway",
         503 => "unavailable",
@@ -156,7 +163,7 @@ fn is_sent(path: &str, query: Option<&str>) -> bool {
 
 /// `s` with each `%XX` decoded once, or None where that is not UTF-8 or a `%`
 /// has no two hex digits after it.
-fn decode_once(s: &str) -> Option<String> {
+pub(crate) fn decode_once(s: &str) -> Option<String> {
     let mut out = Vec::with_capacity(s.len());
     let mut rest = s.as_bytes();
     while let [first, more @ ..] = rest {
@@ -205,6 +212,9 @@ pub(crate) async fn answer(state: &Arc<State>, request: Request) -> Response {
     }
     let (parts, body) = request.into_parts();
     let headers = &parts.headers;
+    let events = headers.get(ACCEPT);
+    let events = events.is_some_and(|v| v == "text/event-stream");
+    let writes = parts.method == Method::POST;
     let (Some(seats), Some(landing)) = (&state.seats, &state.landing) else {
         return refused(StatusCode::NOT_FOUND, NOTHING_HERE);
     };
@@ -217,18 +227,32 @@ pub(crate) async fn answer(state: &Arc<State>, request: Request) -> Response {
     let Some(session) = seats.session(&People::Industry, headers) else {
         return refused(StatusCode::UNAUTHORIZED, SIGN_IN);
     };
+    // Before industry is asked anything, and before the body is read.
+    let login = &session.person.login;
+    let place = if !writes && events {
+        match state.door.stream(Some(login), &Who::Unnamed) {
+            Ok(place) => Held::Stream(place),
+            Err(full) => return no_stream(full),
+        }
+    } else {
+        let large = writes && !body.is_end_stream() && !is_small(headers);
+        match state.door.call(login, writes, large) {
+            Ok(places) => Held::Call(places),
+            Err(full) => return no_call(full, writes),
+        }
+    };
     let path = parts.uri.path();
     let rest = path.strip_prefix("/relay/").unwrap_or_default();
     let (annex, rest) = rest.split_once('/').unwrap_or((rest, ""));
     // A name that does not read is one nobody knows.
     let factory = headers.get(FACTORY_HEADER);
     let factory = factory.map(|v| v.to_str().unwrap_or(""));
-    if let Some(shut) = opens(state, &session, annex, factory).await.shut() {
+    if let Some(shut) = opens(state, &session, annex, factory, None).await.shut() {
         return shut;
     }
     let named = headers.get(METHOD_HEADER).and_then(|v| v.to_str().ok());
     let write = match named.filter(|m| WRITES.contains(m)).map(str::parse) {
-        _ if parts.method == Method::GET => None,
+        _ if !writes => None,
         Some(Ok(method)) => Some(method),
         _ => return refused(StatusCode::BAD_REQUEST, "not a method the relay sends"),
     };
@@ -241,9 +265,6 @@ pub(crate) async fn answer(state: &Arc<State>, request: Request) -> Response {
     if !framed.is_none_or(is_version) {
         return refused(StatusCode::BAD_REQUEST, "not a version the relay sends");
     }
-    let writes = write.is_some();
-    let events = headers.get(ACCEPT);
-    let events = events.is_some_and(|v| v == "text/event-stream");
     let brings = writes && !body.is_end_stream();
     let ask = match write {
         Some(method) => match json_of(headers, body).await {
@@ -254,7 +275,7 @@ pub(crate) async fn answer(state: &Arc<State>, request: Request) -> Response {
         None => Ask::Read,
     };
     // The right is asked once more before the call goes on.
-    if brings && let Some(shut) = opens(state, &session, annex, factory).await.shut() {
+    if brings && let Some(shut) = opens(state, &session, annex, factory, None).await.shut() {
         return shut;
     }
     if !seats.alive(&session) {
@@ -281,15 +302,72 @@ pub(crate) async fn answer(state: &Arc<State>, request: Request) -> Response {
     // The kind of the failure alone: no annex, no person and no path.
     let failure = relayed.as_ref().err().map(RelayError::to_string);
     state.relay_said.say(failure, (state.now)());
+    match (relayed, place) {
+        (Ok(Relayed::Stream(body)), Held::Stream(place)) => {
+            let view = (annex.to_owned(), factory.map(str::to_owned));
+            stream(state, session, view, body, place)
+        }
+        (relayed, Held::Stream(_)) => whole(relayed, writes),
+        // The next call may have the places once this answer has left.
+        (relayed, Held::Call(places)) => {
+            let answer = whole(relayed, writes);
+            places.into_iter().fold(answer, |answer, place| {
+                leaving::held(answer, Until::new(place, &parts.extensions))
+            })
+        }
+    }
+}
+
+/// The places a call has.
+enum Held {
+    Stream(StreamPlace),
+    Call(Vec<Place>),
+}
+
+/// What the view hears of a call that brought no stream.
+fn whole(relayed: Result<Relayed, RelayError>, writes: bool) -> Response {
     match relayed {
         Ok(Relayed::Answer { status, kind, body }) => annexs(status, kind.as_ref(), body, writes),
-        Ok(Relayed::Stream(body)) => {
-            let view = (annex.to_owned(), factory.map(str::to_owned));
-            stream(state, session, view, body)
-        }
         Ok(Relayed::Said(word, status)) => industrys(word, status, writes),
+        // The client reads a stream only where one was asked for.
+        Ok(Relayed::Stream(_)) => failed(RelayError::Lost, writes),
         Err(error) => failed(error, writes),
     }
+}
+
+/// Whether the body is named as a small one, which costs next to nothing to hold.
+fn is_small(headers: &HeaderMap) -> bool {
+    let long = headers.get(CONTENT_LENGTH).and_then(|v| v.to_str().ok());
+    let long = long.and_then(|v| v.parse::<usize>().ok());
+    long.is_some_and(|long| long <= PRESS_BODY_MAX)
+}
+
+/// A call that finds no place. Of a write nothing was done, and the view hears
+/// `refused`, which is what no call that may have gone out ends with. A read is
+/// `down`, as whatever a view may ask for again.
+fn no_call(full: Full, writes: bool) -> Response {
+    let (word, why) = match (writes, full) {
+        (true, Full::Share) => (
+            Word::Refused,
+            "Too many of your presses are still under way. Nothing was done.",
+        ),
+        (true, Full::All) => (
+            Word::Refused,
+            "Too many presses are under way. Nothing was done.",
+        ),
+        (false, Full::Share) => (Word::Down, "too many of your calls are under way"),
+        (false, Full::All) => (Word::Down, "too many calls are under way"),
+    };
+    said(word, StatusCode::TOO_MANY_REQUESTS, why)
+}
+
+/// A stream that finds no place. It is `down`, so that the view asks for it again.
+fn no_stream(full: Full) -> Response {
+    let why = match full {
+        Full::Share => "too many of your live streams are open",
+        Full::All => "too many live streams are open",
+    };
+    said(Word::Down, StatusCode::TOO_MANY_REQUESTS, why)
 }
 
 /// What [`opens`] finds.
@@ -321,30 +399,55 @@ impl Opens {
 /// chat that the annex is on for and that the person may read. Everything else
 /// is one refusal, which tells nobody which of them it was. What industry cannot
 /// say just now is no refusal: it is `down`, and a view asks again after that.
-async fn opens(state: &State, session: &Session, annex: &str, factory: Option<&str>) -> Opens {
+///
+/// `look` is the moment of an open stream's look, which shares its questions
+/// with the others ([`looks`]). A call asks for itself.
+async fn opens(
+    state: &Arc<State>,
+    session: &Session,
+    annex: &str,
+    factory: Option<&str>,
+    look: Option<Instant>,
+) -> Opens {
+    let person = Some(&session.person);
     let reads = async {
-        match factory {
-            None => Reads::Yes,
-            Some(factory) => {
-                sessions::may_read(&state.inside, Some(&session.person), factory).await
-            }
+        match (factory, look) {
+            (None, _) => Reads::Yes,
+            (Some(factory), None) => sessions::may_read(&state.inside, person, factory).await,
+            (Some(factory), Some(at)) => looks::reads(state, person, factory, at).await,
         }
     };
-    let (annexes, reads) = tokio::join!(crate::views::asked(state), reads);
-    if reads == Reads::SignedOut {
+    let annexes = async {
+        match look {
+            None => {
+                let call = sessions::call_for(&session.person);
+                let read = crate::views::asked(state, &call).await;
+                read.map(|read| read.map(Arc::new))
+            }
+            Some(_) => Ok(looks::annexes(state, &session.person).await),
+        }
+    };
+    let (annexes, reads) = tokio::join!(annexes, reads);
+    let out = matches!(annexes, Err(InsideError::SignedOut { .. }));
+    if out || reads == Reads::SignedOut {
         if let Some(seats) = &state.seats {
             seats.end_login(&session.person);
         }
         return Opens::SignedOut;
     }
-    let Some(annexes) = annexes else {
+    let Ok(Some(annexes)) = annexes else {
         return Opens::Doubt;
     };
-    let on = |f: &str| state.factories.iter().any(|known| known == f) && annexes.on_for(annex, f);
-    let there = annexes.serves(annex) && factory.is_none_or(on);
+    let known = |f: &str| state.factories.iter().any(|known| known == f);
+    if !annexes.serves(annex) || !factory.is_none_or(known) {
+        return Opens::No;
+    }
+    // The annexes name to this person the factories that they may read. One in
+    // doubt is not among them, and for a moment one may be missing.
     match reads {
-        Reads::Yes if there => Opens::Yes,
-        Reads::Unsure if there => Opens::Doubt,
+        Reads::Yes if factory.is_none_or(|f| annexes.on_for(annex, f)) => Opens::Yes,
+        Reads::Yes if annexes.waiting() => Opens::Doubt,
+        Reads::Unsure => Opens::Doubt,
         _ => Opens::No,
     }
 }
@@ -360,17 +463,14 @@ fn is_json(body: &[u8]) -> bool {
 /// The JSON a write brings, byte for byte, or None where it brings nothing.
 async fn json_of(headers: &HeaderMap, body: Body) -> Result<Option<Bytes>, Box<Response>> {
     let no = |status, why| Err(Box::new(refused(status, why)));
-    let too_big = || no(StatusCode::PAYLOAD_TOO_LARGE, "the call is too big");
-    let declared = headers.get(CONTENT_LENGTH).and_then(|v| v.to_str().ok());
-    let declared = declared.and_then(|v| v.parse::<usize>().ok());
-    if declared.is_some_and(|n| n > RELAY_CALL_MAX) {
-        return too_big();
-    }
-    let whole = Limited::new(body, RELAY_CALL_MAX).collect();
-    let body = match tokio::time::timeout(BODY_LIMIT, whole).await {
-        Ok(Ok(body)) => body.to_bytes(),
-        Ok(Err(e)) if e.is::<LengthLimitError>() => return too_big(),
-        _ => return no(StatusCode::BAD_REQUEST, "the call did not read"),
+    let body = match arriving::whole(headers, body, RELAY_CALL_MAX).await {
+        Ok(body) => body,
+        Err(Unread::TooLong) => return no(StatusCode::PAYLOAD_TOO_LARGE, "the call is too big"),
+        Err(Unread::Broken) => return no(StatusCode::BAD_REQUEST, "the call did not read"),
+        Err(Unread::Late) => {
+            let why = "The call did not arrive in time. Nothing was done.";
+            return Err(Box::new(closing(refused(StatusCode::BAD_REQUEST, why))));
+        }
     };
     if body.is_empty() {
         return Ok(None);
@@ -411,6 +511,10 @@ fn industrys(word: Word, status: StatusCode, writes: bool) -> Response {
     let (status, why) = match (word, status.as_u16()) {
         (Word::Refused, 401) => (status, SIGN_IN),
         (Word::Refused, 404) => (status, NOTHING_HERE),
+        // The page shows the person the sentence of these two (its `sentence`).
+        (Word::Refused, 409 | 429) if writes => (status, REFUSED),
+        // A read's 409 with this word is the program's own: somebody else is signed in.
+        (Word::Refused, 409) => (StatusCode::FORBIDDEN, "the call was refused"),
         (Word::Refused, 400..=499) => (status, "the call was refused"),
         (Word::Refused, _) => (StatusCode::FORBIDDEN, "the call was refused"),
         (Word::Reload, _) => (
@@ -476,12 +580,14 @@ fn failed(error: RelayError, writes: bool) -> Response {
 }
 
 /// The annex's event stream, each piece as it comes, for as long as the session
-/// lives and the view of `annex` for `factory` [`opens`].
+/// lives and the view of `annex` for `factory` [`opens`]. One lost answer of
+/// industry's closes no open page. It has its `place` until it ends.
 fn stream(
     state: &Arc<State>,
     session: Session,
     (annex, factory): (String, Option<String>),
     mut body: PublicBody,
+    place: StreamPlace,
 ) -> Response {
     let (tx, rx) = mpsc::channel(4);
     let state = Arc::clone(state);
@@ -492,8 +598,8 @@ fn stream(
         let over = || !seats.alive(&session);
         let doubted = &AtomicBool::new(false);
         let (me, on, annex, factory) = (&state, &session, annex.as_str(), factory.as_deref());
-        let shut = || async move {
-            let still = opens(me, on, annex, factory).await;
+        let shut = |at| async move {
+            let still = opens(me, on, annex, factory, Some(at)).await;
             let again = doubted.swap(still == Opens::Doubt, Ordering::Relaxed);
             !matches!((still, again), (Opens::Yes, _) | (Opens::Doubt, false))
         };
@@ -504,7 +610,9 @@ fn stream(
                 }
             }
         };
-        watched(&tx, over, shut, pieces).await;
+        let who = Asker::of(Some(&session.person), factory);
+        watched(state.looks.ticks(&who), &tx, over, shut, pieces).await;
+        drop(place);
     });
     let mut answer = Response::new(Body::new(Sse(rx)));
     let kind = HeaderValue::from_static("text/event-stream");
@@ -514,6 +622,8 @@ fn stream(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use tehas_interface_inside::RELAY_LIMIT;
 
@@ -566,18 +676,18 @@ mod tests {
     #[test]
     fn the_page_waits_longer_than_the_program_can_take() {
         let script = include_str!("../../pages/assets/shell-relay.wire.js");
-        let line = script
-            .split_once("export const TIMEOUT_MS = ")
-            .expect("it")
-            .1;
-        let page: u64 = line.split_once(';').expect("its end").0.parse().unwrap();
+        let page = |name: &str| {
+            let line = script.split_once(&format!("const {name} = "));
+            let number = line.expect("it").1.split_once(';').expect("its end").0;
+            Duration::from_millis(number.parse().unwrap())
+        };
         // The annexes and the right to read (30 and 27), side by side, before
-        // the body and after it. The client's own tests hold their limit.
-        let opens = Duration::from_secs(10);
-        let program = opens + BODY_LIMIT + opens + RELAY_LIMIT;
-        assert_eq!(
-            Duration::from_millis(page),
-            program + Duration::from_secs(5)
-        );
+        // the body and after it: ten seconds, and two more for the place of 30.
+        // The client's own tests hold both.
+        let opens = Duration::from_secs(12);
+        let more = Duration::from_secs(5);
+        assert_eq!(page("TIMEOUT_MS"), opens + RELAY_LIMIT + more);
+        let brings = opens + arriving::WHOLE + opens + RELAY_LIMIT + more;
+        assert_eq!(page("BODY_TIMEOUT_MS"), brings);
     }
 }

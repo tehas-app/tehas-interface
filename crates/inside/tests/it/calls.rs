@@ -9,7 +9,7 @@ use bytes::Bytes;
 use hyper::Method;
 use tehas_interface_fake_industry::{FakeIndustry, Seen, people as made_up};
 use tehas_interface_inside::{
-    Ask, CALLS, Call, Endpoint, Inside, PersonHandle, PublicRequest, Relay,
+    Ask, CALLS, Call, Endpoint, Inside, PersonHandle, PublicRequest, Relay, Start,
 };
 use tehas_interface_model::people::Secret;
 
@@ -38,7 +38,6 @@ fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, A
         row!(3, usage(call)),
         row!(4, live(Some("acme"), None, call)),
         row!(5, known(call)),
-        row!(5, known_at_once(call)),
         row!(6, activity(call)),
         row!(8, line(call)),
         row!(9, factories(call)),
@@ -76,6 +75,7 @@ fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, A
             frame_code("https://b.example.org", &Secret::new("c"), call)
         ),
         row!(30, annexes(call)),
+        row!(30, annexes_at_once(call)),
         row!(
             32,
             public(PublicRequest::new(
@@ -115,8 +115,9 @@ fn is_of(line: &Endpoint, seen: &Seen) -> bool {
         match (pattern.next(), path.next()) {
             (None, None) => break true,
             (Some("{*rest}"), Some(_)) => break true,
-            (Some("{f}"), Some("acme")) | (Some("{n}"), Some("7")) => {}
-            (Some("{annex}"), Some("green")) => {}
+            (Some("{f}"), Some("acme"))
+            | (Some("{n}"), Some("7"))
+            | (Some("{annex}"), Some("green")) => {}
             (Some(a), Some(b)) if a == b => {}
             _ => break false,
         }
@@ -187,4 +188,69 @@ async fn no_function_is_left_out() {
         .map(|(name, _, _)| (*name).to_owned())
         .collect();
     assert_eq!(here, written);
+}
+
+/// The words that the calls put in their queries, each with its call's number, by
+/// what leaves the client.
+async fn asked_words() -> BTreeSet<(u8, String)> {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let (inside, call) = (caller(&fake), Call::none());
+    let mut words = BTreeSet::new();
+    let mut asked = functions(&inside, &call);
+    for start in [Start::After(3), Start::Tail(3)] {
+        let events = inside.events("acme", Some(start), None, &call);
+        let events = Box::pin(async move { drop(events.await) });
+        asked.push(("events", 15, events));
+    }
+    for (_, number, function) in asked {
+        function.await;
+        let seen = fake.requests().pop().expect("the call was seen");
+        let query = seen.query.unwrap_or_default();
+        let pairs = query.split('&').filter_map(|pair| pair.split_once('='));
+        words.extend(pairs.map(|(word, _)| (number, word.to_owned())));
+    }
+    words
+}
+
+/// The design's table (2.4) has the calls of the list and no other, with the words
+/// of their queries. 32 is by hand here: the client passes on whatever path it is
+/// given, and that the program gives it `/host/` alone is held by
+/// `a_factory_s_own_site_is_the_host_bridge_alone` of the program's tests.
+#[tokio::test]
+async fn the_design_s_table_has_the_calls_of_the_list() {
+    let plan = include_str!("../../../../docs/plans/2026-12-15-interface-program.md");
+    let from = plan.find("### 2.4 ").expect("the calls");
+    let to = plan.find("### 2.5 ").expect("what comes after");
+    let mut told = BTreeSet::new();
+    let mut words = BTreeSet::new();
+    let mut unused = Vec::new();
+    for row in plan[from..to].lines() {
+        let cells: Vec<&str> = row.split(" | ").collect();
+        let Some(number) = cells[0].strip_prefix("| ").and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        let Some(call) = cells[1].split('`').nth(1) else {
+            unused.push(number);
+            continue;
+        };
+        for text in cells[1].split('`').skip(1).step_by(2) {
+            let word = text.split_once('?').and_then(|(_, q)| q.strip_suffix('='));
+            words.extend(word.map(|word| (number, word.to_owned())));
+        }
+        let (methods, path) = call.rsplit_once(' ').expect("a method and a path");
+        let path = path.split('?').next().expect("a path");
+        for method in methods.split(", ") {
+            told.insert((number, method.to_owned(), format!("/v1/{path}")));
+        }
+    }
+    let listed = CALLS.iter().map(|c| {
+        let path = c.path.replace("{*rest}", "{path}");
+        match c.number {
+            32 => (32, "GET".to_owned(), "/v1/public/host/...".to_owned()),
+            number => (number, c.method.to_owned(), path),
+        }
+    });
+    assert_eq!(told, listed.collect::<BTreeSet<(u8, String, String)>>());
+    assert_eq!(unused, [7u8, 19, 31]);
+    assert_eq!(words, asked_words().await);
 }

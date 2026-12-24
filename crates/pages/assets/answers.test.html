@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>the answers of a press</title>
+<!-- The milestones page and the line of a framed view's press, each run with
+     answers that have markup in every word. The chat's and the ticket's are in
+     chat.test.html and ticket.test.html. The title ends as PASS or FAIL.
+     tests/it/browser.rs runs it in the gate. -->
+</head>
+<body data-adapter="Forge">
+<p class="shell-said" role="alert" hidden></p>
+<main class="landing milestones" data-factory="acme-web" data-tickets="">
+<p id="ms-note" hidden></p>
+<p id="ms-target" hidden></p>
+<section id="ms-current"><div class="panel-head"><span></span></div><div class="pad"></div></section>
+<section id="ms-next"><div class="panel-head"><span></span></div><div class="pad"></div></section>
+<section id="ms-later"><div class="pad"></div></section>
+<section id="ms-epics"><div class="pad"></div></section>
+</main>
+<tehas-plugin-view data-annex="obeya"></tehas-plugin-view>
+<pre id="report"></pre>
+<script type="module">
+import { answers, marked, onlyText, shows, words } from "../tests/marked_answers.mjs";
+
+const milestone = (number, title) => ({ number, title, open_issues: 1, closed_issues: 0, epics: [] });
+const VIEW = {
+  repo: "acme/acme-web",
+  target: marked("target"),
+  pending: null,
+  latest: "2.1.0",
+  hand: false,
+  own_releases: false,
+  buttons: {},
+  patch_holds: [],
+  current: milestone(1, marked("current")),
+  next: milestone(2, marked("next")),
+  later: [],
+  backlog: null,
+  epics: [{ number: 40, title: marked("epic") }],
+};
+
+// What the next press is answered, and the word the relay says with it.
+let reply = [200, {}];
+let word = "";
+window.fetch = async (url, init = {}) => {
+  if ((init.method || "GET") === "GET") return new Response(JSON.stringify({ view: VIEW }), { status: 200 });
+  const headers = word ? { "x-industry-relay": word } : {};
+  return new Response(JSON.stringify(reply[1]), { status: reply[0], headers });
+};
+customElements.define("tehas-plugin-view", class extends HTMLElement {});
+
+const note = document.getElementById("ms-note");
+const line = document.querySelector(".shell-said");
+async function eventually(cond, what) {
+  for (let i = 0; i < 150 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
+  if (!cond()) throw new Error(what);
+}
+const button = () => document.querySelector("#ms-epics button");
+
+const checks = {
+  async the_milestones_page_shows_the_words_of_an_answer_as_text() {
+    await import("./milestones.js");
+    await eventually(button, "no epic to move");
+    shows("the view", document.querySelector("#ms-epics").textContent, "epic");
+    for (const [answer, name] of [[[200, words()], "said"], ...answers().filter(([s]) => s !== 200).map((a) => [a, "title"])]) {
+      const of = "milestones " + answer[0];
+      reply = answer;
+      note.textContent = "";
+      button().click();
+      // A refusal that a read may take the place of is seen as it comes.
+      await eventually(() => note.textContent, of + ": nothing is said");
+      shows(of, note.textContent, name);
+      await onlyText(of);
+      await eventually(() => !button().disabled, of + ": no second press");
+    }
+  },
+
+  async the_line_of_a_framed_view_s_press_shows_them_as_text() {
+    await import("./shell-relay.wire.js");
+    const view = document.querySelector("tehas-plugin-view");
+    await eventually(() => view.relay, "no relay");
+    for (const [status, says] of [[409, "refused"], [429, "refused"], [502, "down"], [500, "failed"]]) {
+      const of = "relay " + status;
+      reply = [status, words()];
+      word = says;
+      line.textContent = "";
+      await view.relay.request({ method: "POST", path: "f/acme-web/queue", body: {} });
+      shows(of, line.textContent, "title");
+      await onlyText(of);
+    }
+  },
+};
+
+(async () => {
+  const lines = [];
+  let failed = 0;
+  for (const [name, fn] of Object.entries(checks)) {
+    try {
+      await fn();
+      lines.push("ok    " + name);
+    } catch (e) {
+      failed += 1;
+      lines.push("FAIL  " + name + ": " + e.message);
+    }
+  }
+  document.getElementById("report").textContent = lines.join("\n");
+  document.title = failed ? "FAIL" : "PASS";
+})();
+</script>
+</body>
+</html>

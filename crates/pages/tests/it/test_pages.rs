@@ -3,9 +3,13 @@
 //! some test. Without a browser the first three are skipped, as the pages
 //! are.
 
-use std::process::Command;
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
-use crate::support::browser::{Verdict, find_browser, open_page, run_page, workspace_root};
+use crate::support::bound::bound;
+use crate::support::browser::{Verdict, find_browser, launch, open_page, run_page, workspace_root};
 
 #[test]
 fn a_passing_page_passes_at_its_window_width() {
@@ -160,4 +164,76 @@ fn a_verdict_names_its_failed_checks_last() {
         report: "ok    one\n1 failed at 390px".to_owned(),
     };
     assert_eq!(none.failed(), "no check said FAIL");
+}
+
+/// Whether process `id` runs. One that has ended and waits to be asked for its
+/// end does not.
+fn runs(id: &str) -> bool {
+    let stat = std::fs::read_to_string(format!("/proc/{id}/stat"));
+    stat.is_ok_and(|s| !s.rsplit_once(") ").is_some_and(|(_, s)| s.starts_with('Z')))
+}
+
+fn within(what: &str, done: impl Fn() -> bool) {
+    let until = Instant::now() + Duration::from_secs(20);
+    while !done() {
+        assert!(Instant::now() < until, "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A run of the tests that is cut off leaves no browser behind. This test runs
+/// itself once more, starts a browser there, and kills that run. A script stands
+/// in for the browser, so none is needed.
+#[test]
+fn a_killed_test_takes_its_browser_with_it() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const INNER: &str = "TEHAS_INTERFACE_TEST_KILLED";
+    if let Some(browser) = std::env::var_os(INNER) {
+        let mut child = launch(Path::new(&browser), "about:blank", 800, 600);
+        let _ = child.wait();
+        return;
+    }
+    if !Path::new("/proc/self/stat").exists()
+        || Command::new("setpriv").arg("--version").output().is_err()
+    {
+        // Past the harness, which keeps the words of a test that passes.
+        let line = "SKIPPED a_killed_test_takes_its_browser_with_it: no /proc or no setpriv \
+                    (util-linux), so a browser runs on when its test is killed.\n";
+        let _ = std::io::stderr().write_all(line.as_bytes());
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("bound-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("a folder");
+    let (browser, id) = (dir.join("browser"), dir.join("id"));
+    let script = format!("#!/bin/sh\necho $$ >'{}'\nexec sleep 600\n", id.display());
+    std::fs::write(&browser, script).expect("the script");
+    let mode = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&browser, mode).expect("its mode");
+    let me = std::env::current_exe().expect("this test's program");
+    let mut again = bound(&me)
+        .args([
+            "--exact",
+            "test_pages::a_killed_test_takes_its_browser_with_it",
+        ])
+        .env(INNER, &browser)
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("it does not run");
+    let read = || std::fs::read_to_string(&id).unwrap_or_default();
+    within("no browser started", || read().ends_with('\n'));
+    let id = read().trim().to_owned();
+    assert!(runs(&id));
+    again.kill().expect("it is killed");
+    again.wait().expect("it ended");
+    let gone = Instant::now() + Duration::from_secs(20);
+    while runs(&id) && Instant::now() < gone {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let left = runs(&id);
+    if left {
+        let _ = Command::new("kill").arg(&id).status();
+    }
+    std::fs::remove_dir_all(&dir).expect("the folder goes");
+    assert!(!left, "the browser runs on");
 }

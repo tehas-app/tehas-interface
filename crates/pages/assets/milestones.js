@@ -4,7 +4,7 @@
 // it says. Every text goes in by textContent.
 
 import { Kit } from "./kit.js";
-import { PRESS_MS, send } from "./page-press.wire.js";
+import { PRESS_MS, ask, send } from "./page-press.wire.js";
 
 // How long a read may take. A press ends with a read, and until then none of the
 // page's buttons presses.
@@ -307,7 +307,7 @@ const READ_MS = 30000;
     const mine = (reads += 1);
     let v;
     try {
-      const r = await fetch(read, { signal: AbortSignal.timeout(READ_MS) });
+      const r = await ask(read, { signal: AbortSignal.timeout(READ_MS) });
       v = await r.json();
     } catch (e) {
       return;

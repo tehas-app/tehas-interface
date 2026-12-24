@@ -35,21 +35,21 @@ fn safe_link(link: &str) -> Option<&str> {
 }
 
 /// The disk guard's banner: its hold on, with a link to the Disk panel at
-/// the foot of the page, which says why. Nothing otherwise, or from a loop that says
-/// nothing of the disk. A hold sets every limit to 0, so the allowances below
+/// the foot of the page, which says why, where the status has what that shows.
+/// Nothing otherwise, or from a loop that says nothing of the disk. A hold sets every limit to 0, so the allowances below
 /// it would read wrong without this.
 fn disk(status: &View) -> String {
-    let Some(d) = &status.disk else {
-        return String::new();
-    };
-    if !d.hold.holding {
+    let disk = status.disk.as_ref();
+    if !status.hold && !disk.is_some_and(|d| d.hold.holding) {
         return String::new();
     }
-    "<section class=\"panel alerts\" role=\"alert\"><div class=\"panel-head\">\
-     <h2>The disk guard is on</h2><a href=\"#disk\">Disk panel ↓</a></div>\n\
-     <ul><li><b class=\"alert-kind\">Hold</b>: every factory has a limit of 0. \
-     Running cycles go on; no new one starts.</li></ul></section>\n"
-        .to_owned()
+    let link = disk.map_or("", |_| "<a href=\"#disk\">Disk panel ↓</a>");
+    format!(
+        "<section class=\"panel alerts\" role=\"alert\"><div class=\"panel-head\">\
+         <h2>The disk guard is on</h2>{link}</div>\n\
+         <ul><li><b class=\"alert-kind\">Hold</b>: every factory has a limit of 0. \
+         Running cycles go on; no new one starts.</li></ul></section>\n"
+    )
 }
 
 /// The banners of the landing page: the disk guard's (`disk`), then one per

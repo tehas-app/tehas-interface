@@ -14,8 +14,8 @@ pub struct Endpoint {
     /// The method, or `ANY` of a call that goes with whatever method it is
     /// given. A call with a few methods has a line for each.
     pub method: &'static str,
-    /// The path, with no query. `{f}` is a factory's name and `{n}` a ticket's
-    /// number, one segment each, and so is `{annex}`, an annex's name. `{*rest}` is all that follows.
+    /// The path, with no query. `{f}` is a factory's name, `{n}` a ticket's
+    /// number and `{annex}` an annex's name, one segment each. `{*rest}` is all that follows.
     pub path: &'static str,
 }
 

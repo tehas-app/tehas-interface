@@ -53,13 +53,40 @@ It ends when tehas-flags is published and its record takes the key
 branch takes it. Its generator then writes the registries, and the jig
 goes.
 
+### Contracts: the calls between industry and the program are internal
+
+The standard calls a private socket internal when it is between two programs of
+one repository. `ui.sock` is between two programs of two repositories, industry's
+workshop and the Interface's program (the program plan,
+[section 2](plans/2026-12-15-interface-program.md)). It is internal here all the
+same, and has no reference page, no schemas and no row among the external APIs:
+
+- **Two repositories, one release.** One tarball holds both programs, and
+  industry builds with the Interface at one exact tag. At its start the program
+  compares that tag and the number of the calls. On any difference it does not
+  start, and exits with 78.
+- **So a change needs both sides and nobody else.** It may come in any release.
+  From a release's first beta on the calls stand still. The plan's table (2.4) and
+  the types of `crates/model` say what they are.
+
+Two things in it are as the rule for one repository has them, and not as the rules
+for an external API would:
+
+- **There is no key.** Industry knows the program by the uid of its user, which
+  the kernel tells. No other user is answered.
+- **A stream ends without an event that says why.** The program does not need it:
+  it asks for itself what it must know.
+
+It ends when a program of anybody else is to use these calls.
+
 ### R4: two answers that refuse a field they do not know
 
 A reader of another program's answer passes over the fields it does not know.
 Two types do not, both in `crates/model/src/people.rs`:
 
 - **`Exchanged`**, industry's answer of who signed in. A further field could be
-  the person's token, which the program must not hold.
+  the person's token, which the program must not hold. One field, `account`, may
+  be missing, so both forms of the answer are read.
 - **`ReadsAnswer`**, whether somebody may read a repository. A condition beside
   the word would be lost, and a plain `yes` taken from it.
 

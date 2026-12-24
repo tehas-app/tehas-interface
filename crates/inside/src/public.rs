@@ -22,21 +22,27 @@ use crate::relay::FACTORY_HEADER;
 /// person and passes it on to nobody.
 pub const LOGIN_HEADER: &str = "x-industry-login";
 
+/// The header in which a press of a page names the number of the account that the
+/// page was drawn for, where the page has it. The program compares it as it does
+/// [`LOGIN_HEADER`], and passes it on to nobody.
+pub const ACCOUNT_HEADER: &str = "x-industry-account";
+
 /// The header in which a page gives each of its presses an id, so that one which
 /// the browser sends again is known. It is said to the program alone.
 pub const PRESS_HEADER: &str = "x-industry-press";
 
 /// The headers of endpoint 32's request that never pass: the person and
 /// the window are the program's to say, and a caller cannot send them
-/// through a public route (the design's 2.3); [`LOGIN_HEADER`], [`PRESS_HEADER`] and
-/// [`FACTORY_HEADER`] are said to the program alone. Every other
+/// through a public route (the design's 2.3); [`LOGIN_HEADER`],
+/// [`ACCOUNT_HEADER`], [`FACTORY_HEADER`] and [`PRESS_HEADER`] are said to the program alone. Every other
 /// `x-industry-*` belongs to the caller and goes on.
-const STRIPPED: [&str; 5] = [
+const STRIPPED: [&str; 6] = [
     "x-industry-person",
     "x-industry-viewer",
     LOGIN_HEADER,
-    PRESS_HEADER,
+    ACCOUNT_HEADER,
     FACTORY_HEADER,
+    PRESS_HEADER,
 ];
 
 /// The headers of endpoint 32's request that the transport owns, and
@@ -124,7 +130,7 @@ impl PublicRequest {
         self
     }
 
-    /// Whether a header of a public call is one of the four this family
+    /// Whether a header of a public call is one of those this family
     /// strips (the design's 2.3). Public where the fake's tests check the
     /// same rule from the other side.
     pub fn is_stripped(name: &str) -> bool {
@@ -143,8 +149,9 @@ impl PublicRequest {
 /// The answer of the public family: as it stands, but for `proxy-status`,
 /// which is industry's proxy's own word and is in no answer, neither before
 /// the body nor after it. The statuses the pages
-/// read pass — 403, 404, 409, 423, 429 (the design's 2.6) — and a 5xx or
-/// no socket is the one quiet answer, which the caller draws plain.
+/// read pass — 403, 404, 409, 423, 429 (the design's 2.6) — and so does a
+/// 5xx with its words. No answer at all is the quiet one, which the caller
+/// draws plain.
 #[derive(Debug)]
 pub struct PublicResponse {
     /// The status, as industry answered it.

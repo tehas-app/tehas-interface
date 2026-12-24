@@ -325,7 +325,8 @@ async fn it_says_that_a_port_is_in_use_and_begins_once_it_is_free() {
 
     drop(taken);
     let log = running.says("industry-interface: industry x, ").await;
-    assert_eq!(log.len(), 2, "{log:?}");
+    // Its `hello` names no proxy, which is said once too.
+    assert_eq!(said(&log), 3, "{log:?}");
 
     let mut stream = TcpStream::connect(at).await.expect("no listener");
     let ask = "GET /auth/signin?back=%2F HTTP/1.1\r\nHost: industry.example\r\n\
@@ -340,7 +341,7 @@ async fn it_says_that_a_port_is_in_use_and_begins_once_it_is_free() {
 
     running.stop();
     let (log, code) = running.ends().await;
-    assert_eq!((log.len(), code), (2, ended(0)), "{log:?}");
+    assert_eq!((said(&log), code), (3, ended(0)), "{log:?}");
 }
 
 #[tokio::test]
@@ -389,6 +390,12 @@ async fn asks(at: SocketAddr, path: &str) -> tokio::task::JoinHandle<String> {
     })
 }
 
+/// How many lines the log has. How many files the program may open is this
+/// computer's matter, and may be a line more.
+fn said(log: &[String]) -> usize {
+    log.iter().filter(|l| !l.contains(" files, so it ")).count()
+}
+
 /// It serves the listener handed over once it has read a good `hello`, and not
 /// where `hello` names another address. A request waits until then.
 #[tokio::test]
@@ -416,7 +423,7 @@ async fn it_serves_the_listener_handed_over_once_hello_names_it() {
     let answer = answer.expect("no answer").expect("no answer");
     assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
     let log = running.says("industry-interface: industry x, ").await;
-    assert_eq!(log.len(), 2, "{log:?}");
+    assert_eq!(said(&log), 3, "{log:?}");
 
     // Its descriptor closes on an exec, and does not block.
     let info = format!("/proc/{}/fdinfo/3", running.process.id());
@@ -428,7 +435,7 @@ async fn it_serves_the_listener_handed_over_once_hello_names_it() {
     // A stop ends the program. The socket is systemd's too, and goes on.
     running.stop();
     let (log, code) = running.ends().await;
-    assert_eq!((log.len(), code), (2, ended(0)), "{log:?}");
+    assert_eq!((said(&log), code), (3, ended(0)), "{log:?}");
     TcpStream::connect(at).await.expect("the socket is closed");
 }
 
@@ -446,7 +453,7 @@ async fn it_serves_a_listener_on_ipv6() {
     assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
     running.stop();
     let (log, code) = running.ends().await;
-    assert_eq!((log.len(), code), (1, ended(0)), "{log:?}");
+    assert_eq!((said(&log), code), (2, ended(0)), "{log:?}");
 }
 
 /// A stop while a request is under way: it has its answer, and then the program
@@ -471,7 +478,37 @@ async fn a_stop_lets_a_request_under_way_have_its_answer() {
     let answer = answer.expect("no answer").expect("no answer");
     assert!(answer.starts_with("HTTP/1.1 303 "), "{answer}");
     let (log, code) = running.ends().await;
-    assert_eq!((log.len(), code), (1, ended(0)), "{log:?}");
+    assert_eq!((said(&log), code), (2, ended(0)), "{log:?}");
+}
+
+/// The cap on connections holds on a listener handed over: the next one waits in
+/// its queue, and is served when one ends. A program that may open 940 files
+/// serves sixteen.
+#[tokio::test]
+async fn a_listener_handed_over_has_the_same_cap() {
+    let (people, at) = a_listener();
+    let (fake, _other) = industry(crate::API_VERSION).await;
+    says_hello(&fake, crate::API_VERSION, at);
+    let few = format!("ulimit -n 940; {ONE}");
+    let running = Running::handed(&fake, copy_of(&people), &few, crate::PEOPLE_SOCKET);
+    let first = asks_health(at).await.await.expect("no answer");
+    assert!(first.starts_with("HTTP/1.1 200 "), "{first}");
+    let mut open = Vec::new();
+    for _ in 0..16 {
+        let mut stream = TcpStream::connect(at).await.expect("nothing listens");
+        stream.write_all(b"GET /health").await.expect("a part");
+        open.push(stream);
+    }
+    let next = asks_health(at).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!next.is_finished(), "it is served beside sixteen others");
+    open.pop();
+    let answer = tokio::time::timeout(Duration::from_secs(4), next).await;
+    let answer = answer.expect("no answer").expect("no answer");
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    running.stop();
+    let (log, code) = running.ends().await;
+    assert_eq!((said(&log), code), (2, ended(0)), "{log:?}");
 }
 
 /// Anything but one listener called `people` ends the program with 78, before it

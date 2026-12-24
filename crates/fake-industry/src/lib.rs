@@ -45,6 +45,8 @@ pub mod people {
     pub const HANDLE: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
     /// The end of the sign-in at the provider: the year 2100.
     pub const ENDS_AT: i64 = 4_102_444_800;
+    /// The account of [`LOGIN`] at the provider.
+    pub const ACCOUNT: &str = "4711";
     pub const FRAME_CODE: &str = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
     pub const LINK: &str =
         "https://forge.example.org/sign-in?client_id=made-up&state=made-up-state";
@@ -52,12 +54,12 @@ pub mod people {
     pub const TOKEN: &str = "made-up-token";
 }
 
+/// The two made-up annexes of the relay.
+pub const ANNEXES: [&str; 2] = ["green", "blue"];
+
 /// The field of the body of 21 that holds the key a page makes once for each
 /// text.
 pub const SAY_KEY: &str = "key";
-
-/// The two made-up annexes of the relay.
-pub const ANNEXES: [&str; 2] = ["green", "blue"];
 
 /// What the fake is when a connection arrives. The three ways of std5 R6,
 /// one per constructor.
@@ -102,6 +104,8 @@ struct State {
     serving: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Held once here, and once by each stream that is being sent.
     streams: Arc<()>,
+    /// The way to each answer that stays open, by the path it was asked at.
+    ways: Mutex<Vec<(String, mpsc::UnboundedSender<Bytes>)>>,
 }
 
 struct Answers {
@@ -172,7 +176,25 @@ pub struct Answer {
     end: End,
     /// How long after the call it comes.
     late: Duration,
+    /// Whether it says by which rights it was made, where the call asks for it.
+    seen: bool,
 }
+
+/// What the answers of 2 to 6, 8, 9 and 30 say in `x-industry-seen`, where the
+/// recording has no such header itself: a person's rights that are all known.
+pub const SEEN: &str = "whole 00000000000000aa";
+
+/// The calls whose good answers have [`SEEN`].
+const OF_ALL_FACTORIES: [&str; 8] = [
+    "/v1/status",
+    "/v1/usage",
+    "/v1/live",
+    "/v1/known",
+    "/v1/activity",
+    "/v1/line",
+    "/v1/factories",
+    "/v1/annexes",
+];
 
 /// What comes after the bytes of an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,6 +223,7 @@ impl Answer {
             headers: Vec::new(),
             end: End::Whole,
             late: Duration::ZERO,
+            seen: true,
         }
     }
 
@@ -213,6 +236,7 @@ impl Answer {
             headers: Vec::new(),
             end: End::Whole,
             late: Duration::ZERO,
+            seen: true,
         }
     }
 
@@ -222,6 +246,18 @@ impl Answer {
     /// reach the client unchanged.
     pub fn header(mut self, name: &str, value: impl Into<Bytes>) -> Answer {
         self.headers.push((name.to_owned(), value.into()));
+        self
+    }
+
+    /// The same answer, made by the rights `value`.
+    pub fn seen(self, value: &str) -> Answer {
+        self.header("x-industry-seen", value.to_owned())
+    }
+
+    /// The same answer of an industry that does not say by which rights it was
+    /// made.
+    pub fn says_no_rights(mut self) -> Answer {
+        self.seen = false;
         self
     }
 
@@ -296,6 +332,18 @@ impl Answer {
         }))
     }
 
+    /// What an annex answered to a relayed call (33): its status beside the 200
+    /// of industry's own, its type and its bytes.
+    pub fn of_annex(status: u16, content_type: &str, body: impl Into<Bytes>) -> Answer {
+        Answer::bytes(200, content_type, body).header("x-industry-annex-status", status.to_string())
+    }
+
+    /// The word industry itself ends a relayed call (33) with.
+    pub fn relay_word(word: &str, status: u16) -> Answer {
+        let title = "A sentence of industry's.";
+        Answer::problem(status, "relay", title).header("x-industry-relay", word.to_owned())
+    }
+
     /// What a press is answered whose write has begun and whose end is not
     /// known: a 502 with a sentence for the person.
     pub fn begun(title: &str) -> Answer {
@@ -309,18 +357,6 @@ impl Answer {
             "type": "urn:tehas:industry:locked", "title": title, "status": 423, "holder": holder,
         });
         Answer::bytes(423, "application/problem+json", body.to_string())
-    }
-
-    /// What an annex answered to a relayed call (33): its status beside the 200
-    /// of industry's own, its type and its bytes.
-    pub fn of_annex(status: u16, content_type: &str, body: impl Into<Bytes>) -> Answer {
-        Answer::bytes(200, content_type, body).header("x-industry-annex-status", status.to_string())
-    }
-
-    /// The word industry itself ends a relayed call (33) with.
-    pub fn relay_word(word: &str, status: u16) -> Answer {
-        let title = "A sentence of industry's.";
-        Answer::problem(status, "relay", title).header("x-industry-relay", word.to_owned())
     }
 
     /// One RFC 9457 problem, the shape industry answers errors in
@@ -339,6 +375,7 @@ impl Answer {
             headers: Vec::new(),
             end: End::Whole,
             late: Duration::ZERO,
+            seen: true,
         }
     }
 
@@ -346,6 +383,37 @@ impl Answer {
     /// 2.2): each event framed as the rules write it, comments as lines
     /// of no event.
     pub fn sse(frames: &[Frame]) -> Answer {
+        Answer {
+            status: 200,
+            content_type: "text/event-stream".to_owned(),
+            body: Bytes::from(Frame::written(frames)),
+            headers: Vec::new(),
+            end: End::Whole,
+            late: Duration::ZERO,
+            seen: true,
+        }
+    }
+}
+
+/// One frame of the stream an [`Answer::sse`] answer carries.
+#[derive(Clone, Debug)]
+pub enum Frame {
+    /// A comment line: a keep-alive, or a word for people, and no event.
+    Comment(String),
+    /// One event of the stream.
+    Event {
+        /// Its `id:`, if it has one.
+        id: Option<String>,
+        /// Its `event:` name; None leaves it `message`.
+        event: Option<String>,
+        /// Its data; lines of it are written one `data:` each.
+        data: String,
+    },
+}
+
+impl Frame {
+    /// The frames as the wire has them.
+    fn written(frames: &[Frame]) -> String {
         let mut body = String::new();
         for frame in frames {
             match frame {
@@ -374,31 +442,8 @@ impl Answer {
             }
             body.push('\n');
         }
-        Answer {
-            status: 200,
-            content_type: "text/event-stream".to_owned(),
-            body: Bytes::from(body),
-            headers: Vec::new(),
-            end: End::Whole,
-            late: Duration::ZERO,
-        }
+        body
     }
-}
-
-/// One frame of the stream an [`Answer::sse`] answer carries.
-#[derive(Clone, Debug)]
-pub enum Frame {
-    /// A comment line: a keep-alive, or a word for people, and no event.
-    Comment(String),
-    /// One event of the stream.
-    Event {
-        /// Its `id:`, if it has one.
-        id: Option<String>,
-        /// Its `event:` name; None leaves it `message`.
-        event: Option<String>,
-        /// Its data; lines of it are written one `data:` each.
-        data: String,
-    },
 }
 
 impl FakeIndustry {
@@ -446,6 +491,12 @@ impl FakeIndustry {
             .expect("the answers are held, not poisoned")
             .exact
             .insert(format!("{method} {path}"), answer);
+    }
+
+    /// Record the answer of a call for the person with `handle`. For anybody else
+    /// it is what [`record`](FakeIndustry::record) has.
+    pub fn record_for(&self, handle: &str, method: &str, path: &str, answer: Answer) {
+        self.record(&format!("{handle} {method}"), path, answer);
     }
 
     /// Record the answer of a family: any call whose `METHOD path` starts
@@ -518,10 +569,14 @@ impl FakeIndustry {
         good("POST", "link", serde_json::json!({"url": people::LINK}));
         let who = serde_json::json!({
             "login": people::LOGIN, "handle": people::HANDLE, "ends_at": people::ENDS_AT,
+            "account": people::ACCOUNT,
         });
         good("POST", "exchange", who);
         let reads = format!("reads/{factory}");
         good("GET", &reads, serde_json::json!({"reads": "yes"}));
+        // Any other name is no factory, until a test records its word.
+        let none = Answer::json(&serde_json::json!({"reads": "none"}));
+        self.record_prefix("GET /v1/people/reads/", none);
         let code = serde_json::json!({"code": people::FRAME_CODE});
         good("POST", "frame", code);
         self.record("DELETE", "/v1/people", Answer::bytes(204, "text/plain", ""));
@@ -599,6 +654,19 @@ impl FakeIndustry {
         Arc::strong_count(&self.state.streams) - 1
     }
 
+    /// Send `frames` down every answer to `path` that is
+    /// [`left_open`](Answer::left_open) now, after what it has sent before. How
+    /// many there were. For the callers that come later, record it as well, and
+    /// before this.
+    pub fn send(&self, path: &str, frames: &[Frame]) -> usize {
+        let bytes = Bytes::from(Frame::written(frames));
+        let ways = self.state.ways.lock();
+        let ways = ways.expect("the ways are held, not poisoned");
+        let of = ways.iter().filter(|(at, _)| at == path);
+        of.filter(|(_, way)| way.send(bytes.clone()).is_ok())
+            .count()
+    }
+
     /// Close the fake: the accept loop ends, the socket file goes away
     /// now (not when the loop task next runs), and every connection being
     /// served is cut — a client that pools keep-alive connections finds
@@ -650,6 +718,7 @@ impl FakeIndustry {
             closed: AtomicBool::new(false),
             serving: Mutex::new(Vec::new()),
             streams: Arc::new(()),
+            ways: Mutex::new(Vec::new()),
         });
         let (stop, mut stopped) = mpsc::unbounded_channel();
         let task_state = Arc::clone(&state);
@@ -781,16 +850,19 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> io::Result<Res
         .expect("the records are held, not poisoned")
         .push(seen.clone());
     let key = format!("{method} {path}");
+    let person = seen.header("x-industry-person").unwrap_or_default();
     // One holding of the answers: exact first, then the families, then
-    // nobody's answer.
-    let answer = {
+    // nobody's answer. The way to one that stays open is there before another
+    // can be recorded, so what is recorded and then sent reaches every caller.
+    let (answer, more) = {
         let answers = state
             .answers
             .lock()
             .expect("the answers are held, not poisoned");
-        answers
+        let answer = answers
             .exact
-            .get(&key)
+            .get(&format!("{person} {key}"))
+            .or_else(|| answers.exact.get(&key))
             .cloned()
             .or_else(|| {
                 answers
@@ -801,9 +873,18 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> io::Result<Res
             })
             .unwrap_or_else(|| {
                 Answer::problem(404, "no-answer", "the fake holds no answer for that call")
-            })
+            });
+        let more = (answer.end == End::Open).then(|| way_to(&seen.path, &state));
+        (answer, more)
     };
-    let answer = said_before(&seen, answer, &state);
+    let mut answer = said_before(&seen, answer, &state);
+    let says = answer.headers.iter().any(|(n, _)| n == "x-industry-seen");
+    let good = answer.status == 200 && answer.seen && !says;
+    // The seconds of one factory are of no other.
+    let of_one = path == "/v1/live" && seen.query.is_some();
+    if good && method == "GET" && OF_ALL_FACTORIES.contains(&&*path) && !of_one {
+        answer = answer.seen(SEEN);
+    }
     if answer.end == End::Never {
         std::future::pending::<()>().await;
     }
@@ -814,7 +895,17 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> io::Result<Res
     let stream = matches!(answer.end, End::Open | End::Again(_));
     let mut response = answer_response(answer);
     response.body_mut().stream = stream.then(|| Arc::clone(&state.streams));
+    response.body_mut().more = more;
     Ok(response)
+}
+
+/// A new way to a caller of `path`, for [`FakeIndustry::send`].
+fn way_to(path: &str, state: &State) -> mpsc::UnboundedReceiver<Bytes> {
+    let (way, more) = mpsc::unbounded_channel();
+    let mut ways = state.ways.lock().expect("the ways are held, not poisoned");
+    ways.retain(|(_, way)| !way.is_closed());
+    ways.push((path.to_owned(), way));
+    more
 }
 
 /// What a press of 21 is answered: `answer`, and the message is kept, or what
@@ -883,6 +974,7 @@ fn answer_response(answer: Answer) -> Response<Said> {
             end: answer.end,
             flushed: false,
             stream: None,
+            more: None,
         })
         .unwrap_or_else(|e| unbuildable(&format!("the answer as a whole: {e}")))
 }
@@ -898,6 +990,8 @@ struct Said {
     wait: Option<Pin<Box<tokio::time::Sleep>>>,
     /// Of a stream: what [`FakeIndustry::streams`] counts, until it is let go.
     stream: Option<Arc<()>>,
+    /// What [`FakeIndustry::send`] sends down an answer that stays open.
+    more: Option<mpsc::UnboundedReceiver<Bytes>>,
 }
 
 impl Said {
@@ -909,6 +1003,7 @@ impl Said {
             end: End::Whole,
             flushed: false,
             stream: None,
+            more: None,
         }
     }
 }
@@ -930,7 +1025,11 @@ impl Body for Said {
         }
         match this.end {
             End::Whole => Poll::Ready(None),
-            End::Open | End::Never | End::CutOff => Poll::Pending,
+            End::Open => match this.more.as_mut().map(|more| more.poll_recv(cx)) {
+                Some(Poll::Ready(Some(bytes))) => Poll::Ready(Some(Ok(BodyFrame::data(bytes)))),
+                _ => Poll::Pending,
+            },
+            End::Never | End::CutOff => Poll::Pending,
             End::Again(every) => {
                 let wait = this
                     .wait

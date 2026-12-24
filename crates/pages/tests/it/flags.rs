@@ -223,10 +223,12 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// Without the hand-in, the page's person, an entry's annex and the line that
-/// says why a framed view's press was refused (tehas-app/tehas-interface#149) the
-/// shell's bar is industry's file byte for byte, at the commit sync.toml names.
-/// B4 and B6 prove the move on that.
+/// Without the hand-in, the page's person and the number of their account, the
+/// script of a page that the browser held, an entry's annex, the line that says
+/// why a framed view's press was refused (tehas-app/tehas-interface#149), and the
+/// value and the line that say by which rights the page was drawn, the shell's bar
+/// is industry's file byte for byte, at the commit sync.toml names. B4 and B6
+/// prove the move on that.
 #[test]
 fn the_shells_bar_without_the_hand_in_is_industrys() {
     let here = "crates/pages/assets/shell-bar.html";
@@ -236,8 +238,23 @@ fn the_shells_bar_without_the_hand_in_is_industrys() {
     assert_eq!(text.matches(hand_in).count(), 1);
     let person = "{% if let Some(login) = &sh.login %} data-login=\"{{ login }}\"{% endif %}";
     assert_eq!(text.matches(person).count(), 1);
+    let account =
+        "{% if let Some(account) = &sh.account %} data-account=\"{{ account }}\"{% endif %}";
+    assert_eq!(text.matches(account).count(), 1);
+    let held = "{% if sh.login.is_some() %}\n<script type=\"module\" \
+                src=\"{{ crate::assets::PAGE_HELD_JS }}\"></script>{% endif %}";
+    assert_eq!(text.matches(held).count(), 1);
+    let text = text.replacen(account, "", 1).replacen(held, "", 1);
     let line = "{% if sh.framed %}\n<p class=\"shell-said\" role=\"alert\" hidden></p>{% endif %}";
     assert_eq!(text.matches(line).count(), 1);
+    let waiting = "{% if sh.waiting %}\n<p class=\"shell-few\" role=\"status\">\
+                   Industry is still finding out which factories you may read. \
+                   What is missing comes by itself.</p>\n\
+                   <script type=\"module\" src=\"/page-seen.js\"></script>{% endif %}";
+    assert_eq!(text.matches(waiting).count(), 1);
+    let seen = "{% if let Some(seen) = &sh.seen %} data-seen=\"{{ seen }}\"{% endif %}";
+    assert_eq!(text.matches(seen).count(), 1);
+    let text = text.replacen(waiting, "", 1).replacen(seen, "", 1);
     let of = |what: &str| format!("{{% if let Some(a) = &e.annex %}}{what}{{% endif %}}");
     let named = "<small class=\"shell-nav-of\">from {{ a }}</small>";
     let annex = [

@@ -54,11 +54,14 @@ use axum::response::Response;
 use bytes::Bytes;
 use hyper::body::Frame;
 use tokio::sync::mpsc;
+use tokio::time::{Instant, Interval, MissedTickBehavior};
 
-use tehas_interface_auth::Session;
+use tehas_interface_auth::places::Who;
+use tehas_interface_auth::{Person, Reads, Session};
 use tehas_interface_inside::{Call, Error as InsideError, Live, UsageRead};
 use tehas_interface_model::activity::Kept as ActivityKept;
 use tehas_interface_model::reading::Reading;
+use tehas_interface_model::seen::{SEEN_EVENT, Seen, SeenData};
 use tehas_interface_model::usage::{Book, LiveLine, Usage};
 use tehas_interface_model::{Known, TicketLinks};
 use tehas_interface_pages::routes::{Handler, Route, Site as PagesSite, core_routes};
@@ -71,23 +74,27 @@ use tehas_interface_routes::{Audience, Table, build};
 use tehas_interface_views::annex_view;
 use tehas_interface_views::view_lists::PluginView;
 
-use crate::reader::{May, may_read, readable};
+use crate::door::no_stream;
+use crate::looks::{self, Asker};
+use crate::reader::{May, may_read_on};
+use crate::rights::{Readable, Rights, apart};
 use crate::serve::State;
+use crate::sessions::call_of;
 use crate::sites::Site;
 use crate::view_page::page_links;
 use crate::views::Read;
+use crate::visitor::noted;
 
 /// How long a live stream may go without a line of the gate before the
 /// comment that keeps a proxy from closing it (industry's `STREAM_TICK`).
 const STREAM_TICK: Duration = Duration::from_secs(15);
 
-/// How often a live stream asks whether its session still lives and whether it
-/// may still be read, as the door of the server crate asks it.
-const STREAM_CHECK: Duration = Duration::from_secs(5);
+/// How soon a live stream that has no numbers yet reads them again.
+const NUMBERS_TICK: Duration = Duration::from_secs(5);
 
 /// A page: no script, style, connection or form target but the site's
 /// own, and no frame (industry's `POLICY`, copied whole).
-const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; \
+pub(crate) const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; \
      font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; \
      form-action 'self'; frame-ancestors 'none'";
 
@@ -248,14 +255,16 @@ pub(crate) async fn dispatch(
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let person = session.as_ref().map(|s| s.person.clone());
+    let personal = person.is_some();
+    let who = noted(&request);
     let answer = match handler {
         Handler::Landing => landing(state, &path, session.as_ref(), &host).await,
         Handler::Room => room(state, &path, session.as_ref()).await,
-        Handler::UsageJson => usage_json(state).await,
-        Handler::LandingLive => live_stream(state, None, last_event_id, session).await,
+        Handler::UsageJson => usage_json(state, session.as_ref()).await,
+        Handler::LandingLive => live_stream(state, None, last_event_id, session, &who).await,
         Handler::FactoryPage => factory_page(state, &path, session.as_ref(), binds).await,
-        Handler::FactoryUsage => factory_usage(state, binds).await,
-        Handler::FactoryLive => factory_live(state, last_event_id, binds, session).await,
+        Handler::FactoryUsage => factory_usage(state, session.as_ref(), binds).await,
+        Handler::FactoryLive => factory_live(state, last_event_id, binds, session, &who).await,
         Handler::ViewPage => {
             let [part, view] = binds.as_slice() else {
                 return not_found();
@@ -326,8 +335,8 @@ pub(crate) async fn dispatch(
     };
     match answer {
         // The provider no longer takes this person's credential: the
-        // login's sessions up to this sign-in end everywhere at once (the
-        // design's 2.6), and what the person meets is what the site answers
+        // person's sessions up to this sign-in, or its own alone, end everywhere
+        // at once (the design's 2.6), and what the person meets is what the site answers
         // for nobody now.
         Err(InsideError::SignedOut { .. }) => {
             crate::serve::ended(state, site, person.as_ref(), &request)
@@ -337,6 +346,7 @@ pub(crate) async fn dispatch(
             let over = person.and_then(|_| crate::serve::signed_out_since(state, site, &request));
             match (over, answer) {
                 (Some(nobodys), _) => nobodys,
+                (None, Ok(answer)) if personal => of_one(answer),
                 (None, Ok(answer)) => unless_held(if_none_match.as_ref(), answer),
                 // A read that has no other word to say is the one quiet line.
                 (None, Err(_)) => crate::serve::quiet_line(),
@@ -347,7 +357,8 @@ pub(crate) async fn dispatch(
 
 /// The landing page, drawn from the calls as industry draws it from its
 /// board (its `App::landing`): the status, the known factories, the token
-/// panel, millwright's activity, and the line's record.
+/// panel, millwright's activity, and the line's record. Each answer is made for
+/// the person, so it has the factories that they may read and names no other.
 async fn landing(
     state: &Arc<State>,
     path: &str,
@@ -355,17 +366,23 @@ async fn landing(
     host: &str,
 ) -> Result<Response, InsideError> {
     let login = login_of(session);
-    let call = Call::none();
+    let call = call_of(session);
     let now = (state.now)();
-    let (status, known, use_read, activity, line) = tokio::join!(
+    let (status, use_read, activity, line, plugins) = tokio::join!(
         state.inside.status(&call),
-        state.inside.known(&call),
         state.inside.usage(&call),
         state.inside.activity(&call),
         state.inside.line(&call),
+        plugin_views(state, session, None),
     );
+    let (status, by_status) = apart(status);
+    let (use_read, by_usage) = apart(use_read);
+    let (activity, by_activity) = apart(activity);
+    let (line, by_line) = apart(line);
+    let mut plugins = plugins?;
+    plugins.also([by_status, by_usage, by_activity, by_line]);
     let status = ok(status)?;
-    let known = ok(known)?.unwrap_or_default();
+    let known = plugins.readable.known.clone().unwrap_or_default();
     let links = ticket_links(state, &known);
     let activity = match activity {
         Ok(read) => ActivityKept {
@@ -378,19 +395,27 @@ async fn landing(
             failed: Some(crate::views::kind(&why)),
         },
     };
+    // Who may read no factory has no panel of what factories did.
+    let none = plugins.readable.known.is_some() && known.factories.is_empty();
+    let activity = if none {
+        String::new()
+    } else {
+        activity_panel::section(&activity, &known.factories, &links, now)
+    };
     let (_read, usage_body) = usage_draw(state, use_read, usage::section)?;
     let line = ok(line)?;
-    let plugins = plugin_views(state, session, None).await?;
-    let shell = bar(state, path, login_of(session), &plugins);
+    let shell = bar(state, path, person_of(session), &plugins);
     let policy = shell_policy(&shell);
+    let chats = state.factories.iter().filter(|f| plugins.may_name(f));
+    let chats: Vec<String> = chats.cloned().collect();
     let opts = pages::Landing {
         now,
         domain: domain_of(host),
         usage: usage_body,
-        activity: activity_panel::section(&activity, &known.factories, &links, now),
+        activity,
         login: login.map(str::to_owned),
         line,
-        annexes: plugins.read.pages(&plugins.readable),
+        annexes: crate::view_page::row_links(state, &plugins),
         shell: Some(shell),
     };
     Ok(page_under(
@@ -398,7 +423,7 @@ async fn landing(
         &policy,
         // The chat links are the factories with a chat, as industry's
         // board's tabs are, not every known one.
-        pages::landing(status.as_ref(), &known, &state.factories, &opts),
+        pages::landing(status.as_ref(), &known, &chats, &opts),
     ))
 }
 
@@ -411,7 +436,7 @@ async fn room(
     session: Option<&Session>,
 ) -> Result<Response, InsideError> {
     let plugins = plugin_views(state, session, None).await?;
-    let shell = bar(state, path, login_of(session), &plugins);
+    let shell = bar(state, path, person_of(session), &plugins);
     Ok(page_under(
         state,
         &shell_policy(&shell),
@@ -423,11 +448,14 @@ async fn room(
 /// answer was made and how long ago it was read, and the panel drawn from
 /// it, which the page swaps in. The age is the one industry's answer names,
 /// nil where it names none; and none of the answer's rows ride, as none may
-/// (#1132).
-async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
-    let (read, body) = usage_draw(state, state.inside.usage(&Call::none()).await, |panel| {
-        usage::body(panel)
-    })?;
+/// (#1132). Beside them it says by which rights the panel was made, so that a page
+/// drawn by others is drawn anew.
+async fn usage_json(
+    state: &Arc<State>,
+    session: Option<&Session>,
+) -> Result<Response, InsideError> {
+    let (read, seen) = apart(state.inside.usage(&call_of(session)).await);
+    let (read, body) = usage_draw(state, read, usage::body)?;
     let mut out = serde_json::Map::new();
     let last = read.as_ref().and_then(|read| read.last.as_ref());
     if let Some(last) = last {
@@ -435,7 +463,10 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
         out.insert("at".to_owned(), serde_json::json!(a.at));
         out.insert("live_at".to_owned(), serde_json::json!(a.live_at));
         out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
-        out.insert("unreadable".to_owned(), serde_json::json!(a.unreadable));
+        // That some lines did not read, and not how many: they may be any
+        // factory's.
+        let incomplete = a.unreadable > 0;
+        out.insert("incomplete".to_owned(), serde_json::json!(incomplete));
     }
     // The age of the read the file answers with, and nothing at all where
     // there is no read, as industry's file gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.
@@ -444,6 +475,7 @@ async fn usage_json(state: &Arc<State>) -> Result<Response, InsideError> {
         serde_json::json!(read.as_ref().filter(|r| r.last.is_some()).and_then(age)),
     );
     out.insert("panel".to_owned(), serde_json::json!(body));
+    out.insert("seen".to_owned(), serde_json::json!(seen));
     Ok(json_answer(&serde_json::Value::Object(out)))
 }
 
@@ -460,19 +492,16 @@ async fn factory_page(
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found());
     };
-    let known = known_or_quiet(state).await?;
-    if !known.factories.contains(&name) {
+    // The gate found out just now that this person may read this one, or that it
+    // is none.
+    let plugins = plugin_views(state, session, Some(&name)).await?;
+    let known = known_beside(state, session, &plugins).await?;
+    if !is_factory(known, plugins.readable.may_miss(), session, &name)? {
         return Ok(not_found());
     }
-    let section = factory_draw(
-        state,
-        &name,
-        state.inside.usage(&Call::none()).await,
-        usage::section,
-    )?;
-    // The gate found out just now that this person may read this one.
-    let plugins = plugin_views(state, session, Some(&name)).await?;
-    let shell = bar(state, path, login_of(session), &plugins);
+    let read = apart(state.inside.usage(&call_of(session)).await).0;
+    let section = factory_draw(state, &name, read, usage::section)?;
+    let shell = bar(state, path, person_of(session), &plugins);
     Ok(page_under(
         state,
         &shell_policy(&shell),
@@ -488,20 +517,19 @@ async fn factory_page(
 /// What a factory's page polls (industry's `factory_usage`): the panel's
 /// body, and no rows — the page already holds the section, and its script
 /// swaps the block inside it.
-async fn factory_usage(state: &Arc<State>, binds: Vec<String>) -> Result<Response, InsideError> {
+async fn factory_usage(
+    state: &Arc<State>,
+    session: Option<&Session>,
+    binds: Vec<String>,
+) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found_problem());
     };
-    let known = known_or_quiet(state).await?;
-    if !known.factories.contains(&name) {
+    if !asks_of_factory(state, session, &name).await? {
         return Ok(not_found_problem());
     }
-    let body = factory_draw(
-        state,
-        &name,
-        state.inside.usage(&Call::none()).await,
-        usage::body,
-    )?;
+    let read = apart(state.inside.usage(&call_of(session)).await).0;
+    let body = factory_draw(state, &name, read, usage::body)?;
     Ok(json_answer(&serde_json::json!({ "panel": body })))
 }
 
@@ -510,30 +538,35 @@ async fn factory_usage(state: &Arc<State>, binds: Vec<String>) -> Result<Respons
 /// line of the gate's `live --json` comes, and a comment when none has
 /// for a while, so a proxy does not close a quiet stream. A stream
 /// industry will not open is the one quiet line, said before any header
-/// of a stream goes out.
+/// of a stream goes out. It has a place among the streams until it ends.
 async fn live_stream(
     state: &Arc<State>,
     factory: Option<String>,
     last_event_id: Option<String>,
     session: Option<Session>,
+    who: &Who,
 ) -> Result<Response, InsideError> {
-    let call = Call::none();
+    let place = match state.door.stream(login_of(session.as_ref()), who) {
+        Ok(place) => place,
+        Err(full) => return Ok(no_stream(full, session.is_some())),
+    };
+    let call = call_of(session.as_ref());
     let live = state
         .inside
         .live(factory.as_deref(), last_event_id.as_deref(), &call)
         .await?;
     // The blocks of a second say no age, so the stream keeps the numbers
     // alone, with the line they came with.
-    let numbers = ok(state.inside.usage(&call).await)?.and_then(|read| read.last);
+    let (numbers, seen) = apart(state.inside.usage(&call).await);
+    let numbers = ok(numbers)?.and_then(|read| read.last);
+    let numbers = numbers.zip(seen);
     let (tx, rx) = mpsc::channel(4);
-    tokio::spawn(live_task(
-        Arc::clone(state),
-        factory,
-        live,
-        tx,
-        numbers,
-        session,
-    ));
+    let task = live_task(Arc::clone(state), factory, live, tx, numbers, session);
+    tokio::spawn(async move {
+        // Free again when the stream ends, whoever ends it.
+        let _place = place;
+        task.await;
+    });
     let mut answer = Response::new(Body::new(Sse(rx)));
     let h = answer.headers_mut();
     h.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
@@ -549,40 +582,43 @@ async fn factory_live(
     last_event_id: Option<String>,
     binds: Vec<String>,
     session: Option<Session>,
+    who: &Who,
 ) -> Result<Response, InsideError> {
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found());
     };
-    let known = known_or_quiet(state).await?;
-    if !known.factories.contains(&name) {
+    if !asks_of_factory(state, session.as_ref(), &name).await? {
         return Ok(not_found());
     }
-    live_stream(state, Some(name), last_event_id, session).await
+    live_stream(state, Some(name), last_event_id, session, who).await
 }
+
+/// The last word of a stream of seconds whose next line is too long.
+const SECONDS_CUT: &str = "The newest numbers are too large to send.";
 
 /// The stream's task, industry's own shape: the first block at once, then
 /// one per line of the gate, a comment per quiet tick, and an end when
 /// the window goes, the stream does, the session, or the right to read what is
 /// the factory's. A slow page skips a second rather than holding the rest. The
 /// numbers are the read the stream holds: the usage read at the open and again
-/// [`STREAM_TICK`] after each, and the last line of the gate that read.
+/// [`STREAM_TICK`] after each, or [`NUMBERS_TICK`] while there is none, and the
+/// last line of the gate that read.
 ///
 /// Whether the window or the session has gone is watched beside all of it, so
 /// that a slow answer of industry's holds no stream open. An ended session ends
 /// it at the next look, five seconds later at the most. The right to read is
-/// asked for at the same looks, and an answer that does not come within the
-/// limit of its call is none: industry is asked twice at the most, ten seconds
-/// each. So the stream ends 25 seconds at the most after industry stops saying
-/// yes, or 30 when a slow yes was under way. When that happens while the stream
-/// begins it is up to 65: ten for the gate's yes, 30 for the three reads behind
-/// it, five to the first look, and 20 for what that asks. Industry itself may
-/// say yes from what it kept, for up to five minutes.
+/// asked for as often, and an answer that does not come within the ten seconds
+/// of its call is none. So the stream ends 15 seconds at the most after industry
+/// stops saying yes, or 20 when a slow yes was under way. A stream that begins has
+/// the gate's yes first, then three reads, each with its wait for a place, and
+/// then its first look. Industry itself may say yes from what it kept, for up to
+/// five minutes.
 async fn live_task(
     state: Arc<State>,
     factory: Option<String>,
     live: Live,
     tx: mpsc::Sender<Bytes>,
-    numbers: Option<UsageRead>,
+    numbers: Option<(UsageRead, Seen)>,
     session: Option<Session>,
 ) {
     // The stream ends with the session it was opened in, and has nothing to
@@ -597,39 +633,56 @@ async fn live_task(
         })
     };
     // A right that was taken away, or that nobody can say any more, ends it
-    // too.
-    let shut = || async {
-        match &factory {
-            Some(factory) if state.seats.is_some() => {
-                may_read(&state, session.as_ref(), factory).await != May::Read
-            }
+    // too. The landing's follows no repository. It asks about the first factory
+    // there is, and ends only when the sign-in is over.
+    let first = state.factories.first();
+    let asks = factory.as_ref().or(first);
+    let (of, on, me) = (factory.as_deref(), session.as_ref(), &state);
+    let shut = |at| async move {
+        match (of, on, asks) {
+            _ if me.seats.is_none() => false,
+            (Some(factory), session, _) => may_read_on(me, session, factory, at).await != May::Read,
+            (None, Some(session), Some(first)) => signed_out(me, session, first, at).await,
             _ => false,
         }
     };
-    let blocks = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &over);
-    watched(&tx, &over, shut, blocks).await;
+    let who = Asker::of(
+        session.as_ref().map(|s| &s.person),
+        asks.map(String::as_str),
+    );
+    let call = call_of(session.as_ref());
+    let blocks = live_blocks(&state, factory.as_deref(), live, &tx, numbers, &call, &over);
+    watched(state.looks.ticks(&who), &tx, &over, shut, blocks).await;
+}
+
+/// Whether the provider no longer takes the sign-in of `session`, by what
+/// industry says of it about `factory`. Their sessions end then.
+async fn signed_out(state: &Arc<State>, session: &Session, factory: &str, at: Instant) -> bool {
+    let reads = looks::reads(state, Some(&session.person), factory, at).await;
+    let out = reads == Reads::SignedOut;
+    if let (true, Some(seats)) = (out, &state.seats) {
+        seats.end_login(&session.person);
+    }
+    out
 }
 
 /// Runs `sends`, what a live stream sends into `tx`, until it is done, the
-/// browser has gone, or a look every [`STREAM_CHECK`] finds that the session is
-/// `over` or the right to read is `shut`.
+/// browser has gone, or a look finds that the session is `over` or the right to
+/// read is `shut`. The looks at the right are at `ticks`, and `shut` hears which
+/// one it is asked for.
 ///
 /// The two looks are beside each other: the one at the session waits for no
-/// answer. The gate has just asked for the right to read, so the first look is
-/// for the session alone.
+/// answer.
 pub(crate) async fn watched<F: Future<Output = bool>>(
+    mut ticks: Interval,
     tx: &mpsc::Sender<Bytes>,
     over: impl Fn() -> bool,
-    shut: impl Fn() -> F,
+    shut: impl Fn(Instant) -> F,
     sends: impl Future<Output = ()>,
 ) {
-    let looks = || {
-        let mut check = tokio::time::interval(STREAM_CHECK);
-        check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        check
-    };
     let ended = async {
-        let mut check = looks();
+        let mut check = tokio::time::interval(looks::EVERY);
+        check.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             check.tick().await;
             if over() {
@@ -638,11 +691,9 @@ pub(crate) async fn watched<F: Future<Output = bool>>(
         }
     };
     let lost = async {
-        let mut check = looks();
-        check.tick().await;
         loop {
-            check.tick().await;
-            if shut().await {
+            let at = ticks.tick().await;
+            if shut(at).await {
                 return;
             }
         }
@@ -657,25 +708,29 @@ pub(crate) async fn watched<F: Future<Output = bool>>(
     }
 }
 
-/// What [`live_task`] sends.
+/// What [`live_task`] sends. The stream of all factories says by which rights its
+/// numbers are, first of all and whenever that changes. What was made by other
+/// rights is dropped then: a second goes out again once the numbers are read anew.
 async fn live_blocks(
     state: &State,
     factory: Option<&str>,
     mut live: Live,
     tx: &mpsc::Sender<Bytes>,
-    numbers: Option<UsageRead>,
+    numbers: Option<(UsageRead, Seen)>,
+    call: &Call,
     over: &impl Fn() -> bool,
 ) {
-    let (mut numbers, mut held) = match numbers {
-        Some(read) => (Some(read.usage), read.live),
-        None => (None, None),
+    let (mut numbers, mut held, mut by) = match numbers {
+        Some((read, seen)) => (Some(read.usage), read.live, Some(seen)),
+        None => (None, None, None),
     };
     // Read beside the lines, so that a slow answer holds no second back.
-    let read_again = || async {
-        tokio::time::sleep(STREAM_TICK).await;
-        state.inside.usage(&Call::none()).await
+    let read_in = |after: Duration| async move {
+        tokio::time::sleep(after).await;
+        apart(state.inside.usage(call).await)
     };
-    let mut fresh = std::pin::pin!(read_again());
+    let read_again = |has: bool| read_in(if has { STREAM_TICK } else { NUMBERS_TICK });
+    let mut fresh = std::pin::pin!(read_again(numbers.is_some()));
     let send = |tx: &mpsc::Sender<Bytes>, block: Option<(String, String)>| {
         let tx = tx.clone();
         async move {
@@ -700,12 +755,13 @@ async fn live_blocks(
             // A read that fails keeps the last one, as the board always has
             // its last: one lost answer does not empty the numbers of every
             // following block.
-            read = &mut fresh => {
+            (read, seen) = &mut fresh => {
                 if let Ok(Reading { last: Some(last), .. }) = read {
                     numbers = Some(last.usage);
                     held = held.or(last.live);
+                    by = seen;
                 }
-                fresh.set(read_again());
+                fresh.set(read_again(numbers.is_some()));
                 continue;
             }
             next = tokio::time::timeout_at(quiet_until, live.next()) => next,
@@ -714,8 +770,29 @@ async fn live_blocks(
             // A tick with no line: the keep comment.
             Err(_) => None,
             // The stream died, or industry ended it: the page keeps
-            // what it was shown, and the body ends with it.
-            Ok(Err(_)) | Ok(Ok(None)) => return,
+            // what it was shown, and the body ends with it. When it would be
+            // the same the next time, the page hears so and does not ask again.
+            Ok(Err(why)) => {
+                if let Some(last) = stream::last_word(&why, SECONDS_CUT) {
+                    let _ = tx.send(last).await;
+                }
+                return;
+            }
+            Ok(Ok(None)) => return,
+            Ok(Ok(Some(said))) if factory.is_none() && said.event == SEEN_EVENT => {
+                // One that does not read says no rights, and nothing is by them.
+                let now = serde_json::from_str::<SeenData>(&said.data).ok();
+                if now.is_none() || now.as_ref().map(|now| &now.seen) != by.as_ref() {
+                    (numbers, held, by) = (None, None, None);
+                    fresh.set(read_in(Duration::ZERO));
+                }
+                let Some(now) = now else { continue };
+                let words = serde_json::json!(now);
+                if over() || tx.send(event(SEEN_EVENT, None, &words)).await.is_err() {
+                    return;
+                }
+                continue;
+            }
             Ok(Ok(Some(line))) => {
                 if let Ok(read) = line.line() {
                     held = Some(read);
@@ -861,8 +938,9 @@ fn ticket_links(state: &State, known: &Known) -> TicketLinks {
 /// draws without frames, never stopped by a read that did not come
 /// (the design's 2.6, rule 4). The keeper says each fault once.
 ///
-/// With them come the factories the bar may name to this person, found out
-/// at the same time; `already` is the one the gate has let them read.
+/// With them come the factories that the person may read (endpoint 5), read at
+/// the same time, for the bar names no other; `already` is the one the gate has
+/// let them read.
 pub(crate) async fn plugin_views(
     state: &Arc<State>,
     session: Option<&Session>,
@@ -871,30 +949,62 @@ pub(crate) async fn plugin_views(
     let Some(session) = session else {
         return Ok(Plugins {
             read: Read::new(Default::default()),
+            unread: false,
             views: Vec::new(),
-            readable: BTreeSet::new(),
+            readable: Readable::default(),
+            already: None,
+            rights: Rights::default(),
         });
     };
-    let (read, readable) =
-        tokio::join!(crate::views::read(state), readable(state, session, already));
+    let call = call_of(Some(session));
+    let (read, known) = tokio::join!(crate::views::asked(state, &call), state.inside.known(&call));
+    let (known, seen) = apart(known);
+    let known = ok(known)?;
+    let read = read?;
+    let unread = read.is_none();
+    let read = read.unwrap_or_else(|| Read::new(Default::default()));
     let copies = crate::views::Copies::new(&state.copies, &read);
     let views = state.views.plugin_views(&read, &copies);
-    Ok(Plugins {
+    let mut plugins = Plugins {
         read,
+        unread,
         views,
-        readable: readable?,
-    })
+        readable: Readable { known, seen },
+        already: already.map(str::to_owned),
+        rights: Rights::default(),
+    };
+    plugins.also([]);
+    Ok(plugins)
 }
 
 /// The plugin views a page's bar is drawn from, and the read of the annexes
 /// they came of, so one page asks one answer of both.
 pub(crate) struct Plugins {
     pub(crate) read: Read,
+    /// Whether that read had no answer, so that it says nothing of any view.
+    pub(crate) unread: bool,
     pub(crate) views: Vec<PluginView>,
-    /// The factories with a chat that the person may read, and no other: the
-    /// bar names these alone, and the landing page links an annex's page for
-    /// these alone.
-    pub(crate) readable: BTreeSet<String>,
+    /// The factories that the person may read.
+    pub(crate) readable: Readable,
+    /// The one of the page, when they may read it: it is named also where the
+    /// others are not known.
+    already: Option<String>,
+    /// By which rights the page is drawn.
+    rights: Rights,
+}
+
+impl Plugins {
+    /// Whether the page may name factory `f` to its person.
+    pub(crate) fn may_name(&self, f: &str) -> bool {
+        self.already.as_deref() == Some(f) || self.readable.has(f)
+    }
+
+    /// The page is drawn from `others` too.
+    fn also<const N: usize>(&mut self, others: [Option<Seen>; N]) {
+        let both = [self.readable.seen.clone(), self.read.seen.clone()];
+        let known = self.readable.known.is_some();
+        self.rights = Rights::of(known, both.into_iter().chain(others));
+    }
 }
 
 /// Whom a page is drawn for.
@@ -902,28 +1012,78 @@ pub(crate) fn login_of(session: Option<&Session>) -> Option<&str> {
     session.map(|s| s.person.login.as_str())
 }
 
+/// Who is signed in, if anybody.
+pub(crate) fn person_of(session: Option<&Session>) -> Option<&Person> {
+    session.map(|s| &s.person)
+}
+
 /// The shell's bar of the page at `path`, with the menu [`menu::entries`] makes. A
-/// view its manifest opens as a page is linked and not framed ([`page_links`]).
+/// view its manifest opens as a page is linked and not framed ([`page_links`]). It
+/// names `person`, who is signed in, and the number of their account.
 pub(crate) fn bar(
     state: &State,
     path: &str,
-    login: Option<&str>,
+    person: Option<&Person>,
     plugins: &Plugins,
 ) -> pages::Shell {
+    let login = person.map(|p| p.login.as_str());
     let entries = menu::entries(state, path, login, plugins);
     let entries = menu::one_marked(page_links(state, entries, plugins, path));
-    pages::Shell::bar(login, entries)
+    let shell = pages::Shell::bar(login, entries);
+    let shell = shell.of_account(person.and_then(Person::account));
+    match login {
+        Some(_) => shell.seen(plugins.rights.value(), plugins.rights.waiting()),
+        None => shell,
+    }
 }
 
 /// A factory the page cannot tell known from unknown because industry
 /// did not answer is not a factory there is no page for: the quiet line,
 /// the one word that says who is missing, rather than the 404 of a name
 /// that is none.
-async fn known_or_quiet(state: &Arc<State>) -> Result<Known, InsideError> {
-    match state.inside.known(&Call::none()).await {
-        Ok(known) => Ok(known),
-        Err(out @ InsideError::SignedOut { .. }) => Err(out),
-        Err(_) => Err(InsideError::Quiet("5 known".to_owned())),
+async fn asks_of_factory(
+    state: &Arc<State>,
+    session: Option<&Session>,
+    name: &str,
+) -> Result<bool, InsideError> {
+    let (known, seen) = apart(state.inside.known(&call_of(session)).await);
+    let readable = Readable {
+        known: ok(known)?,
+        seen,
+    };
+    let may_miss = readable.may_miss();
+    is_factory(readable.known, may_miss, session, name)
+}
+
+/// The same of what was read already. The gate has let the page through, so a
+/// name that is not among those the person may read is no factory; but for a
+/// moment one of theirs may be missing.
+fn is_factory(
+    known: Option<Known>,
+    may_miss: bool,
+    session: Option<&Session>,
+    name: &str,
+) -> Result<bool, InsideError> {
+    let quiet = || Err(InsideError::Quiet("5 known".to_owned()));
+    match known {
+        Some(known) if known.factories.contains(name) => Ok(true),
+        Some(_) if session.is_some() && may_miss => quiet(),
+        Some(_) => Ok(false),
+        None => quiet(),
+    }
+}
+
+/// The factories beside a page's `plugins`: those of the person, read with the
+/// bar, or those that anybody may read where nobody is signed in and the bar
+/// names none.
+async fn known_beside(
+    state: &Arc<State>,
+    session: Option<&Session>,
+    plugins: &Plugins,
+) -> Result<Option<Known>, InsideError> {
+    match session {
+        Some(_) => Ok(plugins.readable.known.clone()),
+        None => ok(apart(state.inside.known(&Call::none()).await).0),
     }
 }
 
@@ -967,7 +1127,8 @@ pub(crate) fn framing_policy<'f>(
 
 /// A page with `policy`: the workshop's headers, the policy, and an
 /// entity tag of its bytes, so `no-cache` costs a 304 and no body while
-/// the page reads the same (industry's `page_under` and `tag_of`). Its first
+/// the page reads the same (industry's `page_under` and `tag_of`), for as long as
+/// it is nobody's ([`of_one`]). Its first
 /// element has the mark of this run of the program, with which the ids of its
 /// presses begin ([`press`]): here, so that no page is without it.
 pub(crate) fn page_under(state: &State, policy: &str, body: String) -> Response {
@@ -978,6 +1139,17 @@ pub(crate) fn page_under(state: &State, policy: &str, body: String) -> Response 
     let mut answer = answered(StatusCode::OK, "text/html; charset=utf-8", body);
     answer.headers_mut().insert(CONTENT_SECURITY_POLICY, policy);
     answer.headers_mut().insert(ETAG, tag);
+    answer
+}
+
+/// `answer` for a person who is signed in: no cache keeps it, the browser's own
+/// neither. A browser asks for nothing again when it goes back or restores a tab,
+/// also not for what says `no-cache`, and somebody else may be signed in by then.
+/// So there is no tag by which it could ask either.
+fn of_one(mut answer: Response) -> Response {
+    let headers = answer.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    headers.remove(ETAG);
     answer
 }
 
@@ -1038,14 +1210,30 @@ fn json_answer(v: &serde_json::Value) -> Response {
     answered(StatusCode::OK, "application/json", v.to_string())
 }
 
+/// Whether `answer` is a live stream, which goes on for as long as somebody has
+/// a page open.
+pub(crate) fn is_stream(answer: &Response) -> bool {
+    answer
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(is_event_stream)
+}
+
+/// Whether a content type is a live stream's.
+pub(crate) fn is_event_stream(kind: &HeaderValue) -> bool {
+    let essence = kind.as_bytes().split(|b| *b == b';').next();
+    essence.is_some_and(|e| e.trim_ascii().eq_ignore_ascii_case(b"text/event-stream"))
+}
+
+/// A word in plain text.
+pub(crate) fn plain(status: StatusCode, word: String) -> Response {
+    answered(status, "text/plain; charset=utf-8", word)
+}
+
 /// A page's plain 404, as industry's `not_found` answers it: the two
 /// words and nothing else, with the workshop's headers.
 pub(crate) fn not_found() -> Response {
-    answered(
-        StatusCode::NOT_FOUND,
-        "text/plain; charset=utf-8",
-        "Not found.\n".to_owned(),
-    )
+    plain(StatusCode::NOT_FOUND, "Not found.\n".to_owned())
 }
 
 /// What a call path, and each of the routes a program calls, answers for

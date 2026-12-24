@@ -197,7 +197,8 @@ async fn a_code_of_the_person_before_is_kept_back() {
 }
 
 /// The log of a code, of refusals and of no answer: a line for each but the
-/// first, with none of what was sent or answered in it. This test runs itself
+/// first, one for two refusals of a kind within a minute, with none of what was
+/// sent or answered in it. This test runs itself
 /// once more, to read what the program writes.
 #[tokio::test]
 async fn the_log_has_no_code_no_challenge_and_no_person() {
@@ -210,7 +211,7 @@ async fn the_log_has_no_code_no_challenge_and_no_person() {
         let out = again.output().expect("it does not run");
         let log = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{log}");
-        assert_eq!(log.matches("29 people frame").count(), 3, "{log}");
+        assert_eq!(log.matches("29 people frame").count(), 2, "{log}");
         let all = format!("{}{log}", String::from_utf8_lossy(&out.stdout));
         let person = handle('a');
         for hush in [people::FRAME_CODE, CHALLENGE, "person-1", &person, OBEYA] {

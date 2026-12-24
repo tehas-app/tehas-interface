@@ -34,12 +34,19 @@ let cases = 0;
 async function polled(answer) {
   cases += 1;
   const parts = { usage: element(), "usage-body": element(), "usage-offline": element() };
+  parts["usage-offline"].textContent = "This page cannot reach the server.";
   const asked = [];
   let poll;
+  // The live stream is asked for and not answered here (landing.test.html).
+  globalThis.setTimeout = () => 0;
   globalThis.window = {};
   globalThis.location = { pathname: "/factory/acme-web" };
   globalThis.document = {
     activeElement: null,
+    addEventListener() {},
+    querySelector: () => null,
+    // The kit's Solid makes one as it loads.
+    createElement: () => ({ content: {} }),
     getElementById(id) {
       asked.push(id);
       return parts[id] ?? null;
@@ -47,6 +54,7 @@ async function polled(answer) {
   };
   globalThis.fetch = async (at) => {
     asked.push(at);
+    if (at.endsWith("/live")) return new Promise(() => {});
     return { ok: true, json: async () => answer };
   };
   globalThis.setInterval = (redraw) => {
@@ -64,8 +72,9 @@ for (const [name, answer] of [
   test("a poll swaps the token panel in, " + name, async () => {
     const { parts, asked } = await polled(answer);
     assert.deepEqual(parts["usage-body"].drawn, ["the next panel"]);
-    assert.equal(parts["usage-offline"].hidden, true);
+    assert.equal(parts["usage-offline"].textContent, "");
     assert.ok(asked.includes("/factory/acme-web/usage.json"));
+    assert.ok(asked.includes("/factory/acme-web/live"));
     assert.ok(!asked.includes("achievements"));
   });
 }
@@ -74,4 +83,5 @@ test("an answer with no panel leaves the last one up and says so", async () => {
   const { parts } = await polled({ achievements: "<p>cards</p>" });
   assert.deepEqual(parts["usage-body"].drawn, []);
   assert.equal(parts["usage-offline"].hidden, false);
+  assert.equal(parts["usage-offline"].textContent, "This page cannot reach the server.");
 });

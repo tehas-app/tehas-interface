@@ -139,24 +139,6 @@ async fn an_answer_under_way_at_a_sign_out_is_not_handed_over() {
     }
 }
 
-/// The page the browser holds is no longer the person's to be told of.
-#[tokio::test]
-async fn a_page_the_browser_holds_is_not_confirmed_after_a_sign_out() {
-    let (run, cookie) = start().await;
-    let page = (LANDING, "/factory/acme/milestones");
-    let held = run.get(page.0, page.1, Some(&cookie)).await;
-    let tag = held.header("etag").expect("a tag").to_owned();
-    let with = [("cookie", cookie.as_str()), ("if-none-match", &tag)];
-    run.fake().record("GET", "/v1/known", known().after(LATE));
-    let got = ask(run.port, page.0, "GET", page.1, &with).await;
-    assert_eq!(got.status, 304);
-    let out = run.sign_out(LANDING, &cookie);
-    let (got, ()) = while_asked(&run, page, &with, "/v1/known", out).await;
-    assert_eq!(got.status, 200);
-    hold_nobodys(&got, page.1);
-    run.stop().await;
-}
-
 /// A sign-out during the question whether the person may read: whatever the
 /// answer, they get what nobody gets, and nothing is read for them. On the chat
 /// and a host site too, signed out there or on the landing site.
@@ -323,9 +305,9 @@ async fn a_press_is_not_looked_at_again() {
         ("content-type", "application/json"),
     ];
     run.fake().record_presses("acme", 7);
-    // The gate looks, the person is read, and the press looks once it is here
-    // whole: a fourth look would find them gone.
-    run.jump.store(4, Ordering::SeqCst);
+    // The connection's rule looks, the gate looks, the person is read, and the
+    // press looks once it is here whole: a fifth look would find them gone.
+    run.jump.store(5, Ordering::SeqCst);
     let at = (LANDING, "POST", "/factory/acme/milestones");
     let got = ask_with(run.port, at, &with, "{}").await;
     assert_eq!(got.status, 200, "{}", got.body);

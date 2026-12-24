@@ -16,16 +16,52 @@ import {
 } from "../../../vendor/tehas/host/fun/kit/vendor/solid.js";
 import { view } from "../../../vendor/tehas/host/fun/kit/parts.js";
 import { Swap } from "./swap.js";
-import { useChat, useEnv } from "./industry-chat.state.js";
-import { WARNING, answerText, presenceView, reasonOf } from "./industry-chat-talk.model.js";
+import { boxIs, useChat, useEnv } from "./industry-chat.state.js";
+import {
+  ACTS,
+  BOX_MAX,
+  SIGN_IN_AGAIN,
+  WARNING,
+  answerText,
+  draftsOf,
+  draftsText,
+  isPosted,
+  lostView,
+  presenceView,
+  saidOf,
+  saidOfChoice,
+  saidOfRow,
+  shutWhy,
+  tabsText,
+  triesAfter,
+  triesOf,
+  tryOf,
+} from "./industry-chat-talk.model.js";
 import { waitUrl } from "./industry-chat-queue.model.js";
-import { post } from "./industry-chat.wire.js";
+import { pageAccount, pageLogin } from "./page-press.wire.js";
+import { json, newKey, post } from "./industry-chat.wire.js";
+
+// Where a browser tab keeps what is written and not sent.
+const DRAFT_KEY = "tehas.chat.draft";
 
 export const mount = view((_props, ctx) => {
   const { state, actions } = useChat();
   const { env } = useEnv();
   const who = createMemo(() => presenceView(state.presence, state.current));
   const reader = () => who().reader;
+  const off = createMemo(() => lostView(state));
+  // A visitor's box is closed: the way to the sign-in is said over it. So is the
+  // box while no chat is open, since its words would be for none.
+  const shut = () => reader() || state.signIn !== null || state.current === null;
+  // Why nothing can be pressed, or "". While the chat cannot be read the box
+  // stays open: what is written there waits.
+  const why = () => shutWhy(state);
+  // The box's words that were pressed and are not known to be posted (`Try`), one
+  // for each chat they were pressed in. It is not drawn. What this browser tab kept
+  // for the page's person is there again (`keep`).
+  const account = pageAccount();
+  const drafts = draftsOf(json(stored()), account);
+  let tries = drafts.tries;
   const factory = () => state.factories.find((f) => f.name === state.current);
   // A press on its way: its button greys out and turns (theme-industry.css),
   // and a second press does nothing until the answer is back.
@@ -80,6 +116,15 @@ export const mount = view((_props, ctx) => {
       }
     },
   );
+  // What became of a press is said at the end, wherever the reader is.
+  createEffect(
+    () => state.told,
+    (n) => {
+      if (!n) return;
+      following = true;
+      env.frame(toEnd);
+    },
+  );
   // A link to a line: bring it into view.
   createEffect(
     () => state.marked.n,
@@ -108,48 +153,66 @@ export const mount = view((_props, ctx) => {
 
   // --- talking to the server ----------------------------------------------
 
-  const send = (path, body) => post(state.current, path, body);
-
-  // Sends `text` as the person's message; true when it went. The dots show
-  // as soon as the message is taken, not only when the stream sends it
-  // back, so the wait between reads as work.
-  async function* saying(text) {
+  // Sends `text` as the person's message in tab `at`; true when it went. The
+  // dots show as soon as the message is taken, not only when the stream sends it
+  // back, so the wait between reads as work. The box's words whose fate is not
+  // known go with the same key when they are pressed again, so that they are
+  // posted once. A choice and a drop have a new key each time: they say the same
+  // words whenever they are pressed, so a press later is a message of its own.
+  /** @param {string} at @param {string} text @param {(done: import("./industry-chat.wire.js").Post) => string} said */
+  async function* saying(at, text, said, box = false) {
     setSending(true);
-    const { status, answer } = yield send("say", { text });
-    if (status === 200) actions.thinking(true);
-    else if (status === 423) actions.locked(answer.holder);
-    else actions.note(reasonOf(answer, "The message was not sent."));
-    return status === 200;
+    const mine = tryOf(box ? tries : [], at, text, newKey(), state.lastSeq);
+    const before = tries.includes(mine);
+    if (box) {
+      tries = triesAfter(tries, mine, true);
+      // With its key before it goes, so that a page that is left meanwhile has it.
+      keep();
+    }
+    const done = yield post(at, "say", { text, key: mine.key });
+    if (done.status === 200 && done.answer.ok === true) {
+      tries = triesAfter(tries, mine, false);
+      if (state.current === at) actions.thinking(true);
+      return true;
+    }
+    // Refused now says nothing of an earlier press of it.
+    if (done.refused && !before) tries = triesAfter(tries, mine, false);
+    if (done.status === 423) actions.locked(at, done.answer.holder);
+    actions.tell(at, said(done));
+    return false;
   }
   const say = action(saying);
 
   const take = action(async function* () {
     setTaking(true);
-    const { status, answer } = yield send("control");
-    if (status === 200) actions.took();
-    else actions.note(reasonOf(answer, "Control could not be taken."));
+    const at = state.current;
+    const done = yield post(at, "control");
+    if (done.status === 200 && done.answer.holder) actions.took(at);
+    else actions.tell(at, saidOf(ACTS.control, done));
   });
 
   // Pressing a row is an act on the factory, so it follows the presence
   // rule: refused while someone else has control, and the row stays. The
   // server stops holding the row and its stream takes it from every window,
-  // this one included; nothing is removed here. Then the choice goes as the
-  // person's message, which is what settles the ask. A send that fails has
+  // this one included; nothing is removed here. It names the question that the
+  // page showed, so a choice is never the answer to another one. Then the choice
+  // goes as the person's message, which is what settles the ask. Both go to the
+  // tab it was pressed in. A send that fails has
   // the page ask the server what it holds again (chat.js reads it), so the
   // row a press took comes back rather than vanishing on a message that was
   // never sent.
-  const choose = action(async function* (/** @type {{ issue: number }} */ row, /** @type {string} */ choice) {
-    setPressing({ issue: row.issue, choice });
-    const { status, answer } = yield send("waits", { issue: row.issue });
-    if (status === 423) {
-      actions.locked(answer.holder);
+  const choose = action(async function* (/** @type {{ issue: number, question: string }} */ row, /** @type {string} */ choice) {
+    const at = state.current;
+    const { issue, question } = row;
+    setPressing({ issue, choice });
+    const done = yield post(at, "waits", { issue, question });
+    if (done.status !== 200 || done.answer.ok !== true) {
+      if (done.status === 423) actions.locked(at, done.answer.holder);
+      actions.tell(at, saidOfRow(done));
+      if (done.status !== 423) ctx.emit("stale");
       return;
     }
-    if (status !== 200) {
-      actions.note(reasonOf(answer, "The choice was not sent."));
-      return;
-    }
-    if (!(yield* saying(answerText(row.issue, choice)))) ctx.emit("stale");
+    if (!(yield* saying(at, answerText(issue, choice), saidOfChoice))) ctx.emit("stale");
   });
 
   // An action's busy sign shows before the next event is handled, so a
@@ -160,6 +223,79 @@ export const mount = view((_props, ctx) => {
   };
 
   // --- the box --------------------------------------------------------------
+
+  // What is written in the box is for the factory `of`, the one whose chat is open.
+  // When another is opened the words stay behind with their own, and are in the box
+  // again once that is open. The words of a factory that is not there wait too.
+  let of = /** @type {string | null} */ (null);
+  const left = drafts.words;
+  // What the page itself put into the box last, which is no touch of the person's.
+  let placed = "";
+  const put = (text) => {
+    box.value = text;
+    placed = text;
+    fitBox();
+  };
+  createEffect(
+    () => state.current,
+    (name) => {
+      if (name === of) return;
+      // The box takes no words before a chat is open: what stands in it then was not
+      // put there by this page, and goes.
+      if (of !== null) left.set(of, box.value);
+      of = name;
+      put(left.get(name) ?? "");
+      left.delete(name);
+      keep();
+    },
+  );
+
+  // Keeps the words that are not sent in this browser tab's own storage, for the
+  // page's person alone: a page for nobody leaves what is there, and another
+  // person's page takes it away. Without storage they are in the page only.
+  let gone = false;
+  let keeps = false;
+  const keep = () => {
+    if (gone || !account) return;
+    const words = new Map(left);
+    if (of !== null) words.set(of, box.value);
+    keeps = store(draftsText(account, words, tries));
+    // Where it does not go in, nothing older stays in its place.
+    if (!keeps) store("");
+    actions.keeps(keeps);
+  };
+  function stored() {
+    try {
+      return env.session.getItem(DRAFT_KEY);
+    } catch (_) {
+      return null;
+    }
+  }
+  function store(text) {
+    try {
+      env.session.setItem(DRAFT_KEY, text);
+    } catch (_) {
+      return false;
+    }
+    return (stored() ?? "") === text;
+  }
+  createEffect(
+    () => account,
+    () => keep(),
+  );
+
+  // A page that the browser holds for back and forward has no words in it: when it is
+  // shown again (page-held.js) it may be another person's.
+  const onHide = (e) => {
+    keep();
+    if (!e.persisted) return;
+    gone = true;
+    left.clear();
+    tries = [];
+    box.value = "";
+  };
+  window.addEventListener("pagehide", onHide);
+  onCleanup(() => window.removeEventListener("pagehide", onHide));
 
   // The box grows with its text, up to the height the stylesheet allows.
   const fitBox = () => {
@@ -172,24 +308,62 @@ export const mount = view((_props, ctx) => {
     e.preventDefault();
     if (e.ctrlKey) {
       box.setRangeText("\n", box.selectionStart, box.selectionEnd, "end");
-      fitBox();
-    } else if (!reader() && !sending()) {
+      onInput();
+    } else if (!why() && !sending()) {
       compose.requestSubmit();
     }
   };
   const onSubmit = async (e) => {
     e.preventDefault();
     const text = box.value.trim();
-    if (!text || reader() || sending()) return;
-    if (await now(say(text))) {
-      box.value = "";
-      fitBox();
-    }
+    const at = of;
+    if (!text || at === null || why() || sending()) return;
+    tries = triesOf(tries, at, text);
+    if (await now(say(at, text, (it) => saidOf(ACTS.say, it), true))) sent(at, text);
+    keep();
   };
+
+  // `text` is in the chat of `at`, so it goes out of its box, also when another is
+  // open by now. What was written meanwhile stays.
+  const sent = (at, text) => {
+    if (at !== of) {
+      if (left.get(at)?.trim() === text) left.delete(at);
+      return;
+    }
+    if (box.value.trim() !== text) return;
+    put("");
+    onInput();
+  };
+
+  const onInput = () => {
+    onTouch();
+    tries = triesOf(tries, of, box.value);
+    fitBox();
+    keep();
+  };
+  // Once the person was in the box, by its focus or its words, the page opens no
+  // tab by itself any more, whatever they do then. A press beside it, as on a
+  // choice, and a log scrolled up count too. While no chat is open nothing counts.
+  let touched = false;
+  const onTouch = () => (touched = of !== null);
+  boxIs({
+    begun: () => !keeps && [box.value, ...left.values()].some((words) => words.trim() !== ""),
+    touched: () => touched || (of !== null && !following) || box.value !== placed,
+  });
+
+  // Once the chat shows the words of a press, their key ends in this page: sent after
+  // that they are a new message. They stay in the box, since a line does not say which press
+  // it came of.
+  createEffect(
+    () => state.said.at(-1)?.seq,
+    () => {
+      tries = tries.map((t) => (isPosted(t, state.current, state.said, pageLogin()) ? { ...t, seen: true } : t));
+    },
+  );
 
   // An epic or issue dropped on the chat asks millwright what it is about.
   const onDragOver = (e) => {
-    if (!state.dragged || reader()) return;
+    if (!state.dragged || why()) return;
     e.preventDefault();
     setOver(true);
   };
@@ -199,9 +373,9 @@ export const mount = view((_props, ctx) => {
   const onDrop = (e) => {
     setOver(false);
     const d = state.dragged;
-    if (!d || reader() || sending()) return;
+    if (!d || why() || sending()) return;
     e.preventDefault();
-    now(say("Summarize #" + d.n + " in at most 3 short paragraphs"));
+    now(say(state.current, "Summarize #" + d.n + " in at most 3 short paragraphs", (it) => saidOf(ACTS.say, it)));
   };
 
   const onTake = () => {
@@ -210,7 +384,7 @@ export const mount = view((_props, ctx) => {
   };
 
   const press = (row, choice) => {
-    if (reader() || pressing()) return;
+    if (why() || pressing()) return;
     now(choose(row, choice));
   };
 
@@ -249,7 +423,7 @@ export const mount = view((_props, ctx) => {
     if (r.html === null) return html`<div class=${cls} id=${r.id ?? undefined}>${r.text}</div>`;
     return html`<div class=${cls} id=${r.id}>${r.who === null ? null : html`<div class="who">${r.who}</div>`}<div class="body md">${[
         ...Swap.nodes(r.html).childNodes,
-      ]}</div>${r.links.length
+      ]}</div>${r.left === null ? null : html`<p class="left">${r.left}</p>`}${r.links.length
         ? html`<div class="btns">${r.links.map(
             (l) => html`<a class="btn" href=${l.href} target="_blank" rel="noopener">${l.text}</a>`,
           )}</div>`
@@ -271,7 +445,8 @@ export const mount = view((_props, ctx) => {
           html`<button
             class="btn"
             type="button"
-            disabled=${() => Boolean(pressing())}
+            disabled=${() => Boolean(pressing() || why())}
+            title=${() => why() || undefined}
             aria-busy=${() => {
               const p = pressing();
               return p && p.issue === row().issue && p.choice === o ? "true" : undefined;
@@ -287,12 +462,15 @@ export const mount = view((_props, ctx) => {
     onDragOver=${onDragOver}
     onDragLeave=${onDragLeave}
     onDrop=${onDrop}
+    onFocusIn=${onTouch}
+    onPointerDown=${onTouch}
   >
     <div class="panel-head">
       <h2>Millwright</h2>
       <div class="who-here">
         <span class="presence">${() => who().text}</span>
-        <button class="take" type="button" hidden=${() => !reader()} disabled=${() => taking()}
+        <button class="take" type="button" hidden=${() => !reader()} disabled=${() => taking() || state.down}
+          title=${() => (state.down ? why() : undefined)}
           aria-busy=${() => (taking() ? "true" : undefined)} onClick=${onTake}>Take control</button>
       </div>
     </div>
@@ -300,12 +478,14 @@ export const mount = view((_props, ctx) => {
         each=${() => state.log.pages}
         keyed=${(p) => p.key}
       >${(page) => html`<${For} each=${() => page().rows} keyed=${(r) => r.key}>${Line}<//>`}<//></div>
+    <p class="note local of-tabs" role="status">${() => tabsText(state.tabs)}</p>
+    <p class="note local lost" role="status"><${Show} when=${() => off().again} fallback=${() => off().lost}><a href=${() => off().again}>${SIGN_IN_AGAIN}</a>${() => (off().lost ?? "").slice(SIGN_IN_AGAIN.length)}<//><${Show} when=${() => state.signIn}>${() => html`${" "}<a href=${() => state.signIn}>Sign in</a>`}<//></p>
     <div class="thinking" role="status" hidden=${() => !state.thinking}>
       <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
       <span>Millwright is thinking</span>
     </div>
     <section class="waits-panel" aria-label="What waits on you" hidden=${() => state.waits.length === 0}>
-      <p class="label">What waits on you: press a choice, and millwright acts on the next pass</p>
+      <p class="label">What waits on you: ${() => why() || "press a choice, and millwright acts on the next pass"}</p>
       <div class="waits" aria-live="polite"><${For} each=${() => state.waits} keyed=${(r) => r.issue}>${Wait}<//></div>
     </section>
     <form class="compose" ref=${(el) => (compose = el)} onSubmit=${onSubmit}>
@@ -313,14 +493,14 @@ export const mount = view((_props, ctx) => {
         rows="1"
         aria-label="Message"
         autocomplete="off"
-        maxlength="4000"
+        maxlength=${BOX_MAX}
         ref=${(el) => (box = el)}
-        disabled=${reader}
+        disabled=${shut}
         placeholder=${() => who().placeholder}
-        onInput=${fitBox}
+        onInput=${onInput}
         onKeyDown=${onKey}
       ></textarea>
-      <button type="submit" disabled=${() => reader() || sending()} aria-busy=${() => (sending() ? "true" : undefined)}>Send</button>
+      <button type="submit" disabled=${() => why() !== "" || sending()} title=${() => why() || undefined} aria-busy=${() => (sending() ? "true" : undefined)}>Send</button>
     </form>
   </section>`;
 });

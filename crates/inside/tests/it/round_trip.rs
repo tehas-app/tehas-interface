@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame};
+use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame, SEEN};
 use tehas_interface_inside::Error;
 use tehas_interface_model::Endpoint;
 use tehas_interface_model::Known;
@@ -217,7 +217,7 @@ async fn the_status_document_round_trips_as_the_public_one() {
     let got = caller(&fake)
         .status(&tehas_interface_inside::Call::none())
         .await;
-    assert_eq!(got.expect("the status reads"), wanted);
+    assert_eq!(got.expect("the status reads").0, wanted);
 }
 
 #[tokio::test]
@@ -228,7 +228,8 @@ async fn the_usage_answer_round_trips_through_its_reader() {
     let got = caller(&fake)
         .usage(&tehas_interface_inside::Call::none())
         .await;
-    let got = got.expect("the usage reads");
+    let (got, seen) = got.expect("the usage reads");
+    assert_eq!(seen.expect("the rights").to_string(), SEEN);
     assert_eq!((got.age, got.failed), (None, None), "no header, no word");
     let last = got.last.expect("a good read");
     assert_eq!(last.usage.at, wanted.at);
@@ -245,7 +246,7 @@ async fn the_usage_answer_round_trips_through_its_reader() {
         let got = caller(&fake)
             .usage(&tehas_interface_inside::Call::none())
             .await;
-        assert_eq!(got.expect("the usage reads").age, want, "Age: {header}");
+        assert_eq!(got.expect("the usage reads").0.age, want, "Age: {header}");
     }
 }
 
@@ -310,7 +311,7 @@ async fn the_known_page_model_round_trips() {
     let got = caller(&fake)
         .known(&tehas_interface_inside::Call::none())
         .await;
-    assert_eq!(got.expect("known reads"), wanted);
+    assert_eq!(got.expect("known reads").0, wanted);
 }
 
 #[tokio::test]
@@ -338,7 +339,7 @@ async fn the_activity_round_trips() {
     let got = caller(&fake)
         .activity(&tehas_interface_inside::Call::none())
         .await;
-    let got = got.expect("the acts read");
+    let (got, _) = got.expect("the acts read");
     let before = Reading {
         last: Some(wanted),
         age: None,
@@ -409,8 +410,10 @@ async fn how_old_a_read_is_and_what_failed_since_reach_the_caller() {
             assert!(matches!(usage, Err(Error::Quiet(_))), "{name}: {usage:?}");
             assert!(matches!(activity, Err(Error::Quiet(_))), "{name}");
         }
-        let usage = usage.ok().map(|r| (r.last.is_some(), r.age, r.failed));
-        let activity = activity.ok().map(|r| (r.last.is_some(), r.age, r.failed));
+        let usage = usage.ok().map(|(r, _)| (r.last.is_some(), r.age, r.failed));
+        let activity = activity
+            .ok()
+            .map(|(r, _)| (r.last.is_some(), r.age, r.failed));
         assert_eq!((usage, activity), (want, want), "{name}");
     }
 }
@@ -430,7 +433,7 @@ async fn the_line_round_trips() {
     let got = caller(&fake)
         .line(&tehas_interface_inside::Call::none())
         .await;
-    assert_eq!(got.expect("the line reads"), wanted);
+    assert_eq!(got.expect("the line reads").0, wanted);
 }
 
 #[tokio::test]
@@ -469,7 +472,7 @@ async fn the_annexes_round_trip() {
     let got = caller(&fake)
         .annexes(&tehas_interface_inside::Call::none())
         .await;
-    assert_eq!(got.expect("the annexes read"), wanted);
+    assert_eq!(got.expect("the annexes read").0, wanted);
 }
 
 #[tokio::test]
@@ -485,13 +488,14 @@ async fn the_public_family_passes_bytes_both_ways() {
     );
     let request = PublicRequest::new(Method::GET, "chat.example.org", "/host/message/7?seen=1")
         .headers(vec![
-            // The four the program owns: a caller cannot push them through a
+            // Those the program owns: a caller cannot push them through a
             // public route (the design's 2.3)…
             ("x-industry-person".to_owned(), b"person-1".to_vec()),
             ("x-industry-viewer".to_owned(), b"window-1".to_vec()),
             ("X-Industry-Login".to_owned(), b"person-1".to_vec()),
-            ("X-Industry-Press".to_owned(), b"an-id".to_vec()),
+            ("X-Industry-Account".to_owned(), b"4711".to_vec()),
             ("X-Industry-Factory".to_owned(), b"acme".to_vec()),
+            ("X-Industry-Press".to_owned(), b"an-id".to_vec()),
             // …and one that belongs to its caller, and goes on whole.
             ("x-industry-door".to_owned(), b"sig-3".to_vec()),
         ]);
@@ -515,7 +519,7 @@ async fn the_public_family_passes_bytes_both_ways() {
     );
     // What left the client: the route under the family's head, the
     // people's Host, the caller's own header, and none of the program's
-    // four (the design's 2.3, 2.5).
+    // own (the design's 2.3, 2.5).
     let seen = fake.requests();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].method, "GET");
@@ -526,8 +530,9 @@ async fn the_public_family_passes_bytes_both_ways() {
     assert_eq!(seen[0].header("x-industry-person"), None);
     assert_eq!(seen[0].header("x-industry-viewer"), None);
     assert_eq!(seen[0].header("x-industry-login"), None);
-    assert_eq!(seen[0].header("x-industry-press"), None);
+    assert_eq!(seen[0].header("x-industry-account"), None);
     assert_eq!(seen[0].header("x-industry-factory"), None);
+    assert_eq!(seen[0].header("x-industry-press"), None);
     assert!(seen[0].header("x-request-id").is_some(), "made when absent");
 }
 

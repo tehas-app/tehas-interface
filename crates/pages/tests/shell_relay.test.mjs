@@ -437,6 +437,27 @@ const settle = async () => {
 };
 const STALE = "A view on this page gets no more updates, so what it shows may be out of date. Load the page again.";
 
+test("a read has a minute, and a write as long as its body may take", async (t) => {
+  const silent = (_, init) => new Promise((_ok, no) => init.signal.addEventListener("abort", () => no(new Error("aborted"))));
+  const { a, line, wait } = await page(t, silent);
+  for (const [call, ms] of [
+    [{ method: "GET", path: "x", framed: null }, 62000],
+    [{ method: "POST", path: "x", framed: null }, 62000],
+    [{ method: "POST", path: "x", body: { a: 1 }, framed: null }, 674000],
+  ]) {
+    let reply = null;
+    void a.request(call).then((r) => (reply = r));
+    await settle();
+    wait(ms - 1);
+    await settle();
+    assert.equal(reply, null, call.method);
+    wait(1);
+    await settle();
+    assert.deepEqual(reply, { why: "down" });
+  }
+  assert.equal(line.textContent, "No answer came, so it is not known whether this was done.");
+});
+
 // A server of streams: `open` has what the test writes to each that began.
 function streams() {
   const open = [];
@@ -490,6 +511,37 @@ test("a lost stream whose path the view opens within five seconds is not said, a
   assert.ok(line.hidden);
   wait(1);
   assert.equal(line.textContent, STALE);
+});
+
+test("a stream that the element ends for an event too large for a view is said on the page", async (t) => {
+  let wire;
+  const { a, line, wait } = await page(t, () => (wire = streamed()).response);
+  const s = sink();
+  // As the element does: it takes no such event, and stops the stream.
+  const event = (name, data) => (data.length > 5 ? stop() : s.event(name, data));
+  const stop = a.subscribe({ path: "live", framed: null }, { ...s, event });
+  await settle();
+  wire.send("data: small\n\n");
+  await settle();
+  wait(60000);
+  assert.deepEqual([s.events, line.hidden], [[["message", "small"]], true]);
+  wire.send("data: larger\n\ndata: more\n\n");
+  await settle();
+  assert.deepEqual([s.events.length, s.ends], [1, []]);
+  wait(5000);
+  assert.equal(line.textContent, STALE);
+});
+
+test("nothing is said of a stream that the view stops after an event it took", async (t) => {
+  const { answer, watch } = streams();
+  const { a, line, wait } = await page(t, answer);
+  const s = await watch(a, "live");
+  s.wire.send("data: one\n\n");
+  await settle();
+  assert.equal(s.events.length, 1);
+  s.stop();
+  wait(60000);
+  assert.ok(line.hidden);
 });
 
 test("a try that opens nothing leaves the time and the words as they are", async (t) => {
@@ -599,6 +651,10 @@ test("the words on a stream and those on writes stand beside each other, and non
   assert.equal(line.textContent, STALE);
   await write(() => said(409, "refused"));
   assert.equal(line.textContent, "refused " + STALE);
+  await write(() => json(200, {}));
+  assert.equal(line.textContent, STALE);
+  await write(() => said(429, "refused"));
+  assert.equal(line.textContent, "refused " + STALE);
   await write(() => said(504, "down"));
   assert.equal(line.textContent, "down " + STALE);
   await write(() => json(200, {}));
@@ -609,4 +665,34 @@ test("the words on a stream and those on writes stand beside each other, and non
   again.stop();
   await lose();
   assert.equal(line.textContent, "down " + STALE);
+});
+
+test("a view's read names the person, and only the relay's own refusal is of somebody else", async (t) => {
+  let answer;
+  const asked = [];
+  const { a } = await page(t, async (_, init) => (asked.push(init.headers), answer));
+  const plain = globalThis.document.querySelector;
+  globalThis.document.querySelector = (s) => (s === "[data-login]" ? { dataset: { login: "person-1" } } : plain(s));
+  const keep = [globalThis.location, globalThis.sessionStorage];
+  t.after(() => ([globalThis.location, globalThis.sessionStorage] = keep));
+  let loaded = 0;
+  globalThis.location = { reload: () => (loaded += 1) };
+  globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  const said = (word) => new Response(JSON.stringify({ title: "Taken." }), { status: 409, headers: word ? { "x-industry-relay": word } : {} });
+  for (const [word, reply, end, loads] of [
+    [null, { status: 409, body: { title: "Taken." } }, "refused", 0],
+    ["reload", { why: "reload" }, "reload", 0],
+    ["refused", { why: "refused" }, "refused", 2],
+  ]) {
+    loaded = 0;
+    answer = said(word);
+    assert.deepEqual(await a.request({ method: "GET", path: "x", framed: null }), reply);
+    answer = said(word);
+    const ends = [];
+    a.subscribe({ path: "x", framed: null }, { event() {}, end: (why) => ends.push(why) });
+    await settle();
+    assert.deepEqual(ends, [end]);
+    assert.equal(loaded, loads, String(word));
+  }
+  assert.ok(asked.length === 6 && asked.every((h) => h["x-industry-login"] === "person-1"));
 });

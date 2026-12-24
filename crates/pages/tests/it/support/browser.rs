@@ -38,6 +38,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use super::bound::bound;
+
 /// How long a page may take to give its verdict. The slowest page passes in
 /// a few seconds; the rest is room for a loaded runner.
 const LIMIT: Duration = Duration::from_secs(90);
@@ -229,7 +231,8 @@ pub fn find_browser() -> Option<PathBuf> {
 }
 
 pub fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Child {
-    Command::new(browser)
+    // It ends with this test, also when the test is killed.
+    bound(browser)
         .args([
             "--headless",
             // The pages are the workspace's own, served on 127.0.0.1; runners

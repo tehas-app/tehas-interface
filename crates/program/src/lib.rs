@@ -15,17 +15,27 @@
 //! the other end of `ui.sock` and checks who calls it; the program serves the
 //! people's listener and opens nothing public by itself (the design's 1).
 
+mod arriving;
+mod door;
 mod handed;
+mod leaving;
+mod listen;
+mod log;
+mod looks;
 mod named;
+mod passed;
 mod reader;
 mod relay;
+mod rights;
 pub mod serve;
 pub mod sessions;
 pub mod sites;
 mod start;
 pub mod unix;
+mod unread;
 mod view_page;
 pub mod views;
+mod visitor;
 mod web;
 
 use std::fmt;
@@ -37,7 +47,7 @@ use std::time::Duration;
 
 use axum::Router;
 use bytes::Bytes;
-use http_body_util::{BodyExt, Empty};
+use http_body_util::{BodyExt, Empty, LengthLimitError, Limited};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use tehas_interface_auth::{Exchange, SignIn};
@@ -66,12 +76,15 @@ pub const INTERFACE_TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 /// The version of the internal API this binary speaks. It is internal and
 /// changes in any release, with both sides (the design's 2.6).
-pub const API_VERSION: u32 = 1;
+pub const API_VERSION: u32 = 2;
 
 /// How long one `hello` round may take before the start gives up on it:
 /// an industry that accepts on `ui.sock` and answers nothing is a
 /// restartable failure, not a program pinned forever (the design's 4.1).
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The longest `hello` that is read: a thousand factories are about 1 MiB.
+const HELLO_MAX: usize = 8 << 20;
 
 /// Why the program did not start, or stopped.
 #[derive(Debug)]
@@ -103,8 +116,6 @@ pub enum Error {
     },
     /// The people's listener refused its address.
     Bind(io::Error),
-    /// The listener stopped while it ran.
-    Serve(io::Error),
 }
 
 impl fmt::Display for Error {
@@ -126,7 +137,6 @@ impl fmt::Display for Error {
                  sudo industry workshop create writes the unit again"
             ),
             Error::Bind(e) => write!(f, "the people's listener could not bind: {e}"),
-            Error::Serve(e) => write!(f, "the people's listener stopped: {e}"),
         }
     }
 }
@@ -214,14 +224,13 @@ pub async fn run_with_copies<E: Exchange>(
         // at (N3a): one Mount, one moment, held by the sign-in and the
         // pages alike.
         let now = mount.clock.clone();
+        let lines = log::Lines::default();
         let sign_in = SignIn::new(tehas_interface_auth::Given {
             auth,
             exchange: (mount.exchange)(hello),
             bar: mount.bar,
             clock: mount.clock,
-            log: Box::new(|step| {
-                eprintln!("industry-interface: a sign-in was refused at {step}");
-            }),
+            log: Box::new(move |step| lines.say(&format!("a sign-in was refused at {step}"))),
         });
         tokio::spawn(sweep(std::sync::Arc::downgrade(&sign_in)));
         Ok(serve::router(serve::State::started_signed(
@@ -308,16 +317,21 @@ async fn life(
     pages::set_adapter(&adapter.label, &adapter.web_host);
     let listener = listener.at(&hello.listen).await?;
     let router = router(&hello, ui_sock)?;
+    // Said once the port is bound, so that no try before that repeats it.
+    if hello.proxies.is_empty() {
+        eprintln!(
+            "industry-interface: hello names no address of the people's proxy, \
+             so the limits do not tell one visitor from another"
+        );
+    }
     // The line of a life well begun: what industry said it is, once
     // the listener is there (the design's 4.3).
     eprintln!(
         "industry-interface: industry {}, interface {}, api {}",
         hello.industry, hello.interface, hello.api
     );
-    axum::serve(listener, router)
-        .with_graceful_shutdown(stop_word(stopping))
-        .await
-        .map_err(Error::Serve)
+    listen::serve(listener, router, listen::connections(), stop_word(stopping)).await;
+    Ok(())
 }
 
 /// `GET /v1/hello` once, over the socket, with an end to the waiting
@@ -354,12 +368,15 @@ async fn hello_round(ui_sock: &Path) -> Result<Hello, Error> {
             answer.status()
         )));
     }
-    let body = answer
-        .into_body()
-        .collect()
-        .await
-        .map_err(|e| Error::Hello(format!("ui.sock: {e}")))?
-        .to_bytes();
+    let read = Limited::new(answer.into_body(), HELLO_MAX).collect().await;
+    let body = read.map_err(|e| {
+        Error::Hello(if e.is::<LengthLimitError>() {
+            format!("ui.sock: hello is longer than {HELLO_MAX} bytes")
+        } else {
+            format!("ui.sock: {e}")
+        })
+    })?;
+    let body = body.to_bytes();
     let unread = |e| Error::Hello(format!("ui.sock: hello did not read: {e}"));
     // The versions first, and alone: a `hello` of another release may have
     // another shape, and it is the versions that say why.
@@ -444,6 +461,25 @@ mod tests {
         life.await.expect("no label came").expect("a clean life");
         let cut = format!("{}…", "é".repeat(LABEL_MAX - 1));
         assert_eq!(pages::adapter_label(), cut);
+    }
+
+    /// A `hello` of the most bytes there may be, and one byte more.
+    #[tokio::test]
+    async fn a_hello_too_long_is_not_read() {
+        let head = format!(
+            "{{\"interface\":\"{INTERFACE_TAG}\",\"api\":{},\"pad\":\"",
+            API_VERSION + 1
+        );
+        for (more, why) in [(0, "with api"), (1, "is longer than 8388608 bytes")] {
+            let fake = FakeIndustry::start().await.expect("the fake binds");
+            let pad = "x".repeat(HELLO_MAX + more - head.len() - 2);
+            let body = format!("{head}{pad}\"}}");
+            assert_eq!(body.len(), HELLO_MAX + more);
+            let answer = Answer::bytes(200, "application/json", body);
+            fake.record("GET", "/v1/hello", answer);
+            let got = hello_round(fake.path()).await.expect_err("no hello");
+            assert!(got.to_string().contains(why), "{got}");
+        }
     }
 
     #[test]

@@ -22,7 +22,9 @@ pub enum Refusal {
     Unread,
     /// Nobody is signed in.
     SignIn,
-    /// The person may not read the factory's repository.
+    /// The person may not see what is the factory's: they may not read its
+    /// repository or, where it has none, are not on its list. Which of the two it
+    /// is, is not said.
     NotReader,
     /// The person is no admin.
     NotAdmin,
@@ -67,7 +69,9 @@ impl Refusal {
             Refusal::Unplain => "the address is not a plain one",
             Refusal::Unread => "the request could not be read",
             Refusal::SignIn => "sign in first",
-            Refusal::NotReader => "Your account cannot read this factory's repository.",
+            Refusal::NotReader => {
+                "This factory's pages are for those who may read its repository or, where it has none, for the people on its list."
+            }
             Refusal::NotAdmin => "This is for the admins.",
             Refusal::Elsewhere => "do this from the site itself",
             Refusal::NoRoute => "There is nothing here by that name.",

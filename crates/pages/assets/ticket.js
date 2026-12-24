@@ -4,7 +4,7 @@
 // page's skeleton (ticket.html), and the page's behaviour is drawn in Solid
 // (industry-ticket.render.js) on what the server rendered.
 //
-// The page follows the ticket with the kit's stream, read over `fetch`.
+// The page follows the ticket with the pages' one function (page-stream.render.js), read over `fetch`.
 //
 // The page names its API (`data-api`), so one script serves the chat site
 // and the factory's host site.

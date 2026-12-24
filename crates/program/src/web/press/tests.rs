@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use axum::http::HeaderValue;
+use axum::http::header::CONTENT_LENGTH;
 use serde_json::{Value, json};
 use tehas_interface_auth::{COOKIE, Given, Person, Secret, SignIn, Site as People};
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
@@ -449,6 +450,122 @@ async fn a_body_that_does_not_come_is_not_waited_for() {
     let waited = begun.elapsed();
     assert!((30..32).contains(&waited.as_secs()), "{waited:?}");
     assert_eq!(rig.sent(), 0);
+}
+
+/// Four presses of a login are under way at once, whatever their kinds, with an
+/// id and without, and also when their browser has gone. The fifth does nothing and says so before its
+/// body is there, and there is a place again once industry has answered.
+#[tokio::test]
+async fn a_login_has_four_presses_under_way() {
+    let rig = Arc::new(Rig::new().await);
+    let (_open, body) = mpsc::channel(1);
+    let slow = from_page(MILESTONE, axum::body::Body::new(Sse(body)));
+    let mut under = Vec::new();
+    let of = Arc::clone(&rig);
+    under.push(tokio::spawn(async move { of.press(MILESTONE, slow).await }));
+    for kind in [SAY, ACT, CONTROL] {
+        let ok = Answer::json(&json!({"ok": true})).after(Duration::from_secs(1));
+        rig.fake.record("POST", kind.1, ok);
+        let request = match kind {
+            SAY => numbered(&rig, SAY, 1, BODY),
+            _ => from_page(kind, BODY),
+        };
+        let of = Arc::clone(&rig);
+        under.push(tokio::spawn(async move { of.press(kind, request).await }));
+    }
+    rig.has_sent(3).await;
+    for task in &under[1..] {
+        task.abort();
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let full = async || {
+        let (_open, body) = mpsc::channel(1);
+        let request = from_page(WAIT, axum::body::Body::new(Sse(body)));
+        let answer = tokio::time::timeout(Duration::from_millis(300), rig.press(WAIT, request));
+        refusal(answer.await.expect("it waits")).await
+    };
+    let why = "Too many of your presses are still under way. Nothing was done.";
+    assert_eq!(full().await, (429, why.to_owned()));
+    assert_eq!(rig.sent(), 3);
+    // The one whose body never came gives its place back by going.
+    under[0].abort();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let done = rig.press(WAIT, from_page(WAIT, BODY)).await;
+    assert_eq!(done.status(), StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    for _ in 0..5 {
+        let done = rig.press(WAIT, from_page(WAIT, BODY)).await;
+        assert_eq!(done.status(), StatusCode::OK);
+    }
+}
+
+/// A browser that opens many presses without an id has four of them under way:
+/// the rest is refused at once, and industry hears of none of those.
+#[tokio::test]
+async fn presses_without_an_id_are_counted() {
+    let rig = Arc::new(Rig::new().await);
+    let ok = Answer::json(&json!({"ok": true})).after(Duration::from_secs(1));
+    rig.fake.record("POST", ACT.1, ok);
+    let all = (0..40).map(|_| rig.press(ACT, from_page(ACT, BODY)));
+    let all = futures_util::future::join_all(all).await;
+    let of = |status| all.iter().filter(|a| a.status() == status).count();
+    let (done, full) = (of(StatusCode::OK), of(StatusCode::TOO_MANY_REQUESTS));
+    assert_eq!((done, full, rig.sent()), (4, 36, 4));
+}
+
+/// The body of a press is let go once industry has answered, also where the
+/// press's id is kept.
+#[tokio::test]
+async fn the_body_of_a_press_is_not_kept_after_its_answer() {
+    struct Seen {
+        _held: Arc<()>,
+    }
+    impl AsRef<[u8]> for Seen {
+        fn as_ref(&self) -> &[u8] {
+            BODY.as_bytes()
+        }
+    }
+    let rig = Rig::new().await;
+    let held = Arc::new(());
+    for n in 0..2 {
+        let body = Bytes::from_owner(Seen {
+            _held: Arc::clone(&held),
+        });
+        let request = if n == 0 {
+            from_page(ACT, body)
+        } else {
+            numbered(&rig, ACT, n, body)
+        };
+        assert_eq!(Arc::strong_count(&held), 2);
+        let answer = rig.press(ACT, request).await;
+        assert_eq!(answer.status(), StatusCode::OK);
+        assert_eq!(Arc::strong_count(&held), 1, "{n}");
+    }
+}
+
+/// One that is sent again and finds no place is not told that nothing was done.
+/// The listener asks [`unless_sent`] for each answer.
+#[tokio::test]
+async fn a_press_sent_again_with_no_place_is_not_known() {
+    let rig = Arc::new(Rig::new().await);
+    let ok = Answer::json(&json!({"ok": true})).after(Duration::from_secs(1));
+    rig.fake.record("POST", SAY.1, ok);
+    let mut under = Vec::new();
+    for n in 0..4 {
+        let of = Arc::clone(&rig);
+        under.push(tokio::spawn(async move {
+            of.press(SAY, numbered(&of, SAY, n, BODY)).await
+        }));
+    }
+    rig.has_sent(4).await;
+    for n in [1, 9] {
+        let id = format!("{}-{n:032x}", rig.state.presses.run());
+        let answer = rig.press(SAY, numbered(&rig, SAY, n, BODY)).await;
+        assert_eq!(answer.status(), StatusCode::TOO_MANY_REQUESTS);
+        let told = unless_sent(&rig.state, &id, answer).status().as_u16();
+        assert_eq!(told, if n == 1 { 504 } else { 429 });
+    }
+    assert_eq!(rig.sent(), 4);
 }
 
 /// Industry's `signed-out` ends the login, also when the browser has gone, and

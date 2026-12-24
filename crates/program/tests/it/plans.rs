@@ -13,16 +13,30 @@ use super::{hold_problem, unmarked};
 const TICKETS: &str = "http://industry.example/f/acme/t/";
 
 /// The recorded answer `name`.
-fn recorded(name: &str) -> Value {
+pub(super) fn recorded(name: &str) -> Value {
     let all = include_str!("../../../pages/tests/fixtures/route-snapshots.json");
     let all: Vec<Value> = serde_json::from_str(all).expect("the recorded answers");
     let found = all.into_iter().find(|a| a["name"] == name);
     found.unwrap_or_else(|| panic!("nothing is recorded as {name}"))
 }
 
+/// What the program says of every answer for a person in place of industry's
+/// `no-cache` and its entity tag: nothing of it is kept, by nobody.
+pub(super) const OF_ONE: &str = "private, no-store";
+
+/// The recorded `headers` as an answer for a person has them.
+pub(super) fn of_one(headers: &mut Vec<(String, String)>) {
+    headers.retain(|(name, _)| name != "etag");
+    for (name, value) in headers {
+        if name == "cache-control" {
+            OF_ONE.clone_into(value);
+        }
+    }
+}
+
 /// The status and the headers of the record `name`, its factory and its domain
 /// put as the ones here. The entity tag's value is no part of a record.
-fn hold_as_recorded(got: &Got, name: &str) {
+pub(super) fn hold_as_recorded(got: &Got, name: &str) {
     let record = recorded(name);
     assert_eq!(
         Value::from(got.status),
@@ -35,8 +49,14 @@ fn hold_as_recorded(got: &Got, name: &str) {
     for (_, value) in &mut want {
         *value = value.replace("http://acme-web.example.org", "http://acme.example");
     }
+    // That every one of a person's says so is `waiting`'s to hold.
+    if got.header("cache-control") == Some(OF_ONE) {
+        of_one(&mut want);
+    }
     let mut have = got.headers.clone();
-    have.retain(|(name, _)| !["date", "content-length", "connection"].contains(&name.as_str()));
+    have.retain(|(name, _)| {
+        !["date", "content-length", "connection", "transfer-encoding"].contains(&name.as_str())
+    });
     for (name, value) in &mut have {
         if name == "etag" {
             assert!(value.len() > 10, "{value}");
@@ -50,7 +70,7 @@ fn hold_as_recorded(got: &Got, name: &str) {
 
 /// The program with acme and beta, acme alone with milestones, and the cookie
 /// of person-1 on the landing site.
-async fn start() -> (Run, String) {
+pub(super) async fn start() -> (Run, String) {
     let run = Run::with_milestones(&["acme", "beta"], &["acme"]).await;
     let known = json!({
         "factories": ["acme", "beta"],
@@ -66,7 +86,7 @@ async fn start() -> (Run, String) {
 }
 
 /// The paths of the calls since the first `before`, and whom each names.
-fn asked(run: &Run, before: usize) -> Vec<(String, Option<String>)> {
+pub(super) fn asked(run: &Run, before: usize) -> Vec<(String, Option<String>)> {
     let calls = run.fake().requests().into_iter().skip(before);
     calls
         .map(|c| {
@@ -92,11 +112,6 @@ async fn the_milestones_page_is_as_recorded_under_the_person_s_bar() {
     for link in ["/factory/acme", "/factory/beta", "/factory/acme/releases"] {
         assert!(got.body.contains(&format!("href=\"{link}\"")), "{link}");
     }
-    // The page that the browser holds is not sent again.
-    let tag = got.header("etag").expect("a tag").to_owned();
-    let with = [("cookie", cookie.as_str()), ("if-none-match", &tag)];
-    let again = super::sessions::ask(run.port, LANDING, "GET", path, &with).await;
-    assert_eq!((again.status, again.body.as_str()), (304, ""));
     run.stop().await;
 }
 
@@ -163,7 +178,7 @@ async fn a_refusal_goes_on_as_it_is() {
             let got = run.get(LANDING, &path, Some(&cookie)).await;
             assert_eq!((got.status, got.body.as_str()), (status, body.as_str()));
             assert_eq!(got.header("content-type"), Some("application/problem+json"));
-            assert_eq!(got.header("cache-control"), Some("no-cache"));
+            assert_eq!(got.header("cache-control"), Some(OF_ONE));
         }
         for answer in [
             Answer::bytes(500, "text/plain", "a reason that is no page's"),

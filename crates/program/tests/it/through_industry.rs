@@ -51,6 +51,13 @@ pub(super) struct Run {
     life: Option<tokio::task::JoinHandle<Result<(), Error>>>,
 }
 
+/// The answer of 5 to who may read `factories` and no other.
+pub(super) fn known(factories: &[&str]) -> Answer {
+    let repo = |f: &&str| ((*f).to_owned(), json!(format!("example/{f}")));
+    let repos: serde_json::Map<_, _> = factories.iter().map(repo).collect();
+    Answer::json(&json!({"factories": factories, "repos": repos, "endpoints": []}))
+}
+
 impl Run {
     pub(super) async fn start() -> Run {
         Run::with(&["acme"]).await
@@ -87,8 +94,11 @@ impl Run {
             }
             hello["milestones"] = json!(milestones);
             hello["adapter"]["web_host"] = json!(web_host);
+            // The tests stand where the people's proxy does.
+            hello["proxies"] = json!(["127.0.0.1"]);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");
+            fake.record("GET", "/v1/known", known(factories));
             let clock = Arc::new(AtomicI64::new(NOW));
             let told = Arc::clone(&clock);
             let path = fake.path().to_owned();
@@ -279,6 +289,28 @@ pub(super) async fn open_stream(port: u16, path: &str, cookie: Option<&str>) -> 
     s.read_exact(&mut head).await.unwrap();
     assert_eq!(String::from_utf8_lossy(&head), "HTTP/1.1 200 OK");
     s
+}
+
+/// Industry's stream that breaks off is asked for again, so it ends with no word.
+/// One whose next line is too long would end so each time, and says it.
+#[tokio::test]
+async fn a_line_that_is_too_long_is_the_last_word_of_a_live_stream() {
+    let run = Run::start().await;
+    run.is_quiet();
+    let cookie = run.sign_in(LANDING).await;
+    let long = format!("data: {}\n\n", "x".repeat(9 << 20));
+    for (line, said) in [(long, true), (": hello\n\n".to_owned(), false)] {
+        let answer = Answer::bytes(200, "text/event-stream", line);
+        run.fake().record("GET", "/v1/live", answer);
+        let mut s = run.stream(&cookie, "/live").await;
+        let read = read_until(&mut s, b"0\r\n\r\n");
+        let got = tokio::time::timeout(Duration::from_secs(5), read).await;
+        let got = got.expect("it goes on");
+        let last = "event: failed\ndata: {\"error\":\"The newest numbers are too large to send.\",\"last\":true}\n\n";
+        let got = String::from_utf8_lossy(&got).into_owned();
+        assert_eq!(got.contains(last), said, "{got}");
+    }
+    run.stop().await;
 }
 
 /// Whether the stream ends within eight seconds. The connection stays: a
@@ -513,9 +545,10 @@ async fn a_signed_out_answer_to_a_sign_out_ends_the_login() {
 async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
     for (host, path, call) in [
         (LANDING, "/", "/v1/status"),
-        // The gate's question of a factory's page, and the bar's.
+        // The gate's question of a factory's page, and the two of the bar.
         (LANDING, "/factory/acme", "/v1/people/reads/acme"),
-        (LANDING, "/room", "/v1/people/reads/acme"),
+        (LANDING, "/room", "/v1/known"),
+        (LANDING, "/room", "/v1/annexes"),
         (CHAT, "/api/acme/lines", "/v1/people/reads/acme"),
     ] {
         let run = Run::start().await;
@@ -528,7 +561,7 @@ async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
             _ => run.session_on(host, &one).await,
         };
         run.signs_in("person-1", &handle('c'));
-        let late = signed_out().after(Duration::from_millis(600));
+        let late = signed_out().after(Duration::from_millis(400));
         run.fake().record("GET", call, late);
         let new = async {
             let asked = || run.fake().requests().iter().any(|c| c.path == call);
@@ -555,7 +588,8 @@ async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
     for (host, path, call, says) in [
         (LANDING, "/", "/v1/status", landing),
         (LANDING, "/factory/acme", "/v1/people/reads/acme", landing),
-        (LANDING, "/room", "/v1/people/reads/acme", landing),
+        (LANDING, "/room", "/v1/known", landing),
+        (LANDING, "/room", "/v1/annexes", landing),
         (
             CHAT,
             "/api/acme/lines",
@@ -572,7 +606,7 @@ async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
             LANDING => new.clone(),
             _ => run.session_on(host, &new).await,
         };
-        let late = signed_out().after(Duration::from_millis(600));
+        let late = signed_out().after(Duration::from_millis(400));
         run.fake().record("GET", call, late);
         let out = async {
             let asked = || run.fake().requests().iter().any(|c| c.path == call);
@@ -646,6 +680,32 @@ async fn a_new_sign_in_outlives_the_answer_about_the_old_handle() {
     run.stop().await;
 }
 
+/// The provider refuses a person whose login has changed since an earlier sign-in:
+/// that one ends too, by the account that industry named for both. Whoever had the
+/// new login before them stays signed in.
+#[tokio::test]
+async fn a_refusal_finds_the_person_under_an_earlier_login() {
+    let run = Run::start().await;
+    let mut cookies = Vec::new();
+    for (login, account, of) in [
+        ("person-1", "7", 'a'),
+        ("person-2", "8", 'b'),
+        ("person-2", "7", 'c'),
+    ] {
+        let who =
+            json!({"login": login, "handle": handle(of), "ends_at": null, "account": account});
+        run.fake()
+            .record("POST", "/v1/people/exchange", Answer::json(&who));
+        cookies.push(run.sign_in(LANDING).await);
+    }
+    run.fake().record("DELETE", "/v1/people", signed_out());
+    run.sign_out(LANDING, &cookies[2]).await;
+    run.hears_of(&[handle('a'), handle('c')]).await;
+    assert!(!run.is_in(LANDING, &cookies[0]).await);
+    assert!(run.is_in(LANDING, &cookies[1]).await);
+    run.stop().await;
+}
+
 /// The browser closes its connection while industry works on the code: the
 /// handle of the answer that comes later is given back.
 #[tokio::test]
@@ -669,15 +729,16 @@ async fn a_handle_nobody_waited_for_is_given_back() {
 }
 
 /// Reads until what came ends with `end`, or nothing more comes.
-async fn read_until(s: &mut TcpStream, end: &[u8]) {
+async fn read_until(s: &mut TcpStream, end: &[u8]) -> Vec<u8> {
     let mut all = Vec::new();
     while !all.ends_with(end) {
         let mut some = [0u8; 4096];
         match s.read(&mut some).await {
             Ok(n) if n > 0 => all.extend_from_slice(&some[..n]),
-            _ => return,
+            _ => break,
         }
     }
+    all
 }
 
 /// A quiet stream says a comment now and then, so that nothing between closes
@@ -723,13 +784,39 @@ async fn a_stream_that_waits_for_industry_ends_with_its_session() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..16 {
+    // The stream has no numbers, so it reads them again after five.
+    for _ in 0..8 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();
     assert_eq!(reads(), before + 1, "the stream waits for this one");
     run.sign_out(LANDING, &cookie).await;
     assert!(ends(&mut s).await);
+    run.stop().await;
+}
+
+/// A stream that began with no numbers reads them again after five seconds, and
+/// one that has some after fifteen.
+#[tokio::test]
+async fn a_stream_with_no_numbers_reads_them_again_soon() {
+    let run = Run::start().await;
+    run.is_quiet();
+    let cookie = run.sign_in(LANDING).await;
+    let reads = || {
+        let calls = run.fake().requests().into_iter();
+        calls.filter(|c| c.path == "/v1/usage").count()
+    };
+    let s = run.stream(&cookie, "/live").await;
+    let before = reads();
+    tokio::time::pause();
+    for (seconds, more) in [(4, 0), (2, 1)] {
+        for _ in 0..seconds {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        assert_eq!(reads(), before + more, "{seconds}");
+    }
+    tokio::time::resume();
+    drop(s);
     run.stop().await;
 }
 
@@ -748,7 +835,8 @@ async fn a_closed_window_leaves_nothing_open_at_industry() {
     };
     let before = reads();
     tokio::time::pause();
-    for _ in 0..16 {
+    // The stream has no numbers, so it reads them again after five.
+    for _ in 0..8 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     tokio::time::resume();
@@ -951,7 +1039,11 @@ async fn who_may_read_is_asked_each_time_for_one_person_and_factory() {
             assert_eq!(on.reads(session, "acme").await.ok(), reads, "{word}");
         }
     }
-    assert_eq!(on.reads(one, "other").await.ok(), None, "no such factory");
+    assert_eq!(
+        on.reads(one, "other").await.ok(),
+        Some(false),
+        "no such factory"
+    );
     let asked = fake.requests().into_iter();
     let who: Vec<_> = asked
         .map(|c| c.header("x-industry-person").unwrap()[..1].to_owned())

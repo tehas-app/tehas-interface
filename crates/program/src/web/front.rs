@@ -5,11 +5,12 @@ use axum::http::StatusCode;
 use axum::http::header::{HeaderValue, LOCATION};
 use axum::response::Response;
 
+use tehas_interface_auth::Person;
 use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
 
 use super::{
-    Asked, InsideError, Plugins, answered, bar, login_of, not_found, page_under, plugin_views,
+    Asked, InsideError, Plugins, answered, bar, not_found, page_under, person_of, plugin_views,
     shell_policy,
 };
 use crate::serve::State;
@@ -29,7 +30,7 @@ async fn signin(asked: Asked<'_>) -> Result<Response, InsideError> {
     let mut plugins = plugin_views(asked.state, session, None).await?;
     plugins.views.clear();
     let path = asked.request.uri().path();
-    let shell = bar_on(asked.state, asked.site, path, login_of(session), &plugins);
+    let shell = bar_on(asked.state, asked.site, path, person_of(session), &plugins);
     Ok(page_under(
         asked.state,
         &shell_policy(&shell),
@@ -64,10 +65,10 @@ pub(super) fn bar_on(
     state: &State,
     site: &Site,
     path: &str,
-    login: Option<&str>,
+    person: Option<&Person>,
     plugins: &Plugins,
 ) -> pages::Shell {
-    let mut shell = bar(state, path, login, plugins);
+    let mut shell = bar(state, path, person, plugins);
     if *site != Site::Landing {
         let landing = state.landing.as_deref().unwrap_or_default();
         let links = shell.entries.iter_mut().filter(|e| e.view.is_none());
@@ -81,6 +82,8 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+    use tehas_interface_auth::Secret;
+    use tehas_interface_model::Known;
     use tehas_interface_views::view_lists::PluginView;
 
     fn view(id: &str, page: bool) -> PluginView {
@@ -123,8 +126,15 @@ mod tests {
         let mut plugins = none.expect("nobody's views");
         plugins.read = crate::views::Read::new(serde_json::from_value(annexes).expect("annexes"));
         plugins.views = vec![view("wall", false), view("desk", true)];
-        plugins.readable = ["acme".to_owned()].into();
-        let shell = bar_on(&state, site, path, login, &plugins);
+        plugins.readable.known = Some(Known {
+            factories: ["acme".to_owned()].into(),
+            ..Known::default()
+        });
+        let person = login.map(|login| {
+            let handle = Secret::new("a".repeat(64));
+            Person::new(login.to_owned(), handle, None)
+        });
+        let shell = bar_on(&state, site, path, person.as_ref(), &plugins);
         let entries = shell.entries.into_iter();
         entries.map(|e| (e.href, e.current)).collect()
     }

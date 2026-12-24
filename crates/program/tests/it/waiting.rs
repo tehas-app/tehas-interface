@@ -1,46 +1,16 @@
-//! The routes of the people's sites that nothing answers yet, all of them, and
-//! what the landing site answers of its two ways in
-//! (tehas-app/tehas-interface#108).
+//! That every route of the people's sites is answered, and what the landing site
+//! answers of its two ways in (tehas-app/tehas-interface#108).
 
 use serde_json::json;
 use tehas_interface_fake_industry::Answer;
-use tehas_interface_pages::routes::{Site, core_routes};
+use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::Methods;
 
 use super::hold_problem;
+use super::plans::OF_ONE;
 use super::reader::hold_sign_in;
 use super::sessions::{Got, ask};
 use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
-
-/// The routes that answer the 501 of a page that waits, for each family of pages.
-/// Whoever serves one takes it out, and the lists end empty.
-const WAITING: [&[(&str, &str)]; 4] = [PLANS, TICKETS, CHAT_READS, CHAT_PRESSES];
-
-/// The milestones and the releases.
-const PLANS: &[(&str, &str)] = &[];
-
-/// The ticket pages.
-const TICKETS: &[(&str, &str)] = &[];
-
-/// What the chat's page reads, and the page.
-const CHAT_READS: &[(&str, &str)] = &[
-    (CHAT, "GET /"),
-    (CHAT, "GET /chat"),
-    (CHAT, "GET /chat/{factory}"),
-    (CHAT, "GET /api/factories"),
-    (CHAT, "GET /api/{factory}/lines"),
-    (CHAT, "GET /api/{factory}/events"),
-    (CHAT, "GET /api/{factory}/queue"),
-    (CHAT, "GET /api/{factory}/waits"),
-];
-
-/// What is pressed in the chat.
-const CHAT_PRESSES: &[(&str, &str)] = &[
-    (CHAT, "POST /api/{factory}/queue"),
-    (CHAT, "POST /api/{factory}/waits"),
-    (CHAT, "POST /api/{factory}/say"),
-    (CHAT, "POST /api/{factory}/control"),
-];
 
 /// The program with the factory acme, which everybody may read, and the
 /// cookie of a person signed in on each site.
@@ -74,10 +44,16 @@ fn waits(got: &Got) -> bool {
     true
 }
 
-/// Every route of the table is asked by a person who is signed in. One that is
-/// missing in the list fails, and so does one that is served by now.
+/// No route of the pages' table answers that its page is not served yet, nor any
+/// other 501. The table itself is gone through, on every site and by each method,
+/// so a route that it gains is asked here too, by a person who is signed in. And
+/// every answer for them says that nothing is to keep it.
+///
+/// One start may still say so of a site's paths: the one that has no people's
+/// sessions, where nobody can sign in (the tests of `startup`). No route of a
+/// program that runs with them may.
 #[tokio::test]
-async fn the_routes_that_wait_are_these_and_no_other() {
+async fn no_route_of_the_table_waits_for_its_page() {
     let (run, cookies) = signed_in().await;
     let sites = Site::ALL.into_iter().zip(&cookies);
     let mut all: Vec<_> = sites
@@ -85,7 +61,7 @@ async fn the_routes_that_wait_are_these_and_no_other() {
         .collect();
     // A sign-out ends the sessions the others ask with.
     all.sort_by_key(|(_, r)| r.registration.prefix.as_str() == "/auth/signout");
-    let mut waiting = Vec::new();
+    let (mut waiting, mut all_asked) = (Vec::new(), 0);
     for ((host, cookie), route) in all {
         let is = &route.registration;
         let methods: Vec<&str> = match &is.methods {
@@ -96,20 +72,27 @@ async fn the_routes_that_wait_are_these_and_no_other() {
             let origin = format!("http://{host}");
             let with = [("cookie", cookie.as_str()), ("origin", &origin)];
             let path = is.prefix.as_str();
-            let got = ask(run.port, host, method, &at(path), &with).await;
+            let asked = at(path);
+            assert!(!asked.contains('{'), "no value for a name in {path}");
+            let got = ask(run.port, host, method, &asked, &with).await;
             assert_ne!(got.status, 401, "{host} {method} {path}");
-            if waits(&got) {
-                waiting.push((*host, format!("{method} {path}")));
+            // Kept by nothing, or the browser shows it again without a question. The
+            // line that industry does not answer says nothing of anybody.
+            let programs = [Handler::PostMessage, Handler::MessageAnswer];
+            let before_the_gate = programs.contains(&route.handler) || path == "/health";
+            let personal = !before_the_gate && !path.starts_with("/auth");
+            if personal && got.status != 503 {
+                assert_eq!(got.header("cache-control"), Some(OF_ONE), "{host} {path}");
+                assert_eq!(got.header("etag"), None, "{host} {path}");
             }
+            if waits(&got) || got.status == 501 {
+                waiting.push(format!("{host} {method} {path}"));
+            }
+            all_asked += 1;
         }
     }
-    let listed = WAITING.concat().into_iter();
-    let mut listed: Vec<_> = listed
-        .map(|(host, asked)| (host, asked.to_owned()))
-        .collect();
-    listed.sort();
-    waiting.sort();
-    assert_eq!(waiting, listed);
+    assert!(waiting.is_empty(), "not served: {waiting:?}");
+    assert!(all_asked >= 50, "{all_asked} were asked");
     run.stop().await;
 }
 
@@ -179,26 +162,22 @@ async fn the_sign_in_s_page_marks_the_chat_of_a_factory() {
     run.stop().await;
 }
 
-/// The way to the chat keeps the path and the query. It leads to a route of the
-/// chat's site that is served, or that is in the list.
+/// The way to the chat keeps the path and the query, and leads to a page.
 #[tokio::test]
 async fn the_landing_site_sends_the_chat_s_paths_to_the_chat() {
     let (run, [(_, landing), (_, chat), _]) = signed_in().await;
-    for (path, route) in [
-        ("/chat", "GET /chat"),
-        ("/chat/acme", "GET /chat/{factory}"),
-        (
-            "/chat/acme?since=5&x=%2F%2Fnone.example",
-            "GET /chat/{factory}",
-        ),
+    for path in [
+        "/chat",
+        "/chat/acme",
+        "/chat/acme?since=5&x=%2F%2Fnone.example",
     ] {
         let got = run.get(LANDING, path, Some(&landing)).await;
         assert_eq!((got.status, got.body.as_str()), (303, ""), "{path}");
         let to = got.header("location").expect("where to").to_owned();
         assert_eq!(to, format!("http://{CHAT}{path}"));
-        assert_eq!(got.header("cache-control"), Some("no-cache"));
+        assert_eq!(got.header("cache-control"), Some(OF_ONE));
         let there = run.get(CHAT, path, Some(&chat)).await;
-        assert_eq!(waits(&there), CHAT_READS.contains(&(CHAT, route)), "{path}");
+        assert_eq!(there.status, 200, "{path}");
     }
     // Nobody is sent on from what asks for a sign-in.
     let got = run.get(LANDING, "/chat", None).await;
@@ -233,8 +212,7 @@ async fn the_sign_in_s_page_is_there_for_who_is_signed_in() {
 #[tokio::test]
 async fn the_sign_in_s_page_ends_a_sign_in_that_is_gone() {
     let (run, cookies) = signed_in().await;
-    run.fake()
-        .record("GET", "/v1/people/reads/acme", signed_out());
+    run.fake().record("GET", "/v1/known", signed_out());
     let [(_, landing), ..] = &cookies;
     let got = run.get(LANDING, "/signin", Some(landing)).await;
     hold_sign_in(&got, "/signin");

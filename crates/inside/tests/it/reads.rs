@@ -15,8 +15,9 @@ use crate::caller;
 const HANDLE: &str = "made-up-handle";
 const WINDOW: &str = "w0123456789abcdef01234567";
 
-/// Spaces and an order of keys that no writer of ours would give.
-const WRITTEN: &str = "{ \"view\": 1.50,\n \"at\":null }";
+/// Spaces and an order of keys that no writer of ours would give, and good lines of
+/// a chat too.
+const WRITTEN: &str = "[ { \"view\": 1.50,\n \"seq\":42 }]";
 
 /// A call with everything a call can carry.
 fn full() -> Call {
@@ -41,7 +42,7 @@ fn json_reads<'a>(inside: &'a Inside, call: &'a Call) -> Vec<Read<'a>> {
             "9 factories",
             "/v1/factories",
             None,
-            Box::pin(inside.factories(call)),
+            Box::pin(async { Ok(inside.factories(call).await?.0) }),
         ),
         (
             "10 milestones",
@@ -64,7 +65,7 @@ fn json_reads<'a>(inside: &'a Inside, call: &'a Call) -> Vec<Read<'a>> {
         (
             "14 lines",
             "/v1/f/acme-web/lines",
-            Some("since=41"),
+            Some("after=41"),
             Box::pin(inside.lines(f, Some(41), call)),
         ),
         (
@@ -107,18 +108,109 @@ async fn each_read_asks_its_path_and_hands_on_what_industry_wrote() {
     }
 }
 
-/// The reads that are for nobody in particular say nothing of a person,
-/// whoever's call they are made with.
-#[tokio::test]
-async fn a_call_for_no_person_sends_none() {
-    let fake = FakeIndustry::start().await.expect("the fake binds");
-    let _ = caller(&fake).status(&full()).await;
-    let _ = caller(&fake).live(None, None, &full()).await;
-    for seen in fake.requests() {
-        assert_eq!(seen.header("x-industry-person"), None, "{}", seen.path);
-        assert_eq!(seen.header("x-industry-viewer"), None, "{}", seen.path);
-        assert_eq!(seen.header("x-request-id"), Some("r-1"));
+/// One call of [`of_all`]: its number and name, its path, and whether it had an
+/// answer.
+type OfAll<'a> = (
+    &'static str,
+    &'static str,
+    Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>>,
+);
+
+/// Every call whose answer is made of all factories.
+fn of_all<'a>(inside: &'a Inside, call: &'a Call) -> Vec<OfAll<'a>> {
+    macro_rules! row {
+        ($label:literal, $path:literal, $name:ident($($with:expr),*)) => {{
+            let asked = async move { inside.$name($($with),*).await.map(drop) };
+            ($label, $path, Box::pin(asked) as Pin<Box<dyn Future<Output = _> + Send>>)
+        }};
     }
+    vec![
+        row!("2 status", "/v1/status", status(call)),
+        row!("3 usage", "/v1/usage", usage(call)),
+        row!("4 live", "/v1/live", live(None, None, call)),
+        row!("5 known", "/v1/known", known(call)),
+        row!("6 activity", "/v1/activity", activity(call)),
+        row!("8 line", "/v1/line", line(call)),
+        row!("9 factories", "/v1/factories", factories(call)),
+        row!("30 annexes", "/v1/annexes", annexes(call)),
+        row!("30 annexes", "/v1/annexes", annexes_at_once(call)),
+    ]
+}
+
+/// The good answers of those calls.
+fn answers_of_all() -> Vec<(&'static str, Answer)> {
+    let json = |text: &str| Answer::bytes(200, "application/json", text.to_owned());
+    let usage = r#"{"at":"2026-11-01T10:00:00Z","live_at":null,"behind_bytes":0,
+        "in_flight":null,"last_5m":[],"hours":[],"days":[],"unreadable":0,"first_error":null}"#;
+    vec![
+        ("/v1/status", json(r#"{"api":2,"at":0,"pools":[]}"#)),
+        ("/v1/usage", json(usage)),
+        ("/v1/live", Answer::sse(&[])),
+        (
+            "/v1/known",
+            json(r#"{"factories":[],"repos":{},"endpoints":[]}"#),
+        ),
+        ("/v1/activity", json("[]")),
+        ("/v1/line", json(r#"{"head":"","columns":[],"rows":[]}"#)),
+        ("/v1/factories", json("[]")),
+        ("/v1/annexes", json(r#"{"annexes":[]}"#)),
+    ]
+}
+
+/// What is made of all factories is asked for the person of the call, and for
+/// nobody when it has none.
+#[tokio::test]
+async fn what_is_of_all_factories_is_asked_for_the_person() {
+    for call in [full(), Call::none()] {
+        let fake = FakeIndustry::start().await.expect("the fake binds");
+        for (path, answer) in answers_of_all() {
+            fake.record("GET", path, answer);
+        }
+        let inside = caller(&fake);
+        for (label, path, asked) in of_all(&inside, &call) {
+            asked.await.expect(label);
+            let seen = fake.requests().pop().expect("the call was seen");
+            assert_eq!(seen.path, path);
+            let person = call.person.is_some().then_some(HANDLE);
+            assert_eq!(seen.header("x-industry-person"), person, "{label}");
+            assert_eq!(seen.header("x-industry-viewer"), None, "{label}");
+        }
+        // The first call of all is for nobody, whoever's call it is made with.
+        let _ = inside.hello(&call).await;
+        let seen = fake.requests().pop().expect("the call was seen");
+        assert_eq!(seen.header("x-industry-person"), None);
+    }
+}
+
+/// An answer that does not say by which rights it was made is none.
+#[tokio::test]
+async fn an_answer_of_all_factories_that_names_no_rights_is_none() {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let inside = caller(&fake);
+    let call = full();
+    let says: [fn(Answer) -> Answer; 4] = [
+        Answer::says_no_rights,
+        |a| a.seen("whole"),
+        |a| a.seen("some 3f2a9c01d4e5b677"),
+        |a| {
+            a.seen("whole 3f2a9c01d4e5b677")
+                .seen("whole 3f2a9c01d4e5b678")
+        },
+    ];
+    for says in says {
+        for (path, answer) in answers_of_all() {
+            fake.record("GET", path, says(answer));
+        }
+        for (label, _, asked) in of_all(&inside, &call) {
+            let got = asked.await;
+            let is = matches!(&got, Err(Error::Answer { endpoint, .. }) if *endpoint == label);
+            assert!(is, "{label}: {got:?}");
+        }
+    }
+    // Of a refusal nothing is asked, and what was not read yet is none.
+    fake.record("GET", "/v1/usage", Answer::not_read_yet());
+    let (read, seen) = inside.usage(&call).await.expect("it says so");
+    assert!(read.last.is_none() && seen.is_none());
 }
 
 /// Each refusal the design's 2.6 names, with its body as it was written.
@@ -158,6 +250,25 @@ async fn a_refusal_reaches_the_caller_with_its_body() {
         fake.forget();
     }
 
+    // That there is no such call says nothing of what was asked for.
+    for (status, kind) in [(404, "no-such-call"), (405, "no-such-call"), (405, "x")] {
+        let answer = Answer::problem(status, kind, "There is no such call.");
+        fake.record_prefix("GET /v1/", answer);
+        let mut wrong: Vec<(&str, Error)> = Vec::new();
+        for (label, _, _, asked) in json_reads(&inside, &call) {
+            wrong.push((label, asked.await.expect_err(label)));
+        }
+        let ticket = inside.ticket_events("acme-web", 9, None, &call).await;
+        wrong.push(("13 ticket events", ticket.expect_err("refused")));
+        let events = inside.events("acme-web", None, None, &call).await;
+        wrong.push(("15 events", events.expect_err("refused")));
+        for (label, why) in wrong {
+            let is = matches!(&why, Error::Answer { endpoint, .. } if *endpoint == label);
+            assert!(is, "{label}, {status} {kind}: {why:?}");
+        }
+        fake.forget();
+    }
+
     let gone = Answer::problem(401, "signed-out", "Sign in again.");
     fake.record_prefix("GET /v1/", gone);
     match inside.queue("acme-web", &call).await {
@@ -181,6 +292,41 @@ async fn a_refusal_reaches_the_caller_with_its_body() {
         fake.record("GET", "/v1/f/acme-web/queue", answer);
         let got = inside.queue("acme-web", &call).await;
         assert!(matches!(got, Err(Error::Quiet(_))), "{said}: {got:?}");
+    }
+}
+
+/// An answer with a line that does not come after the one named, or whose number
+/// does not read, is none, whichever of its lines that is. Any other goes on as it
+/// was written.
+#[tokio::test]
+async fn lines_that_do_not_come_after_the_one_named_are_no_answer() {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let inside = caller(&fake);
+    let call = full();
+    for (after, body, good) in [
+        (Some(41), r#"[{"seq":1,"line":{}},{"seq":42}]"#, false),
+        (Some(41), r#"[{"seq":41}]"#, false),
+        (Some(41), r#"[{"seq":42},{"seq":7}]"#, false),
+        (Some(41), r#"[{"seq":1},{"seq":42.5}]"#, false),
+        (Some(41), r#"[{"seq":42},{"seq":"43"}]"#, false),
+        (Some(41), r#"[{"seq":42},{"seq":-1}]"#, false),
+        (Some(41), r#"[{"seq":42},{"seq":null}]"#, false),
+        (Some(41), r#"[{"seq":42},{"line":{}}]"#, false),
+        (Some(41), r#"{"lines":[]}"#, false),
+        (Some(41), r#"[ {"seq":42,"later":1.50}]"#, true),
+        (Some(41), "[]", true),
+        (Some(0), r#"[{"seq":1}]"#, true),
+        (None, r#"[{"seq":1}]"#, true),
+    ] {
+        let answer = Answer::bytes(200, "application/json", body);
+        fake.record("GET", "/v1/f/acme-web/lines", answer);
+        match inside.lines("acme-web", after, &call).await {
+            Ok(got) => assert!(good && got == body, "{after:?} {body}"),
+            Err(Error::Answer { endpoint, .. }) => {
+                assert!(!good && endpoint == "14 lines", "{after:?} {body}");
+            }
+            other => panic!("{after:?} {body}: {other:?}"),
+        }
     }
 }
 
@@ -325,6 +471,37 @@ async fn an_event_does_not_wait_for_the_next() {
         let second = tokio::time::timeout(Duration::from_millis(50), stream.next()).await;
         assert!(second.is_err(), "the stream has nothing more yet");
     }
+}
+
+/// What the fake sends later comes to every stream of that path that is open, in
+/// its order, and to no other.
+#[tokio::test]
+async fn an_event_that_comes_later_reaches_each_open_stream() {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let open = Answer::sse(&[line("8", "one")]).left_open();
+    fake.record_prefix("GET /v1/", open);
+    let inside = caller(&fake);
+    let call = full();
+    let chat = async |factory: &str| {
+        let stream = inside.events(factory, None, None, &call).await;
+        stream.expect("a stream")
+    };
+    let mut streams = [chat("acme").await, chat("acme").await];
+    let mut other = chat("beta").await;
+    let path = "/v1/f/acme/events";
+    assert_eq!(fake.send(path, &[line("9", "two"), line("10", "three")]), 2);
+    for stream in &mut streams {
+        for id in ["8", "9", "10"] {
+            let next = tokio::time::timeout(Duration::from_secs(10), stream.next()).await;
+            let event = next.expect("in time").expect("no break").expect("one");
+            assert_eq!(event.id.as_deref(), Some(id));
+        }
+    }
+    let first = other.next().await.expect("no break").expect("one");
+    assert_eq!(first.id.as_deref(), Some("8"));
+    let more = tokio::time::timeout(Duration::from_millis(50), other.next()).await;
+    assert!(more.is_err(), "beta has nothing more");
+    assert_eq!(fake.send("/v1/f/none/events", &[line("9", "two")]), 0);
 }
 
 /// A stream that broke in the middle of an event goes on with that event:

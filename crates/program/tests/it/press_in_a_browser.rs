@@ -1,26 +1,71 @@
-//! One click on the milestones page, in a browser whose connection ends before
+//! One click on the milestones page, and one message, choice, move and taking of
+//! control in the chat, in a wide window and a narrow one, in a browser whose connection ends before
 //! the press has its answer: the browser sends the press again by itself, and
 //! industry hears of it once. A small proxy stands before the program, as the
-//! people's does, and cuts the connection. Skipped where no browser is named in
+//! people's does, and cuts the connection. Whether the browser sends it again is its
+//! own choice, so a press that it sent once is followed by a new one, on a new page.
+//! Skipped where no browser is named in
 //! `INDUSTRY_TEST_BROWSER`, as the pages' own tests are without one.
 
 use std::io::Result;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
-use tehas_interface_fake_industry::Answer;
+use tehas_interface_fake_industry::{Answer, Frame};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::task::JoinSet;
 
-use super::through_industry::{LANDING, Run, handle};
+use super::bound::bound;
+use super::chat;
+use super::through_industry::{CHAT, LANDING, Run, handle};
 
-const PAGE: &str = "/factory/acme/milestones";
-const CALL: &str = "/v1/f/acme/milestones";
+/// The most presses until the browser sends one again.
+const TRIES: usize = 8;
+
+/// How long the browser has to send a press again. It does so at once.
+const AGAIN: Duration = Duration::from_secs(5);
+
+/// What became of a press.
+enum Got {
+    NoBrowser,
+    /// The browser did not send it again, so it shows nothing.
+    SentOnce,
+    /// What the page says after it, with the path and the id of each press that came.
+    Said(String, Vec<String>),
+}
+
+/// A page that presses.
+#[derive(Clone, Copy)]
+struct Page {
+    site: &'static str,
+    path: &'static str,
+    /// Industry's call.
+    call: &'static str,
+}
+
+const MILESTONES: Page = Page {
+    site: LANDING,
+    path: "/factory/acme/milestones",
+    call: "/v1/f/acme/milestones",
+};
+
+/// Before each script. A browser sends a request again only where its connection had
+/// carried another one before. So a press waits until the page is loaded and one
+/// more read of it is answered whole: then such a connection is free.
+const FREE: &str = r#"<script>
+let free = false;
+addEventListener("load", async () => {
+  await (await fetch(location.href)).text();
+  free = true;
+});
+</script>"#;
 
 /// Clicks once, and tells what the page then says.
 const CLICK: &str = r#"<script>
@@ -29,13 +74,60 @@ let clicked = false;
 const look = setInterval(() => {
   const button = [...document.querySelectorAll("button.btn")].find((b) => b.textContent.includes("0.11.0"));
   const note = document.getElementById("ms-note");
-  if (!clicked && button) { clicked = true; button.click(); }
+  if (!clicked && button && free) { clicked = true; button.click(); }
   else if (clicked && !note.hidden) { clearInterval(look); fetch("/end", { method: "POST", body: note.textContent }); }
 }, 50);
 </script></body>"#;
 
+/// Before each press in the chat. It waits for the queue, and presses once.
+const IN_THE_CHAT: &str = r#"<script>
+window.confirm = () => true;
+const $ = (s) => document.querySelector(s);
+const once = (press, done) => {
+  let pressed = false;
+  const look = setInterval(() => {
+    const ready = free && $('.item[data-n="10"]') && $(".waits button");
+    if (!pressed && ready) { pressed = true; press(); }
+    else if (pressed && done()) {
+      clearInterval(look);
+      const wide = document.documentElement.scrollWidth <= innerWidth ? "" : ", wider than the window";
+      const said = [...document.querySelectorAll(".note.local:not([hidden])")].map((n) => n.textContent).filter(Boolean);
+      fetch("/end", { method: "POST", body: said.join() + "done at " + innerWidth + wide });
+    }
+  }, 50);
+};
+"#;
+
+const SAY: &str = r#"
+once(() => { $(".compose textarea").value = "hello"; $(".compose button").click(); },
+  () => $(".compose textarea").value === "" && !$(".compose button").disabled);
+</script></body>"#;
+
+const CHOOSE: &str = r#"
+once(() => $(".waits button").click(), () => !$(".waits button").disabled && !$(".thinking").hidden);
+</script></body>"#;
+
+const MOVE: &str = r#"
+once(() => {
+  const dataTransfer = new DataTransfer();
+  const fire = (at, type) => at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+  const item = $('.item[data-n="10"]');
+  fire(item, "dragstart");
+  fire($('[data-list="prio"]'), "dragover");
+  fire($('[data-list="prio"]'), "drop");
+  fire(item, "dragend");
+}, () => $('[data-list="prio"] .item[data-n="10"]'));
+</script></body>"#;
+
+const TAKE: &str = r#"
+once(() => $(".take").click(), () => $(".take").hidden);
+</script></body>"#;
+
 /// What the proxy knows.
 struct Proxy {
+    page: Page,
+    /// The page's script, after its own.
+    script: String,
     program: u16,
     cookie: String,
     presses: AtomicUsize,
@@ -44,9 +136,9 @@ struct Proxy {
 }
 
 /// A head's first line and its headers, and the body.
-type Message = (String, Vec<(String, String)>, Vec<u8>);
+pub(super) type Message = (String, Vec<(String, String)>, Vec<u8>);
 
-async fn read(from: &mut BufReader<TcpStream>) -> Result<Option<Message>> {
+pub(super) async fn read(from: &mut BufReader<TcpStream>) -> Result<Option<Message>> {
     let mut first = String::new();
     if from.read_line(&mut first).await? == 0 {
         return Ok(None);
@@ -70,7 +162,7 @@ async fn read(from: &mut BufReader<TcpStream>) -> Result<Option<Message>> {
     Ok(Some((first.trim().to_owned(), headers, body)))
 }
 
-async fn write(to: &mut TcpStream, (first, headers, body): Message) -> Result<()> {
+pub(super) async fn write(to: &mut TcpStream, (first, headers, body): Message) -> Result<()> {
     let mut head = first + "\r\n";
     for (name, value) in headers {
         head.push_str(&format!("{name}: {value}\r\n"));
@@ -91,17 +183,28 @@ async fn carry(proxy: &Proxy, stream: TcpStream) -> Result<()> {
             return Ok(());
         }
         headers.retain(|(n, _)| !["host", "origin", "cookie", "accept-encoding"].contains(&&**n));
-        headers.push(("host".to_owned(), LANDING.to_owned()));
+        headers.push(("host".to_owned(), proxy.page.site.to_owned()));
         headers.push(("cookie".to_owned(), proxy.cookie.clone()));
+        // The one press that is looked at; a choice has another one after it.
+        let call = proxy.page.call.rsplit('/').next().unwrap_or("");
+        let looked_at = post && first.contains(&format!("/{call} "));
+        let cut = looked_at && proxy.presses.fetch_add(1, Ordering::SeqCst) == 0;
         if post {
-            headers.push(("origin".to_owned(), "http://industry.example".to_owned()));
+            headers.push(("origin".to_owned(), format!("http://{}", proxy.page.site)));
             let id = headers.iter().find(|(n, _)| n == "x-industry-press");
             let id = id.map_or(String::new(), |(_, id)| id.clone());
-            let _ = proxy.seen.send((false, id));
+            let path = first.split(' ').nth(1).unwrap_or("");
+            let _ = proxy.seen.send((false, format!("{path} {id}")));
         }
         let mut program = TcpStream::connect(("127.0.0.1", proxy.program)).await?;
         write(&mut program, (first.clone(), headers, body)).await?;
-        if post && proxy.presses.fetch_add(1, Ordering::SeqCst) == 0 {
+        if first.contains("/events?") {
+            // A stream goes on as it comes, for as long as both are there.
+            let mut browser = browser.into_inner();
+            tokio::io::copy(&mut program, &mut browser).await?;
+            return Ok(());
+        }
+        if cut {
             // Industry has it by now, and is at work on it.
             tokio::time::sleep(Duration::from_millis(300)).await;
             return Ok(());
@@ -110,20 +213,108 @@ async fn carry(proxy: &Proxy, stream: TcpStream) -> Result<()> {
         let Some((status, headers, mut body)) = answer else {
             return Ok(());
         };
-        if first.starts_with(&format!("GET {PAGE} ")) {
+        if first.starts_with(&format!("GET {} ", proxy.page.path)) {
             let page = String::from_utf8_lossy(&body);
-            body = page.replace("</body>", CLICK).into_bytes();
+            body = page
+                .replace("</body>", &format!("{FREE}{}", proxy.script))
+                .into_bytes();
         }
         write(browser.get_mut(), (status, headers, body)).await?;
     }
     Ok(())
 }
 
+/// Opens `page` in the browser, in a window as wide as `width`, and gives what it
+/// says after its press.
+async fn pressed(run: &Run, cookie: &str, page: Page, script: String, width: u32) -> Got {
+    let browser = std::env::var_os("INDUSTRY_TEST_BROWSER").filter(|b| !b.is_empty());
+    let Some(browser) = browser else {
+        return Got::NoBrowser;
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let (tell, mut seen) = unbounded_channel();
+    let proxy = Arc::new(Proxy {
+        page,
+        script,
+        program: run.port,
+        cookie: cookie.to_owned(),
+        presses: AtomicUsize::new(0),
+        seen: tell,
+    });
+    let proxied = Arc::clone(&proxy);
+    // Its connections end with it: an open stream would hold up the program's end.
+    let listens = tokio::spawn(async move {
+        let mut open = JoinSet::new();
+        while let Ok((stream, _)) = listener.accept().await {
+            let proxy = Arc::clone(&proxy);
+            open.spawn(async move { carry(&proxy, stream).await });
+        }
+    });
+    let mut child = bound(Path::new(&browser))
+        .args(["--headless", "--no-sandbox", "--disable-gpu"])
+        .arg(format!("--window-size={width},844"))
+        .arg(format!("http://127.0.0.1:{port}{}", page.path))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        // Its own group, so that all its processes stop with it.
+        .process_group(0)
+        .spawn()
+        .expect("the browser starts");
+    let mut ids = Vec::new();
+    let once = || proxied.presses.load(Ordering::SeqCst) == 1;
+    let said = loop {
+        let wait = if once() {
+            AGAIN
+        } else {
+            Duration::from_secs(60)
+        };
+        match tokio::time::timeout(wait, seen.recv()).await {
+            Ok(Some((true, said))) => break said,
+            Ok(Some((false, id))) => ids.push(id),
+            _ => break format!("nothing: {ids:?}"),
+        }
+    };
+    let group = format!("-{}", child.id());
+    let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
+    let _ = child.wait();
+    listens.abort();
+    if once() {
+        // Industry has it no more than once all the same.
+        assert!(run.fake().arrived("POST", page.call) <= 1);
+        eprintln!("SENT ONCE {}: {said}", page.call);
+        return Got::SentOnce;
+    }
+    Got::Said(said, ids)
+}
+
+/// The presses of `path` were more than one by the browser, all with one id, and
+/// one for industry.
+fn hold_once(run: &Run, page: Page, path: &str, ids: &[String]) {
+    let mut ids: Vec<_> = ids
+        .iter()
+        .filter(|id| id.starts_with(&format!("{path} ")))
+        .collect();
+    assert!(ids.len() > 1, "the browser sent it once: {ids:?}");
+    ids.dedup();
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    assert_eq!(run.fake().arrived("POST", page.call), 1);
+}
+
 #[tokio::test]
 async fn one_click_is_one_press_when_the_browser_sends_it_again() {
-    let Some(browser) = std::env::var_os("INDUSTRY_TEST_BROWSER").filter(|b| !b.is_empty()) else {
-        return;
-    };
+    for _ in 0..TRIES {
+        if one_click().await {
+            return;
+        }
+    }
+    panic!("the browser sent none of {TRIES} presses again");
+}
+
+/// One click on a new page: whether it showed what it is to show, or there is no
+/// browser to show it.
+async fn one_click() -> bool {
     let run = Run::with_milestones(&["acme"], &["acme"]).await;
     run.signs_in("person-1", &handle('a'));
     let cookie = run.sign_in(LANDING).await;
@@ -135,53 +326,107 @@ async fn one_click_is_one_press_when_the_browser_sends_it_again() {
         "patch_holds": [], "current": null, "next": next, "later": [],
         "backlog": null, "epics": [],
     }});
-    run.fake().record("GET", CALL, Answer::json(&view));
+    run.fake()
+        .record("GET", MILESTONES.call, Answer::json(&view));
     let done = Answer::json(&json!({"ok": true, "said": "Released once."}));
     let done = done.after(Duration::from_secs(1));
-    run.fake().record("POST", CALL, done);
-
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
-    let port = listener.local_addr().expect("its address").port();
-    let (tell, mut seen) = unbounded_channel();
-    let proxy = Arc::new(Proxy {
-        program: run.port,
-        cookie,
-        presses: AtomicUsize::new(0),
-        seen: tell,
-    });
-    let listens = tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let proxy = Arc::clone(&proxy);
-            tokio::spawn(async move { carry(&proxy, stream).await });
-        }
-    });
-    let mut child = Command::new(browser)
-        .args(["--headless", "--no-sandbox", "--disable-gpu"])
-        .arg(format!("http://127.0.0.1:{port}{PAGE}"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        // Its own group, so that all its processes stop with it.
-        .process_group(0)
-        .spawn()
-        .expect("the browser starts");
-    let mut ids = Vec::new();
-    let said = loop {
-        match tokio::time::timeout(Duration::from_secs(60), seen.recv()).await {
-            Ok(Some((true, said))) => break Some(said),
-            Ok(Some((false, id))) => ids.push(id),
-            _ => break None,
-        }
-    };
-    let group = format!("-{}", child.id());
-    let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
-    let _ = child.wait();
-    listens.abort();
-
-    assert_eq!(said.as_deref(), Some("Released once."), "{ids:?}");
-    assert!(ids.len() > 1, "the browser sent it once: {ids:?}");
-    ids.dedup();
-    assert_eq!(ids.len(), 1, "{ids:?}");
-    assert_eq!(run.fake().arrived("POST", CALL), 1);
+    run.fake().record("POST", MILESTONES.call, done);
+    let got = pressed(&run, &cookie, MILESTONES, CLICK.to_owned(), 1280).await;
+    if let Got::Said(said, ids) = &got {
+        assert_eq!(said, "Released once.", "{ids:?}");
+        hold_once(&run, MILESTONES, MILESTONES.path, ids);
+    }
     run.stop().await;
+    !matches!(got, Got::SentOnce)
+}
+
+/// The same for each press of the chat, at both widths: the box is emptied, the
+/// choice goes on as a message, the move is drawn, control is taken.
+#[tokio::test]
+async fn one_press_in_the_chat_is_one_when_the_browser_sends_it_again() {
+    let presses = [
+        ("say", "/v1/f/acme/say", SAY),
+        ("waits", "/v1/f/acme/waits", CHOOSE),
+        ("queue", "/v1/f/acme/queue", MOVE),
+        ("control", "/v1/f/acme/control", TAKE),
+    ];
+    for press in presses {
+        for width in [1280, 500] {
+            let mut shown = false;
+            for _ in 0..TRIES {
+                shown = one_press(press, width).await;
+                if shown {
+                    break;
+                }
+            }
+            let name = press.0;
+            assert!(
+                shown,
+                "{name}: the browser sent none of {TRIES} presses again"
+            );
+        }
+    }
+}
+
+/// One press in the chat, on a new page in a window as wide as `width`, as
+/// [`one_click`].
+async fn one_press((name, call, script): (&str, &'static str, &str), width: u32) -> bool {
+    let (run, cookie) = chat::start().await;
+    let loose = |n: u32| json!({"issue": n, "title": "Fix it", "state": "CanStart"});
+    let queue = |order: serde_json::Value| {
+        let view = json!({"epics": {}, "loose": {"9": loose(9), "10": loose(10)}});
+        json!({"order": order, "view": view, "next": [9], "paused": null})
+    };
+    let factories = json!([{"name": "acme", "waiting": false, "repo": "example/acme"}]);
+    run.fake()
+        .record("GET", "/v1/factories", Answer::json(&factories));
+    let holder = if name == "control" {
+        json!("Viewer 1")
+    } else {
+        json!(null)
+    };
+    let row = json!([{"issue": 4, "link": "example/acme/issues/4", "question": "Ship it?", "options": ["Yes"]}]);
+    let events = [
+        (
+            "presence",
+            json!({"here": 1, "holder": holder, "you": "Viewer 2"}),
+        ),
+        (
+            "queue",
+            queue(json!({"priority": [], "epics": [], "loose": [9, 10]})),
+        ),
+        ("waits", row.clone()),
+    ];
+    let events = events.map(|(event, data)| Frame::Event {
+        id: None,
+        event: Some(event.to_owned()),
+        data: data.to_string(),
+    });
+    let stream = Answer::sse(&events).left_open();
+    run.fake().record("GET", "/v1/f/acme/events", stream);
+    run.fake()
+        .record("GET", "/v1/f/acme/waits", Answer::json(&row));
+    run.fake().record_presses("acme", 4);
+    let done = match name {
+        "queue" => queue(json!({"priority": [{"issue": 10}], "epics": [], "loose": [9, 10]})),
+        "control" => json!({"holder": "Viewer 2"}),
+        _ => json!({"ok": true}),
+    };
+    let done = Answer::json(&done).after(Duration::from_secs(1));
+    run.fake().record("POST", call, done);
+    let page = Page {
+        site: CHAT,
+        path: "/chat/acme",
+        call,
+    };
+    let script = format!("{IN_THE_CHAT}{script}");
+    let got = pressed(&run, &cookie, page, script, width).await;
+    if let Got::Said(said, ids) = &got {
+        assert_eq!(*said, format!("done at {width}"), "{name}: {ids:?}");
+        hold_once(&run, page, &format!("/api/acme/{name}"), ids);
+        let messages = usize::from(["say", "waits"].contains(&name));
+        assert_eq!(run.fake().arrived("POST", "/v1/f/acme/say"), messages);
+    }
+    run.stop().await;
+    !matches!(got, Got::SentOnce)
 }

@@ -39,23 +39,33 @@
 //! need no list.
 
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::time::Duration;
 
+use axum::body::{Body, to_bytes};
 use axum::extract::Request;
+use axum::http::StatusCode;
 use axum::response::Response;
+use bytes::Bytes;
+use futures_util::FutureExt;
+use futures_util::future::{BoxFuture, Shared};
+use tokio::task::AbortHandle;
+use tokio::time::Instant;
 
 use tehas_interface_inside::{Call, Error, Inside};
 use tehas_interface_model::AnnexPage;
 use tehas_interface_model::annexes::{Annex, Annexes, MenuView};
+use tehas_interface_model::seen::Seen;
 use tehas_interface_views::annex_view::{self, LARGEST};
 use tehas_interface_views::view_list::BODY_MAX;
 use tehas_interface_views::wire::view_list::hides;
 use tehas_interface_views::{Registry, Vouched};
 
+use crate::log::Lines;
 use crate::serve::State;
 
 /// The folder that holds the annexes' view copies, one folder per annex
@@ -105,6 +115,8 @@ pub struct Read {
     /// The names in the registry's order, interned so `known` can hand
     /// out a slice (see [`intern`]).
     names: Vec<&'static str>,
+    /// By which rights the answer was made. None of an answer that did not come.
+    pub(crate) seen: Option<Seen>,
 }
 
 impl Read {
@@ -115,6 +127,7 @@ impl Read {
         Read {
             names: answer.annexes.iter().map(|a| intern(&a.name)).collect(),
             annexes: answer,
+            seen: None,
         }
     }
 
@@ -131,20 +144,30 @@ impl Read {
             .is_some_and(|a| a.served && a.pinned.is_some())
     }
 
+    /// Whether `annex` is on for some factory that the person of the read may read.
+    pub(crate) fn on_for_some(&self, annex: &str) -> bool {
+        self.annex(annex).is_some_and(|a| !a.factories.is_empty())
+    }
+
+    /// Whether a factory may be missing in the lists for now.
+    pub(crate) fn waiting(&self) -> bool {
+        self.seen.as_ref().is_some_and(|seen| seen.waiting)
+    }
+
     /// Whether industry lists `factory` among those `annex` is on for.
     pub(crate) fn on_for(&self, annex: &str, factory: &str) -> bool {
         self.annex(annex)
             .is_some_and(|a| a.factories.iter().any(|f| f == factory))
     }
 
-    /// What the annexes' own lists put in the menu, each with its annex. A list
-    /// is a stranger's text, so it is held to a list's own limits here too: one
+    /// What the annexes' own lists put in the menu, each with its annex, of those
+    /// alone that are on for some factory of the person's. A list is a stranger's text, so it is held to a list's own limits here too: one
     /// that is longer than a list may be, or has a character that hides, gives
     /// nothing at all, and an address that is no plain path of the pages' own
     /// site is left out.
     pub(crate) fn menu(&self) -> impl Iterator<Item = (&str, &MenuView)> {
         let annexes = self.annexes.annexes.iter();
-        let annexes = annexes.filter(|a| plain_part(&a.name) && !hides(&a.name));
+        let annexes = annexes.filter(|a| self.on_for_some(&a.name) && !hides(&a.name));
         annexes.filter(|a| within_limits(&a.menu)).flat_map(|a| {
             let views = a.menu.iter().filter(|v| same_site_path(&v.path));
             views.map(|v| (a.name.as_str(), v))
@@ -152,16 +175,17 @@ impl Read {
     }
 
     /// The pages the annexes have for people, each for the factories of
-    /// `readable` that its annex is on for. An annex that says none has none, and
+    /// `may_name` that its annex is on for (`view_page::row_links` has Obeya's
+    /// room besides). An annex that says none has none, and
     /// so has one whose address is no page of its own origin.
-    pub(crate) fn pages(&self, readable: &BTreeSet<String>) -> Vec<AnnexPage> {
+    pub(crate) fn pages(&self, may_name: impl Fn(&str) -> bool) -> Vec<AnnexPage> {
         let annexes = self.annexes.annexes.iter().filter_map(|a| {
             let path = a
                 .page
                 .as_deref()
                 .filter(|p| same_site_path(p) && !hides(p))?;
             let shown = plain_part(&a.name) && !hides(&a.name) && is_web_origin(&a.origin);
-            let on = a.factories.iter().filter(|f| readable.contains(*f));
+            let on = a.factories.iter().filter(|f| may_name(f));
             shown.then(|| AnnexPage {
                 name: a.name.clone(),
                 url: format!("{}{path}", a.origin),
@@ -365,31 +389,46 @@ fn read_plain(copy: &Path, parts: &[&str]) -> Option<Vec<u8>> {
 /// Says in the program's log that the file at `at` is not served for its
 /// size.
 fn too_large(at: &Path) {
-    eprintln!(
-        "industry-interface: annex view: {} is larger than {LARGEST} bytes, the most the view site reads; not served",
+    static LINES: OnceLock<Lines> = OnceLock::new();
+    LINES.get_or_init(Lines::default).say(&format!(
+        "annex view: {} is larger than {LARGEST} bytes, the most the view site reads; not served",
         at.display()
-    );
+    ));
 }
 
-/// Endpoint 30, read now: the answer of the moment, or the empty one
-/// where it does not come. The views' pins are read at ask time, never
-/// kept from the start, and an industry that is not answering pins
-/// nothing — which serves nothing, and stops no page (the design's 2.6,
-/// rule 4). The log says that it does not come ([`Said`]).
-pub(crate) async fn read(state: &State) -> Read {
-    let answer = asked(state).await;
-    answer.unwrap_or_else(|| Read::new(Annexes::default()))
+/// Endpoint 30, read now for the person of `call`: the answer of the moment, or
+/// None where it does not come. The views' pins are read at ask time, never kept
+/// from the start. The log says that it does not come ([`Said`]).
+pub(crate) async fn asked(state: &State, call: &Call) -> Result<Option<Read>, Error> {
+    match state.inside.annexes(call).await {
+        Err(out @ Error::SignedOut { .. }) => Err(out),
+        answer => Ok(said(state, answer)),
+    }
 }
 
-/// [`read`], and None where the answer does not come.
-pub(crate) async fn asked(state: &State) -> Option<Read> {
+/// The same for the views' own sites, which ask for nobody: they go by the
+/// names, the origins and the pins, and by no factory.
+async fn for_sites(state: &State) -> Option<Read> {
     read_over(&state.inside, &state.annexes_said, (state.now)()).await
 }
 
 async fn read_over(inside: &Inside, said: &Said, now: i64) -> Option<Read> {
-    let answer = inside.annexes(&Call::none()).await;
+    of(inside.annexes(&Call::none()).await, said, now)
+}
+
+/// What `answer` of the annexes says, and None where there is none, with its line
+/// in the log.
+pub(crate) fn said(state: &State, answer: Result<(Annexes, Seen), Error>) -> Option<Read> {
+    of(answer, &state.annexes_said, (state.now)())
+}
+
+fn of(answer: Result<(Annexes, Seen), Error>, said: &Said, now: i64) -> Option<Read> {
     said.say(answer.as_ref().err().map(kind), now);
-    answer.ok().map(Read::new)
+    let (annexes, seen) = answer.ok()?;
+    Some(Read {
+        seen: Some(seen),
+        ..Read::new(annexes)
+    })
 }
 
 /// What kind of failure a call to industry met, in the program's own words
@@ -397,10 +436,10 @@ async fn read_over(inside: &Inside, said: &Said, now: i64) -> Option<Read> {
 /// log: it can hold a value of the answer, or the socket's path.
 pub(crate) fn kind(why: &Error) -> String {
     match why {
-        Error::Quiet(_) => "industry is not answering".to_owned(),
+        Error::Quiet(_) | Error::Broken(_) => "industry is not answering".to_owned(),
         Error::SignedOut { .. } => "industry answered 401".to_owned(),
         Error::Problem { status, .. } => format!("industry answered {}", status.as_u16()),
-        Error::Answer { .. } => "industry's answer does not read".to_owned(),
+        _ => "industry's answer does not read".to_owned(),
     }
 }
 
@@ -469,15 +508,119 @@ impl Said {
 /// stands now: no session is read, no cookie set, and the site is the
 /// views crate's own — this unit hands it the two traits and the
 /// ancestors, and composes no answer of its own.
-pub(crate) async fn answer_site(state: &State, annex: &str, request: Request) -> Response {
-    let read = read(state).await;
+pub(crate) async fn answer_site(state: &Arc<State>, annex: &str, request: Request) -> Response {
+    // An industry that is not answering pins nothing, which serves nothing and
+    // stops no page (the design's 2.6, rule 4).
+    let read = state.one_read.of(state).await;
+    let read = read.unwrap_or_else(|| Arc::new(Read::new(Annexes::default())));
     let copies = Copies::new(&state.copies, &read);
-    annex_view::site(&read, &copies, annex, &request, &state.view_ancestors)
+    let ancestors = state.view_ancestors(&read, annex);
+    let answer = annex_view::site(&*read, &copies, annex, &request, &ancestors);
+    if answer.status() != StatusCode::OK {
+        return answer;
+    }
+    let (head, body) = answer.into_parts();
+    // The body is one piece, which is there already.
+    match to_bytes(body, usize::MAX).await {
+        Ok(file) => {
+            let at = format!("{annex}{}", request.uri().path());
+            Response::from_parts(head, Body::from(state.one_copy.of(at, file)))
+        }
+        Err(_) => crate::serve::quiet_line(),
+    }
+}
+
+/// The read of the annexes (30) that is under way for a file of a view. Whoever
+/// asks for a file meanwhile takes its answer, so all the files of all the views
+/// that are asked for at one moment cost one question. It is kept no longer.
+#[derive(Default)]
+pub(crate) struct OneRead(Mutex<Option<UnderWay>>);
+
+/// How old a question may be for one more file to take its answer. With an older
+/// one, a frame could miss the version that its page has just named.
+const JOINS: Duration = Duration::from_secs(1);
+
+/// Since when the task asks, the task, and what it answers.
+type UnderWay = (
+    Instant,
+    AbortHandle,
+    Shared<BoxFuture<'static, Option<Arc<Read>>>>,
+);
+
+impl OneRead {
+    async fn of(&self, state: &Arc<State>) -> Option<Arc<Read>> {
+        let answer = {
+            let mut under_way = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            match &*under_way {
+                Some((begun, task, answer)) if !task.is_finished() && begun.elapsed() < JOINS => {
+                    answer.clone()
+                }
+                _ => {
+                    let state = Arc::clone(state);
+                    let task = tokio::spawn(async move { for_sites(&state).await.map(Arc::new) });
+                    let ends = task.abort_handle();
+                    // A task that broke has no answer.
+                    let answer = task.map(|read| read.ok().flatten()).boxed().shared();
+                    *under_way = Some((Instant::now(), ends, answer.clone()));
+                    answer
+                }
+            }
+        };
+        answer.await
+    }
+}
+
+/// The files that are on their way to somebody, by where they are. Each is read
+/// anew for whoever asks, and checked, and all who are sent the same bytes are
+/// sent them from one copy. So what slow readers hold is a few files and not one
+/// for each of them.
+#[derive(Default)]
+pub(crate) struct OneCopy(Mutex<HashMap<String, Weak<Bytes>>>);
+
+impl OneCopy {
+    fn of(&self, at: String, file: Bytes) -> Bytes {
+        struct Shared(Arc<Bytes>);
+        impl AsRef<[u8]> for Shared {
+            fn as_ref(&self) -> &[u8] {
+                &self.0
+            }
+        }
+        let mut files = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = files.get(&at).and_then(Weak::upgrade);
+        let first = first.filter(|first| **first == file).unwrap_or_else(|| {
+            files.retain(|_, one| one.strong_count() > 0);
+            let first = Arc::new(file);
+            files.insert(at, Arc::downgrade(&first));
+            first
+        });
+        Bytes::from_owner(Shared(first))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_is_sent_the_same_file_shares_one_copy() {
+        let files = OneCopy::default();
+        let sent = |at: &str, bytes: &'static str| {
+            files.of(at.to_owned(), Bytes::copy_from_slice(bytes.as_bytes()))
+        };
+        let one = sent("a", "x");
+        let two = sent("a", "x");
+        assert_eq!(one.as_ptr(), two.as_ptr());
+        // Another file at the same place is another one.
+        let new = sent("a", "y");
+        assert_eq!((&one[..], &new[..]), (&b"x"[..], &b"y"[..]));
+        drop((one, two, new));
+        sent("b", "x");
+        assert_eq!(
+            files.0.lock().unwrap().len(),
+            1,
+            "what has left is forgotten"
+        );
+    }
     use serde_json::json;
     use std::path::PathBuf;
 

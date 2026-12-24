@@ -11,18 +11,20 @@ use std::sync::Arc;
 use axum::response::Response;
 
 use tehas_interface_auth::Session;
-use tehas_interface_inside::{Call, PRESS_BODY_MAX};
+use tehas_interface_inside::PRESS_BODY_MAX;
+use tehas_interface_model::Known;
 use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
 use super::press::{Takes, press};
 use super::{
-    Asked, InsideError, POLICY, bar, login_of, not_found_of, ok, page_under, plugin_views,
-    shell_policy, ticket_links,
+    Asked, InsideError, POLICY, bar, known_beside, not_found_of, ok, page_under, person_of,
+    plugin_views, shell_policy, ticket_links,
 };
+use crate::rights::apart;
 use crate::serve::{State, pages_not_served};
-use crate::sessions::call_for;
+use crate::sessions::call_of;
 use crate::sites::{Site, address_of};
 
 pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Response, InsideError> {
@@ -32,11 +34,11 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
     let Some(factory) = factory else {
         return Ok(not_found_of(path));
     };
-    let person = asked.session.as_ref().map(|s| &s.person);
-    let call = person.map_or_else(Call::none, call_for);
+    let session = asked.session.as_ref();
+    let call = call_of(session);
     match asked.handler {
-        Handler::MilestonesPage => milestones(state, path, asked.session.as_ref(), factory).await,
-        Handler::ReleasesPage => releases(state, path, factory).await,
+        Handler::MilestonesPage => milestones(state, path, session, factory).await,
+        Handler::ReleasesPage => releases(state, path, session, factory).await,
         Handler::MilestonesJson => as_written(state.inside.milestones(factory, &call).await),
         Handler::ReleasesJson => as_written(state.inside.releases(factory, &call).await),
         Handler::PressMilestone => Ok(press_milestone(asked, factory.clone()).await),
@@ -64,10 +66,11 @@ async fn milestones(
     session: Option<&Session>,
     factory: &str,
 ) -> Result<Response, InsideError> {
-    let tickets = tickets_of(state, factory).await?;
     // The gate found out just now that this person may read this one.
     let plugins = plugin_views(state, session, Some(factory)).await?;
-    let shell = bar(state, path, login_of(session), &plugins);
+    let known = known_beside(state, session, &plugins).await?;
+    let tickets = tickets_of(state, known, factory);
+    let shell = bar(state, path, person_of(session), &plugins);
     Ok(page_under(
         state,
         &shell_policy(&shell),
@@ -77,7 +80,12 @@ async fn milestones(
 
 /// The Releases view, which the factory's dashboard frames and nobody else may.
 /// The dashboard has a bar of its own, so this has none, and it names nobody.
-async fn releases(state: &Arc<State>, path: &str, factory: &str) -> Result<Response, InsideError> {
+async fn releases(
+    state: &Arc<State>,
+    path: &str,
+    session: Option<&Session>,
+    factory: &str,
+) -> Result<Response, InsideError> {
     let dashboard = Site::Factory {
         factory: factory.to_owned(),
     };
@@ -86,7 +94,8 @@ async fn releases(state: &Arc<State>, path: &str, factory: &str) -> Result<Respo
     };
     let framed = format!("frame-ancestors {dashboard}");
     let policy = POLICY.replace("frame-ancestors 'none'", &framed);
-    let tickets = tickets_of(state, factory).await?;
+    let known = ok(apart(state.inside.known(&call_of(session)).await).0)?;
+    let tickets = tickets_of(state, known, factory);
     Ok(page_under(
         state,
         &policy,
@@ -96,7 +105,6 @@ async fn releases(state: &Arc<State>, path: &str, factory: &str) -> Result<Respo
 
 /// Where the factory's tickets open. Without an answer of which repositories
 /// there are, the page is drawn and has no such address.
-async fn tickets_of(state: &Arc<State>, factory: &str) -> Result<Option<String>, InsideError> {
-    let known = ok(state.inside.known(&Call::none()).await)?.unwrap_or_default();
-    Ok(ticket_links(state, &known).base(factory))
+fn tickets_of(state: &State, known: Option<Known>, factory: &str) -> Option<String> {
+    ticket_links(state, &known.unwrap_or_default()).base(factory)
 }

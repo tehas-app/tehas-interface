@@ -61,10 +61,21 @@ async fn get(run: &Run, path: &str, with: &[(&str, &str)]) -> Got {
 /// A connection with the head of a write of `method`, and `body` for the start
 /// of one of `len` bytes.
 async fn begin(run: &Run, cookie: &str, method: &str, body: &str, len: usize) -> TcpStream {
+    let len = len.to_string();
+    begin_with(run, cookie, method, body, ("content-length", &len)).await
+}
+
+/// [`begin`] with the header `length`, which may name none.
+async fn begin_with(
+    run: &Run,
+    cookie: &str,
+    method: &str,
+    body: &str,
+    length: (&str, &str),
+) -> TcpStream {
     let mut s = TcpStream::connect(("127.0.0.1", run.port)).await.unwrap();
     let mut head = format!("POST /relay/green/x HTTP/1.1\r\nHost: {LANDING}\r\n");
-    let len = len.to_string();
-    let more = [("x-industry-method", method), ("content-length", &len)];
+    let more = [("x-industry-method", method), length];
     for (name, value) in but(cookie, "", &more) {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
@@ -402,8 +413,8 @@ async fn the_relay_opens_where_the_view_would() {
     said(&of("green", Some("gamma")).await, "refused", 404, NOTHING);
     reads(Answer::json(&json!({"reads": "no"})));
     said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
-    // A doubt is no refusal: the view may ask again. Where the annex is not on
-    // for the factory there is none.
+    // A doubt is no refusal: the view may ask again. The annexes do not name a
+    // factory in doubt, so it is one whatever they say.
     for unsure in [
         Answer::json(&json!({"reads": "unsure"})),
         Answer::problem(500, "internal", "No."),
@@ -413,12 +424,30 @@ async fn the_relay_opens_where_the_view_would() {
         let got = of("green", Some("acme")).await;
         said(&got, "down", 503, "industry is not answering");
         record(true, Some("v1.1.0"), json!(["gamma"]));
-        said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
+        let got = of("green", Some("acme")).await;
+        said(&got, "down", 503, "industry is not answering");
         record(false, Some("v1.1.0"), json!(["acme"]));
         said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
     }
-    // No answer about the annexes is no answer about the view.
+    // Neither is an annex that is not on for the factory as far as is known.
     reads(yes());
+    for (seen, word, status, title) in [
+        ("whole 00000000000000aa", "refused", 404, NOTHING),
+        (
+            "waiting 00000000000000aa",
+            "down",
+            503,
+            "industry is not answering",
+        ),
+    ] {
+        let one = json!({"name": "green", "origin": "http://green.example",
+            "view_origin": "http://green-view.example", "served": true, "pinned": "v1.1.0",
+            "factories": []});
+        let all = Answer::json(&json!({"annexes": [one]})).seen(seen);
+        run.fake().record("GET", "/v1/annexes", all);
+        said(&of("green", Some("acme")).await, word, status, title);
+    }
+    // No answer about the annexes is no answer about the view.
     run.fake().record(
         "GET",
         "/v1/annexes",
@@ -743,6 +772,11 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
             None,
         ),
         (
+            Answer::relay_word("refused", 429),
+            ("refused", 429, "the call was refused"),
+            Some("The press was refused, so nothing was posted."),
+        ),
+        (
             Answer::relay_word("refused", 200),
             ("refused", 403, "the call was refused"),
             None,
@@ -807,6 +841,32 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
     let got = get(&run, "/relay/green/x", &own(&cookie)).await;
     said(&got, "refused", 401, SIGN_IN);
     assert!(!run.is_in(LANDING, &cookie).await);
+    run.stop().await;
+}
+
+/// A read or a stream that industry refuses with a 409 goes to the page as a 403, and
+/// a press keeps its 409. The word is `refused` for all.
+#[tokio::test]
+async fn a_read_that_is_refused_with_a_409_is_a_403() {
+    let (run, cookie) = started().await;
+    let answer = Answer::relay_word("refused", 409);
+    for method in ["GET", "POST"] {
+        run.fake()
+            .record(method, "/v1/relay/green/x", answer.clone());
+    }
+    let read = own(&cookie);
+    let mut stream = own(&cookie);
+    stream.push(("accept", EVENTS));
+    for with in [read, stream] {
+        let got = get(&run, "/relay/green/x", &with).await;
+        said(&got, "refused", 403, "the call was refused");
+    }
+    let mut press = own(&cookie);
+    press.push(("x-industry-method", "POST"));
+    let got = ask(run.port, LANDING, "POST", "/relay/green/x", &press).await;
+    let why = "The press was refused, so nothing was posted.";
+    said(&got, "refused", 409, why);
+    assert_eq!(relayed(&run).len(), 3);
     run.stop().await;
 }
 
@@ -1079,7 +1139,10 @@ async fn a_call_ends_by_the_clock_and_a_write_is_not_told_as_undone() {
     };
     let (got, took) = by_the_clock(rest(s), there).await;
     assert!(got.starts_with("HTTP/1.1 400 "), "{got}");
-    assert!(got.contains("the call did not read"), "{got}");
+    assert!(
+        got.contains("The call did not arrive in time. Nothing was done."),
+        "{got}"
+    );
     assert!((30..35).contains(&took), "{took} s");
     assert!(relayed(&run).is_empty());
     run.stop().await;
@@ -1285,6 +1348,161 @@ async fn an_open_view_stays_open_for_its_reader() {
     reads("unsure");
     assert!(ended(&mut s).await);
     assert_eq!(heard(&run, "/v1/people/reads/acme"), before + 2);
+    run.stop().await;
+}
+
+/// A connection that asks the relay for `path` and hears nothing yet.
+async fn asks(run: &Run, cookie: &str, path: &str) -> TcpStream {
+    let mut s = TcpStream::connect(("127.0.0.1", run.port)).await.unwrap();
+    let mut head = format!("GET {path} HTTP/1.1\r\nHost: {LANDING}\r\n");
+    for (name, value) in own(cookie) {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    s.write_all(format!("{head}\r\n").as_bytes()).await.unwrap();
+    s
+}
+
+/// Four writes of a login are under way at once, two of them with a large body,
+/// and the next is told that nothing was done, before its body is there. Its
+/// reads have places of their own, and so has everybody else.
+#[tokio::test]
+async fn a_login_has_four_writes_under_way_and_two_large_ones() {
+    let (run, cookie) = started().await;
+    let refused = async |length: (&str, &str)| {
+        let s = begin_with(&run, &cookie, "POST", "", length).await;
+        let got = tokio::time::timeout(Duration::from_secs(5), rest(s)).await;
+        let got = got.expect("it waits for the body");
+        assert!(got.starts_with("HTTP/1.1 429 "), "{got}");
+        assert!(got.contains("x-industry-relay: refused"), "{got}");
+        let why = "Too many of your presses are still under way. Nothing was done.";
+        assert!(got.contains(why), "{got}");
+    };
+    let small = 64 << 10;
+    let asked = || run.fake().requests().len();
+    let mut under = Vec::new();
+    for len in [small + 1, small + 1, small, small] {
+        if under.len() == 2 {
+            refused(("content-length", "65537")).await;
+            // A body that names no length may be a large one.
+            refused(("transfer-encoding", "chunked")).await;
+        }
+        let before = asked();
+        under.push(begin(&run, &cookie, "POST", "", len).await);
+        // Its look at the view, so it has its place.
+        until(|| asked() == before + 2).await;
+    }
+    let before = asked();
+    refused(("content-length", "65536")).await;
+    refused(("content-length", "2")).await;
+    assert_eq!(asked(), before, "industry was asked for it");
+    assert_eq!(get(&run, "/relay/green/x", &own(&cookie)).await.status, 200);
+    run.signs_in("person-2", &handle('b'));
+    let other = run.sign_in(LANDING).await;
+    let got = write(&run, &other, "POST", "{}").await;
+    assert!(got.starts_with("HTTP/1.1 200 "), "{got}");
+    // One that goes leaves its place.
+    under.pop();
+    let mut got = String::new();
+    for _ in 0..200 {
+        got = write(&run, &cookie, "POST", "{}").await;
+        if got.starts_with("HTTP/1.1 200 ") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(got.starts_with("HTTP/1.1 200 "), "{got}");
+    run.stop().await;
+}
+
+/// Thirty-two reads of a login are under way at once. The next is `down`, which
+/// a view asks for again, and so is a stream that finds no place.
+#[tokio::test]
+async fn a_login_has_a_number_of_reads_and_of_streams() {
+    let (run, cookie) = started().await;
+    let never = Answer::never();
+    run.fake().record("GET", "/v1/relay/green/never", never);
+    let mut under = Vec::new();
+    for n in 1..=32 {
+        under.push(asks(&run, &cookie, "/relay/green/never").await);
+        until(|| relayed(&run).len() == n).await;
+    }
+    let got = get(&run, "/relay/green/x", &own(&cookie)).await;
+    said(&got, "down", 429, "too many of your calls are under way");
+    let got = write(&run, &cookie, "POST", "{}").await;
+    assert!(got.starts_with("HTTP/1.1 200 "), "{got}");
+    let quiet = Answer::of_annex(200, EVENTS, ": hello\n\n").left_open();
+    run.fake().record("GET", "/v1/relay/green/live", quiet);
+    let mut open = Vec::new();
+    for _ in 0..24 {
+        let (s, head) = stream(&run, &cookie, Some("acme")).await;
+        assert!(head.starts_with("HTTP/1.1 200 "), "{head}");
+        open.push(s);
+    }
+    let with = but(&cookie, "", &[("accept", EVENTS)]);
+    let got = get(&run, "/relay/green/live", &with).await;
+    said(&got, "down", 429, "too many of your live streams are open");
+    drop(under);
+    open.pop();
+    for _ in 0..200 {
+        let (_, head) = stream(&run, &cookie, Some("acme")).await;
+        let read = get(&run, "/relay/green/x", &own(&cookie)).await.status;
+        if head.starts_with("HTTP/1.1 200 ") && read == 200 {
+            drop(open);
+            return run.stop().await;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no place came free");
+}
+
+/// A call has its place until its answer has left, also when nobody reads it.
+#[tokio::test]
+async fn an_answer_that_nobody_reads_keeps_the_place_of_its_call() {
+    let (run, cookie) = started().await;
+    let large = format!("\"{}\"", "x".repeat((1 << 20) - 2));
+    let large = Answer::of_annex(200, "application/json", large);
+    run.fake().record("GET", "/v1/relay/green/large", large);
+    let mut held = Vec::new();
+    for _ in 0..32 {
+        let mut s = asks(&run, &cookie, "/relay/green/large").await;
+        let mut head = [0u8; 12];
+        s.read_exact(&mut head).await.unwrap();
+        assert_eq!(&head, b"HTTP/1.1 200");
+        held.push(s);
+    }
+    let got = get(&run, "/relay/green/x", &own(&cookie)).await;
+    said(&got, "down", 429, "too many of your calls are under way");
+    drop(held);
+    run.stop().await;
+}
+
+/// Many open streams ask industry as one does: once for each person and factory,
+/// and once for each person about the annexes, at each look.
+#[tokio::test]
+async fn open_streams_share_their_looks() {
+    let (run, cookie) = started().await;
+    let quiet = Answer::of_annex(200, EVENTS, ": hello\n\n").left_open();
+    run.fake().record("GET", "/v1/relay/green/live", quiet);
+    run.signs_in("person-2", &handle('b'));
+    let other = run.sign_in(LANDING).await;
+    let mut open = Vec::new();
+    for n in 0..20 {
+        let who = if n % 2 == 0 { &cookie } else { &other };
+        let factory = (n < 16).then_some("acme");
+        open.push(stream(&run, who, factory).await.0);
+    }
+    let paths = ["/v1/people/reads/acme", "/v1/annexes"];
+    let before = paths.map(|path| heard(&run, path));
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    let asked = paths.map(|path| heard(&run, path));
+    let looks = [0, 1].map(|n| asked[n] - before[n]);
+    // Two or three looks in eleven seconds, for two people.
+    assert!((4..=6).contains(&looks[0]), "{looks:?}");
+    assert!((4..=6).contains(&looks[1]), "{looks:?}");
+    for s in &mut open {
+        assert_eq!(piece(s).await, "9\r\n: hello\n\n\r\n");
+    }
+    drop(open);
     run.stop().await;
 }
 

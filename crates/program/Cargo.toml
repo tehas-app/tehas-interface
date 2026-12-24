@@ -23,8 +23,10 @@ bytes = { workspace = true }
 # The bar asks about its factories side by side.
 futures-util = { workspace = true }
 http-body-util = { workspace = true }
-hyper = { workspace = true, features = ["client", "http1"] }
-hyper-util = { workspace = true }
+# The people's listener is a loop of the program's own over hyper's server
+# (the design's 2.7).
+hyper = { workspace = true, features = ["client", "http1", "server"] }
+hyper-util = { workspace = true, features = ["server-graceful"] }
 # The people's listener, as systemd hands it over (the design's 4.1).
 listenfd = { workspace = true }
 # The relay checks that a body is JSON and builds nothing of it.

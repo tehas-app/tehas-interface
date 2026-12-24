@@ -1,5 +1,5 @@
 // The ticket page's requests, each sent as the page has always sent it, on
-// the kit's stream and press. The page signs in by its cookie alone. Every
+// the kit's press. The page signs in by its cookie alone. Every
 // way the page names who it is lives here, in these few functions, and
 // nowhere else.
 import { PressError, press } from "./page-press.wire.js";
@@ -65,22 +65,4 @@ export function stored(text) {
   } catch (_) {
     return null;
   }
-}
-
-// A refusal ends the stream for good: an answer under 500 that is not 2xx.
-/** @param {number} status */
-const refused = (status) => status < 500 && (status < 200 || status > 299);
-
-// The waits the page had before the kit: a request that failed asked
-// again after 2 s, then 4 s and so on, a stream that ended or broke after
-// 1 s, and the next failure after 2 s again, also while the page is hidden.
-// The longest wait is 30 s. The kit differs on a 204 and a few rarer cases
-// (docs/plans/2026-11-19-solid-ui.md).
-const WAITS = { end: refused, retry: 2000, max: 30000, ended: 1000, broken: /** @type {const} */ ("end"), hidden: /** @type {const} */ ("live") };
-
-// How the page follows the ticket's stream (kit/stream.js): with the
-// cookie alone.
-/** @returns {{ end: (status: number) => boolean, retry: number, max: number, ended: number, broken: "end", hidden: "live" }} */
-export function events() {
-  return { ...WAITS };
 }

@@ -18,7 +18,7 @@
 //!   page's controller into the page store, and the controller's two reads
 //!   write the store too; the island asks it with an event. Its posts are
 //!   actions that press with the kit's `press.js`.
-//! - No script of the chat's or the ticket's page reads with `EventSource`
+//! - No script of a page reads with `EventSource`
 //!   or a stream reader of its own, and a wire module sends through the
 //!   kit's press.
 //!
@@ -29,8 +29,9 @@ use std::path::{Path, PathBuf};
 
 const KIT: &str = "vendor/tehas/host/fun/kit/";
 const SOLID: &str = "vendor/tehas/host/fun/kit/vendor/solid.js";
-/// The files that import Solid and draw nothing: none now.
-const NO_DRAWING: [&str; 0] = [];
+/// The files that import Solid and draw nothing: what follows a page's stream
+/// for it, in a root of its own.
+const NO_DRAWING: [&str; 1] = ["crates/pages/assets/page-stream.render.js"];
 const DRAWING: [&str; 4] = ["feed.js", "parts.js", "state.js", "stream.js"];
 
 /// What the kit's Solid exports (tehas's `host/docs/frontend.md`).
@@ -657,11 +658,12 @@ const PROPS_SUFFIX: &str = "_props.test.mjs";
 /// The one list of the property files, held here: the run of a hundred cases
 /// and the run at the larger numbers (the test below, and the step of
 /// `scripts/verify.sh` that names it) both read it.
-const PROPERTY_FILES: [&str; 5] = [
+const PROPERTY_FILES: [&str; 6] = [
     "crates/pages/tests/chat_bar_props.test.mjs",
     "crates/pages/tests/chat_queue_props.test.mjs",
     "crates/pages/tests/chat_talk_props.test.mjs",
     "crates/pages/tests/flags_props.test.mjs",
+    "crates/pages/tests/page_stream_props.test.mjs",
     "crates/pages/tests/ticket_props.test.mjs",
 ];
 
@@ -733,16 +735,22 @@ fn the_property_files_are_named_and_are_node_tests() {
 #[test]
 fn the_workshops_streams_and_presses_are_the_kits() {
     let all = scripts();
-    // The chat's and the ticket's pages; the landing page is not moved yet.
-    let pages = ["chat.js", "ticket.js", "industry-chat", "industry-ticket"];
-    let chat_and_ticket: Vec<(&String, &String)> = all
+    let pages = [
+        "chat.js",
+        "ticket.js",
+        "industry-chat",
+        "industry-ticket",
+        "landing",
+        "page-stream",
+    ];
+    let streaming: Vec<(&String, &String)> = all
         .iter()
         .filter(|(p, _)| {
             p.strip_prefix("crates/pages/assets/")
                 .is_some_and(|name| pages.iter().any(|n| name.starts_with(n)))
         })
         .collect();
-    for (path, text) in &chat_and_ticket {
+    for (path, text) in &streaming {
         let code = code_only(text);
         assert!(
             !code.contains("EventSource"),
@@ -750,6 +758,17 @@ fn the_workshops_streams_and_presses_are_the_kits() {
         );
         assert!(!code.contains("getReader("), "{path} reads a stream itself");
     }
+    // The one place that follows a stream with the kit, for every page.
+    let follows: Vec<&String> = all
+        .iter()
+        .filter(|(path, text)| {
+            imports(text)
+                .iter()
+                .any(|i| resolve(dir_of(path), &i.from) == format!("{KIT}stream.js"))
+        })
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(follows, ["crates/pages/assets/page-stream.render.js"]);
     // The one place that presses with the kit, for every page.
     let place = "crates/pages/assets/page-press.wire.js";
     assert!(
@@ -758,9 +777,10 @@ fn the_workshops_streams_and_presses_are_the_kits() {
             .any(|i| resolve(dir_of(place), &i.from) == format!("{KIT}press.js")),
         "{place} does not press with the kit"
     );
-    let wires: Vec<_> = chat_and_ticket
+    let wires: Vec<_> = streaming
         .iter()
-        .filter(|(p, _)| p.ends_with(".wire.js"))
+        // The landing page's reads alone: it presses nothing.
+        .filter(|(p, _)| p.ends_with(".wire.js") && !p.ends_with("/landing.wire.js"))
         .collect();
     assert!(wires.len() >= 2, "{} wire modules", wires.len());
     for (path, text) in wires {
