@@ -1,19 +1,21 @@
 //! industry-interface, as a library: the start of the program people meet
 //! (N1, the design's 1, 2 and 4.1). [`run_from`] is one life of the
-//! program: read `hello` on `ui.sock`, hold the versions to its own, bind
-//! the people's listener `hello` names, answer `/health` and let every
-//! other request's `Host` pick its site, and stop cleanly when asked.
+//! program: read `hello` on `ui.sock`, hold the versions to its own, serve
+//! the people's listener at the address `hello` names, answer `/health` and
+//! let every other request's `Host` pick its site, and stop cleanly when asked.
 //! [`run_with`] is the same life with the people's sessions mounted
 //! (N6a). [`run`] is the whole program, one such life after another until it is
-//! stopped; a binary calls it and does nothing else.
+//! stopped, on the listener systemd hands it; a binary calls it and does nothing
+//! else.
 //!
 //! The program reads no setting and no secret (decision 1, the E6
 //! condition, the design's 4.1): the socket path is compiled in, and
-//! everything else — the listener, the origins, the factories, the code
-//! host — comes from `hello` (the design's 2.4 endpoint 1). Industry owns the
-//! other end of `ui.sock` and checks who calls it; the program owns the
-//! people's listener and nothing public of its own (the design's 1).
+//! everything else — the listener's address, the origins, the factories, the
+//! code host — comes from `hello` (the design's 2.4 endpoint 1). Industry owns
+//! the other end of `ui.sock` and checks who calls it; the program serves the
+//! people's listener and opens nothing public by itself (the design's 1).
 
+mod handed;
 mod named;
 mod reader;
 pub mod serve;
@@ -45,6 +47,7 @@ use tokio::sync::watch;
 use crate::sessions::{Mount, Mounted, auth_from};
 use crate::unix::UiConnector;
 
+pub use crate::handed::{Listener, PEOPLE_SOCKET};
 pub use crate::start::run;
 
 /// The socket `industry-workshop` serves the internal API on, made by
@@ -88,6 +91,15 @@ pub enum Error {
         /// What this binary is.
         wanted: String,
     },
+    /// The listener handed over is at another address than the one `hello`
+    /// names. Industry writes the unit of the socket from the same setting, so
+    /// this mends itself once it has written it anew.
+    Address {
+        /// Where the listener is.
+        handed: String,
+        /// What `hello` named.
+        named: String,
+    },
     /// The people's listener refused its address.
     Bind(io::Error),
     /// The listener stopped while it ran.
@@ -107,6 +119,11 @@ impl fmt::Display for Error {
                     "a broken install: hello says {got}, this program is {wanted}"
                 )
             }
+            Error::Address { handed, named } => write!(
+                f,
+                "the socket handed over is at {handed}, and hello says {named}: \
+                 sudo industry workshop create writes the unit again"
+            ),
             Error::Bind(e) => write!(f, "the people's listener could not bind: {e}"),
             Error::Serve(e) => write!(f, "the people's listener stopped: {e}"),
         }
@@ -144,12 +161,13 @@ pub async fn stop_word(mut stopping: watch::Receiver<bool>) {
 /// the compiled [`UI_SOCK`], and the tests name a fake industry's path,
 /// which is how they hold one: no setting names the path. The program of
 /// the people mounts its sessions, and so do the tests of the sessions:
-/// both go through [`run_with`].
+/// both go through [`run_with`]. This one binds the address `hello` names by
+/// itself ([`Listener::BindsItself`]).
 pub async fn run_from(
     ui_sock: &Path,
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), Error> {
-    life(ui_sock, stop, |hello, sock| {
+    life(ui_sock, &Listener::BindsItself, stop, |hello, sock| {
         Ok(serve::router(serve::State::started(hello, sock)))
     })
     .await
@@ -164,13 +182,16 @@ pub async fn run_from(
 /// factories, so nothing but the socket and the mount's parts is known before
 /// `hello` answers (the design's 4.1: no setting, no secret). The binary and
 /// the tests of the sessions share this one start; the binary brings
-/// [`sessions::through_industry`].
+/// [`sessions::through_industry`]. `listener` says where the people's listener
+/// comes from; one handed over stays open after this life.
 pub async fn run_with<E: Exchange>(
     ui_sock: &Path,
+    listener: &Listener,
     stop: impl Future<Output = ()> + Send + 'static,
     mount: Mount<E>,
 ) -> Result<(), Error> {
-    run_with_copies(ui_sock, stop, mount, Path::new(views::COPIES_FOLDER)).await
+    let copies = Path::new(views::COPIES_FOLDER);
+    run_with_copies(ui_sock, listener, stop, mount, copies).await
 }
 
 /// [`run_with`] with the folder of the annexes' copies named (N5): the
@@ -181,11 +202,12 @@ pub async fn run_with<E: Exchange>(
 /// beside `FOLDER`.
 pub async fn run_with_copies<E: Exchange>(
     ui_sock: &Path,
+    listener: &Listener,
     stop: impl Future<Output = ()> + Send + 'static,
     mount: Mount<E>,
     copies: &Path,
 ) -> Result<(), Error> {
-    life(ui_sock, stop, |hello, sock| {
+    life(ui_sock, listener, stop, |hello, sock| {
         let auth = auth_from(hello)?;
         // The clock the sign-in keeps is the clock the pages are drawn
         // at (N3a): one Mount, one moment, held by the sign-in and the
@@ -237,10 +259,11 @@ static SHOWN_ADAPTER: OnceLock<Adapter> = OnceLock::new();
 
 /// The shape of a life, shared by every start: hear the stop from the
 /// first moment, read `hello`, hold the versions to this binary's own,
-/// and bind what `hello` says to. `router` says what the listener
-/// answers, once it is up.
+/// and take the people's listener at the address `hello` names. `router`
+/// says what the listener answers, once it is there.
 async fn life(
     ui_sock: &Path,
+    listener: &Listener,
     stop: impl Future<Output = ()> + Send + 'static,
     router: impl FnOnce(&Hello, &Path) -> Result<Router, Error>,
 ) -> Result<(), Error> {
@@ -267,12 +290,10 @@ async fn life(
     // what `hello` says it is.
     let adapter = SHOWN_ADAPTER.get_or_init(|| hello.adapter.clone());
     pages::set_adapter(&adapter.label, &adapter.web_host);
-    let listener = tokio::net::TcpListener::bind(&hello.listen)
-        .await
-        .map_err(Error::Bind)?;
+    let listener = listener.at(&hello.listen).await?;
     let router = router(&hello, ui_sock)?;
     // The line of a life well begun: what industry said it is, once
-    // the port is bound (the design's 4.3).
+    // the listener is there (the design's 4.3).
     eprintln!(
         "industry-interface: industry {}, interface {}, api {}",
         hello.industry, hello.interface, hello.api

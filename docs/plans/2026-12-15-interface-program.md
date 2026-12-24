@@ -635,12 +635,18 @@ far from the state).
   workshop's programs (`PROGRAMS`, `workshop.rs` line 152).
 - **User:** `interface`, a system user with no shell; not `millwright`.
 - **Unit:** `industry-interface.service` in `deploy/workshop/`, `After=` and
-  `PartOf=` the workshop, written by `workshop create`. `Restart=always`, but not
-  after 78 (`RestartPreventExitStatus=78`): a restart does not mend a pair of
-  versions that do not match (2.6).
-- **Listener:** the program binds `[workshop] listen`, which `hello` hands
-  it. `industry-workshop` takes its two sockets from systemd instead (2.1). The port is the
-  same, so Caddy and `names.rs` do not change.
+  `PartOf=` the workshop, written by `workshop create`. `Restart=always` with
+  `RestartSec=5` and `StartLimitIntervalSec=0`, after 78 too: at the start limit
+  systemd closes the socket of a unit that people ask on, and a restart after a
+  pause keeps it open.
+- **Listener:** systemd listens at `[workshop] listen`, by a socket unit of its own,
+  and hands the program that socket under the name `people`. The program opens
+  none by itself. Handed none, or anything else, it ends with 78 before it asks
+  for `hello`. It holds the one socket for as long as it runs, and accepts on it
+  once `hello` has answered: until then a connection waits. Where `hello` names
+  another address than the socket's, it serves neither, says both, and asks again
+  after its pause. `industry-workshop` takes its two sockets from systemd as well
+  (2.1). The port is the same, so Caddy and `names.rs` do not change.
 - **Files it reads:** none of the settings and no secret. The annex view
   copies are root's, in a folder of mode 0755, with the copies and their sets
   read only (`workshop.rs` lines 64 to 75). Any user reads them, as
@@ -669,15 +675,14 @@ line 633). It adds a unit and a user, which industry makes itself
   start. In the first minute after its start the program tries again 1.5 seconds
   after a try ended, and later 30 seconds after. In that minute the log has one
   line for each new reason, and later one for each failed try. The line that names
-  industry's version comes once the port is bound. A broken pair of versions ends
+  industry's version comes once the listener is there. A broken pair of versions ends
   the program with 78 at once (2.6), and a stop during the pause ends it at once.
 - **A failed workshop step** reports and asks for `create` again, as today.
-- **Back to an older tag.** The older `create` does not know the unit. The
-  program then finds no socket, gets no `hello`, binds nothing and tries again,
-  after its first minute every 30 s, while the older workshop takes the port.
-  That is harmless, but the unit must still go. 2.3's `create` removes units it does not want, and
-  2.3 removes the unit itself when `ui-program` is off. Below 2.3, the
-  release text says how to remove it (decision 7).
+- **Back to an older tag.** The older `create` knows neither the program's unit
+  nor its socket's, and the older workshop cannot take the port while systemd
+  holds it. So both units must go first. 2.3's `create` removes units it does not
+  want, and 2.3 removes these two itself when `ui-program` is off. Below 2.3, the
+  release text says how to remove them (decision 7).
 - **The hops:** B8's `cargo xtask hop 2.1`, and one from 2.2, start the
   program on the old state (N11).
 
@@ -779,7 +784,7 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N7 | Interface, M. The door: `Plants` over endpoint 30, signed by endpoint 31, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
 | N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the senders', `/host/*` and `/annex/<name>/*` cases pass through to the fake |
 | N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
-| N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, unit and the two `.socket` units in `workshop create`, the unit removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
+| N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, its unit and the three `.socket` units, the workshop's two and the people's, in `workshop create`; the program's two units removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
 | N11 | industry, M. The hops from 2.1 and 2.2 start the program on the old state. After N10 | both hops pass; the units and cookie names are as the implementation plan's section 6 asks |
 | N12 | tehas-e2e, M. Install 2.1 or 2.2, upgrade to the 2.3 rc, sign in, open each page, the door, a press. After N11 | green at the rc attempt |
 
@@ -820,8 +825,8 @@ N3a and N3b take 31 of the 41 handlers of `routes.rs`. The other 10 are N6's
 2. A restart of either signs everyone out, as today, now with two causes.
 3. Streams cross two hops; the door's limits and its 15 s comment apply to
    both.
-4. One process or the other binds the port: the workshop must release it
-   before the program binds, or the program retries.
+4. The workshop or the program's socket unit has the port: the workshop must
+   release it before systemd starts that unit.
 5. The fake drifts from industry's answers; N9's recording check holds them
    together.
 6. One minor, all or nothing, with about 12,000 lines purged in it (5.1).

@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-program"
-description = "industry-interface: the program people meet (N1, the design's 1 and 4.1): it reads hello on ui.sock, binds the people's listener, answers /health, picks the site by Host, and stops cleanly. No settings, no secrets of its own"
+description = "industry-interface: the program people meet (N1, the design's 1 and 4.1): it takes the people's listener from systemd, reads hello on ui.sock, answers /health, picks the site by Host, and stops cleanly. No settings, no secrets of its own"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -25,7 +25,10 @@ futures-util = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
+# The people's listener, as systemd hands it over (the design's 4.1).
+listenfd = { workspace = true }
 serde_json = { workspace = true }
+socket2 = { workspace = true }
 # N6a: the people's sessions and the gate, held by the program (the
 # design's 3.1 and 3.2). The rules of cookies, states and hand-offs are
 # the crate's, copied from industry; the program adds none. The items

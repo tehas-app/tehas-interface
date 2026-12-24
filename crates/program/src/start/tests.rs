@@ -3,6 +3,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
+use std::os::fd::OwnedFd;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
@@ -165,13 +166,23 @@ async fn a_life_that_ends_well_ends_the_program() {
 /// Names the socket to [`the_program_itself`].
 const SOCKET: &str = "TEHAS_INTERFACE_TEST_SOCKET";
 
+/// Tells [`the_program_itself`] that its listener is handed over.
+const HANDED: &str = "TEHAS_INTERFACE_TEST_HANDED";
+
 /// Not a test of its own: the process that [`Running`] starts.
 #[test]
 fn the_program_itself() {
-    if let Some(socket) = std::env::var_os(SOCKET) {
-        let code = run_on(Path::new(&socket));
-        eprintln!("ended {code:?}");
-    }
+    let Some(socket) = std::env::var_os(SOCKET) else {
+        return;
+    };
+    let socket = Path::new(&socket);
+    let code = if std::env::var_os(HANDED).is_some() {
+        run_handed(socket)
+    } else {
+        run_on(socket, &Listener::BindsItself)
+    };
+    let left = ["LISTEN_PID", "LISTEN_FDS"].map(|k| std::env::var_os(k).is_some());
+    eprintln!("ended {code:?}, listen words left: {left:?}");
 }
 
 /// [`run_on`] in a process of its own, so that it has signals and a log.
@@ -180,9 +191,33 @@ struct Running {
     log: Arc<Mutex<Vec<String>>>,
 }
 
+/// How systemd hands one listener over: on descriptor 3, for this very process.
+/// `exec` keeps the pid, so `$$` is the program's.
+const ONE: &str = "LISTEN_PID=$$ exec \"$0\" \"$@\" 3<&0 </dev/null";
+
 impl Running {
+    /// One that binds its address by itself.
     fn on(fake: &FakeIndustry) -> Running {
-        let mut process = Command::new(std::env::current_exe().expect("this binary"))
+        let program = Command::new(std::env::current_exe().expect("this binary"));
+        Running::of(program, fake)
+    }
+
+    /// One that is handed `socket` as the words of the shell `how` say, under
+    /// `names`.
+    fn handed(fake: &FakeIndustry, socket: OwnedFd, how: &str, names: &str) -> Running {
+        let mut program = Command::new("sh");
+        program
+            .args(["-c", how])
+            .arg(std::env::current_exe().expect("this binary"))
+            .env("LISTEN_FDS", names.split(':').count().to_string())
+            .env("LISTEN_FDNAMES", names)
+            .env(HANDED, "1")
+            .stdin(socket);
+        Running::of(program, fake)
+    }
+
+    fn of(mut program: Command, fake: &FakeIndustry) -> Running {
+        let mut process = program
             .args(["--exact", "start::tests::the_program_itself", "--nocapture"])
             .env(SOCKET, fake.path())
             .stdout(Stdio::null())
@@ -240,7 +275,8 @@ async fn until(what: &str, is: impl Fn() -> bool) {
 }
 
 fn ended(code: u8) -> String {
-    format!("ended {:?}", ExitCode::from(code))
+    let code = ExitCode::from(code);
+    format!("ended {code:?}, listen words left: [false, false]")
 }
 
 /// A socket on `at`, which another one may listen on while this one does not.
@@ -255,18 +291,22 @@ fn bound(at: SocketAddr) -> TcpSocket {
 /// keeps the socket.
 async fn industry(api: u32) -> (FakeIndustry, TcpSocket) {
     let port = bound(SocketAddr::from(([127, 0, 0, 1], 0)));
-    let listen = port.local_addr().expect("its address").to_string();
     let fake = FakeIndustry::start().await.expect("the fake binds");
+    says_hello(&fake, api, port.local_addr().expect("its address"));
+    fake.record_people("acme");
+    (fake, port)
+}
+
+/// The `hello` of `fake` from here on.
+fn says_hello(fake: &FakeIndustry, api: u32, listen: SocketAddr) {
     let hello: Value = json!({
         "industry": "x", "interface": crate::INTERFACE_TAG, "api": api,
-        "listen": listen, "factories": [], "milestones": [],
+        "listen": listen.to_string(), "factories": [], "milestones": [],
         "origins": [{"host": "industry.example", "origin": "http://industry.example",
             "site": "landing"}],
         "adapter": {"label": "Example Forge", "web_host": "forge.example.org"},
     });
     fake.record("GET", "/v1/hello", Answer::json(&hello));
-    fake.record_people("acme");
-    (fake, port)
 }
 
 /// A port in use is said, and that the start went well only once the port is
@@ -319,4 +359,179 @@ async fn a_broken_install_is_the_78_of_the_program() {
     let (fake, _port) = industry(crate::API_VERSION + 1).await;
     let (log, code) = Running::on(&fake).ends().await;
     assert_eq!((log.len(), code), (1, ended(78)), "{log:?}");
+}
+
+/// A listener that a test hands over, and its address. The test keeps a copy, as
+/// systemd does.
+fn a_listener() -> (std::net::TcpListener, SocketAddr) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = listener.local_addr().expect("its address");
+    (listener, at)
+}
+
+fn copy_of(listener: &std::net::TcpListener) -> OwnedFd {
+    listener.try_clone().expect("a copy").into()
+}
+
+/// Asks the program at `at` for its health. The answer comes when it does.
+async fn asks_health(at: SocketAddr) -> tokio::task::JoinHandle<String> {
+    asks(at, "/health").await
+}
+
+async fn asks(at: SocketAddr, path: &str) -> tokio::task::JoinHandle<String> {
+    let mut stream = TcpStream::connect(at).await.expect("nothing listens");
+    let ask = format!("GET {path} HTTP/1.1\r\nHost: industry.example\r\nConnection: close\r\n\r\n");
+    stream.write_all(ask.as_bytes()).await.expect("no request");
+    tokio::spawn(async move {
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.expect("no answer");
+        answer
+    })
+}
+
+/// It serves the listener handed over once it has read a good `hello`, and not
+/// where `hello` names another address. A request waits until then.
+#[tokio::test]
+async fn it_serves_the_listener_handed_over_once_hello_names_it() {
+    let (people, at) = a_listener();
+    // `hello` names the port the test holds, first.
+    let (fake, other) = industry(crate::API_VERSION).await;
+    let named = other.local_addr().expect("its address");
+    let asked = asks_health(at).await;
+    let running = Running::handed(&fake, copy_of(&people), ONE, crate::PEOPLE_SOCKET);
+    let log = running.says("workshop create writes").await;
+    assert_eq!(log.len(), 1, "{log:?}");
+    let says = format!("handed over is at {at}, and hello says {named}: ");
+    assert!(log[0].contains(&says), "{log:?}");
+    until("another try", || fake.arrived("GET", "/v1/hello") >= 2).await;
+    assert!(
+        !asked.is_finished(),
+        "it serves another address than hello's"
+    );
+    let there = TcpStream::connect(named).await;
+    assert!(there.is_err(), "it has bound the address of hello");
+
+    says_hello(&fake, crate::API_VERSION, at);
+    let answer = tokio::time::timeout(Duration::from_secs(20), asked).await;
+    let answer = answer.expect("no answer").expect("no answer");
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    let log = running.says("industry-interface: industry x, ").await;
+    assert_eq!(log.len(), 2, "{log:?}");
+
+    // Its descriptor closes on an exec, and does not block.
+    let info = format!("/proc/{}/fdinfo/3", running.process.id());
+    let info = std::fs::read_to_string(info).expect("descriptor 3");
+    let flags = info.lines().find_map(|line| line.strip_prefix("flags:"));
+    let flags = u32::from_str_radix(flags.expect("its flags").trim(), 8).expect("flags");
+    assert_eq!(flags & 0o2_004_000, 0o2_004_000, "{flags:o}");
+
+    // A stop ends the program. The socket is systemd's too, and goes on.
+    running.stop();
+    let (log, code) = running.ends().await;
+    assert_eq!((log.len(), code), (2, ended(0)), "{log:?}");
+    TcpStream::connect(at).await.expect("the socket is closed");
+}
+
+/// A listener on an IPv6 address is as good.
+#[tokio::test]
+async fn it_serves_a_listener_on_ipv6() {
+    let people = std::net::TcpListener::bind("[::1]:0").expect("a port on ::1");
+    let at = people.local_addr().expect("its address");
+    let (fake, _other) = industry(crate::API_VERSION).await;
+    says_hello(&fake, crate::API_VERSION, at);
+    let asked = asks_health(at).await;
+    let running = Running::handed(&fake, copy_of(&people), ONE, crate::PEOPLE_SOCKET);
+    let answer = tokio::time::timeout(Duration::from_secs(20), asked).await;
+    let answer = answer.expect("no answer").expect("no answer");
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    running.stop();
+    let (log, code) = running.ends().await;
+    assert_eq!((log.len(), code), (1, ended(0)), "{log:?}");
+}
+
+/// A stop while a request is under way: it has its answer, and then the program
+/// ends.
+#[tokio::test]
+async fn a_stop_lets_a_request_under_way_have_its_answer() {
+    let (people, at) = a_listener();
+    let (fake, _other) = industry(crate::API_VERSION).await;
+    says_hello(&fake, crate::API_VERSION, at);
+    let link = json!({"url": "https://forge.example.org/sign-in"});
+    let late = Answer::json(&link).after(Duration::from_secs(2));
+    fake.record("POST", "/v1/people/link", late);
+    let running = Running::handed(&fake, copy_of(&people), ONE, crate::PEOPLE_SOCKET);
+    let asked = asks(at, "/auth/signin?back=%2F").await;
+    until("the call to industry", || {
+        fake.arrived("POST", "/v1/people/link") > 0
+    })
+    .await;
+    running.stop();
+    assert!(!asked.is_finished(), "it has its answer already");
+    let answer = tokio::time::timeout(Duration::from_secs(20), asked).await;
+    let answer = answer.expect("no answer").expect("no answer");
+    assert!(answer.starts_with("HTTP/1.1 303 "), "{answer}");
+    let (log, code) = running.ends().await;
+    assert_eq!((log.len(), code), (1, ended(0)), "{log:?}");
+}
+
+/// Anything but one listener called `people` ends the program with 78, before it
+/// asks industry anything and with no listener of its own.
+#[tokio::test]
+async fn anything_else_handed_over_is_a_broken_install() {
+    let two = "LISTEN_PID=$$ exec \"$0\" \"$@\" 3<&0 4<&0 </dev/null";
+    let another = "LISTEN_PID=1 exec \"$0\" \"$@\" 3<&0 </dev/null";
+    let no_pid = "unset LISTEN_PID; exec \"$0\" \"$@\" 3<&0 </dev/null";
+    let no_words = "unset LISTEN_FDS LISTEN_FDNAMES; exec \"$0\" \"$@\" </dev/null";
+    let no_count = "LISTEN_PID=$$ LISTEN_FDS=2 exec \"$0\" \"$@\" 3<&0 </dev/null";
+    let no_socket = "LISTEN_PID=$$ exec \"$0\" \"$@\" 3</dev/null </dev/null";
+    let tcp = || a_listener().0.into();
+    let unix = || {
+        let folder = std::env::temp_dir().join(format!("handed-{}", std::process::id()));
+        let _ = std::fs::remove_file(&folder);
+        let listener = std::os::unix::net::UnixListener::bind(&folder).expect("a socket");
+        std::fs::remove_file(&folder).expect("its file");
+        OwnedFd::from(listener)
+    };
+    let silent = || {
+        let socket = bound(SocketAddr::from(([127, 0, 0, 1], 0)));
+        OwnedFd::from(socket2::SockRef::from(&socket).try_clone().expect("a copy"))
+    };
+    let cases: [(&str, OwnedFd, &str, &str); 10] = [
+        (no_words, tcp(), "people", "handed over no socket called"),
+        (no_pid, tcp(), "people", "handed over no socket called"),
+        (another, tcp(), "people", "handed over no socket called"),
+        (
+            two,
+            tcp(),
+            "people:people",
+            "handed over [\"people\", \"people\"]",
+        ),
+        (two, tcp(), "people:ui", "handed over [\"people\", \"ui\"]"),
+        (ONE, tcp(), "ui", "handed over [\"ui\"]"),
+        (
+            no_count,
+            tcp(),
+            "people",
+            "LISTEN_FDNAMES names 1 descriptors",
+        ),
+        (no_socket, tcp(), "people", "is not a socket"),
+        (ONE, unix(), "people", "is not a valid tcp socket"),
+        (ONE, silent(), "people", "does not listen"),
+    ];
+    for (how, socket, names, why) in cases {
+        let (fake, port) = industry(crate::API_VERSION).await;
+        let (log, code) = Running::handed(&fake, socket, how, names).ends().await;
+        assert!(
+            code.starts_with(&format!("ended {:?}", ExitCode::from(78))),
+            "{why}: {code}"
+        );
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(
+            log[0].starts_with("industry-interface: a broken install: "),
+            "{log:?}"
+        );
+        assert!(log[0].contains(why), "{why}: {log:?}");
+        assert_eq!(fake.connections(), 0, "{why}");
+        drop(port);
+    }
 }

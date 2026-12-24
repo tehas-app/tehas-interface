@@ -12,6 +12,7 @@ use tehas_interface_auth::{
     Sites,
 };
 use tehas_interface_fake_industry::{Answer, FakeIndustry, people};
+use tehas_interface_program::Listener::BindsItself;
 use tehas_interface_program::sessions::{Industry, default_bar, through_industry};
 use tehas_interface_program::{Error, run_with};
 use tehas_interface_server::Sessions;
@@ -105,7 +106,8 @@ impl Run {
             let stopped = async move {
                 let _ = stopped.await;
             };
-            let life = tokio::spawn(async move { run_with(&path, stopped, mount).await });
+            let life =
+                tokio::spawn(async move { run_with(&path, &BindsItself, stopped, mount).await });
             if wait_for(port).await && super::answers_our_health(port).await {
                 return Run {
                     port,
@@ -788,7 +790,7 @@ async fn a_later_start_goes_by_its_own_code_host() {
     let fake = FakeIndustry::start().await.expect("no fake ui.sock");
     fake.record("GET", "/v1/hello", Answer::json(&hello(&at)));
     let mount = through_industry(fake.path());
-    let first = run_with(fake.path(), std::future::pending(), mount).await;
+    let first = run_with(fake.path(), &BindsItself, std::future::pending(), mount).await;
     assert!(matches!(first, Err(Error::Bind(_))), "{first:?}");
 
     let run = Run::on("other.example.org").await;

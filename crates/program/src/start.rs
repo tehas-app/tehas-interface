@@ -10,7 +10,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::{Error, UI_SOCK, exit_code, run_with, sessions, stop_word};
+use crate::{Error, Listener, UI_SOCK, exit_code, handed, run_with, sessions, stop_word};
 
 /// The pause after a start that could not be made: the design's 4.2
 /// gives the program that finds no socket no hello, no bind, and a
@@ -27,18 +27,34 @@ const FIRST: Duration = Duration::from_secs(60);
 /// The whole program, for a `main` that does nothing else: `main.rs` here, and
 /// the one of industry's release, which builds the program from the tag it pins
 /// (the design's 4.3). It takes no argument, reads no setting and no secret: the
-/// compiled [`UI_SOCK`] is reached, and everything else comes from `hello`. It
-/// makes a runtime of its own, so it is not called from within one.
+/// compiled [`UI_SOCK`] is reached, and everything else comes from `hello`. The
+/// people's listener comes from systemd, as
+/// [`PEOPLE_SOCKET`](crate::PEOPLE_SOCKET); the program opens none by itself. It is
+/// taken first of all, so `main` starts no thread before this, and it makes a
+/// runtime of its own, so it is not called from within one.
 ///
 /// It returns when it is stopped, by SIGTERM or SIGINT, with success, and with 78
-/// for a broken install, which a restart cannot mend (the design's 2.6).
+/// for a broken install, which a restart cannot mend (the design's 2.6): another
+/// release than industry's, or anything but that one listener handed over.
 pub fn run() -> ExitCode {
-    run_on(Path::new(UI_SOCK))
+    run_handed(Path::new(UI_SOCK))
 }
 
 /// [`run`] on the socket named, so that the tests hold it to a fake industry.
+fn run_handed(socket: &Path) -> ExitCode {
+    match handed::people() {
+        Ok(listener) => run_on(socket, &Listener::Handed(listener)),
+        Err(why) => {
+            eprintln!("industry-interface: a broken install: {why}");
+            ExitCode::from(78)
+        }
+    }
+}
+
+/// [`run_handed`] once it is known where the people's listener comes from. It is
+/// the one listener of the whole run, every life of it.
 #[tokio::main]
-async fn run_on(socket: &Path) -> ExitCode {
+async fn run_on(socket: &Path, listener: &Listener) -> ExitCode {
     let stopping = match signals() {
         Ok(stopping) => stopping,
         Err(e) => {
@@ -52,7 +68,7 @@ async fn run_on(socket: &Path) -> ExitCode {
     // design's 4.1, the E6 condition).
     let life = |stopping| {
         let mount = sessions::through_industry(socket);
-        run_with(socket, stop_word(stopping), mount)
+        run_with(socket, listener, stop_word(stopping), mount)
     };
     let say = |line: &str| eprintln!("industry-interface: {line}");
     ExitCode::from(lives(socket, stopping, life, say).await)
