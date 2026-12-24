@@ -15,6 +15,7 @@ use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, StatusCode};
 
 use crate::error::Error;
+use crate::relay::FACTORY_HEADER;
 
 /// The header in which a press of a page names whom the page was drawn for
 /// (tehas-app/tehas-interface#149). The program compares it with the session's
@@ -27,13 +28,15 @@ pub const PRESS_HEADER: &str = "x-industry-press";
 
 /// The headers of endpoint 32's request that never pass: the person and
 /// the window are the program's to say, and a caller cannot send them
-/// through a public route (the design's 2.3); [`LOGIN_HEADER`] and [`PRESS_HEADER`]
-/// are said to the program alone. Every other `x-industry-*` belongs to the caller and goes on.
-const STRIPPED: [&str; 4] = [
+/// through a public route (the design's 2.3); [`LOGIN_HEADER`], [`PRESS_HEADER`] and
+/// [`FACTORY_HEADER`] are said to the program alone. Every other
+/// `x-industry-*` belongs to the caller and goes on.
+const STRIPPED: [&str; 5] = [
     "x-industry-person",
     "x-industry-viewer",
     LOGIN_HEADER,
     PRESS_HEADER,
+    FACTORY_HEADER,
 ];
 
 /// The headers of endpoint 32's request that the transport owns, and

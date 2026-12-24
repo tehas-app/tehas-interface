@@ -8,7 +8,9 @@ use std::pin::Pin;
 use bytes::Bytes;
 use hyper::Method;
 use tehas_interface_fake_industry::{FakeIndustry, Seen, people as made_up};
-use tehas_interface_inside::{CALLS, Call, Endpoint, Inside, PersonHandle, PublicRequest};
+use tehas_interface_inside::{
+    Ask, CALLS, Call, Endpoint, Inside, PersonHandle, PublicRequest, Relay,
+};
 use tehas_interface_model::people::Secret;
 
 use crate::caller;
@@ -82,7 +84,28 @@ fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, A
                 "/host/message/7"
             ))
         ),
+        row!(33, relay(relayed(Ask::Read), call)),
+        row!(33, relay(relayed(Ask::Stream), call)),
+        row!(33, relay(relayed(write(Method::POST)), call)),
+        row!(33, relay(relayed(write(Method::PUT)), call)),
+        row!(33, relay(relayed(write(Method::PATCH)), call)),
+        row!(33, relay(relayed(write(Method::DELETE)), call)),
     ]
+}
+
+fn write(method: Method) -> Ask {
+    Ask::Write { method, body: None }
+}
+
+fn relayed(ask: Ask) -> Relay<'static> {
+    Relay {
+        annex: "green",
+        path: "line/7",
+        query: None,
+        factory: None,
+        framed: None,
+        ask,
+    }
 }
 
 /// Whether `seen` is a call of `line`.
@@ -93,6 +116,7 @@ fn is_of(line: &Endpoint, seen: &Seen) -> bool {
             (None, None) => break true,
             (Some("{*rest}"), Some(_)) => break true,
             (Some("{f}"), Some("acme")) | (Some("{n}"), Some("7")) => {}
+            (Some("{annex}"), Some("green")) => {}
             (Some(a), Some(b)) if a == b => {}
             _ => break false,
         }

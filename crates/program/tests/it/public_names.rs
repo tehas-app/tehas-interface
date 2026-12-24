@@ -9,12 +9,13 @@ use std::path::Path;
 use tehas_interface_fake_industry::{Answer, people};
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 
-use super::through_industry::{LANDING, Run, handle};
+use super::through_industry::{LANDING, Run};
 use super::views::{PLUGIN, Seated, TestDir, copy_in_manifest, fixture};
-use super::{sessions, view_page};
+use super::{relay, sessions, view_page};
 
 const FILE: &str = include_str!("../../../../api/public-names.txt");
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const RELAY: &str = "/relay/<annex>/<path>";
 
 /// The file's names of `kind`, each once and in order.
 fn names(kind: &str) -> BTreeSet<&'static str> {
@@ -92,10 +93,11 @@ fn place(handler: Handler) -> Place {
     }
 }
 
-/// The file has the public routes of the pages' table and no other.
+/// The file has the public routes of the pages' table and the relay's, which is
+/// in no table, and no other.
 #[test]
 fn the_file_has_every_public_route_of_the_program() {
-    let mut ours = BTreeSet::new();
+    let mut ours = BTreeSet::from([format!("GET {RELAY}"), format!("POST {RELAY}")]);
     for site in Site::ALL {
         for route in core_routes(site) {
             if place(route.handler) != Place::Public {
@@ -119,14 +121,13 @@ fn a_path_the_program_looks_for_itself_has_its_place() {
     let known = [
         // In the file.
         ("serve.rs", "/health"),
+        ("relay.rs", "/relay/"),
         // The rest of the sign-in's, for the pages.
         ("named.rs", "/auth/"),
         ("serve.rs", "/auth"),
         ("serve.rs", "/auth/"),
         // Handed to industry, which names what is there.
         ("serve.rs", "/host/"),
-        // How the refusal of a press looks there. Nothing answers under it.
-        ("named.rs", "/relay/"),
         // Pages of the table, as the menu marks them, and what a 404 looks like.
         ("sessions.rs", "/chat"),
         ("sessions.rs", "/chat/"),
@@ -154,7 +155,11 @@ fn a_path_the_program_looks_for_itself_has_its_place() {
 #[test]
 fn a_header_the_program_names_has_its_place() {
     // In the file.
-    let public: [(&str, &str); 0] = [];
+    let public = [
+        ("inside/relay.rs", "x-industry-framed"),
+        ("inside/relay.rs", "x-industry-relay"),
+        ("relay.rs", "x-industry-method"),
+    ];
     let known = [
         // Between the program and industry alone.
         ("inside/client.rs", "x-industry-person"),
@@ -162,10 +167,11 @@ fn a_header_the_program_names_has_its_place() {
         ("inside/client.rs", "x-industry-viewer"),
         ("inside/public.rs", "x-industry-person"),
         ("inside/public.rs", "x-industry-viewer"),
+        ("inside/relay.rs", "x-industry-annex-status"),
         // Between the program and its own pages.
+        ("inside/relay.rs", "x-industry-factory"),
         ("inside/public.rs", "x-industry-login"),
         ("inside/public.rs", "x-industry-press"),
-        ("named.rs", "x-industry-relay"),
     ];
     let mut found = BTreeSet::new();
     for (of, folder) in [("", "src"), ("inside/", "../inside/src")] {
@@ -245,9 +251,7 @@ fn hold(path: &str, answered: &BTreeSet<&str>) {
 /// none to the others.
 #[tokio::test]
 async fn the_program_answers_what_the_file_names_and_no_other_method() {
-    let run = Run::start().await;
-    run.signs_in("person-1", &handle('a'));
-    let cookie = run.sign_in(LANDING).await;
+    let (run, cookie) = relay::started().await;
     let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     let frame = format!("/auth/frame?origin=http%3A%2F%2Fobeya.example&challenge={challenge}");
     let mut asked = BTreeSet::new();
@@ -264,6 +268,7 @@ async fn the_program_answers_what_the_file_names_and_no_other_method() {
                     let got = sessions::ask(run.port, LANDING, method, &frame, &with).await;
                     got.status == 200 && got.body.contains(people::FRAME_CODE)
                 }
+                RELAY => relayed(&run, &cookie, method).await,
                 "/v/<part>/<view>" => continue,
                 other => panic!("{other} is asked of no program here"),
             };
@@ -276,8 +281,19 @@ async fn the_program_answers_what_the_file_names_and_no_other_method() {
             hold(path, &answered);
         }
     }
-    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert_eq!(asked.len(), 4, "{asked:?}");
     run.stop().await;
+}
+
+/// Whether the relay hands a call of `method` to the annex and answers with the
+/// annex's own.
+async fn relayed(run: &Run, cookie: &str, method: &str) -> bool {
+    let mut with = relay::own(cookie);
+    if method == "POST" {
+        with.extend([("x-industry-method", "POST"), ("content-length", "0")]);
+    }
+    let got = sessions::ask(run.port, LANDING, method, "/relay/green/x", &with).await;
+    got.status == 200 && got.body == "{\"of\":\"green\"}"
 }
 
 /// The page of a view needs the annex's copy, so it has a program of its own.

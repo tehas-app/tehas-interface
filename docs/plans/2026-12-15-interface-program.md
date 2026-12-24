@@ -2,7 +2,7 @@
 
 Status: draft
 Date: 2026-12-15. Issue #62.
-Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3.
+Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3. In 2.1, 2.3, 2.4, 2.6 and 3.5 (#141): the relay of a framed view's calls, 33.
 Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has `proxies` in `hello`.
 Changed 2026-12-24, in 1, 2.3, 2.5 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
 
@@ -109,7 +109,7 @@ socket in the program's way).
 
 | Socket | Callers | How each is known | What it serves |
 | --- | --- | --- | --- |
-| `ui.sock`, made by systemd in a folder of root's: owner `millwright`, group `interface`, mode 0660 | the program alone | the uid of the user `interface` | endpoints 1 to 32 below |
+| `ui.sock`, made by systemd in a folder of root's: owner `millwright`, group `interface`, mode 0660 | the program alone | the uid of the user `interface` | endpoints 1 to 33 below |
 | `mill.sock`, industry's own, made by systemd the same way | the `industry-workshop queue` command, which the millwright's skill scripts call | the uid industry runs its agents as: `millwright` today; after RipHub's I-PIUSER, the agents' own user, at the path that unit gives (its `agent.sock`) | the queue, read and moved as the millwright; nothing else |
 
 The rules:
@@ -164,8 +164,8 @@ new secret, and a port).
 
 The program strips every `x-industry-*` header a browser sends before it
 adds its own. On industry's public routes (2.5) it strips only
-`x-industry-person`, `x-industry-viewer`, `x-industry-login` and
-`x-industry-press`; the rest belong to the callers.
+`x-industry-person`, `x-industry-viewer`, `x-industry-login`,
+`x-industry-press` and `x-industry-factory`; the rest belong to the callers.
 
 **The page's person** goes no further than the program. A press goes with the
 session the browser has at that moment, which is another person's after a
@@ -184,6 +184,11 @@ that is no read, before anything is done for it:
   shows the sentence.
 - It is passed on to nobody: not with a call, not on a public route, to no
   annex, and it is in no log.
+
+**The view's factory.** A call of a framed view names in `x-industry-factory` the
+factory its view was opened for, the element's `part`. The program checks it and
+names it on 33 (3.5). Under every other path the header changes nothing, and it is
+passed on to nobody.
 
 ### 2.4 The endpoints
 
@@ -224,6 +229,7 @@ window as well.
 | 30 | `GET annexes` | | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
 | 31 | `POST door/sign` | P | the door's `x-industry-door` for one request | new |
 | 32 | `ANY public/...` | | industry's public routes (2.5) | public |
+| 33 | `GET, POST, PUT, PATCH, DELETE relay/{annex}/{path}` (a stream with `Accept: text/event-stream`) | P | one call of a framed annex view (3.5) | new |
 
 On 3 and 6, what industry reads on its own clock and keeps (#151). Both say it
 in one way, in the headers and the refusal, so the bodies stay what they were
@@ -307,9 +313,36 @@ On 25 to 29:
   `<site>/auth/callback` with the code and that state, `<site>` being the whole
   origin the program named.
 
-**32 endpoints.** 4 answer what is public already: 2, 3, 4 and the family
-at 32. 28 are new: 13 reads (2 of them streams, 13 and 15), 7 writes, 5 for
-people, 2 for annexes and the door, and 1 to start. Obeya's 28 routes are not
+On 33:
+
+- It carries the path and the query as the view wrote them, the write's own
+  method, and its JSON with `Content-Type: application/json` where it has any.
+  `x-industry-factory` is the factory the view was opened for, and
+  `x-industry-framed` the version it is framed from, each only where there is
+  one. `Accept` is `application/json` or, for a stream, `text/event-stream`. A
+  body has 16 MiB at the most, which industry takes. What industry does with it
+  all is in 3.5.
+- The annex's answer is a 200 with `x-industry-annex-status`, the annex's own
+  status from 200 to 599, with the annex's `Content-Type` and body, 1 MiB at the
+  most. A stream is a 200 with `x-industry-annex-status: 200` and
+  `text/event-stream`, each piece as the annex sends it.
+- Industry's own word is in `x-industry-relay`: `refused` with a 4xx, `reload`
+  with 409, `failed` with 502, and `down` with 503 when the annex was not asked,
+  502 when it gave no answer, and 504 when its time was over. 503 promises that
+  the annex got nothing of the call, so a connection it refuses is 503. Once
+  anything was sent it is 502 or 504. The program goes by the word and the status
+  and says each in its own sentence; it does not read the body, a problem as any
+  other.
+- 401 `signed-out` (2.6) is the third kind, with neither header. Industry answers
+  it only before it asks the annex. After that a write may have been done, and it
+  must not be told as refused. An annex's own
+  401 has `x-industry-annex-status`, so it signs nobody out.
+- An answer with both headers, with one of them twice or with none of the three
+  shapes is no answer.
+
+**33 endpoints.** 4 answer what is public already: 2, 3, 4 and the family
+at 32. 29 are new: 13 reads (2 of them streams, 13 and 15), 7 writes, 5 for
+people, 3 for annexes, their views and the door, and 1 to start. Obeya's 28 routes are not
 here: they stay industry's and go to the annex API (R5).
 
 ### 2.5 Industry's public routes on the people's sites
@@ -334,6 +367,8 @@ says that these calls are not answered here and that the proxy in front has to s
 them to industry. So whoever has set up a program by hand finds out what is wrong,
 and a stranger learns nothing of this installation. A 404 of the plain kind would
 hide a wrong setting, and for nobody it would be the sign-in.
+
+A framed view's calls are a person's: they go by `/relay/`, with the session (3.5).
 
 An answer goes back as industry wrote it, but for `proxy-status`: with that
 header industry's proxy marks an answer of its own, so the program sends it on
@@ -375,7 +410,7 @@ program that strangers can reach).
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - The program waits ten seconds for the whole answer of a read (1 to 17, and
     30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
-    of 18 to 29. What has not come by then is no answer. A stream that has begun
+    of 18 to 29, and 3.5 those of 33. What has not come by then is no answer. A stream that has begun
     has no time limit of its own, nor has 32. How many reads go out at once,
     and how long an answer may be, is in 2.7.
   - 503, or no socket: the page is drawn plain, with a line that industry is
@@ -684,6 +719,117 @@ reads anything for the page:
   So N9 first moves them into industry's own code, beside `obeya_route`,
   where R5's `people` takes them later. Rejected: sparing the crate until R7
   (a second sign-in left in industry for a release or more).
+
+### 3.5 The relay of a framed view
+
+A view that an annex serves makes no call of its own. The page around its frame
+makes it at `/relay/<annex>/<path>` on the landing site, with the person's
+cookie and `x-industry-relay: call`. The program checks it and asks industry
+(33), which holds the annex's key and the person's session there. The checks, in
+their order, with the word and the status of each refusal:
+
+| What | Answer |
+| --- | --- |
+| a path that is not a plain one | `refused` 400 |
+| a press that names another person (2.3) | `refused` 409 |
+| a method that is not `GET` or `POST` | 404, as on any path nobody knows |
+| a call that is not the page's own: without the header, from another site, or a page load | `refused` 403 |
+| a header of the relay named twice | `refused` 400 |
+| nobody signed in | `refused` 401 |
+| an annex that is not served or not pinned; or a factory the view's own page (`/v/<annex>/<view>?factory=`) would not open for | `refused` 404, one answer for all |
+| no answer to 30; or 27 is `unsure` or does not answer, where the annex is served and on for the factory | `down` 503: a doubt is no refusal, and the view may ask again |
+| the write's method (`x-industry-method`), the path, or the framed version | `refused` 400 |
+| a body over 16 MiB, one that does not arrive within 30 seconds, or no JSON | `refused` 413, 400 |
+| with a body, 27 and 30 once more before the call goes on | `refused` 404 or `down` 503, as above |
+| no live session when the call is to go on | `refused` 401 |
+
+- What the annex answers goes on with its status, its body and one of three
+  content types, `application/json`, `application/problem+json` and
+  `text/plain`. No other header of it does. Every answer has `Cache-Control:
+  no-store`, `X-Content-Type-Options: nosniff` and a `Content-Security-Policy`
+  that lets nothing load or run.
+- 33 has 45 seconds for the whole answer, or for the head of a stream. The annex
+  has 30 of them for its part alone, and industry's own checks come before it. A
+  call goes out once.
+- The page waits 100 seconds for a call: the 10 of 27 and 30, the 30 of the body,
+  10 to ask again, the 45 of 33, and 5 more. A body that is too large it
+  does not send.
+- A body is checked to be JSON and goes on byte for byte. The check builds nothing
+  of it, so it takes no more memory than the body has.
+- A write whose answer did not come is `down`, and one whose answer is too large
+  or cannot be passed on is `failed`, each with a sentence that it is not known
+  whether it was done. One that surely never went out is not told so: it is
+  `refused`, or `down` with 503. The view hears the word, and the page around it
+  shows the sentence. No later write takes that one away. It goes when the page is
+  loaded again.
+- A call that has gone to industry is not called back. A write is told as the
+  annex answers it. A read is handed over to a live session alone, else it is
+  `refused` 401.
+- A stream passes piece by piece, and ends when the person signs out. The page does
+  not open one again that has ended: the view must ask again itself, and is answered
+  as the table says.
+- A stream that ends after it began tells no reason. The view hears `lost`, and
+  unless the view opens it again within five seconds the page says that the view
+  gets no more updates and may be out of date. These words go when the view
+  opens it after all. They stand beside those on a write, and neither takes the
+  other away.
+- The log has the kind of a failure alone: no annex, no person and no path.
+
+**What industry does with 33.** This half comes with 33. Its own words, with the
+status of each:
+
+| What | Answer |
+| --- | --- |
+| no handle | `refused` 401 |
+| a handle that is unknown or has ended, before the annex is asked | 401 `signed-out`, with no word |
+| a header of the call twice; another method; a path, a query or a version of the wrong shape; a body that is no JSON or does not arrive | `refused` 400 |
+| a body over 16 MiB | `refused` 413 |
+| an annex that is unknown, not served or not pinned, or whose door is shut; a factory it is not on for, or anything but a plain yes that the person may read it | `refused` 404, one sentence for all |
+| a read with no live handle when the answer is handed over | `refused` 401 |
+| a framed version it does not serve now, or the annex's own `reload` | `reload` 409 |
+| the annex was not reached, so it got nothing | `down` 503 |
+| the connection was lost after sending | `down` 502 |
+| the annex's 30 seconds are over | `down` 504 |
+| an answer over 1 MiB, of a type that does not go on, or with a status under 200 or over 599 | `failed` 502 |
+
+- It finds the person by the handle, and asks for the handle once more before the
+  annex is asked. A handle that is not live is `signed-out`.
+- It puts the path, with its query, behind the annex's API root, `/api/`, and
+  nowhere else on the annex's site. It checks the path, the method, the body and
+  their sizes itself.
+- It checks `x-industry-framed` against the versions it serves the annex's views
+  under now. One it does not serve is `reload`, and the annex is not asked. For
+  one it does, the annex is told the release that is pinned, in that header, and
+  never the version the page named.
+- An annex that answers `x-industry-relay: reload` does not serve that release.
+  Industry answers its own `reload`. No other header of an annex's under
+  `x-industry-` counts or goes on.
+
+**The factory a call names.** `x-industry-factory` is what the page says, and it
+gives no right. The program reads it so:
+
+| The header | What it means |
+| --- | --- |
+| not there | the view was opened for no factory, as one in the bar is. Nobody's right to a factory is asked, and industry is told of none. The call goes on for the person who is signed in, and gets what the annex gives that person |
+| there once | the factory by its own name, as it is written. The annex must be on for it, and the person must be allowed to read it |
+| empty, in other letters, with a slash or anything else that is no factory's name | a factory nobody knows: `refused` 404, as for one the person may not read |
+| there twice, the same name or not | `refused` 400 |
+
+**The factory the annex is told.** This comes with 33. Industry checks the
+factory that 33 names: the annex is on for it and the person may read it. It then
+hands it to the annex in `x-industry-factory`, the one name on the whole way.
+
+- Industry alone sets it, on a call that has the annex's key. One that any caller
+  brings is dropped. It is not there when the view was opened for no factory. An
+  annex goes by the header only on a call that has its key.
+- It narrows a call and gives no right. An annex that has it answers for that
+  factory alone. A path, a query or a body that is about another one is refused.
+- When it is missing, the view was opened for no factory. It does not mean every
+  factory. An annex that asks industry for the person's own standing goes on by
+  that. An annex that knows its caller by a key alone, with no person, refuses
+  whatever is about a factory.
+- When it names a factory that the annex's settings do not hold, the annex answers
+  as for one that the call is not about, so the answer does not say which it is.
 
 ## 4. The host
 

@@ -205,9 +205,9 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "milestones.js: method: \"POST\",",
         // The relay: its `fetch` is `send`, which `install` hands it.
         "shell-relay.wire.js: const res = await fetch(base + path, {",
-        "shell-relay.wire.js: export function relayOf(annex, fetch, say = () => {}) {",
-        "shell-relay.wire.js: install(document, { fetch: send, say: sayOnPage });",
-        "shell-relay.wire.js: if (typeof annex === \"string\" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say);",
+        "shell-relay.wire.js: export function relayOf(annex, fetch, say = () => {}, factory = null, stale = () => {}) {",
+        "shell-relay.wire.js: install(document, { fetch: send, say: sayOnPage, stale: staleOnPage });",
+        "shell-relay.wire.js: if (typeof annex === \"string\" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say, el.getAttribute(\"part\"), with_.stale);",
         "shell-relay.wire.js: method: \"GET\",",
         // The view's own method, which the relay checks and hands on.
         "shell-relay.wire.js: export const METHOD_HEADER = \"x-industry-method\";",
@@ -215,7 +215,8 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "shell-relay.wire.js: if (path === null || typeof method !== \"string\" || !METHODS.includes(method) || headers === null) return refused;",
         "shell-relay.wire.js: if (method === \"GET\") return refused;",
         "shell-relay.wire.js: if (method !== \"GET\") headers[METHOD_HEADER] = method;",
-        "shell-relay.wire.js: if (method !== \"GET\") say(word === \"refused\" && res.status === 409 ? await sentence(res) : \"\");",
+        "shell-relay.wire.js: if (method !== \"GET\") say(await sentence(word, res), mayBeDone(word, res));",
+        "shell-relay.wire.js: if (method !== \"GET\") say(NOT_KNOWN, true);",
         "shell-relay.wire.js: method: method === \"GET\" ? \"GET\" : \"POST\",",
         "shell-relay.wire.js: res = await fetch(base + path, {",
     ];

@@ -97,9 +97,9 @@
 //!   `/host/ticket/{n}` and `/host/obeya/ticket/{n}`. They are the contract
 //!   with the factory's dashboard, which reads the one and links to the
 //!   others, not pages. They hold no session and go with the dashboard.
-//! - **`/relay/{annex}/`** on the landing site: the calls of a framed view.
-//!   Industry's gate lets it by, and it checks the page's origin and the
-//!   session itself. It comes with the relay of the Interface's program.
+//! - **`/relay/{annex}/`** on the landing site: the calls of a framed view. It
+//!   checks the page's origin and the session itself, before the gate of these
+//!   routes, and is the program's own (`relay.rs` of `crates/program`).
 //! - **An annex's view site**, `<annex>-view.<domain>`: the files of its
 //!   views, [`Kind::AnnexView`] (U2).
 //!

@@ -349,8 +349,8 @@ impl Inside {
     /// Endpoint 32, `ANY public/...`: a public route of industry's, byte for
     /// byte (the design's 2.5). The method, the `Host`, the path and the
     /// headers go as they came, with no body, of which only
-    /// `x-industry-person`, `x-industry-viewer` and `x-industry-login` are
-    /// stripped — the other `x-industry-*` headers belong to the callers (the design's
+    /// `x-industry-person`, `x-industry-viewer`, `x-industry-login` and
+    /// `x-industry-factory` are stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
     /// back as it stands, but for `proxy-status`: 4xx pass to the page as
     /// they do everywhere; a 5xx or no socket is the one quiet answer (the

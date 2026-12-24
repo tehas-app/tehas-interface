@@ -160,12 +160,14 @@ test("a framed view's write in the page's own name, in other letters too, or for
   }
 });
 
-test("only the relay's own 409 is said on the page, and one without words has the page's", async () => {
+test("only the relay's own 409 and a write that may have been done are said on the page", async () => {
   const { line, relay } = await framed("person-1");
   const answers = [
+    [409, { "x-industry-relay": "reload" }, '{"title":"Not this version."}', { why: "reload" }],
     // The annex's own conflict is the view's to read.
     [409, {}, '{"title":"Taken."}', { status: 409, body: { title: "Taken." } }],
-    [502, { "x-industry-relay": "down" }, '{"title":"Down."}', { why: "down" }],
+    [503, { "x-industry-relay": "down" }, '{"title":"Down."}', { why: "down" }],
+    [504, {}, '{"title":"The annex\'s own."}', { status: 504, body: { title: "The annex's own." } }],
     [400, { "x-industry-relay": "refused" }, '{"title":"Not plain."}', { why: "refused" }],
   ];
   for (const [status, headers, body, want] of answers) {
@@ -176,4 +178,43 @@ test("only the relay's own 409 is said on the page, and one without words has th
   globalThis.fetch = async () => new Response("no words", { status: 409, headers: { "x-industry-relay": "refused" } });
   assert.deepEqual(await relay.request({ method: "POST", path: "x", framed: null }), { why: "refused" });
   assert.equal(line.textContent, "The press was refused, so nothing was posted.");
+  // No answer came, by the server's clock, by the page's own or by a broken
+  // network. A read is only asked again, so nothing is said of one.
+  const down = { "x-industry-relay": "down" };
+  const unknown = "No answer came, so it is not known whether this was done.";
+  for (const [answer, want, why = "down"] of [
+    [() => new Response('{"title":"Not known."}', { status: 504, headers: down }), "Not known."],
+    [() => new Response('{"title":"Not known."}', { status: 502, headers: down }), "Not known."],
+    [() => new Response("no words", { status: 504, headers: down }), unknown],
+    // The annex had the call, and what it answered does not go on.
+    [() => new Response('{"title":"Too large."}', { status: 502, headers: { "x-industry-relay": "failed" } }), "Too large.", "failed"],
+    [() => { throw new TypeError("network"); }, unknown],
+  ]) {
+    // Each on a page of its own, where nothing is said yet.
+    for (const method of ["GET", "POST"]) {
+      const { line, relay } = await framed("person-1");
+      globalThis.fetch = async () => answer();
+      assert.deepEqual(await relay.request({ method, path: "x", framed: null }), { why });
+      assert.equal(line.textContent, method === "GET" ? "" : want);
+    }
+  }
+});
+
+test("the line on a write that may have been done stays, however a later write ends, of this view or another", async () => {
+  const { line, relay } = await framed("person-1");
+  const unknown = "No answer came, so it is not known whether this was done.";
+  const post = () => relay.request({ method: "POST", path: "x", framed: null });
+  globalThis.fetch = async () => { throw new TypeError("network"); };
+  await post();
+  assert.equal(line.textContent, unknown);
+  server("person-1");
+  assert.equal((await post()).status, 200);
+  assert.equal(line.textContent, unknown);
+  // Another sentence stands behind it, and goes with the next write.
+  server("person-2");
+  await post();
+  assert.equal(line.textContent, unknown + " " + SENTENCE("person-2"));
+  server("person-1");
+  await post();
+  assert.ok(line.textContent === unknown && !line.hidden);
 });

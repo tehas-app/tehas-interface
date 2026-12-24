@@ -51,6 +51,7 @@ use tehas_interface_auth::Person;
 
 use crate::named;
 use crate::reader::{self, May, may_read};
+use crate::relay;
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
 use crate::web::{self, Tables};
@@ -105,6 +106,8 @@ pub struct State {
     pub(crate) views: tehas_interface_views::view_lists::Kept,
     /// What the log last said of the read of the annexes.
     pub(crate) annexes_said: crate::views::Said,
+    /// What the log last said of the relay's calls.
+    pub(crate) relay_said: crate::views::Said,
     /// The origins that may frame a view (N5, the views crate's
     /// `ancestors`): the landing site and the factories' own sites, from
     /// `hello` alone (the design's 1).
@@ -191,7 +194,8 @@ impl State {
             landing,
             copies,
             views: tehas_interface_views::view_lists::Kept::default(),
-            annexes_said: Default::default(),
+            annexes_said: crate::views::Said::of_annexes(),
+            relay_said: crate::views::Said::of_relay(),
             view_ancestors,
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),
@@ -320,7 +324,11 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             // ahead of the files, the family and the gate alike). It holds
             // for every site, so a view site's 400 for such a path is the
             // listener's own and not the views'.
+            let relays = matches!(site, Site::Landing) && relay::is_route(request.uri().path());
             if !plain_path(request.uri().path()) {
+                if relays {
+                    return relay::refused_path();
+                }
                 return problem(
                     StatusCode::BAD_REQUEST,
                     "bad-request",
@@ -363,6 +371,11 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             };
             if let Some(answer) = named::refused(&request, login) {
                 return answer;
+            }
+            // The calls of a framed annex view. The relay checks the page and
+            // the session itself, and answers a view in its own words.
+            if relays {
+                return relay::answer(state, request).await;
             }
             match held_file(site, &request) {
                 // The files the pages load, from U1a's arms in the server

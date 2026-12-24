@@ -10,6 +10,7 @@ mod people;
 mod places;
 mod presses;
 mod reads;
+mod relay;
 mod round_trip;
 
 use std::time::Duration;

@@ -1491,7 +1491,7 @@ industry = "crates/workshop/src/web/ask.rs"
 here = "crates/views/src/web/ask.rs"
 sha256 = "becd7b10891b2ae31a9f0c87cd04b307940168bebf4b8b0ab0e1227baea9c349"
 mode = "edited"
-reason = "Raw, ask_door and fault_said with their tests, over any connector and with no key; ask_obeya and the key header stay in industry for the fragments, and so does the ask of the relay until tehas-app/tehas-interface#141"
+reason = "Raw, ask_door and fault_said with their tests, over any connector and with no key; ask_obeya and the key header stay in industry for the fragments, and so does the ask of the relay: the program's own relay (relay.rs of crates/program) asks industry and no annex"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
@@ -1802,7 +1802,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web.rs"
 sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
-reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, where a factory whose repository is not known is in doubt, and the bar names no factory that the person may not read; not here yet: the relay of the framed views, /relay/ (tehas-app/tehas-interface#141)"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, where a factory whose repository is not known is in doubt, and the bar names no factory that the person may not read; the relay of the framed views, /relay/, is relay.rs beside it, over call 33 (tehas-app/tehas-interface#141)"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
