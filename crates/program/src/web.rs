@@ -1099,7 +1099,7 @@ fn event(name: &str, id: Option<&str>, data: &dyn std::fmt::Display) -> Bytes {
 /// An SSE body fed from a channel: the stream's task writes, hyper reads
 /// (industry's `Sse`, whole: when the window goes, hyper drops this and
 /// the task sees the channel closed).
-struct Sse(mpsc::Receiver<Bytes>);
+pub(crate) struct Sse(pub(crate) mpsc::Receiver<Bytes>);
 
 impl hyper::body::Body for Sse {
     type Data = Bytes;

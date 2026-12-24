@@ -27,6 +27,8 @@ hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
 # The people's listener, as systemd hands it over (the design's 4.1).
 listenfd = { workspace = true }
+# The relay checks that a body is JSON and builds nothing of it.
+serde = { workspace = true }
 serde_json = { workspace = true }
 socket2 = { workspace = true }
 # N6a: the people's sessions and the gate, held by the program (the

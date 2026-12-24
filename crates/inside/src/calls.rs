@@ -15,7 +15,7 @@ pub struct Endpoint {
     /// given. A call with a few methods has a line for each.
     pub method: &'static str,
     /// The path, with no query. `{f}` is a factory's name and `{n}` a ticket's
-    /// number, one segment each. `{*rest}` is all that follows.
+    /// number, one segment each, and so is `{annex}`, an annex's name. `{*rest}` is all that follows.
     pub path: &'static str,
 }
 
@@ -33,6 +33,8 @@ pub(crate) const SAY: Endpoint = call(21, "POST", "/v1/f/{f}/say");
 pub(crate) const PRESS_WAIT: Endpoint = call(22, "POST", "/v1/f/{f}/waits");
 pub(crate) const MOVE_QUEUE: Endpoint = call(23, "POST", "/v1/f/{f}/queue");
 pub(crate) const TAKE_CONTROL: Endpoint = call(24, "POST", "/v1/f/{f}/control");
+
+const RELAY: &str = "/v1/relay/{annex}/{*rest}";
 
 /// Every call this client can make, by its number.
 pub const CALLS: &[Endpoint] = &[
@@ -65,6 +67,11 @@ pub const CALLS: &[Endpoint] = &[
     call(29, "POST", "/v1/people/frame"),
     call(30, "GET", "/v1/annexes"),
     call(32, "ANY", "/v1/public/{*rest}"),
+    call(33, "GET", RELAY),
+    call(33, "POST", RELAY),
+    call(33, "PUT", RELAY),
+    call(33, "PATCH", RELAY),
+    call(33, "DELETE", RELAY),
 ];
 
 /// Stops a build with debug assertions at a call that is not in [`CALLS`]. Each

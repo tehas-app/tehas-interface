@@ -18,6 +18,7 @@
 mod handed;
 mod named;
 mod reader;
+mod relay;
 pub mod serve;
 pub mod sessions;
 pub mod sites;

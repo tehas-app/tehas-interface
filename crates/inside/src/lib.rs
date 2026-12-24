@@ -6,15 +6,15 @@
 //! session, and what is the quiet of an industry that is not answering.
 //!
 //! Here are the reads, 1 to 17 (7 is unused), what a person presses, 18 and 20
-//! to 24 (19 is unused), the people's calls, 25 to 29, the annexes, 30, and the
-//! byte-for-byte public family, 32. [`CALLS`] lists them all. The door's, 31, is
-//! the rest of N2b (ticket #106).
+//! to 24 (19 is unused), the people's calls, 25 to 29, the annexes, 30, the
+//! byte-for-byte public family, 32, and the calls of a framed annex view, 33.
+//! [`CALLS`] lists them all. The door's, 31, is the rest of N2b (ticket #106).
 //!
 //! Every call that is answered once has a time limit here, so that no caller
-//! can forget it: ten seconds, a hundred for the exchange (26), and a hundred
-//! and fifty for a press (18, 20 to 24). A stream
-//! (4, 13 and 15) has it until its answer begins; the waiting on an open one is
-//! the caller's. The public family (32) has none.
+//! can forget it: ten seconds, a hundred for the exchange (26), 45 for the relay
+//! (33), and a hundred and fifty for a press (18, 20 to 24). A stream
+//! (4, 13, 15 and one of 33) has it until its answer begins; the waiting on an
+//! open one is the caller's. The public family (32) has none.
 
 #![cfg(feature = "unstable-routes")]
 
@@ -33,6 +33,7 @@ mod live;
 mod people;
 mod presses;
 mod public;
+mod relay;
 
 /// The error a streamed body may report: the house's box, the one hyper
 /// and its util carry everywhere, so a caller's body and ours need no
@@ -91,3 +92,7 @@ pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
 pub use crate::public::is_host;
 pub use crate::public::{LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse};
+pub use crate::relay::{
+    Ask, FACTORY_HEADER, FRAMED_HEADER, RELAY_CALL_MAX, RELAY_HEADER, RELAY_LIMIT, Relay,
+    RelayError, Relayed, Word,
+};

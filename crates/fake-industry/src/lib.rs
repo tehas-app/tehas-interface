@@ -56,6 +56,9 @@ pub mod people {
 /// text.
 pub const SAY_KEY: &str = "key";
 
+/// The two made-up annexes of the relay.
+pub const ANNEXES: [&str; 2] = ["green", "blue"];
+
 /// What the fake is when a connection arrives. The three ways of std5 R6,
 /// one per constructor.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -97,6 +100,8 @@ struct State {
     /// client that pools keep-alive connections would else still be
     /// answered by a live task after the fake was stopped.
     serving: Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    /// Held once here, and once by each stream that is being sent.
+    streams: Arc<()>,
 }
 
 struct Answers {
@@ -306,6 +311,18 @@ impl Answer {
         Answer::bytes(423, "application/problem+json", body.to_string())
     }
 
+    /// What an annex answered to a relayed call (33): its status beside the 200
+    /// of industry's own, its type and its bytes.
+    pub fn of_annex(status: u16, content_type: &str, body: impl Into<Bytes>) -> Answer {
+        Answer::bytes(200, content_type, body).header("x-industry-annex-status", status.to_string())
+    }
+
+    /// The word industry itself ends a relayed call (33) with.
+    pub fn relay_word(word: &str, status: u16) -> Answer {
+        let title = "A sentence of industry's.";
+        Answer::problem(status, "relay", title).header("x-industry-relay", word.to_owned())
+    }
+
     /// One RFC 9457 problem, the shape industry answers errors in
     /// (#2093, the design's 2.6), the same one the program answers with
     /// (`crates/program`'s `problem`).
@@ -510,6 +527,31 @@ impl FakeIndustry {
         self.record("DELETE", "/v1/people", Answer::bytes(204, "text/plain", ""));
     }
 
+    /// Record endpoint 30 with both of [`ANNEXES`], served, pinned and on for
+    /// `factory`, and a relay (33) whose every answer names the annex it is of.
+    /// An exact recording of a call answers first.
+    pub fn record_annexes(&self, factory: &str) {
+        let annex = |name: &str| {
+            serde_json::json!({
+                "name": name,
+                "origin": format!("http://{name}.example"),
+                "view_origin": format!("http://{name}-view.example"),
+                "served": true,
+                "pinned": "v1.1.0",
+                "factories": [factory],
+            })
+        };
+        let annexes = serde_json::json!({"annexes": ANNEXES.map(annex)});
+        self.record("GET", "/v1/annexes", Answer::json(&annexes));
+        for name in ANNEXES {
+            let body = serde_json::json!({"of": name}).to_string();
+            let answer = Answer::of_annex(200, "application/json", body);
+            for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+                self.record_prefix(&format!("{method} /v1/relay/{name}/"), answer.clone());
+            }
+        }
+    }
+
     /// Forget every recorded answer, and keep the calls that were seen.
     pub fn forget(&self) {
         let mut answers = self
@@ -547,6 +589,14 @@ impl FakeIndustry {
         let serving = self.state.serving.lock();
         let serving = serving.expect("the handles are held, not poisoned");
         serving.iter().filter(|h| !h.is_finished()).count()
+    }
+
+    /// Streams that are being sent now, [`left_open`](Answer::left_open) or said
+    /// [`again`](Answer::again). A caller that lets go of one ends it. Unlike
+    /// [`open`](FakeIndustry::open) it counts no connection that a client keeps
+    /// for its next call.
+    pub fn streams(&self) -> usize {
+        Arc::strong_count(&self.state.streams) - 1
     }
 
     /// Close the fake: the accept loop ends, the socket file goes away
@@ -599,6 +649,7 @@ impl FakeIndustry {
             accepted: AtomicUsize::new(0),
             closed: AtomicBool::new(false),
             serving: Mutex::new(Vec::new()),
+            streams: Arc::new(()),
         });
         let (stop, mut stopped) = mpsc::unbounded_channel();
         let task_state = Arc::clone(&state);
@@ -760,7 +811,10 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> io::Result<Res
     if answer.end == End::CutOff {
         return Err(io::Error::other("cut off"));
     }
-    Ok(answer_response(answer))
+    let stream = matches!(answer.end, End::Open | End::Again(_));
+    let mut response = answer_response(answer);
+    response.body_mut().stream = stream.then(|| Arc::clone(&state.streams));
+    Ok(response)
 }
 
 /// What a press of 21 is answered: `answer`, and the message is kept, or what
@@ -828,6 +882,7 @@ fn answer_response(answer: Answer) -> Response<Said> {
             bytes: Full::new(answer.body),
             end: answer.end,
             flushed: false,
+            stream: None,
         })
         .unwrap_or_else(|e| unbuildable(&format!("the answer as a whole: {e}")))
 }
@@ -841,6 +896,8 @@ struct Said {
     /// What [`End::Again`] says again, and the wait until then.
     again: Bytes,
     wait: Option<Pin<Box<tokio::time::Sleep>>>,
+    /// Of a stream: what [`FakeIndustry::streams`] counts, until it is let go.
+    stream: Option<Arc<()>>,
 }
 
 impl Said {
@@ -851,6 +908,7 @@ impl Said {
             bytes: Full::new(bytes.into()),
             end: End::Whole,
             flushed: false,
+            stream: None,
         }
     }
 }

@@ -125,6 +125,12 @@ impl Read {
             .flatten()
     }
 
+    /// Whether the view site of `annex` is served, with a release pinned.
+    pub(crate) fn serves(&self, annex: &str) -> bool {
+        self.annex(annex)
+            .is_some_and(|a| a.served && a.pinned.is_some())
+    }
+
     /// Whether industry lists `factory` among those `annex` is on for.
     pub(crate) fn on_for(&self, annex: &str, factory: &str) -> bool {
         self.annex(annex)
@@ -371,13 +377,19 @@ fn too_large(at: &Path) {
 /// nothing — which serves nothing, and stops no page (the design's 2.6,
 /// rule 4). The log says that it does not come ([`Said`]).
 pub(crate) async fn read(state: &State) -> Read {
+    let answer = asked(state).await;
+    answer.unwrap_or_else(|| Read::new(Annexes::default()))
+}
+
+/// [`read`], and None where the answer does not come.
+pub(crate) async fn asked(state: &State) -> Option<Read> {
     read_over(&state.inside, &state.annexes_said, (state.now)()).await
 }
 
-async fn read_over(inside: &Inside, said: &Said, now: i64) -> Read {
+async fn read_over(inside: &Inside, said: &Said, now: i64) -> Option<Read> {
     let answer = inside.annexes(&Call::none()).await;
     said.say(answer.as_ref().err().map(kind), now);
-    Read::new(answer.unwrap_or_default())
+    answer.ok().map(Read::new)
 }
 
 /// What kind of failure a call to industry met, in the program's own words
@@ -392,34 +404,60 @@ pub(crate) fn kind(why: &Error) -> String {
     }
 }
 
-/// The fewest seconds between two lines of the log on the read of the annexes:
-/// ten minutes, as the views crate has it for a view list.
+/// The fewest seconds between two lines of the log on one [`Said`]: ten
+/// minutes, as the views crate has it for a view list.
 const SAY_EVERY: i64 = 600;
 
-/// What the log last said of the read of the annexes. Every page asks for
-/// them, so a failure is said once and not at each request: a line when the
-/// kind of failure changes, and when the annexes read again, but for the first
-/// one no sooner than [`SAY_EVERY`] after the line before. A change held back
-/// is said at the first read after that, if it still is one.
-#[derive(Debug, Default)]
-pub(crate) struct Said(Mutex<(Option<String>, Option<i64>)>);
+/// What the log last said of one kind of call that many requests make: the read
+/// of the annexes, which every page asks for, and the relay of a framed view's
+/// calls. A failure is said once and not at each request: a line when the kind
+/// of failure changes, and when it is over, but for the first one no sooner
+/// than [`SAY_EVERY`] after the line before. A change held back is said at the
+/// first call after that, if it still is one.
+#[derive(Debug)]
+pub(crate) struct Said {
+    failed: &'static str,
+    mended: &'static str,
+    last: Mutex<(Option<String>, Option<i64>)>,
+}
 
 impl Said {
+    fn new(failed: &'static str, mended: &'static str) -> Said {
+        let last = Mutex::default();
+        Said {
+            failed,
+            mended,
+            last,
+        }
+    }
+
+    /// Of the read of the annexes.
+    pub(crate) fn of_annexes() -> Said {
+        Said::new(
+            "the annexes were not read, so no view is shown",
+            "the annexes are read again",
+        )
+    }
+
+    /// Of the relay (`crate::relay`).
+    pub(crate) fn of_relay() -> Said {
+        Said::new(
+            "a call of a framed view had no answer to pass on",
+            "the calls of the framed views are answered again",
+        )
+    }
+
     /// Logs `failure`, or its end where it is `None`, by that rule, and
     /// answers the line.
-    fn say(&self, failure: Option<String>, now: i64) -> Option<String> {
-        let mut said = self.0.lock().unwrap_or_else(|e| e.into_inner());
+    pub(crate) fn say(&self, failure: Option<String>, now: i64) -> Option<String> {
+        let mut said = self.last.lock().unwrap_or_else(|e| e.into_inner());
         let (was, at) = &*said;
         if *was == failure || at.is_some_and(|at| (0..SAY_EVERY).contains(&(now - at))) {
             return None;
         }
         let line = match &failure {
-            Some(kind) => {
-                format!(
-                    "industry-interface: the annexes were not read, so no view is shown: {kind}"
-                )
-            }
-            None => "industry-interface: the annexes are read again".to_owned(),
+            Some(kind) => format!("industry-interface: {}: {kind}", self.failed),
+            None => format!("industry-interface: {}", self.mended),
         };
         eprintln!("{line}");
         *said = (failure, Some(now));
@@ -473,7 +511,7 @@ mod tests {
         use tehas_interface_fake_industry::{Answer, FakeIndustry};
         let fake = FakeIndustry::start().await.expect("no fake ui.sock");
         let inside = Inside::new(fake.path());
-        let said = Said::default();
+        let said = Said::of_annexes();
         let good = Answer::json(&json!({"annexes": []}));
         let refused = |status| Answer::problem(status, "secret-kind", "secret title");
         let odd = Answer::json(&json!({"secret": "secret"}));
@@ -500,7 +538,7 @@ mod tests {
         ] {
             fake.record("GET", "/v1/annexes", answer);
             read_over(&inside, &said, now).await;
-            let is = said.0.lock().unwrap().clone();
+            let is = said.last.lock().unwrap().clone();
             let wanted = last.map(|(kind, at)| (Some(kind.to_owned()), Some(at)));
             assert_eq!(is, wanted.unwrap_or_default(), "at {now}");
         }

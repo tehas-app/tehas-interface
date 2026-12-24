@@ -5,14 +5,12 @@
 //! server refuses it: the same sentence, status and exceptions.
 
 use axum::extract::Request;
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::http::{Method, StatusCode};
 use axum::response::Response;
 
-use tehas_interface_inside::LOGIN_HEADER;
+use tehas_interface_inside::{LOGIN_HEADER, Word};
 
-/// The header, and its word, of a refusal that is the relay's own: without it
-/// a framed view would take the answer for its annex's.
-const RELAYS_REFUSAL: (&str, &str) = ("x-industry-relay", "refused");
+use crate::relay;
 
 /// The 409 for a press that names another person than `login`, who is signed
 /// in now, and `None` for everything else: a read, a press that names nobody,
@@ -38,12 +36,11 @@ pub(crate) fn refused(
         "You are signed in as {login} now, so nothing was posted. \
          Load the page again to go on as {login}."
     );
-    let mut answer = crate::web::refused(StatusCode::CONFLICT, "conflict", &title);
-    if path.starts_with("/relay/") {
-        let (name, word) = RELAYS_REFUSAL;
-        answer
-            .headers_mut()
-            .insert(name, HeaderValue::from_static(word));
-    }
-    Some(answer)
+    // Under the relay it says so, or a framed view would take the answer for its
+    // annex's.
+    Some(if relay::is_route(path) {
+        relay::said(Word::Refused, StatusCode::CONFLICT, &title)
+    } else {
+        crate::web::refused(StatusCode::CONFLICT, "conflict", &title)
+    })
 }

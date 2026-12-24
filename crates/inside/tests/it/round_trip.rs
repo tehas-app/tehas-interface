@@ -491,6 +491,7 @@ async fn the_public_family_passes_bytes_both_ways() {
             ("x-industry-viewer".to_owned(), b"window-1".to_vec()),
             ("X-Industry-Login".to_owned(), b"person-1".to_vec()),
             ("X-Industry-Press".to_owned(), b"an-id".to_vec()),
+            ("X-Industry-Factory".to_owned(), b"acme".to_vec()),
             // …and one that belongs to its caller, and goes on whole.
             ("x-industry-door".to_owned(), b"sig-3".to_vec()),
         ]);
@@ -526,6 +527,7 @@ async fn the_public_family_passes_bytes_both_ways() {
     assert_eq!(seen[0].header("x-industry-viewer"), None);
     assert_eq!(seen[0].header("x-industry-login"), None);
     assert_eq!(seen[0].header("x-industry-press"), None);
+    assert_eq!(seen[0].header("x-industry-factory"), None);
     assert!(seen[0].header("x-request-id").is_some(), "made when absent");
 }
 

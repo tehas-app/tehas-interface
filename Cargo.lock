@@ -843,6 +843,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "listenfd",
+ "serde",
  "serde_json",
  "sha2",
  "socket2",

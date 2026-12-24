@@ -23,6 +23,12 @@
 // own way out (page-press.wire.js). When somebody else is signed in by then the
 // server answers 409 and the relay's `refused`. The view is told that word and
 // no more; the 409's own sentence, which names a person, is this page's to show.
+// So is that of a write whose answer did not come or cannot be passed on, since
+// the annex may have done it: the view hears `down` or `failed`, which do not
+// tell. And so is that of a stream that was lost and not opened again.
+//
+// A call names the factory its view was opened for, the element's `part`, and
+// the server lets it by where it would open the view for that factory.
 import { send } from "./page-press.wire.js";
 
 // The route the landing site relays on, before the annex's name.
@@ -32,6 +38,7 @@ const ROUTE = "/relay/";
 export const RELAY_HEADER = "x-industry-relay";
 export const METHOD_HEADER = "x-industry-method";
 export const FRAMED_HEADER = "x-industry-framed";
+export const FACTORY_HEADER = "x-industry-factory";
 // The word the relay says in RELAY_HEADER on every call it sends.
 const CALL = "call";
 // The methods a view may send, by api/plugin-view-request.schema.json.
@@ -50,9 +57,17 @@ const DECODED = /[\\:%\u0000-\u001f\u007f-\u009f]/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 // The longest path, as the request schema bounds it.
 const PATH_MAX = 2048;
-// The relay's own time limit on a call, past the server's, so a call is
-// always settled.
-export const TIMEOUT_MS = 35000;
+// The most bytes of a call's body, as the server takes them. A larger one is
+// not sent.
+const CALL_MAX = 16 * 1024 * 1024;
+// The relay's own time limit on a call, so a call is always settled. It is past
+// the server's together: 10 seconds to look at the annexes and the right to
+// read, 30 for the body to arrive, 10 to look again and 45 for industry and the
+// annex to answer. A test of the program (relay.rs of crates/program) holds it to them.
+export const TIMEOUT_MS = 100000;
+// How long a view has to open a stream again that was lost, before the page says
+// that its updates are over.
+const AGAIN_MS = 5000;
 
 /**
  * @typedef {{ method: string, path: string, body?: unknown, framed: string | null }} Call
@@ -61,7 +76,8 @@ export const TIMEOUT_MS = 35000;
  * @typedef {{ event: (name: string, data: string) => void, end: (why: string) => void }} Sink
  * @typedef {{ request: (call: Call) => Promise<Reply>, subscribe: (watch: Watch, sink: Sink) => (() => void) }} Relay
  * @typedef {(url: string, init: RequestInit & { headers?: Record<string, string> }) => Promise<Response>} Fetch
- * @typedef {(words: string) => void} Say
+ * @typedef {(words: string, stays?: boolean) => void} Say
+ * @typedef {(by: 1 | -1) => void} Stale
  */
 
 /**
@@ -164,29 +180,86 @@ export function sseReader(emit) {
   };
 }
 
+const REFUSED = "The press was refused, so nothing was posted.";
+const NOT_KNOWN = "No answer came, so it is not known whether this was done.";
+const OUT_OF_DATE = "A view on this page gets no more updates, so what it shows may be out of date. Load the page again.";
+
 /**
- * The sentence of the relay's own 409: why a write was refused, for the page
- * to show.
+ * Whether a write that ended with the relay's `word` in `res` may have been done.
+ * @param {string | null} word
+ * @param {Response} res
+ * @returns {boolean}
+ */
+function mayBeDone(word, res) {
+  return word === "failed" || (word === "down" && (res.status === 502 || res.status === 504));
+}
+
+/**
+ * What the page says of a write that ended with the relay's `word` in `res`: the
+ * answer's own sentence for a 409 and for a write that may have been done, and
+ * nothing for every other.
+ * @param {string | null} word
  * @param {Response} res
  * @returns {Promise<string>}
  */
-async function sentence(res) {
+async function sentence(word, res) {
+  const unknown = mayBeDone(word, res);
+  if (!unknown && !(word === "refused" && res.status === 409)) return "";
   /** @type {{ title?: unknown } | null} */
   const problem = await res.json().catch(() => null);
   const title = problem?.title;
-  return typeof title === "string" && title ? title : "The press was refused, so nothing was posted.";
+  if (typeof title === "string" && title) return title;
+  return unknown ? NOT_KNOWN : REFUSED;
 }
 
 /**
  * The relay of `annex`'s framed views over the landing site's route. `say`
  * shows words on the page, outside the frame, and takes them away with "".
+ * `factory` is the one the view was opened for, or null for none. `stale` hears
+ * +1 for a path whose stream was lost and is not open again after AGAIN_MS, and
+ * -1 when the view opens that path after all.
  * @param {string} annex
  * @param {Fetch} fetch
  * @param {Say} [say]
+ * @param {string | null} [factory]
+ * @param {Stale} [stale]
  * @returns {Relay}
  */
-export function relayOf(annex, fetch, say = () => {}) {
+export function relayOf(annex, fetch, say = () => {}, factory = null, stale = () => {}) {
   const base = `${ROUTE}${annex}/`;
+  /** How many streams are open on each path. @type {Map<string, number>} */
+  const live = new Map();
+  /** The paths that were lost: the clock of each, or null once `stale` heard. @type {Map<string, ReturnType<typeof setTimeout> | null>} */
+  const lost = new Map();
+
+  /** @param {string} path */
+  const began = (path) => {
+    live.set(path, (live.get(path) ?? 0) + 1);
+    const clock = lost.get(path);
+    if (clock === undefined) return;
+    lost.delete(path);
+    if (clock === null) stale(-1);
+    else clearTimeout(clock);
+  };
+
+  /**
+   * A stream that had begun is over: lost, or stopped by the view.
+   * @param {string} path
+   * @param {boolean} wasLost
+   */
+  const over = (path, wasLost) => {
+    const left = (live.get(path) ?? 1) - 1;
+    live.set(path, left);
+    // Another stream of the view on this path goes on.
+    if (left > 0) return;
+    live.delete(path);
+    if (!wasLost) return;
+    const clock = setTimeout(() => {
+      lost.set(path, null);
+      stale(1);
+    }, AGAIN_MS);
+    lost.set(path, clock);
+  };
 
   /**
    * The headers of a call, or null when its framed version is not one.
@@ -200,6 +273,7 @@ export function relayOf(annex, fetch, say = () => {}) {
     // Sec-Fetch-Site or Origin on a read, so the route knows the page by it.
     /** @type {Record<string, string>} */
     const h = { accept, [RELAY_HEADER]: CALL };
+    if (factory) h[FACTORY_HEADER] = factory;
     if (framed === null || framed === undefined) return h;
     if (typeof framed !== "string" || !FRAMED.test(framed)) return null;
     h[FRAMED_HEADER] = framed;
@@ -225,7 +299,7 @@ export function relayOf(annex, fetch, say = () => {}) {
       } catch {
         return refused;
       }
-      if (body === undefined) return refused;
+      if (body === undefined || new TextEncoder().encode(body).length > CALL_MAX) return refused;
       headers["content-type"] = "application/json";
     }
     if (method !== "GET") headers[METHOD_HEADER] = method;
@@ -242,7 +316,7 @@ export function relayOf(annex, fetch, say = () => {}) {
         signal: ctl.signal,
       });
       const word = outcome(res);
-      if (method !== "GET") say(word === "refused" && res.status === 409 ? await sentence(res) : "");
+      if (method !== "GET") say(await sentence(word, res), mayBeDone(word, res));
       if (word !== null) return { why: word };
       const text = await res.text();
       /** @type {unknown} */
@@ -256,6 +330,7 @@ export function relayOf(annex, fetch, say = () => {}) {
       }
       return { status: res.status, body: read };
     } catch {
+      if (method !== "GET") say(NOT_KNOWN, true);
       return { why: "down" };
     } finally {
       clearTimeout(timer);
@@ -269,18 +344,21 @@ export function relayOf(annex, fetch, say = () => {}) {
    */
   const subscribe = (watch, sink) => {
     const ctl = new AbortController();
+    const path = checkedPath(watch?.path);
     let open = true;
+    let begun = false;
     /** @param {string} why */
     const end = (why) => {
       if (!open) return;
       open = false;
+      if (begun && path !== null) over(path, true);
       sink.end(why);
     };
     const stop = () => {
+      if (open && begun && path !== null) over(path, false);
       open = false;
       ctl.abort();
     };
-    const path = checkedPath(watch?.path);
     const headers = headersOf("text/event-stream", watch?.framed);
     if (path === null || headers === null) {
       Promise.resolve().then(() => end("refused"));
@@ -308,6 +386,9 @@ export function relayOf(annex, fetch, say = () => {}) {
       const kind = res.headers.get("content-type") ?? "";
       const reader = res.body?.getReader();
       if (!kind.startsWith("text/event-stream") || !reader) return end("failed");
+      if (!open) return;
+      begun = true;
+      began(path);
       const decoder = new TextDecoder();
       const read = sseReader((name, data) => {
         if (open) sink.event(name, data);
@@ -356,16 +437,45 @@ export function takeReload(doc, reload) {
   });
 }
 
+/** The sentence that stays on the page, of a write that may have been done. */
+let kept = "";
+/** What is said of the last write. */
+let last = "";
+/** How many streams of the page's views were lost and are not open again. */
+let gone = 0;
+
 /**
- * Shows `words` in the page's own line for them, which the templates draw
- * beside this script, and hides the line with "".
- * @param {string} words
+ * Draws the page's own line for its words, which the templates put beside this
+ * script, and hides it when there are none. Each of the three has its place in
+ * it, and none takes another away.
  */
-function sayOnPage(words) {
+function draw() {
   const line = /** @type {HTMLElement | null} */ (document.querySelector(".shell-said"));
   if (!line) return;
-  line.textContent = words;
-  line.hidden = !words;
+  line.textContent = [kept, last, gone > 0 ? OUT_OF_DATE : ""].filter(Boolean).join(" ");
+  line.hidden = !line.textContent;
+}
+
+/**
+ * Shows `words` on a write, and takes the last ones away with "". Words that
+ * stay are there until the page is loaded again: no later write, of this view or
+ * another, takes them away, and what is said of one stands behind them.
+ * @param {string} words
+ * @param {boolean} [stays]
+ */
+function sayOnPage(words, stays = false) {
+  if (stays) kept = words;
+  last = stays ? "" : words;
+  draw();
+}
+
+/**
+ * Says that a view gets no more updates while a lost stream is not open again.
+ * @param {1 | -1} by
+ */
+function staleOnPage(by) {
+  gone += by;
+  draw();
 }
 
 /**
@@ -374,7 +484,7 @@ function sayOnPage(words) {
  * element's own field does not take the place of the relay set before, and
  * takes over their reload press ([`takeReload`]).
  * @param {{ querySelectorAll: (selector: string) => Iterable<{ getAttribute: (name: string) => string | null, relay: unknown }>, addEventListener?: (type: string, listener: (e: { target: unknown, preventDefault: () => void }) => void) => void }} doc
- * @param {{ fetch: Fetch, say?: Say, defined?: () => Promise<unknown>, reload?: () => void }} with_
+ * @param {{ fetch: Fetch, say?: Say, stale?: Stale, defined?: () => Promise<unknown>, reload?: () => void }} with_
  */
 export async function install(doc, with_) {
   takeReload(doc, with_.reload ?? (() => location.reload()));
@@ -382,10 +492,10 @@ export async function install(doc, with_) {
   await defined();
   for (const el of doc.querySelectorAll("tehas-plugin-view")) {
     const annex = el.getAttribute("data-annex");
-    if (typeof annex === "string" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say);
+    if (typeof annex === "string" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say, el.getAttribute("part"), with_.stale);
   }
 }
 
 if (typeof document !== "undefined" && typeof customElements !== "undefined") {
-  install(document, { fetch: send, say: sayOnPage });
+  install(document, { fetch: send, say: sayOnPage, stale: staleOnPage });
 }

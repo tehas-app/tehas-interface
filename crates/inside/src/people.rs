@@ -185,7 +185,8 @@ impl Once {
         )
     }
 
-    /// One request as it stands. The presses go this way too.
+    /// One request as it stands. The presses and the relay's (33) go this
+    /// way too.
     pub(crate) async fn request(
         &self,
         request: Request<Full<Bytes>>,
