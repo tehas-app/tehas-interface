@@ -71,6 +71,32 @@ async fn a_press_on_the_milestones_goes_to_industry_once() {
     run.stop().await;
 }
 
+/// A managed user of an enterprise signs in, is shown by their whole login,
+/// and presses: on the milestones, and a hold on a ticket.
+#[tokio::test]
+async fn a_managed_user_signs_in_is_shown_and_presses() {
+    const MANAGED: &str = "person-1_acme";
+    let (run, _) = start().await;
+    run.signs_in(MANAGED, &handle('b'));
+    let cookie = run.sign_in(LANDING).await;
+    let shown = ask_with(run.port, (LANDING, "GET", PATH), &[("cookie", &cookie)], "").await;
+    let login = format!("data-login=\"{MANAGED}\"");
+    assert!(shown.body.contains(&login), "{}", shown.body);
+    let mut with = page(&cookie, ORIGIN);
+    with[3].1 = MANAGED;
+    let hold = r#"{"kind":"hold","reason":"not yet"}"#;
+    let act = ("/api/acme/ticket/7/act", "/v1/f/acme/ticket/7/act", hold);
+    for (path, call, body) in [(PATH, CALL, BODY), act] {
+        let got = ask_with(run.port, (LANDING, "POST", path), &with, body).await;
+        assert_eq!(got.status, 200, "{path}: {}", got.body);
+        let sent = run.fake().requests();
+        let sent = sent.iter().rfind(|r| r.path == call).expect(call);
+        assert_eq!(sent.body, body.as_bytes());
+        assert_eq!(sent.header("x-industry-person"), Some(&*handle('b')));
+    }
+    run.stop().await;
+}
+
 /// It is not sent again when its answer is lost, and the page is told to look.
 #[tokio::test]
 async fn a_press_whose_answer_is_lost_is_sent_once() {
