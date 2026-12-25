@@ -154,15 +154,7 @@ async fn a_press_wants_a_session() {
     let before = run.fake().requests().len();
     let mut asked = 0;
     for (site, host) in Site::ALL.into_iter().zip([LANDING, CHAT, HOST]) {
-        for route in core_routes(site) {
-            let is = route.registration;
-            let posts =
-                matches!(&is.methods, Methods::Only(m) if m.iter().any(|m| m.name() == "POST"));
-            if !posts || is.audience != Audience::SignedIn {
-                continue;
-            }
-            let path = is.prefix.as_str().replace("{factory}", "acme");
-            let path = path.replace("{n}", "7");
+        for path in presses_of(site) {
             let origin = format!("http://{host}");
             for cookie in ["", over.as_str()] {
                 let with = page(cookie, &origin);
@@ -176,6 +168,70 @@ async fn a_press_wants_a_session() {
     assert_eq!(asked, 16);
     assert_eq!(run.fake().requests().len(), before);
     run.stop().await;
+}
+
+/// Whether the person may press is industry's to say. When it says no, each press
+/// of every site ends in that refusal as industry wrote it: the program asks
+/// nothing else for the person and adds nothing that it knows of the factory.
+#[tokio::test]
+async fn a_press_of_who_may_not_ends_in_industry_s_refusal_and_no_more() {
+    let (run, landing) = start().await;
+    let on = [
+        landing.clone(),
+        run.session_on(CHAT, &landing).await,
+        run.session_on(HOST, &landing).await,
+    ];
+    let title = "Only who may read the repository sees this.";
+    let words = format!(r#"{{ "title":"{title}","status":403, "more":1.50 }}"#);
+    for rest in [
+        "milestones",
+        "ticket/7/act",
+        "say",
+        "waits",
+        "queue",
+        "control",
+    ] {
+        let no = Answer::bytes(403, "application/problem+json", words.clone());
+        run.fake().record("POST", &format!("/v1/f/acme/{rest}"), no);
+    }
+    let person = handle('a');
+    let mut asked = 0;
+    for ((site, host), cookie) in Site::ALL.into_iter().zip([LANDING, CHAT, HOST]).zip(&on) {
+        for path in presses_of(site) {
+            let origin = format!("http://{host}");
+            let mut with = page(cookie, &origin).to_vec();
+            with.push(("x-viewer", "w1"));
+            let before = run.fake().requests().len();
+            // Taking control has no body.
+            let body = if path.ends_with("/control") { "" } else { BODY };
+            let got = ask_with(run.port, (host, "POST", &path), &with, body).await;
+            hold_refusal(&got, 403, title);
+            assert_eq!(got.body, words, "{path}");
+            let calls = run.fake().requests().split_off(before);
+            let [call] = calls.as_slice() else {
+                panic!("{path}: one call: {calls:?}");
+            };
+            assert_eq!(call.method, "POST", "{path}");
+            assert_eq!(call.header("x-industry-person"), Some(person.as_str()));
+            asked += 1;
+        }
+    }
+    assert_eq!(asked, 8);
+    run.stop().await;
+}
+
+/// The addresses of `site` that take a person's press, of acme and ticket 7.
+fn presses_of(site: Site) -> Vec<String> {
+    let mut paths = Vec::new();
+    for route in core_routes(site) {
+        let is = route.registration;
+        let posts = matches!(&is.methods, Methods::Only(m) if m.iter().any(|m| m.name() == "POST"));
+        if posts && is.audience == Audience::SignedIn {
+            let path = is.prefix.as_str().replace("{factory}", "acme");
+            paths.push(path.replace("{n}", "7"));
+        }
+    }
+    paths
 }
 
 /// A session that ends while the body is on its way presses nothing, and

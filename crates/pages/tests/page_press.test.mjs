@@ -42,7 +42,7 @@ function server(who) {
 
 const { press, send, pageLogin } = await import("../assets/page-press.wire.js");
 
-test("press and send name the page's person beside the caller's headers, and a read names nobody", async () => {
+test("press and send name the page's person beside the caller's headers, with a read too", async () => {
   drawnFor("person-1");
   const s = server("person-1");
   const seen = [];
@@ -58,10 +58,25 @@ test("press and send name the page's person beside the caller's headers, and a r
     { "X-Viewer": "w1", "x-industry-login": "person-1" },
     { "X-Viewer": "w2", "x-industry-login": "person-1" },
     { "Content-Type": "application/json", "x-industry-login": "person-1" },
-    {},
-    { accept: "x" },
+    { "x-industry-login": "person-1" },
+    { accept: "x", "x-industry-login": "person-1" },
   ]);
   assert.equal(s.done.length, 5);
+});
+
+test("a press and a read name the account too where the page knows its number", async () => {
+  drawnFor("person-1");
+  const look = globalThis.document.querySelector;
+  globalThis.document.querySelector = (q) => (q === "[data-account]" ? { dataset: { account: "4711" } } : look(q));
+  server("person-1");
+  const seen = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = (url, init) => (seen.push({ ...init?.headers }), inner(url, init));
+  await press("/a");
+  await send("/c", { method: "POST" });
+  await send("/d");
+  const named = { "x-industry-login": "person-1", "x-industry-account": "4711" };
+  assert.deepEqual(seen, [named, named, named]);
 });
 
 test("the kit's press is given up after its time, or by the caller's own signal", async () => {

@@ -36,10 +36,17 @@ struct Running {
 
 impl Running {
     async fn start() -> Running {
+        Running::behind(&[]).await
+    }
+
+    /// [`Running::start`], with the addresses of the people's proxy.
+    async fn behind(proxies: &[&str]) -> Running {
         for _ in 0..3 {
             let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
-            fake.record("GET", "/v1/hello", Answer::json(&hello_at(port)));
+            let mut hello = hello_at(port);
+            hello["proxies"] = json!(proxies);
+            fake.record("GET", "/v1/hello", Answer::json(&hello));
             let (stop, stopped) = oneshot::channel();
             let path = fake.path().to_owned();
             let life = tokio::spawn(async move {
@@ -270,6 +277,8 @@ async fn an_annex_and_a_sender_are_refused_unread() {
                 let got = String::from_utf8_lossy(&got).into_owned();
                 let (head, body) = got.split_once("\r\n\r\n").expect("an answer");
                 assert!(head.starts_with("HTTP/1.1 404 "), "{at}: {head}");
+                let head = head.to_lowercase();
+                assert!(head.contains("connection: close"), "{at}: {head}");
                 if method == "HEAD" {
                     assert_eq!(body, "", "{at}");
                     continue;
@@ -433,32 +442,71 @@ async fn a_404_of_the_route_passes_to_the_person() {
     running.stop().await;
 }
 
-/// Industry answering 5xx is the quiet, and the quiet is the 503 line:
-/// no half answer of industry reaches a person (the design's 2.6).
+/// A 5xx goes on whole, as every answer does. An industry that gives none is
+/// the quiet, and the quiet is the 503 line (the design's 2.6).
 #[tokio::test]
-async fn a_quiet_industry_answers_the_503_line() {
+async fn a_5xx_goes_on_whole_and_no_answer_is_the_503_line() {
     let running = Running::start().await;
     running.fake.record(
         "GET",
         "/v1/public/host/sick.json",
         Answer::bytes(500, "text/plain", "industry is ill"),
     );
-    let got = ask(
-        running.port,
-        "acme.example",
-        "GET",
-        "/host/sick.json",
-        &[],
-        &[],
-    )
-    .await;
+    let Running {
+        port,
+        fake,
+        stop,
+        life,
+        _held,
+    } = running;
+    let get = || {
+        let host = "acme.example";
+        ask(port, host, "GET", "/host/sick.json", &[], &[])
+    };
+    let got = get().await;
+    assert_eq!(got.status, 500);
+    assert_eq!(got.header("content-type").as_deref(), Some("text/plain"));
+    assert_eq!(got.body, "industry is ill");
+    fake.stop();
     hold_problem(
-        &got.line(),
+        &get().await.line(),
         503,
         "not-answering",
         "industry is not answering",
     );
-    running.stop().await;
+    let _ = stop.expect("it runs").send(());
+    let ended = life.expect("it runs").await.expect("the program died");
+    ended.expect("the program stopped badly");
+}
+
+/// The connection breaks when industry has the call and has not answered: that
+/// is no 503, which would say that industry is away.
+#[tokio::test]
+async fn a_call_that_breaks_off_is_a_502() {
+    let running = Running::start().await;
+    running
+        .fake
+        .record_prefix("GET /v1/public", Answer::never());
+    let Running {
+        port,
+        fake,
+        stop,
+        life,
+        _held,
+    } = running;
+    let asked = ask(port, "acme.example", "GET", "/host/x", &[], &[]);
+    let breaks = async {
+        while !fake.requests().iter().any(|c| c.path.ends_with("/host/x")) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        fake.stop();
+    };
+    let (got, ()) = tokio::join!(asked, breaks);
+    let words = "industry broke off before it answered";
+    assert_eq!(said(&got), (502, words.to_owned()));
+    let _ = stop.expect("it runs").send(());
+    let ended = life.expect("it runs").await.expect("the program died");
+    ended.expect("the program stopped badly");
 }
 
 /// `/health` is not passed: the program answers it of its own while
@@ -705,4 +753,94 @@ async fn an_owned_header_named_in_another_casing_never_passes() {
         "the casing a caller writes is not a door"
     );
     running.stop().await;
+}
+
+/// What a problem says.
+fn said(got: &Answered) -> (u16, String) {
+    let problem: Value = serde_json::from_slice(&got.body).expect("a problem");
+    let title = problem["title"].as_str().expect("a title");
+    (got.status, title.to_owned())
+}
+
+/// Asks while the clock runs ahead, once industry has the call: the answer, and
+/// how long it took by that clock.
+async fn in_time(
+    running: &Running,
+    asked: impl Future<Output = Answered>,
+) -> (Answered, std::time::Duration) {
+    let before = running.public_calls().len();
+    let began = tokio::time::Instant::now();
+    let heard = async {
+        let come = async {
+            while running.public_calls().len() == before {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        };
+        let come = tokio::time::timeout(std::time::Duration::from_secs(10), come);
+        come.await.expect("industry has the call");
+        tokio::time::pause();
+    };
+    let (got, ()) = tokio::join!(asked, heard);
+    let took = began.elapsed();
+    tokio::time::resume();
+    (got, took)
+}
+
+/// The head of an answer has 45 seconds.
+#[tokio::test]
+async fn an_answer_that_does_not_come_is_a_504() {
+    let running = Running::start().await;
+    running
+        .fake
+        .record_prefix("GET /v1/public", Answer::never());
+    let asked = ask(running.port, "acme.example", "GET", "/host/x", &[], &[]);
+    let (got, took) = in_time(&running, asked).await;
+    let words = "industry did not answer in 45 seconds";
+    assert_eq!(said(&got), (504, words.to_owned()));
+    assert!((45..47).contains(&took.as_secs()), "{took:?}");
+    running.stop().await;
+}
+
+/// One visitor has half of the places. Another one gets in beside them, and a
+/// place is free when its browser goes.
+#[tokio::test]
+async fn one_address_leaves_places_to_the_others() {
+    let running = Running::behind(&["127.0.0.1"]).await;
+    let quiet = Answer::bytes(200, "text/plain", "a").left_open();
+    running.fake.record_prefix("GET /v1/public", quiet);
+    let open = async |address: &str| {
+        let mut stream = TcpStream::connect(("127.0.0.1", running.port))
+            .await
+            .expect("up");
+        let head = format!(
+            "GET /host/x HTTP/1.1\r\nHost: acme.example\r\nX-Forwarded-For: {address}\r\n\r\n"
+        );
+        stream.write_all(head.as_bytes()).await.expect("the head");
+        let mut got = Vec::new();
+        while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+            assert_ne!(stream.read_buf(&mut got).await.expect("it reads"), 0);
+        }
+        let status = String::from_utf8_lossy(&got[9..12]).into_owned();
+        (status, stream, String::from_utf8_lossy(&got).into_owned())
+    };
+    let mut held = Vec::new();
+    for (address, most) in [("192.0.2.1", 32), ("192.0.2.2", 16), ("192.0.2.3", 1)] {
+        for n in 0..most {
+            let (status, stream, _) = open(address).await;
+            assert_eq!(status, "200", "{address} {n}");
+            held.push(stream);
+        }
+        let (status, _, got) = open(address).await;
+        assert_eq!(status, "429", "{address}");
+        assert!(got.contains("retry-after: 2"), "{got}");
+    }
+    drop(held);
+    for _ in 0..200 {
+        let (status, ..) = open("192.0.2.1").await;
+        if status == "200" {
+            return running.stop().await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("no place came free");
 }

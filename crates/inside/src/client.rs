@@ -6,11 +6,14 @@
 //!
 //! The reads 9 to 17 are the exception: a page's own script reads their
 //! answers, so the client hands on the JSON industry wrote, unread but for
-//! being JSON, and the two streams event by event. They go for a person or
-//! for nobody ([`Call::person`]).
+//! being JSON, and the two streams event by event.
+//!
+//! All the reads but `hello` go for a person or for nobody ([`Call::person`]). What
+//! industry says of all factories comes with a [`Seen`], which the client demands:
+//! an answer that does not say for whose rights it was made is no answer.
 //!
 //! The people's calls, 25 to 29, are in `people`, and the presses, 18 and 20 to
-//! 24, in `presses`. The door's, 31, is not here yet. 7 and 19 stay unused.
+//! 24, in `presses`. 7, 19 and 31 stay unused.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -27,6 +30,7 @@ use tehas_interface_model::activity;
 use tehas_interface_model::annexes;
 use tehas_interface_model::hello::Hello;
 use tehas_interface_model::reading::{Failure, NOT_READ_YET, Reading};
+use tehas_interface_model::seen::Seen;
 use tehas_interface_model::status;
 use tehas_interface_model::usage;
 use tokio::sync::Semaphore;
@@ -53,6 +57,13 @@ const X_VIEWER: HeaderName = HeaderName::from_static("x-industry-viewer");
 /// Industry's word on 3 and 6 that the last try of the read failed: a
 /// [`Failure`] as JSON. It is not there when the last try went well.
 pub const READ_FAILED: HeaderName = HeaderName::from_static("x-industry-read-failed");
+
+/// The rights an answer of all factories was made by, a [`Seen`]. Every such
+/// answer has it that is not a refusal.
+const SEEN: HeaderName = HeaderName::from_static("x-industry-seen");
+
+/// A [`Reading`], and by which rights it was made where it has something.
+pub type ReadingSeen<T> = (Reading<T>, Option<Seen>);
 
 /// The gate's answer with the seconds that came last.
 #[derive(Clone, Debug)]
@@ -81,8 +92,8 @@ const READ_LIMIT: Duration = Duration::from_secs(10);
 
 /// How many reads are under way at once. A read past them waits
 /// [`PLACE_WAIT`] for a place, so that a burst of pages takes longer and does
-/// not use up the program's open files. The landing page makes five reads at
-/// once, so this is the first round of 25 of them.
+/// not use up the program's open files. The landing page makes six reads at
+/// once, so this is the first round of 21 of them.
 const READS_AT_ONCE: usize = 128;
 
 /// How long a read waits for its place, before its own [`READ_LIMIT`] begins.
@@ -147,20 +158,28 @@ impl Inside {
     /// versions itself (N1); this call is the API's own, and it checks
     /// nothing of what it reads.
     pub async fn hello(&self, call: &Call) -> Result<Hello, Error> {
-        read("1 hello", self.ask("1 hello", "/v1/hello", call).await?)
+        const ENDPOINT: &str = "1 hello";
+        let answer = self.in_place(ENDPOINT, async {
+            let answer = self
+                .get(ENDPOINT, "/v1/hello", HeaderMap::new(), call)
+                .await?;
+            let answer = unless_refused(ENDPOINT, answer, Passes::Models).await?;
+            collect(ENDPOINT, answer.into_body()).await
+        });
+        read(ENDPOINT, answer.await?)
     }
 
     /// Endpoint 2, `GET status`: industry's public status document as it
     /// is (the design's 2.2), the `"api": 2` reader of `crates/model`.
-    pub async fn status(&self, call: &Call) -> Result<status::View, Error> {
-        read("2 status", self.ask("2 status", "/v1/status", call).await?)
+    pub async fn status(&self, call: &Call) -> Result<(status::View, Seen), Error> {
+        self.ask("2 status", "/v1/status", call).await
     }
 
     /// Endpoint 3, `GET usage`: the gateway's `usage --json` as it is,
     /// read into the model, which is also where an answer whose times do
     /// not read is refused. The document goes over as it is, so how old it
     /// is stands beside it, in the answer's headers ([`Reading`]).
-    pub async fn usage(&self, call: &Call) -> Result<Reading<UsageRead>, Error> {
+    pub async fn usage(&self, call: &Call) -> Result<ReadingSeen<UsageRead>, Error> {
         const ENDPOINT: &str = "3 usage";
         self.reading(ENDPOINT, "/v1/usage", call, |body| {
             let live = usage::sent_line(&body);
@@ -187,30 +206,33 @@ impl Inside {
         if let Some(factory) = factory {
             path.push_str(&format!("?factory={}", plain_name(ENDPOINT, factory)?));
         }
-        let body = self
-            .stream(ENDPOINT, &path, last_event_id, None, call, Passes::Models)
+        let answer = self
+            .stream(
+                ENDPOINT,
+                &path,
+                last_event_id,
+                person_of(call),
+                call,
+                Passes::Models,
+            )
             .await?;
-        Ok(Live::new(body))
+        // The stream of one factory is of no other, so it has no [`SEEN`].
+        if factory.is_none() {
+            seen(ENDPOINT, answer.headers())?;
+        }
+        Ok(Live::new(answer.into_body()))
     }
 
     /// Endpoint 5, `GET known`: the factories, the repositories, the pools
     /// — every page's bar and the ticket setups.
-    pub async fn known(&self, call: &Call) -> Result<Known, Error> {
-        read("5 known", self.ask("5 known", "/v1/known", call).await?)
-    }
-
-    /// [`known`](Inside::known) for the gate, which a press or a passed-on
-    /// call may stand behind: it takes no place and waits for none.
-    pub async fn known_at_once(&self, call: &Call) -> Result<Known, Error> {
-        const ENDPOINT: &str = "5 known";
-        let asked = self.document(ENDPOINT, "/v1/known", call);
-        read(ENDPOINT, within(ENDPOINT, asked).await?)
+    pub async fn known(&self, call: &Call) -> Result<(Known, Seen), Error> {
+        self.ask("5 known", "/v1/known", call).await
     }
 
     /// Endpoint 6, `GET activity`: millwright's actions for the landing,
     /// newest first as industry worked them out: those of its last good read,
     /// with what [`Reading`] says of it.
-    pub async fn activity(&self, call: &Call) -> Result<Reading<Vec<activity::Act>>, Error> {
+    pub async fn activity(&self, call: &Call) -> Result<ReadingSeen<Vec<activity::Act>>, Error> {
         const ENDPOINT: &str = "6 activity";
         self.reading(ENDPOINT, "/v1/activity", call, |body| read(ENDPOINT, body))
             .await
@@ -218,14 +240,22 @@ impl Inside {
 
     /// Endpoint 8, `GET line`: the landing's line panel, computed by
     /// industry from the status's records.
-    pub async fn line(&self, call: &Call) -> Result<LineRows, Error> {
-        read("8 line", self.ask("8 line", "/v1/line", call).await?)
+    pub async fn line(&self, call: &Call) -> Result<(LineRows, Seen), Error> {
+        self.ask("8 line", "/v1/line", call).await
     }
 
     /// Endpoint 9, `GET factories`: the chat's tabs.
-    pub async fn factories(&self, call: &Call) -> Result<Bytes, Error> {
-        self.json("9 factories", "/v1/factories", person_of(call), call)
-            .await
+    pub async fn factories(&self, call: &Call) -> Result<(Bytes, Seen), Error> {
+        const ENDPOINT: &str = "9 factories";
+        let who = carried(ENDPOINT, person_of(call))?;
+        let answer = self.in_place(ENDPOINT, async {
+            let answer = self.get(ENDPOINT, "/v1/factories", who, call).await?;
+            let answer = unless_refused(ENDPOINT, answer, Passes::AsWritten).await?;
+            let seen = seen(ENDPOINT, answer.headers())?;
+            Ok((collect(ENDPOINT, answer.into_body()).await?, seen))
+        });
+        let (body, seen) = answer.await?;
+        Ok((is_json(ENDPOINT, body)?, seen))
     }
 
     /// Endpoint 10, `GET f/{f}/milestones`: a factory's Milestones view.
@@ -269,7 +299,7 @@ impl Inside {
         let factory = plain_name(ENDPOINT, factory)?;
         let number = plain_number(ENDPOINT, number)?;
         let path = format!("/v1/f/{factory}/ticket/{number}/events");
-        let body = self
+        let answer = self
             .stream(
                 ENDPOINT,
                 &path,
@@ -279,23 +309,34 @@ impl Inside {
                 Passes::AsWritten,
             )
             .await?;
-        Ok(Events::new(body, last_event_id))
+        Ok(Events::new(answer.into_body(), last_event_id))
     }
 
-    /// Endpoint 14, `GET f/{f}/lines?since=`: the chat's lines after the
-    /// one numbered `since`, or from the first.
+    /// Endpoint 14, `GET f/{f}/lines?after=`: the chat's lines after the
+    /// one numbered `after`, or from the first. An answer with a line that does not
+    /// come after it, or that has no whole number, is none: who asks until none
+    /// come would never end.
     pub async fn lines(
         &self,
         factory: &str,
-        since: Option<u64>,
+        after: Option<u64>,
         call: &Call,
     ) -> Result<Bytes, Error> {
-        let rest = match since {
-            Some(since) => format!("lines?since={since}"),
+        const ENDPOINT: &str = "14 lines";
+        let rest = match after {
+            Some(after) => format!("lines?after={after}"),
             None => "lines".to_owned(),
         };
-        self.of_factory("14 lines", factory, &rest, person_of(call), call)
-            .await
+        let lines = self
+            .of_factory(ENDPOINT, factory, &rest, person_of(call), call)
+            .await?;
+        if after.is_some_and(|after| !all_come_after(&lines, after)) {
+            return Err(Error::Answer {
+                endpoint: ENDPOINT,
+                why: "the answer is not all lines that come after the one named".to_owned(),
+            });
+        }
+        Ok(lines)
     }
 
     /// Endpoint 15, `GET f/{f}/events` (stream): the chat's lines as they
@@ -318,10 +359,10 @@ impl Inside {
         let path = format!("/v1/f/{factory}/events{query}");
         let window = call.window.as_deref().map(window);
         let who = person_of(call).into_iter().chain(window);
-        let body = self
+        let answer = self
             .stream(ENDPOINT, &path, last_event_id, who, call, Passes::AsWritten)
             .await?;
-        Ok(Events::new(body, last_event_id))
+        Ok(Events::new(answer.into_body(), last_event_id))
     }
 
     /// Endpoint 16, `GET f/{f}/queue`: the queue as the chat draws it.
@@ -339,22 +380,26 @@ impl Inside {
     /// Endpoint 30, `GET annexes`: names, origins, served, pins, factories — the
     /// words of the design's 2.4, and the asks of the views' seams (the
     /// `Registry` and the `Vouched`).
-    pub async fn annexes(&self, call: &Call) -> Result<annexes::Annexes, Error> {
-        read(
-            "30 annexes",
-            self.ask("30 annexes", "/v1/annexes", call).await?,
-        )
+    pub async fn annexes(&self, call: &Call) -> Result<(annexes::Annexes, Seen), Error> {
+        self.ask("30 annexes", "/v1/annexes", call).await
+    }
+
+    /// [`annexes`](Inside::annexes) for the look that the open streams of a person
+    /// share: it takes no place and waits for none.
+    pub async fn annexes_at_once(&self, call: &Call) -> Result<(annexes::Annexes, Seen), Error> {
+        const ENDPOINT: &str = "30 annexes";
+        within(ENDPOINT, self.document(ENDPOINT, "/v1/annexes", call)).await
     }
 
     /// Endpoint 32, `ANY public/...`: a public route of industry's, byte for
     /// byte (the design's 2.5). The method, the `Host`, the path and the
     /// headers go as they came, with no body, of which only
-    /// `x-industry-person`, `x-industry-viewer`, `x-industry-login` and
-    /// `x-industry-factory` are stripped — the other `x-industry-*` headers belong to the callers (the design's
+    /// `x-industry-person`, `x-industry-viewer`, `x-industry-login`,
+    /// `x-industry-account`, `x-industry-factory` and `x-industry-press` are stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
     /// back as it stands, but for `proxy-status`: 4xx pass to the page as
-    /// they do everywhere; a 5xx or no socket is the one quiet answer (the
-    /// design's 2.6).
+    /// they do everywhere; a 5xx goes on with its words, and no answer at all
+    /// is the quiet one (the design's 2.6).
     pub async fn public(&self, request: PublicRequest) -> Result<PublicResponse, Error> {
         const ENDPOINT: &str = "32 public";
         if !is_host(&request.host)
@@ -410,11 +455,11 @@ impl Inside {
             .passing
             .request(request)
             .await
-            .map_err(|e| self.quiet(e))?;
+            .map_err(|e| match self.quiet(&e) {
+                Error::Quiet(why) if !e.is_connect() => Error::Broken(why),
+                quiet => quiet,
+            })?;
         let status = answer.status();
-        if status.is_server_error() {
-            return Err(Error::Quiet(format!("industry answered {status}")));
-        }
         // The headers as industry wrote them, bytes kept: a value that
         // is no UTF-8 still reaches the page (the design's 2.5).
         let (mut head, body) = answer.into_parts();
@@ -430,24 +475,33 @@ impl Inside {
         })
     }
 
-    /// One typed `GET`, and the silence it cannot answer with: no socket,
-    /// or no answer, is quiet, and nothing on these endpoints is a person's
-    /// doing (the design's 2.6).
-    async fn ask(&self, endpoint: &'static str, path: &str, call: &Call) -> Result<Bytes, Error> {
+    /// One typed `GET` of what is of all factories, made for the person of `call`
+    /// or for nobody, with the rights it was made by. The silence it cannot answer
+    /// with: no socket, or no answer, is quiet, and nothing on these endpoints is a
+    /// person's doing (the design's 2.6).
+    async fn ask<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &'static str,
+        path: &str,
+        call: &Call,
+    ) -> Result<(T, Seen), Error> {
         self.in_place(endpoint, self.document(endpoint, path, call))
             .await
     }
 
     /// The document one typed `GET` answers, with no limit of its own.
-    async fn document(
+    async fn document<T: serde::de::DeserializeOwned>(
         &self,
         endpoint: &'static str,
         path: &str,
         call: &Call,
-    ) -> Result<Bytes, Error> {
-        let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
+    ) -> Result<(T, Seen), Error> {
+        let who = carried(endpoint, person_of(call))?;
+        let answer = self.get(endpoint, path, who, call).await?;
         let answer = unless_refused(endpoint, answer, Passes::Models).await?;
-        collect(endpoint, answer.into_body()).await
+        let seen = seen(endpoint, answer.headers())?;
+        let body = collect(endpoint, answer.into_body()).await?;
+        Ok((read(endpoint, body)?, seen))
     }
 
     /// `answered` [`within`] its limit, once one of the [`READS_AT_ONCE`]
@@ -468,16 +522,18 @@ impl Inside {
     }
 
     /// One typed `GET` of what industry reads on its own clock: the last good
-    /// read, by `model`, or that there is none, and how the last try went.
+    /// read, by `model`, or that there is none, and how the last try went. Where
+    /// there is one it says by which rights it was made.
     async fn reading<T>(
         &self,
         endpoint: &'static str,
         path: &str,
         call: &Call,
         model: impl FnOnce(Bytes) -> Result<T, Error>,
-    ) -> Result<Reading<T>, Error> {
+    ) -> Result<ReadingSeen<T>, Error> {
+        let who = carried(endpoint, person_of(call))?;
         self.in_place(endpoint, async {
-            let answer = self.get(endpoint, path, HeaderMap::new(), call).await?;
+            let answer = self.get(endpoint, path, who, call).await?;
             let headers = answer.headers();
             let age = headers.get(AGE).and_then(whole_seconds);
             let failed = headers.get(&READ_FAILED);
@@ -489,19 +545,22 @@ impl Inside {
                 if !error::is_problem_of(NOT_READ_YET, kind.as_ref(), &body) {
                     return Err(Error::Quiet(format!("industry answered {status}")));
                 }
-                return Ok(Reading {
+                let none = Reading {
                     last: None,
                     age: None,
                     failed,
-                });
+                };
+                return Ok((none, None));
             }
             let answer = unless_refused(endpoint, answer, Passes::Models).await?;
+            let seen = seen(endpoint, answer.headers())?;
             let last = model(collect(endpoint, answer.into_body()).await?)?;
-            Ok(Reading {
+            let read = Reading {
                 last: Some(last),
                 age,
                 failed,
-            })
+            };
+            Ok((read, Some(seen)))
         })
         .await
     }
@@ -536,11 +595,7 @@ impl Inside {
                 collect(endpoint, answer.into_body()).await
             })
             .await?;
-        serde_json::from_slice::<serde::de::IgnoredAny>(&body).map_err(|e| Error::Answer {
-            endpoint,
-            why: format!("the answer is no JSON: {e}"),
-        })?;
-        Ok(body)
+        is_json(endpoint, body)
     }
 
     /// One `GET` of a stream: its body once industry opened it, with the
@@ -553,7 +608,7 @@ impl Inside {
         who: impl IntoIterator<Item = Carried<'a>>,
         call: &Call,
         passes: Passes,
-    ) -> Result<hyper::body::Incoming, Error> {
+    ) -> Result<Response<hyper::body::Incoming>, Error> {
         let last = last_event_id
             .filter(|id| !id.is_empty())
             .map(|id| (LAST_EVENT_ID, id));
@@ -578,7 +633,7 @@ impl Inside {
                 why: "the answer is not a text/event-stream".to_owned(),
             });
         }
-        Ok(answer.into_body())
+        Ok(answer)
     }
 
     /// One `GET` on the socket, with the headers `with` and the request id.
@@ -710,7 +765,21 @@ async fn unless_refused(
     if server_error && !says_why {
         return Err(quiet());
     }
+    if passes == Passes::AsWritten && no_such_call(status, content_type.as_ref(), &body) {
+        return Err(Error::Answer {
+            endpoint,
+            why: format!("industry has no such call ({status})"),
+        });
+    }
     Err(error::from_answer(status, content_type.as_ref(), body))
+}
+
+/// Whether industry refused the call itself and not what it asks for. A page
+/// would take that for its ticket or its chat not being there.
+fn no_such_call(status: StatusCode, content_type: Option<&HeaderValue>, body: &[u8]) -> bool {
+    status == StatusCode::METHOD_NOT_ALLOWED
+        || (status == StatusCode::NOT_FOUND
+            && error::is_problem_of("no-such-call", content_type, body))
 }
 
 /// An `Age` header's value: whole seconds, digits alone.
@@ -734,6 +803,37 @@ async fn collect(endpoint: &'static str, body: hyper::body::Incoming) -> Result<
         Error::Quiet(format!(
             "industry answered {endpoint} and then stopped: {e}"
         ))
+    })
+}
+
+/// Whether `lines` is a list of lines with a number each, all of them higher than
+/// `after`. Only the numbers are read: the lines go on as industry wrote them.
+fn all_come_after(lines: &[u8], after: u64) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Line {
+        seq: u64,
+    }
+    serde_json::from_slice::<Vec<Line>>(lines).is_ok_and(|all| all.iter().all(|l| l.seq > after))
+}
+
+/// `body` when it is JSON, unread but for that.
+fn is_json(endpoint: &'static str, body: Bytes) -> Result<Bytes, Error> {
+    serde_json::from_slice::<serde::de::IgnoredAny>(&body).map_err(|e| Error::Answer {
+        endpoint,
+        why: format!("the answer is no JSON: {e}"),
+    })?;
+    Ok(body)
+}
+
+/// By which rights an answer of all factories was made. One that does not say
+/// so, or says two things, counts as no answer: nobody knows for whom it is.
+fn seen(endpoint: &'static str, headers: &HeaderMap) -> Result<Seen, Error> {
+    let mut all = headers.get_all(&SEEN).iter();
+    let one = all.next().filter(|_| all.next().is_none());
+    let seen = one.and_then(|v| Seen::read(v.to_str().ok()?));
+    seen.ok_or_else(|| Error::Answer {
+        endpoint,
+        why: format!("the answer has not one {SEEN} that reads"),
     })
 }
 

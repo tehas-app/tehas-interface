@@ -113,45 +113,92 @@ fn the_file_has_every_public_route_of_the_program() {
     assert_eq!(ours, file, "the program's, then the file's");
 }
 
-/// The paths the program's sources look for themselves, before or beside the
-/// pages' table, each with its source. A new one has its place here, and in the
-/// file if it is public.
+/// Every path the sources of the program and of the sign-in write out, each with
+/// its source: what it looks for before or beside the pages' table, what it
+/// mounts, what it links and what it opens.
+/// However a source uses one, a new one has its place here, and in the file if
+/// the program answers it for the public. A path put together of pieces is not
+/// seen whole, only its first piece.
 #[test]
-fn a_path_the_program_looks_for_itself_has_its_place() {
+fn a_path_the_program_writes_has_its_place() {
     let known = [
         // In the file.
+        ("auth/sign_in.rs", "/auth/frame"),
+        ("serve.rs", "/auth/frame"),
         ("serve.rs", "/health"),
         ("relay.rs", "/relay/"),
+        ("view_page.rs", "/v/{part}/{view}"),
         // The rest of the sign-in's, for the pages.
+        ("auth/auth.rs", "/auth/take"),
+        ("auth/sign_in.rs", "/auth"),
+        ("auth/sign_in.rs", "/auth/"),
+        ("auth/sign_in.rs", "/auth/callback"),
+        ("auth/sign_in.rs", "/auth/pass"),
+        ("auth/sign_in.rs", "/auth/signin"),
+        ("auth/sign_in.rs", "/auth/signout"),
+        ("auth/sign_in.rs", "/auth/take"),
+        ("auth/sign_in.rs", "/auth/{*rest}"),
         ("named.rs", "/auth/"),
         ("serve.rs", "/auth"),
         ("serve.rs", "/auth/"),
+        ("web/front.rs", "/auth/signin"),
+        // The same as links, each with what it takes along.
+        (
+            "auth/sign_in.rs",
+            "/auth/frame?origin={}&challenge={challenge}",
+        ),
+        ("auth/sign_in.rs", "/auth/pass?state={}"),
+        ("auth/sign_in.rs", "/auth/signin?back=%2F"),
+        ("auth/sign_in.rs", "/auth/signin?back={}"),
+        // Where a sign-in may lead back to.
+        ("auth/auth.rs", "/"),
+        ("auth/auth.rs", "//"),
+        ("auth/auth.rs", "/api/"),
+        ("auth/auth.rs", "/auth"),
+        ("auth/auth.rs", "/live"),
+        ("auth/sign_in.rs", "/"),
         // Handed to industry, which names what is there.
         ("serve.rs", "/host/"),
-        // Pages of the table, as the menu marks them, and what a 404 looks like.
+        // Pages of the table, as the program links, marks or sends to them, and
+        // what a 404 looks like.
+        ("sessions.rs", "/"),
         ("sessions.rs", "/chat"),
         ("sessions.rs", "/chat/"),
+        ("sessions.rs", "/room"),
+        ("sessions.rs", "/signin"),
         ("web.rs", "/api/"),
+        ("web/chat.rs", "/"),
+        ("web/chat.rs", "/chat"),
+        ("web/front.rs", "/chat"),
+        ("web/menu.rs", "/"),
+        ("web/menu.rs", "/auth"),
         ("web/menu.rs", "/chat"),
         ("web/menu.rs", "/chat/"),
+        ("web/menu.rs", "/factory/{f}"),
+        ("web/menu.rs", "/factory/{f}/releases"),
+        ("web/menu.rs", "/room"),
         ("web/menu.rs", "/signin"),
         // How no path of a view may start.
         ("views.rs", "//"),
+        // On the host's disk.
+        ("lib.rs", "/run/industry/ui.sock"),
+        ("listen.rs", "/proc/self/limits"),
+        ("views.rs", "/var/lib/industry-annex-views"),
     ];
     let mut found = BTreeSet::new();
-    for (name, code) in sources("src") {
-        found.extend(
-            looked_for(&code)
-                .into_iter()
-                .map(|path| (name.clone(), path)),
-        );
+    for (of, folder) in [("", "src"), ("auth/", "../auth/src")] {
+        for (name, code) in sources(folder) {
+            let paths = written(&code, "/").into_iter();
+            found.extend(paths.map(|path| (format!("{of}{name}"), path)));
+        }
     }
-    assert_eq!(found, placed(&known), "looked for, then placed here");
+    assert_eq!(found, placed(&known), "written, then placed here");
 }
 
-/// The headers of the family's own that the program's sources name, each with
-/// its source: those of the program and of its calls to industry. A new one has
-/// its place here, and in the file if it is public.
+/// The headers of the family's own that the program's sources name, in whatever
+/// case, each with its source: those of the program, of the sign-in, of its calls
+/// to industry and of the server's crate. A new one has its place here, and in the file if it is
+/// public.
 #[test]
 fn a_header_the_program_names_has_its_place() {
     // In the file.
@@ -164,21 +211,33 @@ fn a_header_the_program_names_has_its_place() {
         // Between the program and industry alone.
         ("inside/client.rs", "x-industry-person"),
         ("inside/client.rs", "x-industry-read-failed"),
+        ("inside/client.rs", "x-industry-seen"),
         ("inside/client.rs", "x-industry-viewer"),
         ("inside/public.rs", "x-industry-person"),
         ("inside/public.rs", "x-industry-viewer"),
         ("inside/relay.rs", "x-industry-annex-status"),
         // Between the program and its own pages.
         ("inside/relay.rs", "x-industry-factory"),
+        ("inside/public.rs", "x-industry-account"),
         ("inside/public.rs", "x-industry-login"),
         ("inside/public.rs", "x-industry-press"),
+        // What a door says to a plant behind it.
+        ("server/headers.rs", "x-industry-annex"),
+        ("server/headers.rs", "x-industry-apis"),
+        ("server/headers.rs", "x-industry-door"),
+        ("server/headers.rs", "x-industry-person"),
     ];
     let mut found = BTreeSet::new();
-    for (of, folder) in [("", "src"), ("inside/", "../inside/src")] {
+    let folders = [
+        ("", "src"),
+        ("auth/", "../auth/src"),
+        ("inside/", "../inside/src"),
+        ("server/", "../server/src"),
+    ];
+    for (of, folder) in folders {
         for (name, code) in sources(folder) {
-            let parts = code.split('"').skip(1).step_by(2);
-            let headers = parts.filter(|part| part.starts_with("x-industry-"));
-            found.extend(headers.map(|header| (format!("{of}{name}"), header.to_owned())));
+            let headers = written(&code.to_ascii_lowercase(), "x-industry-").into_iter();
+            found.extend(headers.map(|header| (format!("{of}{name}"), header)));
         }
     }
     let all: Vec<_> = public.iter().chain(&known).copied().collect();
@@ -217,23 +276,11 @@ fn sources(folder: &str) -> Vec<(String, String)> {
     sources
 }
 
-/// The paths a source compares with, or mounts: each literal that starts with a
-/// slash after a comparison or a mount, or before an arm.
-fn looked_for(code: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for (at, _) in code.match_indices("\"/") {
-        let Some((path, after)) = code[at + 1..].split_once('"') else {
-            continue;
-        };
-        let (before, after) = (code[..at].trim_end(), after.trim_start());
-        let asked = ["==", "!=", "starts_with(", "strip_prefix(", ".route(", "|"];
-        let asked = asked.iter().any(|a| before.ends_with(a));
-        let arm = ["=>", "if ", "|"].iter().any(|a| after.starts_with(a));
-        if asked || arm {
-            found.push(path.to_owned());
-        }
-    }
-    found
+/// The literals of `code` that begin with `start`.
+fn written(code: &str, start: &str) -> Vec<String> {
+    let begun = code.split('"').skip(1);
+    let whole = begun.filter(|part| part.starts_with(start));
+    whole.map(str::to_owned).collect()
 }
 
 /// Holds the methods `path` was answered for to those of the file. A `HEAD` goes

@@ -12,7 +12,7 @@ use tehas_interface_pages::{assets, pages};
 use tehas_interface_views::annex_view::scope;
 
 use super::views::{
-    ANNEX, Got, LANDING, PLUGIN, Seated, TestDir, copy_in_manifest, fixture, version,
+    ANNEX, Got, LANDING, PINNED, PLUGIN, Seated, TestDir, copy_in_manifest, fixture, version,
 };
 
 /// `main` opens as a page, and `second` in the dock.
@@ -217,6 +217,138 @@ async fn the_page_has_industrys_policy_word_for_word() {
     seated.stop().await;
 }
 
+/// A factory's row on the landing page links Obeya's room where that opens for
+/// the factory, and in no other state: the annex is off for it or for nobody that
+/// may read it, its view is not given, is of another tag or opens in the dock. No
+/// address of Obeya's own takes its place, and another annex's view has no such
+/// link.
+#[tokio::test]
+async fn a_factorys_row_links_obeyas_room_where_it_opens() {
+    const ROOM: &str = "/v/obeya/room?factory=acme-web";
+    const VIEW: &[u8] =
+        br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"page"}]}"#;
+    const DOCK: &[u8] =
+        br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"dock"}]}"#;
+    let known = ["acme-web", "acme-api"];
+    let first = &known[..1];
+    for (why, view, annex, pin, on, may, linked) in [
+        (
+            "it opens",
+            Some(VIEW),
+            "obeya",
+            PINNED,
+            first,
+            &known[..],
+            true,
+        ),
+        (
+            "it is off",
+            Some(VIEW),
+            "obeya",
+            PINNED,
+            &known[1..],
+            &known,
+            false,
+        ),
+        (
+            "may not read",
+            Some(VIEW),
+            "obeya",
+            PINNED,
+            first,
+            &known[1..],
+            false,
+        ),
+        ("not given", None, "obeya", PINNED, first, &known, false),
+        (
+            "another tag",
+            Some(VIEW),
+            "obeya",
+            "v9.9.9",
+            first,
+            &known,
+            false,
+        ),
+        (
+            "in the dock",
+            Some(DOCK),
+            "obeya",
+            PINNED,
+            first,
+            &known,
+            false,
+        ),
+        (
+            "another annex",
+            Some(VIEW),
+            "green",
+            PINNED,
+            first,
+            &known,
+            false,
+        ),
+    ] {
+        let d = TestDir::new("row-room");
+        if let Some(view) = view {
+            copy_in_manifest(d.path(), view);
+            for end in ["", ".set.json"] {
+                let at = |name: &str| d.path().join(format!("{name}{end}"));
+                std::fs::rename(at(ANNEX), at(annex)).unwrap();
+            }
+            // The set names the annex it is of.
+            for set in [format!("{annex}/vouched.json"), format!("{annex}.set.json")] {
+                let set = d.path().join(set);
+                let text = std::fs::read_to_string(&set).unwrap();
+                std::fs::write(&set, text.replace(ANNEX, annex)).unwrap();
+            }
+        }
+        let mut answer: Value = fixture("annexes.json");
+        let one = &mut answer["annexes"][0];
+        one["name"] = json!(annex);
+        one["origin"] = json!("http://old.example");
+        one["factories"] = json!(on);
+        one["pinned"] = json!(pin);
+        if annex == "obeya" {
+            one["page"] = json!("/f/{factory}/");
+        }
+        let seated = Seated::with(d.path(), &known, Answer::json(&answer)).await;
+        let read = super::through_industry::known(may);
+        seated.fake.record("GET", "/v1/known", read);
+        for f in known.iter().filter(|f| !may.contains(f)) {
+            let no = Answer::json(&json!({ "reads": "no" }));
+            let reads = format!("/v1/people/reads/{f}");
+            seated.fake.record("GET", &reads, no);
+        }
+        let cookie = seated.sign_in("good").await;
+        let with = [("cookie", cookie.as_str())];
+        let got = seated.get(LANDING, "/", &with).await;
+        assert_eq!(got.status, 200, "{why}: {}", got.text());
+        let html = got.text();
+        let row = html.split_once("<main").expect("a page").1;
+        assert!(row.contains("<b>acme-api</b>"), "{why}: {row}");
+        let link = format!("<a href=\"{ROOM}\">Obeya</a>");
+        assert_eq!(
+            row.matches(&link).count(),
+            usize::from(linked),
+            "{why}: {row}"
+        );
+        // Where it is off here it is on for the other factory.
+        let other = row.matches("/v/obeya/room?factory=acme-api").count();
+        assert_eq!(other, usize::from(why == "it is off"), "{why}: {row}");
+        assert_eq!(
+            row.matches("/v/").count(),
+            usize::from(linked) + other,
+            "{why}: {row}"
+        );
+        assert!(!row.contains("old.example"), "{why}: {row}");
+        if annex == "obeya" {
+            let opens = seated.get(LANDING, ROOM, &with).await;
+            assert_eq!(opens.status == 200, linked, "{why}: {}", opens.status);
+        }
+        seated.stop().await;
+    }
+}
+
 /// The bar never frames a page view: it links to it once for each factory
 /// that both sides name, and has no entry where there is none.
 #[tokio::test]
@@ -275,6 +407,14 @@ async fn one_of_two(d: &TestDir) -> (Seated, String, [Answer; 4]) {
     (seated, cookie, shut)
 }
 
+/// Industry gives the person the first of [`one_of_two`] and no other.
+fn gives_the_first_alone(seated: &Seated) {
+    let known = super::through_industry::known(&["acme-web"]);
+    seated.fake.record("GET", "/v1/known", known);
+    let annexes = on_for(&["acme-web"]);
+    seated.fake.record("GET", "/v1/annexes", annexes);
+}
+
 /// The read of the second of [`one_of_two`].
 const SECOND: &str = "/v1/people/reads/acme-api";
 
@@ -285,6 +425,7 @@ async fn the_page_of_a_view_names_no_factory_the_person_may_not_read() {
     let d = TestDir::new("s2-page");
     let (seated, cookie, shut) = one_of_two(&d).await;
     let with = [("cookie", cookie.as_str())];
+    gives_the_first_alone(&seated);
     for answer in shut {
         seated.fake.record("GET", SECOND, answer);
         for (path, part) in [
@@ -306,34 +447,59 @@ async fn the_page_of_a_view_names_no_factory_the_person_may_not_read() {
     seated.stop().await;
 }
 
-/// `?factory=` answers for a factory the person may not read, or of which
-/// nobody can say, as for a name nobody knows, to the byte and in both forms
-/// of the 404, after the same calls (tehas-app/tehas-interface#142).
+/// `?factory=` answers for a factory the person may not read as for a name
+/// nobody knows, to the byte, in both forms of the 404 and after the same calls
+/// (tehas-app/tehas-interface#142). Where nobody can say, that is the answer.
 #[tokio::test]
 async fn a_factory_the_person_may_not_read_is_none_at_all() {
     let d = TestDir::new("s2-query");
-    let (seated, cookie, shut) = one_of_two(&d).await;
+    let (seated, cookie, [no, unsure, refused, never]) = one_of_two(&d).await;
     let with = [("cookie", cookie.as_str())];
     let api = "/v/green/main?factory=acme-api";
     assert_eq!(seated.get(LANDING, api, &with).await.status, 200);
-    for answer in shut {
-        seated.fake.record("GET", SECOND, answer);
-        for (view, says) in [("main", "Not found.\n"), ("main.json", NO_NAME)] {
-            let mut told = Vec::new();
-            for factory in ["acme-api", "ghost"] {
-                let before = seated.fake.requests().len();
-                let path = format!("/v/green/{view}?factory={factory}");
-                let got = seated.get(LANDING, &path, &with).await;
-                assert_eq!((got.status, got.text().as_str()), (404, says), "{path}");
-                let mut headers = got.headers.clone();
-                headers.retain(|(name, _)| name != "date");
-                let calls = seated.fake.requests().into_iter().skip(before);
-                let mut calls: Vec<String> = calls.map(|c| c.path).collect();
-                calls.sort();
-                told.push((headers, calls));
-            }
-            assert_eq!(told[0], told[1]);
+    seated.fake.record("GET", SECOND, no);
+    let ghost = "/v1/people/reads/ghost";
+    let none = Answer::json(&json!({ "reads": "none" }));
+    seated.fake.record("GET", ghost, none);
+    gives_the_first_alone(&seated);
+    for (view, says) in [("main", "Not found.\n"), ("main.json", NO_NAME)] {
+        let mut told = Vec::new();
+        for factory in ["acme-api", "ghost"] {
+            let before = seated.fake.requests().len();
+            let path = format!("/v/green/{view}?factory={factory}");
+            let got = seated.get(LANDING, &path, &with).await;
+            assert_eq!((got.status, got.text().as_str()), (404, says), "{path}");
+            let mut headers = got.headers.clone();
+            headers.retain(|(name, _)| name != "date");
+            let calls: Vec<_> = seated.fake.requests().into_iter().skip(before).collect();
+            let own = format!("/v1/people/reads/{factory}");
+            assert_eq!(calls[0].path, own, "{path}");
+            let mut rest: Vec<String> = calls[1..].iter().map(|c| c.path.clone()).collect();
+            rest.sort();
+            told.push((headers, rest));
         }
+        assert_eq!(told[0], told[1]);
+    }
+    // Industry does not say what the names are: the same for both again.
+    for path in [SECOND, ghost] {
+        let gone = Answer::problem(503, "not-now", "not now");
+        seated.fake.record("GET", path, gone);
+    }
+    for factory in ["acme-api", "ghost"] {
+        let path = format!("/v/green/main?factory={factory}");
+        assert_eq!(
+            seated.get(LANDING, &path, &with).await.status,
+            502,
+            "{path}"
+        );
+    }
+    for answer in [unsure, refused, never] {
+        seated.fake.record("GET", SECOND, answer);
+        let got = seated.get(LANDING, api, &with).await;
+        assert_eq!(got.status, 502, "{}", got.text());
+        // Of a view that is none it is known that it is none.
+        let none = seated.get(LANDING, "/v/green/none?factory=acme-web", &with);
+        assert_eq!(none.await.status, 404);
     }
     seated.stop().await;
 }
@@ -344,22 +510,23 @@ async fn a_factory_the_person_may_not_read_is_none_at_all() {
 #[tokio::test]
 async fn the_bar_links_no_view_for_a_factory_the_person_may_not_read() {
     let d = TestDir::new("s2-links");
-    let (seated, cookie, shut) = one_of_two(&d).await;
+    let (seated, cookie, _) = one_of_two(&d).await;
     let with = [("cookie", cookie.as_str())];
     let web = "/v/green/main?factory=acme-web";
     let got = seated.get(LANDING, "/room", &with).await;
     assert_eq!(links(&got.text()).len(), 2, "{}", got.text());
-    for answer in shut {
-        seated.fake.record("GET", SECOND, answer);
-        let got = seated.get(LANDING, "/room", &with).await;
-        assert_eq!(links(&got.text()), [link("Room", web, false)]);
-        assert!(!got.text().contains("acme-api"), "{}", got.text());
-    }
+    // The annex goes on naming both. What the person may read decides alone.
+    let known = super::through_industry::known(&["acme-web"]);
+    seated.fake.record("GET", "/v1/known", known);
+    let got = seated.get(LANDING, "/room", &with).await;
+    assert_eq!(links(&got.text()), [link("Room", web, false)]);
+    assert!(!got.text().contains("acme-api"), "{}", got.text());
     seated.stop().await;
 }
 
-/// Industry refuses the read, or answers without the factories: no view, no
-/// link and no page, and the other pages stand.
+/// Industry refuses the read, or answers without the factories: no view and no
+/// link, the page of a view says that industry is not answering and not that
+/// there is none, and the other pages stand.
 #[tokio::test]
 async fn an_answer_that_does_not_come_opens_nothing() {
     let d = TestDir::new("y3-quiet");
@@ -376,7 +543,9 @@ async fn an_answer_that_does_not_come_opens_nothing() {
     ] {
         seated.fake.record("GET", "/v1/annexes", answer);
         for path in ["/v/green/main", "/v/green/main?factory=acme"] {
-            not_found(&seated.get(LANDING, path, &with).await, why);
+            let got = seated.get(LANDING, path, &with).await;
+            assert_eq!(got.status, 503, "{why}: {}", got.text());
+            assert!(got.text().contains("industry is not answering"), "{why}");
         }
         let got = seated.get(LANDING, "/", &with).await;
         assert_eq!(got.status, 200, "{why}");
@@ -400,6 +569,12 @@ async fn a_view_that_is_not_a_page_has_no_route() {
     assert!(got.text().contains("view=\"second\""), "{}", got.text());
     for path in ["/v/green/second", "/v/green/second?factory=acme"] {
         not_found(&seated.get(LANDING, path, &with).await, path);
+    }
+    // Who may read none of the factories its annex is on for does not meet it.
+    seated.fake.record("GET", "/v1/annexes", on_for(&[]));
+    let got = seated.get(LANDING, "/", &with).await.text();
+    for word in ["shell-nav-view", "green"] {
+        assert!(!got.contains(word), "{word}: {got}");
     }
     seated.stop().await;
 }

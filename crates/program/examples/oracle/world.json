@@ -1,0 +1,349 @@
+{
+  "about": "The sample world of the prototype (prototype/index.html), as industry says it at ui.sock. A word that begins with @now is a time: the seconds since the epoch when the world is built, less the number after the minus.",
+  "status": {
+    "api": 2,
+    "at": "@now",
+    "pools": [
+      {
+        "name": "main",
+        "ceiling": 4,
+        "max_wait": 86400,
+        "factories": [
+          {
+            "name": "acme-web",
+            "priority": "high",
+            "tag": "v0.10.2",
+            "installed": "v0.10.2",
+            "running": 1,
+            "cycles": null,
+            "plan": null,
+            "why": null,
+            "held": 0,
+            "problem": null,
+            "limit_at": null,
+            "alerts": [
+              {
+                "kind": "paused",
+                "since": "@now-10800",
+                "text": "The queue is paused: a label could not be read.",
+                "link": "https://github.com/acme/acme-web/issues/31"
+              }
+            ]
+          },
+          {
+            "name": "acme-api",
+            "priority": "low",
+            "tag": "v0.9.0",
+            "installed": "v0.9.0",
+            "running": 0,
+            "cycles": null,
+            "plan": null,
+            "why": null,
+            "held": 0,
+            "problem": "status: <script>alert(1)</script>",
+            "limit_at": null,
+            "alerts": []
+          }
+        ]
+      },
+      {
+        "name": "spare",
+        "ceiling": 1,
+        "max_wait": 3600,
+        "factories": [
+          {
+            "name": "acme-docs",
+            "priority": "normal",
+            "tag": "v0.10.1",
+            "installed": "v0.10.1",
+            "running": 0,
+            "cycles": null,
+            "plan": null,
+            "why": null,
+            "held": 0,
+            "problem": null,
+            "limit_at": null,
+            "alerts": []
+          }
+        ]
+      }
+    ],
+    "liveness": [
+      {"name": "chat", "factory": null, "failing_since": null, "why": null},
+      {"name": "gateway", "factory": null, "failing_since": null, "why": null},
+      {"name": "obeya", "factory": null, "failing_since": "@now-300", "why": "no answer on /health"}
+    ],
+    "features": ["workshop", "obeya", "archive"],
+    "lines": [
+      {
+        "factory": "acme-web",
+        "record": {
+          "factory": "acme-web",
+          "at": "@now-120",
+          "fresh_for": 1800,
+          "queue": {
+            "read_at": "@now-120",
+            "slots": {"lanes": 4, "allowed": 4, "busy": 1},
+            "counts": {"can_start": 3, "needs_approval": 1, "waits": 0, "stuck": 0, "running": 1, "held": 1, "in_review": 0},
+            "oldest_approval": 7200
+          },
+          "shift": null
+        },
+        "problem": null
+      },
+      {
+        "factory": "acme-api",
+        "record": {
+          "factory": "acme-api",
+          "at": "@now-120",
+          "fresh_for": 1800,
+          "queue": {
+            "read_at": "@now-120",
+            "slots": {"lanes": 2, "allowed": 2, "busy": 0},
+            "counts": {"can_start": 3, "needs_approval": 1, "waits": 0, "stuck": 0, "running": 0, "held": 1, "in_review": 0},
+            "oldest_approval": 7200
+          },
+          "shift": null
+        },
+        "problem": null
+      }
+    ],
+    "disk": {
+      "host": "forge",
+      "holding": false,
+      "why": "Free space is above the floor of 200 GiB",
+      "at": "@now-60",
+      "stale": false,
+      "fs": {"source": "/srv/pool", "mount": "/", "free": 442381631488, "total": 1979120929996}
+    }
+  },
+  "line": {
+    "head": "as of each factory's last pass",
+    "columns": ["acme-web", "acme-api"],
+    "rows": [
+      ["Recorded", [["2 min ago", false], ["2 min ago", false]]],
+      ["Slots allowed", [["4 of 4", false], ["2 of 2", false]]],
+      ["Slots busy", [["1", false], ["0", false]]],
+      ["CanStart", [["3", false], ["3", false]]],
+      ["NeedsApproval", [["1", false], ["1", false]]],
+      ["Oldest NeedsApproval", [["2 h", false], ["2 h", false]]],
+      ["Waits", [["0", false], ["0", false]]],
+      ["Stuck", [["0", false], ["0", false]]],
+      ["Running", [["1", false], ["0", false]]],
+      ["Queue read", [["2 min ago", false], ["2 min ago", false]]],
+      ["Shift", [["none up", false], ["none up", false]]],
+      ["Last shift ended on", [["not seen", false], ["not seen", false]]],
+      ["Guard holds", [["not counted", false], ["not counted", false]]]
+    ]
+  },
+  "known": {
+    "factories": ["acme-api", "acme-web"],
+    "repos": {"acme-api": "acme/acme-api", "acme-web": "acme/acme-web"},
+    "endpoints": [{"pool": "main", "url": "http://gateway.example.org/main/v1", "models": ["m", "large"]}]
+  },
+  "annexes": {
+    "annexes": [{
+      "name": "obeya", "origin": "http://obeya.example.org", "view_origin": null, "served": false, "pinned": null, "factories": ["acme-web"],
+      "menu": [{"id": "milestones", "title": "Milestones", "order": 450, "path": "/factory/acme-web/milestones"}]
+    }]
+  },
+  "part_350": {
+    "name": "plant-a", "origin": "http://plant.example.org", "view_origin": null, "served": false, "pinned": null, "factories": ["acme-web"],
+    "menu": [{"id": "plant", "title": "Plant view", "order": 350, "path": "/chat/acme-web"}]
+  },
+  "factories": [
+    {
+      "name": "acme-api",
+      "waiting": false,
+      "repo": "acme/acme-api",
+      "origin": "https://acme-api.example.org",
+      "tickets": "https://industry.example.org/f/acme-api/t/"
+    },
+    {
+      "name": "acme-web",
+      "waiting": true,
+      "repo": "acme/acme-web",
+      "origin": "https://acme-web.example.org",
+      "tickets": "https://industry.example.org/f/acme-web/t/"
+    }
+  ],
+  "lines": [
+    {"seq": 1, "line": {"kind": "factory", "text": "acme-web started #1 Add the snapshot.", "links": [], "at": "@now-3000"}},
+    {"seq": 2, "line": {"kind": "admin", "text": "What is #3 waiting on?", "links": [], "at": "@now-2400"}, "html": "<p>What is #3 waiting on?</p>"},
+    {
+      "seq": 3,
+      "line": {
+        "kind": "millwright",
+        "text": "**#3** needs approval before it is built. Its plan touches the payment step, so a person reads it first.",
+        "links": [],
+        "at": "@now-2350"
+      },
+      "html": "<p><strong>#3</strong> needs approval before it is built. Its plan touches the payment step, so a person reads it first.</p>"
+    },
+    {
+      "seq": 4,
+      "line": {"kind": "question", "text": "Approve the plan of #3?", "links": ["https://github.com/acme/acme-web/issues/3"], "at": "@now-2300"},
+      "html": "<p>Approve the plan of #3?</p>"
+    },
+    {"seq": 5, "line": {"kind": "note", "text": "hello from the snapshot", "links": [], "at": "@now"}}
+  ],
+  "left_lines": [
+    {"seq": 6, "line": {"kind": "sender", "from": "work-session", "text": "Is #2 built?", "links": [], "at": "@now"}, "html": "<p>Is #2 built?</p>"},
+    {"seq": 7, "line": {"kind": "millwright", "text": "#2 is built.", "links": [], "at": "@now"}, "html": "<p>#2 is built.</p>"},
+    {
+      "seq": 8,
+      "line": {"kind": "sender", "from": "work-session", "text": "Put #9 first.", "links": [], "at": "@now"},
+      "html": "<p>Put #9 first.</p>",
+      "state": "not-answered"
+    },
+    {
+      "seq": 9,
+      "line": {
+        "kind": "note",
+        "text": "The workshop started again before this message was answered: 8 from work-session. Millwright does not take it up again by itself.",
+        "links": [],
+        "at": "@now"
+      }
+    }
+  ],
+  "queue": {
+    "order": {"priority": [], "epics": [1], "loose": [1, 9]},
+    "view": {
+      "epics": {
+        "1": {
+          "epic": 1,
+          "title": "Maps",
+          "parts": [{"issue": 2, "title": "Draw the map tiles", "state": "CanStart"}, {"issue": 3, "title": "Pin the shops on the map", "state": "NeedsApproval"}]
+        }
+      },
+      "loose": {
+        "1": {"issue": 1, "title": "Add the snapshot", "state": "Running"},
+        "9": {"issue": 9, "title": "The footer overlaps the chat on phones", "state": "CanStart"}
+      }
+    },
+    "next": [2],
+    "held": {},
+    "paused": null
+  },
+  "empty_queue": {"order": {"priority": [], "epics": [], "loose": []}, "view": {"epics": {}, "loose": {}}, "next": [], "held": {}, "paused": null},
+  "waits": [{"issue": 3, "question": "Approve the plan of #3?", "options": ["Approve", "Hold it"], "link": "acme/acme-web/issues/3", "waiting": 10}],
+  "milestones": {
+    "view": {
+      "repo": "acme/acme-web",
+      "latest": "0.9.1",
+      "own_releases": false,
+      "hand": false,
+      "current": {"number": 1, "title": "0.9 Ripeä Ilves", "version": "0.9", "open_issues": 0, "closed_issues": 1, "epics": []},
+      "next": {"number": 2, "title": "0.10 Rohkea Karhu", "version": "0.10", "open_issues": 2, "closed_issues": 0, "epics": [{"number": 1, "title": "Maps"}]},
+      "later": [],
+      "backlog": {"number": 3, "title": "0.11 Viisas Ilves", "version": "0.11", "open_issues": 4, "closed_issues": 0, "epics": []},
+      "target": "0.10 Rohkea Karhu",
+      "epics": [{"number": 40, "title": "Dark mode for the dashboard"}],
+      "patch_holds": [],
+      "pending": null,
+      "buttons": {"patch": "0.9.2", "minor": "0.10.0"}
+    }
+  },
+  "releases": {
+    "view": {
+      "repo": "acme/acme-web",
+      "latest": "0.9.1",
+      "own_releases": false,
+      "hand": false,
+      "current": {"number": 1, "title": "0.9 Ripeä Ilves", "version": "0.9", "open_issues": 0, "closed_issues": 1, "epics": []},
+      "next": {"number": 2, "title": "0.10 Rohkea Karhu", "version": "0.10", "open_issues": 2, "closed_issues": 0, "epics": [{"number": 1, "title": "Maps"}]},
+      "later": [],
+      "backlog": {"number": 3, "title": "0.11 Viisas Ilves", "version": "0.11", "open_issues": 4, "closed_issues": 0, "epics": []},
+      "target": "0.10 Rohkea Karhu",
+      "epics": [{"number": 40, "title": "Dark mode for the dashboard"}],
+      "patch_holds": [],
+      "pending": null,
+      "buttons": {"patch": null, "minor": null}
+    }
+  },
+  "ticket": {
+    "factory": "acme-web",
+    "issue": 1,
+    "title": "Add the snapshot",
+    "url": "https://github.com/acme/acme-web/issues/1",
+    "you": "snap-person",
+    "managed": true,
+    "state": {"says": "In tehas:p-production", "tone": "run"},
+    "lock": null,
+    "waits": null,
+    "question": null,
+    "stop": null,
+    "actions": [
+      {"kind": "start", "text": "Start", "enabled": false, "why": "It is in tehas:p-production, which the factory moves on."},
+      {"kind": "hold", "text": "Hold", "enabled": false, "why": "It is in tehas:p-production, which the factory moves on."},
+      {"kind": "top", "text": "To the top", "enabled": true, "why": null},
+      {"kind": "retry", "text": "Retry", "enabled": false, "why": "Only a stopped ticket can be tried again."},
+      {"kind": "plan", "text": "Blueprint", "enabled": false, "why": "It is in tehas:p-production, which the factory moves on."}
+    ],
+    "chat": [],
+    "assistant": {"on": false, "thinking": false},
+    "logbook": [
+      {
+        "id": "opened",
+        "at": "@now",
+        "who": "jules",
+        "kind": "opened",
+        "text": "What the snapshot is for.",
+        "url": "https://github.com/acme/acme-web/issues/1",
+        "more": 0,
+        "html": "<p>What the snapshot is for.</p>"
+      },
+      {
+        "id": "comment-1",
+        "at": "@now",
+        "who": "acme-web",
+        "kind": "",
+        "text": "Plan: one snapshot per route, with the headers and a short form of the body.",
+        "url": "https://github.com/acme/acme-web/issues/1#comment-1",
+        "more": 0,
+        "html": "<p>Plan: one snapshot per route, with the headers and a short form of the body.</p>"
+      },
+      {
+        "id": "comment-2",
+        "at": "@now",
+        "who": "snap-person",
+        "kind": "",
+        "text": "Approved.",
+        "url": "https://github.com/acme/acme-web/issues/1#comment-2",
+        "more": 0,
+        "html": "<p>Approved.</p>"
+      }
+    ],
+    "changes_unread": false,
+    "pending": null,
+    "progress": {
+      "stages": [
+        {"key": "idea", "name": "Idea", "mark": "done", "fact": {"text": ""}},
+        {"key": "line", "name": "In line", "mark": "done", "fact": {"text": ""}},
+        {"key": "plan", "name": "Blueprint", "mark": "done", "fact": {"text": ""}},
+        {"key": "prod", "name": "Production", "mark": "now", "fact": {"text": "tehas:p-production"}},
+        {"key": "review", "name": "Review", "mark": "todo", "fact": {"text": ""}},
+        {"key": "ship", "name": "Shipped", "mark": "todo", "fact": {"text": ""}}
+      ],
+      "detail": {"at": 3, "tone": "prod", "ask": false, "rows": [[{"kind": "what", "text": "In tehas:p-production"}]], "ticks": null}
+    }
+  },
+  "ticket_events": [
+    [
+      "head",
+      "<div class=\"tk-head\" data-part=\"head\"><h1>#1 Add the snapshot</h1><span class=\"tk-state\" data-tone=\"run\">In tehas:p-production</span></div>"
+    ],
+    [
+      "progress",
+      "<section class=\"tk-progress\" data-part=\"progress\" aria-label=\"Where the ticket is in the factory\"><div class=\"tk-top\"><ol class=\"tk-st\"><li class=\"tk-sn tk-m-done tk-c-idea\"><span class=\"tk-dot\" aria-hidden=\"true\">✓</span><b>Idea</b><small>&nbsp;</small></li><li class=\"tk-sn tk-m-done tk-c-line\"><span class=\"tk-dot\" aria-hidden=\"true\">✓</span><b>In line</b><small>&nbsp;</small></li><li class=\"tk-sn tk-m-done tk-c-plan\"><span class=\"tk-dot\" aria-hidden=\"true\">✓</span><b>Blueprint</b><small>&nbsp;</small></li><li class=\"tk-sn tk-m-now tk-c-prod\" aria-current=\"step\"><span class=\"tk-dot\" aria-hidden=\"true\"></span><b>Production</b><small>tehas:p-production</small></li><li class=\"tk-sn tk-m-todo tk-c-review\"><span class=\"tk-dot\" aria-hidden=\"true\"></span><b>Review</b><small>&nbsp;</small></li><li class=\"tk-sn tk-m-todo tk-c-ship\"><span class=\"tk-dot\" aria-hidden=\"true\"></span><b>Shipped</b><small>&nbsp;</small></li></ol><button type=\"button\" class=\"tk-hide\" aria-controls=\"tk-status\" aria-expanded=\"false\">Show status</button></div><div class=\"tk-detail tk-c-prod\" id=\"tk-status\" hidden><div class=\"tk-dl\"><span class=\"tk-what\">In tehas:p-production</span></div></div></section>"
+    ],
+    [
+      "chat",
+      "<section class=\"tk-pane tk-chat\" data-part=\"chat\" aria-label=\"Activity\"><div class=\"tk-ph\"><h2>Activity on #1</h2><span>presses and history</span></div><div class=\"tk-thread\" aria-live=\"polite\"><p class=\"tk-empty\">No presses and no history yet.</p></div><div class=\"tk-compose\"><div class=\"tk-quick\" role=\"toolbar\" aria-label=\"Actions on #1\"><button type=\"button\" data-kind=\"start\" data-press=\"{&quot;kind&quot;:&quot;start&quot;}\" disabled title=\"It is in tehas:p-production, which the factory moves on.\">Start</button><button type=\"button\" data-kind=\"hold\" data-open=\"hold\" disabled title=\"It is in tehas:p-production, which the factory moves on.\">Hold</button><button type=\"button\" data-kind=\"top\" data-press=\"{&quot;kind&quot;:&quot;top&quot;}\">To the top</button><button type=\"button\" data-kind=\"retry\" data-press=\"{&quot;kind&quot;:&quot;retry&quot;}\" disabled title=\"Only a stopped ticket can be tried again.\">Retry</button><button type=\"button\" data-kind=\"plan\" data-press=\"{&quot;kind&quot;:&quot;plan&quot;}\" disabled title=\"It is in tehas:p-production, which the factory moves on.\">Blueprint</button></div><form class=\"tk-reason\" data-form=\"hold\" hidden><input type=\"text\" maxlength=\"300\" placeholder=\"Why is it held?\" aria-label=\"Why is it held?\"><button type=\"submit\">Hold</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></form><div class=\"tk-said\" role=\"alert\" hidden></div></div></section>"
+    ],
+    [
+      "logbook",
+      "<section class=\"tk-pane tk-logbook\" data-part=\"logbook\" data-count=\"3\" aria-label=\"Logbook\"><div class=\"tk-ph\"><h2>Logbook</h2><span>the record on GitHub</span></div><ul class=\"tk-book\"><li><div class=\"tk-line1\"><span><b>jules</b> opened the issue</span><span data-when=\"@now\"></span></div><div class=\"md tk-md\"><p>What the snapshot is for.</p></div></li><li><div class=\"tk-line1\"><span><b>acme-web</b></span><span data-when=\"@now\"></span></div><div class=\"md tk-md\"><p>Plan: one snapshot per route, with the headers and a short form of the body.</p></div></li><li><div class=\"tk-line1\"><span><b>snap-person</b></span><span data-when=\"@now\"></span></div><div class=\"md tk-md\"><p>Approved.</p></div></li></ul><div class=\"tk-compose tk-add\"><div class=\"tk-row\"><textarea rows=\"2\" placeholder=\"Write a comment\" aria-label=\"Comment for the logbook\" data-max=\"60000\"></textarea><button type=\"button\" data-add>Add to logbook</button></div><div class=\"tk-said\" role=\"alert\" hidden></div><div class=\"tk-hint\">It posts a comment to #1 on GitHub as you.</div></div></section>"
+    ]
+  ]
+}

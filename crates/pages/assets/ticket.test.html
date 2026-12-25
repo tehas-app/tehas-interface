@@ -32,6 +32,8 @@
 <script src="ticket.parts.test.js"></script>
 <script type="module">
 import { Ticket } from "./ticket.js";
+import { answers, onlyText, shows } from "../tests/marked_answers.mjs";
+import { streamChecks, testClock } from "../tests/stream_checks.mjs";
 
 // A stand-in for the server: routes answer what a test set, and every
 // request is kept.
@@ -75,7 +77,7 @@ function fakeStreams() {
       },
     };
     all.push(s);
-    return { s, response: new Response(body, { status: 200 }) };
+    return { s, response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }) };
   }
   return { open, all };
 }
@@ -132,10 +134,10 @@ function memoryStorage() {
 // function called on each request that returns one, an Error to fail as
 // the network fails, or null to answer with the stream. `session` is the
 // tab's storage, a new one unless given, and `login` the person.
-async function page(name, routes, local, stream, session = memoryStorage(), login = "jules") {
+async function page(name, routes, local, stream, session = memoryStorage(), login = "jules", account = login && "of " + login) {
   const stage = document.getElementById("stage");
   stage.replaceChildren();
-  const root = main({ factory: "acme-web", issue: "398", login });
+  const root = main({ factory: "acme-web", issue: "398", login, ...(account && { account }) });
   stage.append(root);
   const same = name ? answer(name) : [500, { status: 500, title: "no view" }];
   const server = fakeServer(Object.assign({ ["POST " + BASE + "/act"]: same }, routes || {}));
@@ -175,19 +177,22 @@ function assert(ok, what) {
   if (!ok) throw new Error(what);
 }
 
-// The window's timers `scale` times faster, each wait of a second or more
-// kept in `waits` but the kit's 30 s bound on an answer: the stream's waits
-// before it asks again. `all` keeps the bound too. `real` waits real time.
+// The window's timers `scale` times faster, each wait of a second or more kept
+// in `all`, and in `waits` the stream's before it asks again: not the kit's 30 s
+// bound on an answer, nor the 2 s and 5 s after which a stream is late. The
+// page's share of each wait is the least, 3/4. `real` waits real time.
 function fastClock(scale = 20) {
   const real = window.setTimeout;
+  const random = Math.random;
+  Math.random = () => 0;
   const waits = [];
   const all = [];
   window.setTimeout = (fn, ms = 0, ...rest) => {
     if (ms >= 1000) all.push(ms);
-    if (ms >= 1000 && ms !== 30000) waits.push(ms);
+    if (ms >= 1000 && ![2000, 5000, 30000].includes(ms)) waits.push(ms);
     return real(fn, ms >= 100 ? ms / scale : ms, ...rest);
   };
-  return { waits, all, real: (ms) => new Promise((r) => real(r, ms)), restore: () => (window.setTimeout = real) };
+  return { waits, all, real: (ms) => new Promise((r) => real(r, ms)), restore: () => ((window.setTimeout = real), (Math.random = random)) };
 }
 
 // The page hidden, as a tab in the background, until `show` is called.
@@ -386,7 +391,7 @@ check("a_refused_stream_leaves_the_text_and_a_new_sign_in_finds_it", async () =>
     write(root, "half a thought");
     streams.all[0].end();
     assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-    const says = "sign in first. Your text is still in the logbook's box, and this tab keeps it for when you have loaded the page again.";
+    const says = "This ticket is not up to date. You are signed out. Your text is still in the logbook's box, and this tab keeps it for when you have loaded the page again.";
     assert(root.querySelector(".tk-error").textContent === says, root.querySelector(".tk-error").textContent);
     assert(root.contains(adding(root).box) && adding(root).box.value === "half a thought" && !adding(root).box.readOnly, "the text is gone");
     assert(adding(root).said.textContent === says && !adding(root).said.hidden, "the box does not say why");
@@ -400,14 +405,15 @@ check("a_refused_stream_leaves_the_text_and_a_new_sign_in_finds_it", async () =>
   }
 });
 
-check("a_refused_stream_with_no_text_in_the_box_takes_the_page", async () => {
+check("a_refused_stream_keeps_the_page_that_was_shown", async () => {
   const clock = fastClock();
   try {
     let n = 0;
     const { root, streams } = await page("base", {}, null, () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]));
     streams.all[0].end();
     assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-    assert(root.textContent === "sign in first", root.textContent);
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Load the page again.", root.querySelector(".tk-error").textContent);
+    assert(root.querySelector(".tk-head h1") && adding(root).box && !offOf(root), "the page is gone, or it says it twice");
   } finally {
     clock.restore();
   }
@@ -422,7 +428,7 @@ check("without_storage_a_refused_stream_says_to_copy_the_text", async () => {
     write(root, "half a thought");
     streams.all[0].end();
     assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-    assert(root.querySelector(".tk-error").textContent === "sign in first. Your text is still in the logbook's box. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Your text is still in the logbook's box. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
     // Signed in elsewhere, the next press goes through: the page follows again.
     await add(root);
     assert(!root.querySelector(".tk-error") && adding(root).said.hidden, "the refusal stands after an answer");
@@ -454,6 +460,26 @@ check("another_person_does_not_get_the_text", async () => {
   assert(adding(other.root).box.value === "" && !session.m.size, "another person's text");
 });
 
+// What is kept goes by the account: another one of the same login gets nothing, and
+// the same one has it under another login. What was kept in the old form goes.
+check("the_kept_text_goes_by_the_account_and_not_by_the_login", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session, "person-1", "4711");
+  write(first.root, "half a thought");
+  const renamed = await page("base", {}, null, null, session, "person-9", "4711");
+  assert(adding(renamed.root).box.value === "half a thought", "gone under a new login");
+  const unknown = await page("base", {}, null, null, session, "person-1", "");
+  assert(adding(unknown.root).box.value === "" && session.m.size === 1, "a page without the number has it, or drops it");
+  write(unknown.root, "of no number");
+  assert(![...session.m.values()].join().includes("of no number"), "kept without a number");
+  const other = await page("base", {}, null, null, session, "person-1", "4712");
+  assert(adding(other.root).box.value === "" && !session.m.size, "another account of the same login has it");
+  const key = "tehas.ticket.draft:" + BASE;
+  session.setItem(key, JSON.stringify({ login: "person-1", text: "of old", tries: [] }));
+  const old = await page("base", {}, null, null, session, "person-1", "4711");
+  assert(adding(old.root).box.value === "" && !session.m.size, "the old form is handed over");
+});
+
 // A public repository's page is served signed out too, with no login: loading
 // it before the new sign-in costs the person nothing.
 check("a_signed_out_page_leaves_the_kept_text_to_its_person", async () => {
@@ -476,6 +502,45 @@ check("a_signed_out_page_leaves_the_kept_text_to_its_person", async () => {
   assert(adding(again.root).said.textContent === "No answer came." + DOUBT, "the warning is gone: " + adding(again.root).said.textContent);
   await add(again.root);
   assert(keys(first.server)[0] === keys(again.server)[0], "another key after the sign-in");
+});
+
+// A page that the browser holds for back and forward may come again before another
+// person: no box of it has words, and the logbook's are kept for their own.
+check("a_page_that_is_held_has_no_words", async () => {
+  const session = memoryStorage();
+  const { root, streams } = await page("reply", {}, null, null, session, "person-1", "4711");
+  write(root, "for the logbook");
+  await reply(root, "a reply");
+  const boxes = () => [...root.querySelectorAll("textarea, input")];
+  assert(boxes().length >= 2, "not every box is there: " + boxes().length);
+  for (const box of boxes()) if (!box.value) box.value = "a reason";
+  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+  assert(boxes().every((b) => b.value), "emptied though it is not held");
+  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  assert(boxes().every((b) => b.value === ""), "held with " + boxes().map((b) => b.value));
+  streams.all[0].view("reply");
+  await settle();
+  assert(boxes().every((b) => b.value === ""), "drawn again with " + boxes().map((b) => b.value));
+  write(root, "");
+  const again = await page("base", {}, null, null, session, "person-1", "4711");
+  assert(adding(again.root).box.value === "for the logbook", "not kept: " + adding(again.root).box.value);
+});
+
+// Words in a closed form, whose box is not on the page while the server offers none.
+check("a_held_page_has_no_words_in_a_box_that_is_put_away", async () => {
+  for (const held of [false, true]) {
+    const { root, streams } = await page("reply", {}, null, null, memoryStorage(), "person-1", "4711");
+    await reply(root, "a reply");
+    replying(root).form.querySelector("[data-close]").click();
+    await settle();
+    streams.all[0].view("running");
+    await settle();
+    assert(!root.querySelector('[data-form="reply"]'), "the form is still there");
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: held }));
+    streams.all[0].view("reply");
+    await settle();
+    assert(replying(root).box.value === (held ? "" : "a reply"), held + ": " + replying(root).box.value);
+  }
 });
 
 check("another_person_after_a_signed_out_page_gets_nothing", async () => {
@@ -648,6 +713,28 @@ check("a_refused_press_says_why", async () => {
   assert(shown(said) && said.textContent === "A cycle runs on it.", "the refusal is not shown");
 });
 
+// Whatever a press is answered, its words are text, at the presses and at the
+// logbook's box. Parts that come with a refusal are not looked at.
+check("what_a_press_is_answered_is_text", async () => {
+  const pressed = {
+    press: [(root) => root.querySelector('.tk-quick button[data-kind="top"]').click(), ".tk-chat .tk-said"],
+    comment: [(root) => { write(root, "Try this"); adding(root).button.click(); }, ".tk-logbook .tk-said"],
+  };
+  for (const [what, [press, where]] of Object.entries(pressed)) {
+    for (const [status, body] of answers()) {
+      const of = what + " " + status;
+      const parts = status === 200 ? undefined : Object.fromEntries(["head", "progress", "chat", "logbook"].map((n) => [n, '<div data-part="' + n + '">' + body.title + "</div>"]));
+      const { root } = await page("base", { ["POST " + BASE + "/act"]: [status, { ...body, parts }] });
+      press(root);
+      const said = () => root.querySelector(where)?.textContent ?? "";
+      assert(await eventually(said), of + ": nothing is said");
+      // Another page's good answer is none of this page's, whatever it says.
+      if (status !== 200) shows(of, said(), "title");
+      await onlyText(of);
+    }
+  }
+});
+
 // The ticket changed while the page showed it: the page says why the press was
 // not taken and follows the ticket anew, which brings every part.
 check("a_press_that_came_too_late_says_why_and_draws_the_page_anew", async () => {
@@ -782,14 +869,16 @@ check("an_answer_that_is_not_the_page_s_own_leaves_the_hold_reason", async () =>
 });
 
 // The page is followed anew after a 409, and the new stream is refused with
-// nothing written: what became of the press stands with the refusal.
+// nothing written: what became of the press stands in the page, under the refusal.
 check("a_refused_stream_after_a_press_that_came_too_late_keeps_its_sentence", async () => {
   let n = 0;
   const later = () => (++n === 2 ? [403, { status: 403, title: "You may not read this." }] : null);
   const { root } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "You are person-2 now." }] }, null, later);
   root.querySelector('.tk-quick button[data-kind="top"]').click();
   assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-  assert(root.textContent.trim() === "You are person-2 now. You may not read this.", root.textContent.trim());
+  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this.", root.querySelector(".tk-error").textContent);
+  const said = root.querySelector(".tk-chat .tk-said");
+  assert(shown(said) && said.textContent === "You are person-2 now.", "what became of the press is gone: " + said.textContent);
 });
 
 // Once the ticket has come again, a later refusal is said alone.
@@ -803,7 +892,7 @@ check("a_refusal_long_after_a_press_says_nothing_of_it", async () => {
   assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
   streams.all[1].end();
   assert(await eventually(() => root.querySelector(".tk-error"), 4000), "the refusal is not said");
-  assert(root.textContent.trim() === "You may not read this.", root.textContent.trim());
+  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this.", root.querySelector(".tk-error").textContent);
 });
 
 // The page was drawn for person-1 and the browser's session is person-2's by
@@ -1266,7 +1355,7 @@ check("a_refused_stream_leaves_the_reply", async () => {
     await reply(root, "One");
     streams.all[0].end();
     assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-    assert(root.querySelector(".tk-error").textContent === "sign in first. Your reply is still in its form. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Your reply is still in its form. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
     assert(shown(replying(root).box) && replying(root).box.value === "One", "the reply is gone");
   } finally {
     clock.restore();
@@ -1384,15 +1473,15 @@ check("a_server_failure_before_any_view_is_said_and_tried_again", async () => {
   let n = 0;
   const { root, server } = await page("base", {}, null, () => (n++ === 0 ? [503, { status: 503, title: "the store is busy" }] : null));
   assert(await eventually(() => root.querySelector(".tk-error")), "no failure: " + root.textContent);
-  assert(root.querySelector(".tk-error").textContent === "the store is busy", root.textContent);
+  assert(root.querySelector(".tk-error").textContent === "This ticket cannot be read now. The store is busy. The page keeps trying.", root.textContent);
   assert(await eventually(() => root.querySelector(".tk-head h1")), "the view after the failure did not draw");
   assert(!root.querySelector(".tk-error"), "the failure stays over the view");
   assert(server.calls.filter((c) => c.url === BASE + "/events").length === 2, "requests: " + server.calls.length);
 });
 
-// The stream waits as the page waited before the kit: 2 s after a
-// request that failed, then 4 s, and 1 s after a stream the server ended.
-check("a_failed_or_ended_stream_waits_as_before", async () => {
+// The page's share of 2 s after a request that failed, then of 4 s, and of 2 s
+// after a stream the server ended.
+check("a_failed_or_ended_stream_waits_longer_after_each_failure", async () => {
   const clock = fastClock();
   try {
     let n = 0;
@@ -1401,18 +1490,15 @@ check("a_failed_or_ended_stream_waits_as_before", async () => {
     assert(await eventually(() => root.querySelector(".tk-head h1")), "the view after two failures did not draw");
     streams.all[0].end();
     assert(await eventually(() => streams.all.length === 2), "the ended stream was not asked again");
-    assert(JSON.stringify(clock.waits) === "[2000,4000,1000]", "waits: " + JSON.stringify(clock.waits));
+    assert(JSON.stringify(clock.waits) === "[1500,3000,1500]", "waits: " + JSON.stringify(clock.waits));
   } finally {
     clock.restore();
   }
 });
 
-// The waits of origin/main's ticket.js, its own reader before the kit: a
-// stream that ends or breaks is asked again after 1 s, and a failed
-// request after 2 s, then 4 s, from 2 s again after any stream that
-// opened. Before the kit's `broken: "end"` the kit waited 4 s after an
-// end and a failure, and 2 s after a break.
-check("the_waits_match_before_the_kit", async () => {
+// A stream that ends or breaks is asked again after the first wait, and so is
+// the first request that fails after it.
+check("an_open_stream_starts_the_waits_anew", async () => {
   const clock = fastClock();
   try {
     let n = 0;
@@ -1423,25 +1509,23 @@ check("the_waits_match_before_the_kit", async () => {
     await settle();
     streams.all[1].break();
     assert(await eventually(() => streams.all.length === 3), "the stream was not asked again after a break and a failure");
-    assert(JSON.stringify(clock.waits) === "[1000,2000,4000,1000,2000]", "waits: " + JSON.stringify(clock.waits));
+    assert(JSON.stringify(clock.waits) === "[1500,1500,3000,1500,1500]", "waits: " + JSON.stringify(clock.waits));
   } finally {
     clock.restore();
   }
 });
 
-// Failures in a row wait no longer than 30 s, as before the kit. Each
-// request also sets the kit's 30 s limit on an answer, so the waits are
-// every second timer.
+// Failures in a row wait no longer than the page's share of 30 s. Each request
+// also sets the kit's 30 s limit on an answer.
 check("failures_wait_no_longer_than_30_s", async () => {
   const clock = fastClock(200);
   try {
     let n = 0;
     const { streams } = await page("base", {}, null, () => (n++ < 7 ? new TypeError("Failed to fetch") : null));
     assert(await eventually(() => streams.all.length === 1), "the stream did not open after seven failures");
-    const limits = clock.all.filter((_, i) => i % 2 === 0);
-    const waits = clock.all.filter((_, i) => i % 2 === 1);
-    assert(limits.length === 8 && limits.every((ms) => ms === 30000), "timers: " + JSON.stringify(clock.all));
-    assert(JSON.stringify(waits) === "[2000,4000,8000,16000,30000,30000,30000]", "waits: " + JSON.stringify(waits));
+    const limits = clock.all.filter((ms) => ms === 30000);
+    assert(limits.length === 8, "timers: " + JSON.stringify(clock.all));
+    assert(JSON.stringify(clock.waits) === "[1500,3000,6000,12000,22500,22500,22500]", "waits: " + JSON.stringify(clock.waits));
   } finally {
     clock.restore();
   }
@@ -1488,7 +1572,7 @@ check("a_press_asks_as_before", async () => {
   const [act] = server.posts(BASE + "/act");
   assert(act, "no press");
   const o = act.opts;
-  assert(o.method === "POST" && JSON.stringify(o.headers) === JSON.stringify({ "content-type": "application/json", "x-industry-login": "jules" }), JSON.stringify(o.headers));
+  assert(o.method === "POST" && JSON.stringify(o.headers) === JSON.stringify({ "content-type": "application/json", "x-industry-login": "jules", "x-industry-account": "of jules" }), JSON.stringify(o.headers));
   assert(o.credentials === undefined, "credentials: " + o.credentials);
   assert(act.body === JSON.stringify(JSON.parse(act.body)) && JSON.parse(act.body).kind === "top", act.body);
 });
@@ -1757,6 +1841,105 @@ check("storage_that_throws_hides_the_box_and_still_toggles", async () => {
   assert(statusParts(root).box.hidden, "the box does not hide again without storage");
 });
 
+// What the line of a page that is not up to date says, or "".
+const offOf = (root) => root.querySelector(".tk-off")?.textContent || "";
+
+// The ticket opened anew, each request for its stream answered by `answer`.
+async function failing(clock, answer) {
+  const server = { asks: 0 };
+  const root = main({ factory: "acme-web", issue: "398", login: "jules" });
+  document.getElementById("stage").replaceChildren(root);
+  open(() => ((server.asks += 1), answer()), { root, now: () => NOW, local: memoryStorage(), session: memoryStorage() });
+  await clock.settle();
+  return { root, server };
+}
+const down = () => Promise.reject(new TypeError("Failed to fetch"));
+
+check("a_failure_before_any_view_is_said_once_however_often_it_comes", async () => {
+  const clock = testClock();
+  let seen = null;
+  let said = 0;
+  try {
+    const no = [
+      [() => Promise.resolve(new Response(JSON.stringify({ title: "Not now." }), { status: 502 })), "This ticket cannot be read now. Not now. The page keeps trying."],
+      [down, "This ticket cannot be read now. The server could not be reached. The page keeps trying."],
+      [
+        () => Promise.resolve(new Response(JSON.stringify({ title: "No more live pages can be open for you just now. Close one." }), { status: 429 })),
+        "This ticket cannot be read now. No more live pages can be open for you just now. Close one. The page keeps trying.",
+      ],
+    ];
+    for (const [answer, words] of no) {
+      said = 0;
+      seen = new MutationObserver((all) => all.forEach((m) => (said += m.addedNodes.length)));
+      seen.observe(document.getElementById("stage"), { childList: true, subtree: true });
+      const { root, server } = await failing(clock, answer);
+      assert(root.querySelector(".tk-error")?.textContent === words, "not said: " + root.textContent);
+      await clock.settle();
+      const first = said;
+      await clock.advance(20 * 60000);
+      assert(server.asks > 20, "asked " + server.asks + " times");
+      assert(said === first && root.querySelectorAll('[role="alert"]').length === 1, "said again: " + (said - first) + " more");
+      seen.disconnect();
+    }
+    // Other words are said.
+    let answer = no[0][0];
+    const { root } = await failing(clock, () => answer());
+    answer = down;
+    await clock.advance(5000);
+    assert(root.querySelector(".tk-error").textContent === no[1][1], "the old words stand: " + root.textContent);
+  } finally {
+    seen?.disconnect();
+    clock.restore();
+  }
+});
+
+check("a_stopped_page_asks_no_more_though_it_rested", async () => {
+  const clock = testClock();
+  const show = hidePage();
+  try {
+    const { server } = await failing(clock, down);
+    await clock.advance(120000);
+    const n = server.asks;
+    opened.stop();
+    await clock.advance(60 * 60000);
+    show();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await clock.settle();
+    assert(n >= 4 && server.asks === n, "asked " + n + " times, then " + (server.asks - n) + " more");
+  } finally {
+    show();
+    clock.restore();
+  }
+});
+
+check("the_line_of_an_old_page_stands_empty_before_its_words", async () => {
+  const { root, streams } = await page("base");
+  const line = root.querySelector('.tk-off[role="status"]');
+  assert(line && line.textContent === "" && line.offsetHeight === 0, "no empty line, or one that takes room");
+  streams.all[0].break();
+  assert(await eventually(() => line.textContent), "nothing said");
+  assert(root.querySelector(".tk-off") === line && shown(line), "another line, or not in view");
+});
+
+// The ticket's stream through an outage, a sign-out and a refusal
+// (tests/stream_checks.mjs).
+const following = streamChecks({
+  start: async (answer) => {
+    const root = main({ factory: "acme-web", issue: "398", login: "jules" });
+    document.getElementById("stage").replaceChildren(root);
+    open((_url, init) => answer(init), { root, now: () => NOW, local: memoryStorage(), session: memoryStorage() });
+    const line = () => {
+      const lines = [...root.querySelectorAll(".tk-off, .tk-error")].filter((l) => l.textContent);
+      assert(lines.length < 2, "it is said twice: " + lines.map((l) => l.textContent).join(" "));
+      return lines[0] || null;
+    };
+    return { line };
+  },
+  stop: () => opened.stop(),
+  stale: "This ticket is not up to date.",
+  view: events("base").map(([name, data]) => "event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n").join(""),
+});
+for (const [name, fn] of Object.entries(following)) check(name, fn);
 // The shell's bar, as every page has it.
 const part = (tag, className, ...inner) => {
   const el = Object.assign(document.createElement(tag), { className });

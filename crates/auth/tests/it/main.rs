@@ -10,6 +10,7 @@ mod endings;
 mod frame;
 mod host_site;
 mod limits;
+mod places;
 mod presence;
 mod secrets;
 mod sign_in;
@@ -26,6 +27,7 @@ use http_body_util::BodyExt;
 use interface_pages::pages::{MenuEntry, Shell, asset, ticket_asset};
 use serde_json::Value;
 use tehas_interface_auth::Told;
+use tehas_interface_auth::places::Who;
 use tehas_interface_auth::{
     Auth, Exchange, Framed, Given, Person, Readers, Reads, Secret, SignIn, Site, Sites, callback,
     cookie_names, form,
@@ -55,8 +57,18 @@ struct Provider {
     asked: Arc<Mutex<Vec<(String, String)>>>,
     /// The handles it was told are used no more.
     told: Arc<Mutex<Vec<String>>>,
+    /// What such a word waits for, if it is to wait.
+    told_held: Option<Arc<tokio::sync::Semaphore>>,
+    /// The first letters of the handles at which it breaks when told.
+    breaks_at: Option<&'static str>,
+    /// How many still waited at the stop.
+    left: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many handles it was not told of.
+    not_told: Arc<std::sync::atomic::AtomicUsize>,
     /// Whether it says then that the login is signed out.
     gone: bool,
+    /// What a start waits for, if it is to wait.
+    link_held: Option<Arc<tokio::sync::Semaphore>>,
     /// What a trade waits for, if it is to wait.
     held: Option<Arc<tokio::sync::Semaphore>>,
     /// The end of the sign-in it answers.
@@ -75,6 +87,9 @@ const REFUSED: &str = "the provider refused the sign-in";
 impl Exchange for Provider {
     async fn link(&self, site: &str, state: &Secret) -> Result<String, String> {
         tokio::task::yield_now().await;
+        if let Some(held) = &self.link_held {
+            held.acquire().await.unwrap().forget();
+        }
         let state = state.expose();
         match self.closed {
             Some(why) => Err(why.to_owned()),
@@ -102,12 +117,25 @@ impl Exchange for Provider {
 
     async fn sign_out(&self, person: &Person) -> Told {
         let handle = person.handle().expose().to_owned();
+        let breaks = self.breaks_at.is_some_and(|at| handle.starts_with(at));
         self.told.lock().unwrap().push(handle);
+        assert!(!breaks, "made up");
+        if let Some(held) = &self.told_held {
+            held.acquire().await.unwrap().forget();
+        }
         if self.gone {
             Told::SignedOut
         } else {
             Told::Done
         }
+    }
+
+    fn not_told(&self) {
+        self.not_told.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn left_at_stop(&self, left: usize) {
+        self.left.store(left, Ordering::SeqCst);
     }
 
     async fn frame(&self, person: &Person, origin: &str, challenge: &str) -> Framed {
@@ -277,7 +305,7 @@ impl Rig {
     /// The handles industry was told of, once what goes on beside the
     /// requests is done.
     async fn told(&self) -> Vec<String> {
-        for _ in 0..20 {
+        for _ in 0..40 {
             tokio::task::yield_now().await;
         }
         self.provider.told.lock().unwrap().clone()
@@ -344,8 +372,20 @@ impl Rig {
     }
 
     async fn on(&self, host: &str, method: &str, path: &str, with: &[(&str, &str)]) -> Got {
+        self.of(Who::Unnamed, host, method, path, with).await
+    }
+
+    /// [`Rig::on`] of a visitor whose address the caller of the router names.
+    async fn of(
+        &self,
+        who: Who,
+        host: &str,
+        method: &str,
+        path: &str,
+        with: &[(&str, &str)],
+    ) -> Got {
         let mut req = Request::builder().method(method).uri(path);
-        req = req.header("host", self.host(host));
+        req = req.header("host", self.host(host)).extension(who);
         for (name, value) in with {
             req = req.header(*name, *value);
         }

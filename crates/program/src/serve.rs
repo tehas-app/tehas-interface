@@ -14,7 +14,8 @@
 //! 3.1 and 3.2): the sign-in family under `/auth` answers on each site,
 //! the gate of the crate answers what is not open to all before it reaches
 //! the pages, and a `signed-out` answer of a person's call ends that
-//! login on every site at once (the design's 2.6). An unknown `Host` is
+//! sign-in on every site at once, and the person's earlier ones unless it had
+//! run out (the design's 2.6). An unknown `Host` is
 //! nobody's site: 404.
 //!
 //! The answers are RFC 9457 problems, the one shape industry uses
@@ -23,6 +24,7 @@
 //! from industry: the program adds none.
 
 use std::collections::BTreeSet;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -32,16 +34,19 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::Method;
-use axum::http::StatusCode;
 use axum::http::header::{
-    ALLOW, CACHE_CONTROL, CONTENT_TYPE, HOST, HeaderName, X_CONTENT_TYPE_OPTIONS,
+    ALLOW, CACHE_CONTROL, CONTENT_TYPE, HOST, HeaderName, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
 };
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use tower_service::Service;
 
 use tehas_interface_auth::Session;
-use tehas_interface_inside::{Inside, PublicRequest, PublicResponse, is_host};
+use tehas_interface_auth::places::{Full, Places, Who};
+use tehas_interface_inside::{
+    Error as InsideError, Inside, PublicRequest, PublicResponse, is_host,
+};
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
@@ -49,11 +54,17 @@ use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
 
 use tehas_interface_auth::Person;
 
+use crate::door::{self, Door};
+use crate::leaving::{self, Stays, Until};
+use crate::looks::Looks;
 use crate::named;
+use crate::passed::{self, Held};
 use crate::reader::{self, May, may_read};
 use crate::relay;
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
+use crate::views::{OneCopy, OneRead, Read};
+use crate::visitor;
 use crate::web::{self, Tables};
 
 /// What the listener knows while it runs: the origins from `hello`, and
@@ -108,15 +119,26 @@ pub struct State {
     pub(crate) annexes_said: crate::views::Said,
     /// What the log last said of the relay's calls.
     pub(crate) relay_said: crate::views::Said,
-    /// The origins that may frame a view (N5, the views crate's
-    /// `ancestors`): the landing site and the factories' own sites, from
-    /// `hello` alone (the design's 1).
-    pub(crate) view_ancestors: Vec<String>,
+    /// Each factory with a site of its own, and its origin, from `hello` alone
+    /// (the design's 1).
+    factory_sites: Vec<(String, String)>,
     /// The factories with a chat, in `hello`'s order: the ones the menu and
     /// the chat links name.
     pub(crate) factories: Vec<String>,
     /// The factories with a Milestones view.
     pub(crate) milestones: BTreeSet<String>,
+    /// The addresses the people's proxy connects from.
+    proxies: Vec<IpAddr>,
+    /// The places of the calls that are passed on.
+    passing: Places,
+    /// The places of the pages and of the live streams.
+    pub(crate) door: Door,
+    /// The files of the views' sites that are on their way.
+    pub(crate) one_copy: OneCopy,
+    /// What the open live streams ask again and again.
+    pub(crate) looks: Looks,
+    /// The read of the annexes that the files of the views share.
+    pub(crate) one_read: OneRead,
     /// The presses that went out, by the id their page gave each.
     pub(crate) presses: Arc<web::press::once::Presses>,
 }
@@ -136,8 +158,8 @@ impl State {
 
     /// [`State::started`] with the people's sessions mounted beside it
     /// (N6a): the sign-in family answers, the gate answers before the
-    /// pages do, and a `signed-out` answer of a person's call ends that
-    /// login on every site (the design's 2.6). With the sessions mounted
+    /// pages do, and a `signed-out` answer of a person's call ends what the
+    /// design's 2.6 says, on every site. With the sessions mounted
     /// the pages answer too (N3a), drawn at the mount's own clock — the
     /// time the sign-in keeps is the time the pages keep. The annexes'
     /// copies are read from `copies` (N5): the compiled folder of a
@@ -169,20 +191,10 @@ impl State {
             .iter()
             .find(|origin| origin.site == OriginSite::Landing)
             .map(|origin| origin.origin.clone());
-        // The origins that may frame a view (N5, the views crate's
-        // `ancestors`): the landing site first, then the factories'
-        // dashboards, each as `hello` writes its origin — the ones
-        // industry's workshop names.
-        let mut view_ancestors: Vec<String> = Vec::new();
-        for origin in &hello.origins {
-            let at = match &origin.site {
-                OriginSite::Landing | OriginSite::Factory { .. } => origin.origin.clone(),
-                _ => continue,
-            };
-            if !view_ancestors.contains(&at) {
-                view_ancestors.push(at);
-            }
-        }
+        let factory_sites = hello.origins.iter().filter_map(|o| match &o.site {
+            OriginSite::Factory { factory } => Some((factory.clone(), o.origin.clone())),
+            _ => None,
+        });
         Arc::new(State {
             origins,
             hello_answered: AtomicBool::new(true),
@@ -196,9 +208,15 @@ impl State {
             views: tehas_interface_views::view_lists::Kept::default(),
             annexes_said: crate::views::Said::of_annexes(),
             relay_said: crate::views::Said::of_relay(),
-            view_ancestors,
+            factory_sites: factory_sites.collect(),
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),
+            proxies: hello.proxies.clone(),
+            passing: Places::new(passed::PLACES),
+            door: Door::default(),
+            one_copy: OneCopy::default(),
+            looks: Looks::default(),
+            one_read: OneRead::default(),
             presses: web::press::once::Presses::new(),
         })
     }
@@ -218,6 +236,18 @@ impl State {
         );
         state.hello_answered.store(false, Ordering::Relaxed);
         state
+    }
+
+    /// The origins that may frame the views of `annex` (N5, the views crate's
+    /// `ancestors`): the landing site, and the sites of the factories that
+    /// `read` says it is on for. No other factory is named to whoever asks.
+    pub(crate) fn view_ancestors(&self, read: &Read, annex: &str) -> Vec<String> {
+        let on = self
+            .factory_sites
+            .iter()
+            .filter(|(f, _)| read.on_for(annex, f));
+        let on = on.map(|(_, origin)| origin.clone());
+        self.landing.iter().cloned().chain(on).collect()
     }
 
     /// Whether `/health` answers `ok`: has `hello` answered.
@@ -270,8 +300,25 @@ pub fn router(state: Arc<State>) -> Router {
         )
         .fallback(move |request: Request| {
             let state = Arc::clone(&fallback_state);
-            async move { answer(&state, request).await }
+            async move {
+                let stays = signed_in(&state, &request);
+                let mut answer = answer(&state, request).await;
+                if stays {
+                    answer.extensions_mut().insert(Stays);
+                }
+                answer
+            }
         })
+}
+
+/// Whether `request` brings a live session of the site it is for.
+fn signed_in(state: &State, request: &Request) -> bool {
+    let (Some(host), Some(seats)) = (host_of(request), &state.seats) else {
+        return false;
+    };
+    sites::pick(&state.origins, &host)
+        .and_then(|site| seats.session(&auth_site(site), request.headers()))
+        .is_some()
 }
 
 /// The `Host` of `request`: the one it has, and only one that names a host.
@@ -306,7 +353,10 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// what is under `/host/` of a factory's site is carried to endpoint 32; a
 /// file the site serves answers from U1a's arms; and the rest of the site's
 /// paths wait for its pages.
-async fn answer_of(state: &Arc<State>, request: Request) -> Response {
+async fn answer_of(state: &Arc<State>, mut request: Request) -> Response {
+    // Whom its places are counted against, wherever it takes one.
+    let who = visitor::of(&request, &state.proxies);
+    request.extensions_mut().insert(who);
     let Some(host) = host_of(&request) else {
         return problem(
             StatusCode::BAD_REQUEST,
@@ -354,8 +404,16 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             // `Vouched`, at the tag endpoint 30 pins now; every other
             // answer of the site is the views crate's one 404, but for a
             // path that is not plain, which is refused above.
+            //
+            // Each of its files is a read of industry's for nobody.
             if let Site::AnnexView { annex } = site {
-                return crate::views::answer_site(state, annex, request).await;
+                let who = visitor::noted(&request);
+                let until = match state.door.file(&who) {
+                    Ok(place) => Until::new(place, request.extensions()),
+                    Err(full) => return door::no_file(full),
+                };
+                let answer = crate::views::answer_site(state, annex, request).await;
+                return leaving::held(answer, until);
             }
             // A call that a program makes with a key of its own is not for
             // this address, whoever sends it and whatever it names.
@@ -364,12 +422,12 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             }
             // A press that names another person than the one signed in now
             // does nothing, whatever route it is for ([`named`]).
-            let login = || {
+            let now = || {
                 let seats = state.seats.as_ref()?;
                 let session = seats.session(&auth_site(site), request.headers())?;
-                Some(session.person.login)
+                Some(session.person)
             };
-            if let Some(answer) = named::refused(&request, login) {
+            if let Some(answer) = named::refused(&request, now) {
                 return answer;
             }
             // The calls of a framed annex view. The relay checks the page and
@@ -418,6 +476,11 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
 /// site's pages (N3a, [`web`]): the site's own route table answers the
 /// person. What no route of it takes is 404, and a route whose unit has not
 /// landed yet waits with the 501.
+///
+/// A page that industry is asked for has a place first ([`crate::door`]). So
+/// whoever finds none meets one answer, whatever the page
+/// is and whether there is such a factory. A press waits for none: it has a place of
+/// its own, or is refused, where its body is read ([`web`]).
 async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     // Asked only of a start that mounted the sessions; were it ever
     // asked without them, the answer is what a seatless start gives
@@ -427,13 +490,69 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     };
     let here = auth_site(site);
     if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
+        let session = seats.session(&here, request.headers());
+        let login = web::login_of(session.as_ref());
+        let _place = match request.uri().path() {
+            // A signed-in person's code for an annex is asked of industry.
+            "/auth/frame" if login.is_some() => {
+                match state.door.page(login, &visitor::noted(&request)).await {
+                    Ok(place) => Some(place),
+                    Err(full) => {
+                        return door::no_page(state, full, login.is_some(), request.uri().path());
+                    }
+                }
+            }
+            _ => None,
+        };
         let mut router = seats.sign_in(here, nothing_else());
         // The crate's routers do not fail their own calls; a failure is
         // the one quiet line, like every word that cannot be spoken.
         return router.call(request).await.unwrap_or_else(|_| quiet_line());
     }
     let method = request.method().as_str();
-    if let Some(page) = state.tables.follows(site, method, request.uri().path()) {
+    let follows = state.tables.follows(site, method, request.uri().path());
+    let mut until = None;
+    if matches!(*request.method(), Method::GET | Method::HEAD) {
+        let session = seats.session(&here, request.headers());
+        // For nobody signed in the gate answers all the rest by itself.
+        let asks = session.is_some() || follows.as_ref().is_some_and(|p| !p.wants_person);
+        let who = visitor::noted(&request);
+        let login = web::login_of(session.as_ref());
+        if asks {
+            match state.door.page(login, &who).await {
+                Ok(place) => {
+                    until = Some((login.is_some(), Until::new(place, request.extensions())))
+                }
+                Err(full) => {
+                    return door::no_page(state, full, login.is_some(), request.uri().path());
+                }
+            }
+        }
+    }
+    let answer = gate_and_page(state, site, seats, follows, request).await;
+    match until {
+        // A stream has a place of its own, and a visitor who reads slowly keeps
+        // no page from the next one.
+        Some((true, until)) if !web::is_stream(&answer) => leaving::held(answer, until),
+        Some((_, until)) => {
+            until.free();
+            answer
+        }
+        None => answer,
+    }
+}
+
+/// [`gated`], past the places: the gate, or what the page's repository asks for
+/// in its place, and the page.
+async fn gate_and_page(
+    state: &Arc<State>,
+    site: &Site,
+    seats: &Arc<dyn Seats>,
+    follows: Option<web::Follows>,
+    request: Request,
+) -> Response {
+    let here = auth_site(site);
+    if let Some(page) = follows {
         // A live use of the session, as the gate's own look at it is.
         let session = seats.session(&here, request.headers());
         let may = if page.wants_person && session.is_none() {
@@ -453,7 +572,6 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
                 .gate(&here, request.uri().path(), request.headers())
                 .unwrap_or_else(quiet_line),
             May::NotReader => reader::not_a_reader(),
-            May::Nothing => web::not_found_of(request.uri().path()),
             May::Unsure => reader::unsure(),
         };
     }
@@ -488,8 +606,8 @@ async fn past(
 }
 
 /// A read of a person's page found the credential is no longer taken: the
-/// login's sessions up to `person`'s sign-in end on every site at once (the
-/// design's 2.6), and what the person meets now is what nobody meets — the
+/// sessions of that person up to that sign-in end on every site at once, or those
+/// of that one alone when its end was near (the design's 2.6), and what the person meets now is what nobody meets — the
 /// gate asked again, whose words are the crate's.
 pub(crate) fn ended(
     state: &Arc<State>,
@@ -645,10 +763,18 @@ fn plain_path(path: &str) -> bool {
 /// framing ones (the design's 2.3). The headers travel as their bytes, and a
 /// value that is no UTF-8 goes on whole. A `GET` has no body that says
 /// anything, so none goes on. It is for nobody: no session is looked for. An
-/// industry that cannot answer, by no socket or a 5xx, is the one quiet line
-/// (the design's 2.6).
+/// answer of any status goes on whole, a 5xx with its words; an industry that
+/// gives none is the one quiet line (the design's 2.6).
+///
+/// The call has one of a few places until its answer has ended, and the head
+/// of the answer a time ([`passed`]).
 async fn through(state: &State, host: &str, request: Request) -> Response {
     let (parts, _) = request.into_parts();
+    let who = parts.extensions.get().cloned().unwrap_or(Who::Unnamed);
+    let place = match state.passing.take(&who) {
+        Ok(place) => place,
+        Err(full) => return too_many(full),
+    };
     let path = match parts.uri.query() {
         Some(query) => format!("{}?{}", parts.uri.path(), query),
         None => parts.uri.path().to_owned(),
@@ -658,12 +784,40 @@ async fn through(state: &State, host: &str, request: Request) -> Response {
         headers.push((name.as_str().to_owned(), value.as_bytes().to_vec()));
     }
     let call = PublicRequest::new(parts.method, host, path).headers(headers);
-    match state.inside.public(call).await {
-        Ok(answer) => carried(answer),
+    match passed::answered(state.inside.public(call)).await {
+        Some(Ok(answer)) => carried(answer, Until::new(place, &parts.extensions)),
+        Some(Err(InsideError::Broken(_))) => problem(
+            StatusCode::BAD_GATEWAY,
+            "no-answer",
+            "industry broke off before it answered",
+        ),
         // The words this program passes here are the ones hyper already
         // accepted, so what is left is industry's silence.
-        Err(_) => quiet_line(),
+        Some(Err(_)) => quiet_line(),
+        None => problem(
+            StatusCode::GATEWAY_TIMEOUT,
+            "no-answer",
+            "industry did not answer in 45 seconds",
+        ),
     }
+}
+
+/// A passed-on call that has no place.
+fn too_many(full: Full) -> Response {
+    let (status, title) = match full {
+        Full::Share => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "Many calls are under way, some of them from your network. Nothing was done. Try again in a few seconds.",
+        ),
+        Full::All => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Many calls are under way. Nothing was done. Try again in a few seconds.",
+        ),
+    };
+    let mut answer = problem(status, "too-many", title);
+    let headers = answer.headers_mut();
+    headers.insert(RETRY_AFTER, HeaderValue::from_static("2"));
+    answer
 }
 
 /// The answer of endpoint 32, carried back to the person as it stands:
@@ -671,7 +825,7 @@ async fn through(state: &State, host: &str, request: Request) -> Response {
 /// the body handed on chunk by chunk (the design's 2.5). A header name
 /// that cannot be a name is no answer at all: the quiet then, like every
 /// word that cannot be spoken.
-fn carried(answer: PublicResponse) -> Response {
+fn carried(answer: PublicResponse, until: Until) -> Response {
     let mut builder = Response::builder().status(answer.status);
     for (name, value) in answer.headers {
         let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
@@ -684,7 +838,7 @@ fn carried(answer: PublicResponse) -> Response {
     // buffers nothing on the people's side and holds no future of the
     // call across its polls (the design's 2.2).
     builder
-        .body(Body::new(answer.body))
+        .body(Body::new(Held::new(answer.body, until)))
         .unwrap_or_else(|_| quiet_line())
 }
 
@@ -725,7 +879,8 @@ fn problem(status: StatusCode, kind: &str, title: &str) -> Response {
 mod tests {
     use super::*;
 
-    /// The sites that may frame a view, and the one tickets link to, are
+    /// The sites that may frame a view, those of the factories its annex is on
+    /// for, and the one tickets link to, are
     /// written as `hello` writes their origins: scheme, port and all.
     #[test]
     fn framing_and_ticket_links_go_by_the_whole_origin() {
@@ -743,13 +898,32 @@ mod tests {
                     origin("industry", serde_json::json!({"site": "landing"})),
                     origin("acme-host", serde_json::json!({"site": "host", "factory": "acme"})),
                     origin("acme", serde_json::json!({"site": "factory", "factory": "acme"})),
+                    origin("beta", serde_json::json!({"site": "factory", "factory": "beta"})),
                 ],
-                "factories": ["acme"], "milestones": [],
+                "factories": ["acme", "beta"], "milestones": [],
                 "adapter": {"label": "", "web_host": ""},
             }))
             .expect("a hello");
             let state = State::started(&hello, Path::new("/nowhere/ui.sock"));
-            assert_eq!(state.view_ancestors, [at("industry"), at("acme")]);
+            for (on, wanted) in [
+                (&["acme"][..], vec![at("industry"), at("acme")]),
+                (
+                    &["acme", "beta"],
+                    vec![at("industry"), at("acme"), at("beta")],
+                ),
+                (&[], vec![at("industry")]),
+            ] {
+                let read =
+                    Read::new(tehas_interface_model::annexes::Annexes {
+                        annexes: vec![serde_json::from_value(serde_json::json!({
+                        "name": "green", "origin": at("green"), "view_origin": at("green-view"),
+                        "served": true, "pinned": "v1.0.0", "factories": on,
+                    }))
+                    .expect("an annex")],
+                    });
+                assert_eq!(state.view_ancestors(&read, "green"), wanted);
+                assert_eq!(state.view_ancestors(&read, "blue"), [at("industry")]);
+            }
             assert_eq!(state.landing, Some(at("industry")));
         }
     }

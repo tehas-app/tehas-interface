@@ -73,6 +73,22 @@ button[aria-busy="true"]::after {
 .shell-said { margin: 0; padding: 9px 28px; background: var(--stage-stop-soft); color: var(--text); overflow-wrap: anywhere; }
 .shell-said[hidden] { display: none; }
 
+/* That the menu may miss factories, since industry was slow to answer. */
+.shell-few { margin: 0; padding: 9px 28px; background: var(--surface-quiet); color: var(--text); overflow-wrap: anywhere; }
+/* What there is to say of the tabs, and why the chat cannot be read just now,
+   between its log and its box. */
+.note.lost, .note.of-tabs { margin: 0 20px 10px; }
+.note.lost:empty, .note.of-tabs:empty { margin: 0; padding: 0; border: 0; }
+/* The tab the address named, once it is there. */
+.tab-come { color: var(--text-cool); font-weight: 600; }
+
+/* Why the numbers are not up to date just now. */
+.usage-note:empty { padding: 0; border: 0; }
+
+/* Why the ticket's page is not up to date just now, in view over all of it. */
+.tk-off { position: sticky; top: 8px; z-index: 5; margin-bottom: 16px; padding: 9px 16px; border: var(--edge) solid var(--rule); border-radius: var(--radius); background: var(--stage-review-soft); color: var(--text); font-size: max(var(--type-small), 13px); overflow-wrap: anywhere; }
+.tk-off:empty { position: static; margin: 0; padding: 0; border: 0; }
+
 /* A view an annex's embedded plugin opens as a page (#2587): one frame the
    size of the page below the bar. The element sizes its frame to itself. */
 .plugin-page { display: block; padding: 0; }

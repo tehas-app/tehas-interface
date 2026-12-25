@@ -48,14 +48,15 @@ const fn endpoint(name: &'static str, seconds: u64) -> Endpoint {
     }
 }
 
-// Every time limit of these calls. An exchange that finds its adapter just
-// starting may take industry 60 seconds for that, 5 to connect and 29 for the
-// trade. 26 waits longer than all of it, or a sign-in that industry finished
-// would be lost here.
-const LINK: Endpoint = endpoint("25 people link", 10);
-const EXCHANGE: Endpoint = endpoint("26 people exchange", 100);
+// Every time limit of these calls. A sign-in has one of a few places while it
+// waits for 25 or 26, so neither may wait for long. 26 has the time of a trade
+// with the provider, 5 seconds to connect and 29 for the answer, and some to
+// spare. A trade that takes longer is a failed sign-in, and another begins.
+const LINK: Endpoint = endpoint("25 people link", 5);
+const EXCHANGE: Endpoint = endpoint("26 people exchange", 45);
 const READS: Endpoint = endpoint("27 people reads", 10);
-const SIGN_OUT: Endpoint = endpoint("28 people sign-out", 10);
+// Nobody waits for 28, but the next ones wait for it.
+const SIGN_OUT: Endpoint = endpoint("28 people sign-out", 5);
 const FRAME: Endpoint = endpoint("29 people frame", 10);
 
 /// The largest body one of these calls sends.
@@ -74,6 +75,9 @@ pub struct SignedIn {
     /// When their sign-in ends at the provider, in seconds since 1970. None
     /// when the provider names no end.
     pub ends_at: Option<i64>,
+    /// Their account at the provider, whatever its login is by now. None when the
+    /// answer names none.
+    pub account: Option<String>,
 }
 
 /// Whether a person, or anybody at all, may read a factory's repository.
@@ -81,10 +85,12 @@ pub struct SignedIn {
 pub enum Reads {
     Yes,
     No,
+    /// There is no factory of this name, so there is nothing to read.
+    NoFactory,
     /// It could not be found out, whatever the reason. The caller refuses.
     Unsure,
     /// The provider no longer takes the person's credential. The caller
-    /// refuses, and ends every session of the login.
+    /// refuses, and ends the sessions that the design's 2.6 says.
     SignedOut,
 }
 
@@ -185,8 +191,8 @@ impl Once {
         )
     }
 
-    /// One request as it stands. The presses and the relay's (33) go this
-    /// way too.
+    /// One request as it stands. The presses go this way too, and the relay's
+    /// (33).
     pub(crate) async fn request(
         &self,
         request: Request<Full<Bytes>>,
@@ -316,15 +322,23 @@ impl Inside {
             return Err(EXCHANGE.answered("the handle is none"));
         }
         let handle = PersonHandle::new(who.handle.expose());
-        if !is_login(&who.login) {
+        let odd = if !is_login(&who.login) {
+            Some("the login is none")
+        } else if !who.account.as_deref().is_none_or(is_account) {
+            Some("the account is none")
+        } else {
+            None
+        };
+        if let Some(odd) = odd {
             let once = self.once.clone();
             tokio::spawn(async move { once.sign_out(&Call::none().person(handle)).await });
-            return Err(EXCHANGE.answered("the login is none"));
+            return Err(EXCHANGE.answered(odd));
         }
         Ok(SignedIn {
             login: who.login,
             handle,
             ends_at: who.ends_at,
+            account: who.account,
         })
     }
 
@@ -332,8 +346,9 @@ impl Inside {
     /// read the repository of `factory`. For nobody it asks whether the
     /// repository is open to all. Nothing is kept here.
     pub async fn reads(&self, factory: &str, call: &Call) -> Reads {
+        // Industry is not asked about what no factory can be called.
         if !is_name(factory) {
-            return Reads::Unsure;
+            return Reads::NoFactory;
         }
         let path = format!("reads/{factory}");
         let who = call.person.as_ref();
@@ -347,6 +362,7 @@ impl Inside {
             Ok(ReadsAnswer { reads }) => match reads {
                 ReadsWord::Yes => Reads::Yes,
                 ReadsWord::No => Reads::No,
+                ReadsWord::NoFactory => Reads::NoFactory,
                 ReadsWord::Unsure => Reads::Unsure,
             },
             Err(PeopleError::SignedOut { .. }) => Reads::SignedOut,
@@ -515,6 +531,20 @@ fn is_on(url: &str, host: &str) -> bool {
 fn is_login(login: &str) -> bool {
     let odd = |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_';
     (1..=39).contains(&login.len()) && !login.contains(odd) && !login.starts_with(['-', '_'])
+}
+
+/// Whether `account` can be an account's id at a code host: a number or another
+/// short id, 1 to 19 letters, digits and hyphens, or a UUID.
+fn is_account(account: &str) -> bool {
+    let odd = |c: char| !c.is_ascii_alphanumeric() && c != '-';
+    let short = (1..=19).contains(&account.len()) && !account.contains(odd);
+    short || is_uuid(account)
+}
+
+/// Whether `id` is written as a UUID is: 32 hex digits, with hyphens as in 8-4-4-4-12.
+fn is_uuid(id: &str) -> bool {
+    let hex = |part: &str| part.bytes().all(|b| b.is_ascii_hexdigit());
+    id.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && id.split('-').all(hex)
 }
 
 /// Whether `id` is one industry's random source writes: 32 bytes as

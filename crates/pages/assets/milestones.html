@@ -13,7 +13,8 @@
 {% endfor %}<script type="module" src="{{ crate::assets::MILESTONES_JS }}"></script>
 </head>
 <body data-adapter="{{ crate::pages::adapter_label() }}">
-{% include "shell-bar.html" %}
+{% include "shell-bar.html" %}{% if shell.is_none() %}
+<script type="module" src="{{ crate::assets::PAGE_HELD_JS }}"></script>{% endif %}
 <main class="landing milestones" data-factory="{{name}}" data-tickets="{{tickets}}"{% if frame %} data-frame="1"{% endif %}>
 {% if frame %}<h1 class="factory-name">{{name}} · Releases</h1>
 <p><a href="/factory/{{name}}/milestones" target="_blank" rel="noopener">Open the full view to plan and move work</a></p>

@@ -78,7 +78,7 @@ fn the_panel_lists_each_annex() {
     for row in [
         "<tr><td>annex obeya</td><td>on for acme-web, acme-api; release v1.1.0; \
          reachable; view list 10 min old</td></tr>",
-        "<tr><td>annex yard</td><td>on for no factory; no release run here; \
+        "<tr><td>annex yard</td><td>no release run here; \
          <span class=\"problem\">not reachable: &lt;timeout&gt;</span>; no view list read</td></tr>",
         "<tr><td>annex dock</td><td>on for acme-api; no release run here; \
          reachable not known; no view list read</td></tr>",

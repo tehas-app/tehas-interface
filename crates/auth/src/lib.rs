@@ -34,9 +34,12 @@
 //!
 //! [`IDLE`] seconds after the last use of any session of its sign-in, on
 //! whichever site, [`SESSION_MAX`] after its sign-in, with a sign-out on any
-//! site it was handed to, and with its login ([`SignIn::end_login`]), which
-//! ends the sign-ins up to the one industry was asked about. When the last
-//! session under a handle ends, industry is told ([`Exchange::sign_out`]), and
+//! site it was handed to, and when the provider refuses its person
+//! ([`SignIn::end_login`]), which ends the sign-ins of the account up to the one
+//! industry was asked about, or that one alone when its end was near. A new sign-in or a hand-off ends
+//! another one whose cookie the browser brought there. A sign-in has one
+//! session on each site, and a login [`SIGN_INS_MAX`] sign-ins at once: one more
+//! ends the one used longest ago. When the last session under a handle ends, industry is told ([`Exchange::sign_out`]), and
 //! nobody waits for it. This needs the tokio runtime the routes run on, and
 //! [`SignIn::sweep`] called now and then.
 //!
@@ -78,6 +81,7 @@ mod answers;
 mod auth;
 mod marks;
 pub mod names;
+pub mod places;
 pub mod presence;
 mod seams;
 mod secret;
@@ -89,4 +93,4 @@ pub use auth::*;
 pub use seams::{Bar, Exchange, Framed, Given, Log, Readers, Reads, Told};
 pub use secret::Secret;
 pub use sessions::{OtherOrigin, Session, SiteSessions};
-pub use sign_in::{SignIn, Site, auth_routes};
+pub use sign_in::{SIGN_INS, SignIn, Site, auth_routes};

@@ -614,7 +614,7 @@ fn compose(v: &Value, n: u64) -> String {
         out.push_str("</div>");
     }
     if actions.iter().any(|a| a["kind"] == "hold") {
-        out.push_str("<form class=\"tk-reason\" data-form=\"hold\" hidden><input type=\"text\" maxlength=\"300\" placeholder=\"Why is it held?\" aria-label=\"Why is it held?\"><button type=\"submit\">Hold</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></form>");
+        out.push_str("<form class=\"tk-reason\" data-form=\"hold\" hidden><input type=\"text\" autocomplete=\"off\" maxlength=\"300\" placeholder=\"Why is it held?\" aria-label=\"Why is it held?\"><button type=\"submit\">Hold</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></form>");
     }
     if let Some(a) = actions.iter().find(|a| a["kind"] == "reply") {
         let id = v["question"]["id"].as_u64();
@@ -625,7 +625,7 @@ fn compose(v: &Value, n: u64) -> String {
         };
         let _ = write!(
             out,
-            "<form data-form=\"reply\" data-question=\"{question}\" hidden><div class=\"tk-banner waits\" role=\"alert\" data-moved hidden><span></span><div class=\"tk-quick\"><button type=\"button\" data-renew>My words are for this question</button></div></div><div class=\"tk-reason tk-row\"><textarea rows=\"3\" placeholder=\"What do you reply to the planner?\" aria-label=\"What do you reply to the planner?\" data-max=\"{REPLY_MAX}\"></textarea><button type=\"submit\"{shut}>Send reply</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></div></form>"
+            "<form data-form=\"reply\" data-question=\"{question}\" hidden><div class=\"tk-banner waits\" role=\"alert\" data-moved hidden><span></span><div class=\"tk-quick\"><button type=\"button\" data-renew>My words are for this question</button></div></div><div class=\"tk-reason tk-row\"><textarea rows=\"3\" autocomplete=\"off\" placeholder=\"What do you reply to the planner?\" aria-label=\"What do you reply to the planner?\" data-max=\"{REPLY_MAX}\"></textarea><button type=\"submit\"{shut}>Send reply</button><button type=\"button\" class=\"quiet\" data-close>Not now</button></div></form>"
         );
     }
     out.push_str("<div class=\"tk-said\" role=\"alert\" hidden></div></div>");
@@ -706,7 +706,7 @@ fn add(v: &Value) -> String {
         None => format!("It posts a comment to #{n} on {} as you.", label()),
     };
     format!(
-        "<div class=\"tk-compose tk-add\"><div class=\"tk-row\"><textarea rows=\"2\" placeholder=\"Write a comment\" aria-label=\"Comment for the logbook\" data-max=\"{LOG_MAX}\"></textarea><button type=\"button\" data-add{shut}>Add to logbook</button></div><div class=\"tk-said\" role=\"alert\" hidden></div><div class=\"tk-hint\">{}</div></div>",
+        "<div class=\"tk-compose tk-add\"><div class=\"tk-row\"><textarea rows=\"2\" autocomplete=\"off\" placeholder=\"Write a comment\" aria-label=\"Comment for the logbook\" data-max=\"{LOG_MAX}\"></textarea><button type=\"button\" data-add{shut}>Add to logbook</button></div><div class=\"tk-said\" role=\"alert\" hidden></div><div class=\"tk-hint\">{}</div></div>",
         escape(&hint)
     )
 }

@@ -1,6 +1,6 @@
 // The ticket page in Solid. The server renders every part of the page
 // (src/ticket_parts.rs) and its skeleton (ticket.html); its one event
-// stream, followed with the kit's stream, sends each part as HTML in an
+// stream (page-stream.render.js) sends each part as HTML in an
 // event named after it, only when it changed, and the page puts it in place
 // with `Swap.part`. What the page adds is its own state, in one store:
 // which form of the activity is open, the press on its way, what a refusal
@@ -14,7 +14,7 @@
 //
 // The one part the page makes itself, a failure's line, is drawn here in
 // Solid, its text bound as text; so is, by hand, the line over a page that
-// stands though its stream was refused (`stand`). The page renders no Markdown itself.
+// stands though its stream is not open (`stand`, `off`). The page renders no Markdown itself.
 import {
   action,
   createEffect,
@@ -26,12 +26,16 @@ import {
   onCleanup,
 } from "../../../vendor/tehas/host/fun/kit/vendor/solid.js";
 import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
-import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, doubt, draftOf, FOR_THIS, HIDE_KEY, MOVED, MOVED_AGAIN, NO_ANSWER, NONE_WAITS, NOT_OURS, openTries, parted, PARTS, refusal, REPLY, REPLY_STAYS, SEEN, sentence, took, unfit, unfitReply, unsure, when, whole } from "./industry-ticket.model.js";
-import { call, events, newKey, pressBody, stored } from "./industry-ticket.wire.js";
-import { pageLogin } from "./page-press.wire.js";
+import { ADD, doubt, draftOf, FOR_THIS, HIDE_KEY, MOVED, MOVED_AGAIN, NO_ANSWER, NONE_WAITS, NOT_OURS, openTries, parted, PARTS, refusal, REPLY, REPLY_STAYS, SEEN, took, unfit, unfitReply, unsure, when, whole } from "./industry-ticket.model.js";
+import { call, newKey, pressBody, stored } from "./industry-ticket.wire.js";
+import { pageAccount } from "./page-press.wire.js";
+import { offWords } from "./page-stream.model.js";
+import { follow as followStream } from "./page-stream.render.js";
+
+// What a page that was drawn says while its stream is not open.
+const STALE = "This ticket is not up to date.";
 
 function readHidden(local) {
   try {
@@ -51,22 +55,22 @@ function writeHidden(local, hidden) {
 // Where this tab keeps what is written in the box of the ticket at `base`.
 const draftKey = (base) => "tehas.ticket.draft:" + base;
 
-// What this tab kept of the box of one ticket, for the person `login`.
+// What this tab kept of the box of one ticket, for the person of `account`.
 // Another person's is dropped, not only passed over.
-function readDraft(session, key, login) {
+function readDraft(session, key, account) {
   try {
     const text = session ? session.getItem(key) : null;
-    const draft = draftOf(stored(text), login);
+    const draft = draftOf(stored(text), account);
     if (text && !draft.text && !draft.tries.length) session.removeItem(key);
     return draft;
   } catch (_) {
-    return draftOf(null, login);
+    return draftOf(null, account);
   }
 }
-function writeDraft(session, key, login, text, tries) {
+function writeDraft(session, key, account, text, tries) {
   try {
     if (!session) return false;
-    if (text || tries.length) session.setItem(key, JSON.stringify({ login, text, tries }));
+    if (text || tries.length) session.setItem(key, JSON.stringify({ account, text, tries }));
     else session.removeItem(key);
     return true;
   } catch (_) {
@@ -137,33 +141,35 @@ function page(deps) {
   // One press at a time. While it is on its way the page's buttons grey
   // out and the one pressed, named by its label, turns.
   const [pending, setPending] = createOptimistic(/** @type {string | null} */ (null));
-  // Not drawn: the disposer of the stream's root while the page follows
-  // it, and the page's nodes while a failure stands in their place.
-  let following = null;
+  // Not drawn: what stops the stream while the page follows it, and the
+  // page's nodes while a failure stands in their place.
+  let following = /** @type {{ stop: () => void } | null} */ (null);
   let kept = null;
   // The reply's own box from the first time it is there, moved into each form
   // the server renders, and the question its words are for as the form names it. `warned` is the
   // question that the person has been told of and has not said yes to.
   const reply = { box: /** @type {HTMLTextAreaElement | null} */ (null), to: "", warned: "" };
-  // The sentence of a 409, until the ticket has come again.
-  let late = "";
   // What this tab kept of the logbook's box: the text that waits for its
   // first box, and the texts pressed and not known to be posted, each with
   // its key (`openTries`). One key belongs to one text. A page with nobody
-  // signed in has nothing of it, and leaves what is kept as it is: the
-  // person may be about to sign in again.
-  const login = pageLogin();
-  const session = login ? deps.session : null;
-  const draft = readDraft(session, draftKey(base), login);
+  // signed in, or with no number of their account, has nothing of it, and
+  // leaves what is kept as it is: the person may be about to sign in again.
+  const account = pageAccount();
+  const session = account ? deps.session : null;
+  const draft = readDraft(session, draftKey(base), account);
+  // The page is held by the browser and keeps no more.
+  let gone = false;
   // The page's clock, in seconds; a test may stand in for it.
   const clock = deps.now || (() => Math.floor(Date.now() / 1000));
   const narrow = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
   if (typeof window !== "undefined") {
     const onResize = () => placeBox(root, narrow());
     window.addEventListener("resize", onResize);
+    window.addEventListener("pagehide", onHide);
     const ticking = setInterval(() => retime(root, clock()), 30000);
     onCleanup(() => {
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pagehide", onHide);
       clearInterval(ticking);
     });
   }
@@ -192,7 +198,6 @@ function page(deps) {
   const changed = (e) => {
     if (e.status !== 409) return;
     if (s.ended) stand("");
-    late = e.message;
     follow();
   };
 
@@ -229,7 +234,20 @@ function page(deps) {
   // Keeps what the box holds and the tries in this tab, and answers whether
   // it could.
   function keep() {
-    return writeDraft(session, draftKey(base), login, bookBox()?.value ?? draft.text, draft.tries);
+    if (gone) return false;
+    return writeDraft(session, draftKey(base), account, bookBox()?.value ?? draft.text, draft.tries);
+  }
+
+  // A page that the browser holds for back and forward has no words in it: when it is
+  // shown again (page-held.js) it may be another person's.
+  function onHide(e) {
+    if (!e.persisted) return;
+    // What the box holds is kept since it was written.
+    gone = true;
+    draft.text = "";
+    draft.tries = [];
+    for (const box of root.querySelectorAll("textarea, input")) /** @type {HTMLInputElement} */ (box).value = "";
+    if (reply.box) reply.box.value = "";
   }
 
   // The person emptied the box: what was tried goes with it, key and
@@ -487,7 +505,6 @@ function page(deps) {
   // (`Swap.part` keeps it).
   function part(name, markup) {
     restore();
-    late = "";
     if (name === "chat") {
       const fresh = Swap.nodes(markup).firstElementChild;
       const old = root.querySelector('[data-part="chat"]');
@@ -562,18 +579,33 @@ function page(deps) {
     });
   }
 
-  // A failure takes the page's place; the page's nodes are kept, and the
-  // next part puts them back. While the logbook's box or the reply's holds a
-  // text the page stands, so the text is never out of reach. A 409's sentence
-  // would go with the page, so it is said with the failure.
+  // The line above a page that is not up to date while its stream is asked for
+  // again. It stands there empty from the start, as a screen reader may miss one
+  // that comes with its words. "" empties it. Said once, however many tries give
+  // the same words.
+  const offLine = document.createElement("p");
+  offLine.className = "tk-off";
+  offLine.setAttribute("role", "status");
+  root.prepend(offLine);
+  function off(words) {
+    if (offLine.textContent !== words) offLine.textContent = words;
+  }
+
+  // Why no part is there yet, in the page's place; the page's nodes are kept,
+  // and the first part puts them back. Tries that give the same words say them
+  // once.
   function fail(message) {
+    if (kept && root.querySelector(".tk-error")?.textContent === message) return;
     root.removeAttribute("aria-busy");
-    const besides = written() ? REPLY_STAYS : "";
-    if (bookBox()?.value.trim()) return stand(parted(message, keep()) + besides);
-    if (besides) return stand(sentence(message) + besides);
     if (!kept) kept = [...root.childNodes];
-    const words = late ? sentence(late) + " " + message : message;
-    root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${words}</p>`));
+    root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${message}</p>`));
+  }
+
+  // The page stands after its stream has ended, with what is typed in it.
+  function parting(why) {
+    const besides = written() ? REPLY_STAYS : "";
+    if (bookBox()?.value.trim()) return stand(parted(offWords(STALE, "ended", why, null), keep()) + besides);
+    stand(offWords(STALE, "ended", why, besides ? null : "") + besides);
   }
   function restore() {
     if (!kept) return;
@@ -581,36 +613,39 @@ function page(deps) {
     kept = null;
   }
 
-  // Follows the ticket's stream (kit/stream.js), in a root of its own so a
-  // refusal ends it. The server sends each part as HTML in an event of its
+  // Follows the ticket's stream (page-stream.render.js) until a refusal or its
+  // last word ends it. The server sends each part as HTML in an event of its
   // name, the first view at once, and `failed` when it could not build the
-  // first, or as its last word (`last`), after which the page does not ask
-  // again. The kit connects again when the stream ends or breaks, slower
-  // each time, and ends it on a refusal (industry-ticket.wire.js). A
-  // refusal (sign in, no such ticket) is shown in the server's words; a
-  // server failure before any view is shown and tried again.
+  // first. Before a view a failure is said in the server's words, in the
+  // page's place; after one the page stands, and a line over it says that it is
+  // not up to date, and why.
   function follow() {
     unfollow();
-    createRoot((dispose) => {
-      following = dispose;
-      const live = stream(base + "/events", { ...events(), on: onEvent });
-      createEffect(
-        () => live.error(),
-        (e) => {
-          const { status, data } = /** @type {{ status?: number, data?: unknown }} */ (e || {});
-          if (!status) return;
-          if (status < 500) {
-            unfollow();
-            fail(refusal(status, data));
-          } else if (!s.shown) fail(refusal(status, data));
-        },
-      );
-    });
+    following = followStream(base + "/events", { on: onEvent, heard });
   }
   function unfollow() {
-    const dispose = following;
+    following?.stop();
     following = null;
-    if (dispose) dispose();
+    off("");
+  }
+
+  /** @param {import("./page-stream.render.js").Heard} now @param {unknown} why */
+  function heard(now, why) {
+    if (now === "open") return off("");
+    if (now === "late") return s.shown ? off(offWords(STALE, now, why)) : undefined;
+    const { status = 0, data } = /** @type {{ status?: number, data?: unknown }} */ (why || {});
+    if (now === "waits") {
+      if (s.shown) off(offWords(STALE, now, why));
+      else fail(offWords("This ticket cannot be read now.", now, why));
+      return;
+    }
+    unfollow();
+    if (now === "last") {
+      const words = String(why) || "The ticket could not be read.";
+      if (s.shown) stand(words);
+      else fail(words);
+    } else if (s.shown) parting(why);
+    else if (status) fail(refusal(status, data));
   }
 
   // One event of the stream, its data read as JSON by the kit: one that does
@@ -618,14 +653,7 @@ function page(deps) {
   function onEvent(e) {
     if (PARTS.includes(e.type)) {
       if (typeof e.data === "string") part(e.type, e.data);
-    } else if (e.type === "failed") {
-      const words = (e.data && e.data.error) || "The ticket could not be read.";
-      if (e.data && e.data.last === true) {
-        unfollow();
-        if (s.shown) stand(words);
-        else fail(words);
-      } else if (!s.shown) fail(words);
-    }
+    } else if (e.type === "failed" && !s.shown) fail((e.data && e.data.error) || "The ticket could not be read.");
   }
 
   // What a button of the activity does, from its data attributes.

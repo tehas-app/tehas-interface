@@ -9,6 +9,8 @@ use bytes::Bytes;
 use interface_pages::pages;
 use serde_json::{Value, json};
 
+use crate::places::Full;
+
 pub(crate) type Out = Body;
 
 /// The head of a problem's `type`. It names industry on purpose: the problem
@@ -120,11 +122,42 @@ pub(crate) fn sign_in_failed(
     why: &str,
     again: &str,
 ) -> Response<Out> {
+    refusal(headers, status, why, || pages::signin_failed(why, again))
+}
+
+/// The refusal of a sign-in that has no place just now, with when to ask again:
+/// [`sign_in_failed`], but nothing has failed, and the page's own address is
+/// good for another try.
+pub(crate) fn busy(headers: &HeaderMap, full: Full) -> Response<Out> {
+    let (status, why) = match full {
+        Full::Share => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "Many sign-ins are under way, some of them from your network. Reload this page in a few seconds.",
+        ),
+        Full::All => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Many sign-ins are under way. Reload this page in a few seconds.",
+        ),
+    };
+    let mut r = refusal(headers, status, why, || pages::busy(why));
+    r.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+    r
+}
+
+/// `page` with `status` for a browser, which asks for one, and [`error`] with
+/// `why` for any other caller.
+fn refusal(
+    headers: &HeaderMap,
+    status: StatusCode,
+    why: &str,
+    body: impl FnOnce() -> String,
+) -> Response<Out> {
     let accept = headers.get(header::ACCEPT).and_then(|a| a.to_str().ok());
     if !accept.is_some_and(|a| a.contains("text/html")) {
         return error(status, why);
     }
-    let mut r = page(pages::signin_failed(why, again));
+    let mut r = page(body());
     *r.status_mut() = status;
     let headers = r.headers_mut();
     headers.remove(header::ETAG);

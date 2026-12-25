@@ -41,8 +41,9 @@ pub trait Exchange: Send + Sync + 'static {
     /// sessions ends then at the latest, and one that is over is refused. When
     /// the provider ends it before, industry says so with
     /// [`Reads::SignedOut`], [`Told::SignedOut`] or a `signed-out` answer to
-    /// another call, and the caller ends the login's sessions up to the sign-in
-    /// of that handle ([`SignIn::end_login`](crate::SignIn::end_login)).
+    /// another call, and the caller ends the person's sessions up to the sign-in
+    /// of that handle, or that one alone when its end was near
+    /// ([`SignIn::end_login`](crate::SignIn::end_login)).
     ///
     /// Whoever this gives has a session from then on, or their handle is given
     /// back with [`Exchange::sign_out`]: when this crate refuses them, and
@@ -55,8 +56,20 @@ pub trait Exchange: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Person, String>> + Send;
 
     /// Tells industry that the person's handle is used no more. Every session
-    /// under it has ended here before, and nobody waits for the answer.
+    /// under it has ended here before, and nobody waits for the answer. A few of
+    /// these are under way at once, and the others wait for them, so an answer
+    /// comes within a time of the implementer's.
     fn sign_out(&self, person: &Person) -> impl Future<Output = Told> + Send;
+
+    /// Says that industry is not told of a handle that is used no more, since
+    /// too many wait. For the caller's log.
+    fn not_told(&self) {}
+
+    /// `left` people still waited for [`Exchange::sign_out`] when the program
+    /// stopped, and industry was not told of them. For the log.
+    fn left_at_stop(&self, left: usize) {
+        let _ = left;
+    }
 
     /// A one-use code for the page of the annex at `origin`, for this person,
     /// bound to `challenge`. Both have the right shape and nothing more is
@@ -79,8 +92,9 @@ pub enum Framed {
     /// None, and the sentence for the person, as [`Exchange`] says of one. The
     /// page has this status.
     Refused { status: StatusCode, why: String },
-    /// The provider no longer takes the person's credential. The sessions of
-    /// their login end up to the sign-in of this handle.
+    /// The provider no longer takes the person's credential. Their sessions
+    /// end up to the sign-in of this handle, or of that one alone
+    /// when its end was near.
     SignedOut,
 }
 
@@ -89,8 +103,9 @@ pub enum Framed {
 pub enum Told {
     /// Industry knows, or it did not answer. Nothing more is to be done here.
     Done,
-    /// The provider no longer takes the person's credential. The sessions of
-    /// their login end up to the sign-in of this handle.
+    /// The provider no longer takes the person's credential. Their sessions
+    /// end up to the sign-in of this handle, or of that one alone
+    /// when its end was near.
     SignedOut,
 }
 
@@ -121,11 +136,13 @@ pub trait Readers: Send + Sync + 'static {
 pub enum Reads {
     Yes,
     No,
+    /// There is no factory of this name. The person is refused.
+    NoFactory,
     /// It could not be found out. The person is refused.
     Unsure,
     /// The provider no longer takes the person's credential. The person is
-    /// refused, and the sessions of their login end up to the sign-in of this
-    /// handle.
+    /// refused, and their sessions end up to the sign-in of this
+    /// handle, or of that one alone when its end was near.
     SignedOut,
 }
 

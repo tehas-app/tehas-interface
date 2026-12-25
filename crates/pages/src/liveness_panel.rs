@@ -42,13 +42,14 @@ fn annex_state(a: &Annex, now: i64) -> String {
         Some(tag) => format!("release {}", escape(tag)),
         None => "no release run here".to_owned(),
     };
+    // The reader may read these; whether there are others is not said.
     let on = if a.factories.is_empty() {
-        "on for no factory".to_owned()
+        String::new()
     } else {
         let names: Vec<String> = a.factories.iter().map(String::as_str).map(escape).collect();
-        format!("on for {}", names.join(", "))
+        format!("on for {}; ", names.join(", "))
     };
-    format!("{on}; {release}; {reached}; {list}")
+    format!("{on}{release}; {reached}; {list}")
 }
 
 /// The landing page's panel, from the status read at `now`: each part

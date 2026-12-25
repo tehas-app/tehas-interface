@@ -49,8 +49,10 @@ pub struct Hello {
     /// The code host, as the pages name it and link to it.
     pub adapter: Adapter,
     /// The addresses the people's proxy connects from, each a plain IPv4 or
-    /// IPv6 address with no port. Optional: left out is the same as an empty
-    /// list, that none is named. Read and kept, not used yet.
+    /// IPv6 address with no port. The program believes what such an address says
+    /// of where a visitor comes from, and nobody else, to share its places out
+    /// among them. Optional: left out is the same as an empty list, that none
+    /// is named. Never null.
     #[serde(default)]
     pub proxies: Vec<IpAddr>,
 }

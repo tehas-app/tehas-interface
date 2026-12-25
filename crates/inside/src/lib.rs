@@ -8,13 +8,15 @@
 //! Here are the reads, 1 to 17 (7 is unused), what a person presses, 18 and 20
 //! to 24 (19 is unused), the people's calls, 25 to 29, the annexes, 30, the
 //! byte-for-byte public family, 32, and the calls of a framed annex view, 33.
-//! [`CALLS`] lists them all. The door's, 31, is the rest of N2b (ticket #106).
+//! [`CALLS`] lists them all. 31 is unused too.
 //!
 //! Every call that is answered once has a time limit here, so that no caller
-//! can forget it: ten seconds, a hundred for the exchange (26), 45 for the relay
-//! (33), and a hundred and fifty for a press (18, 20 to 24). A stream
-//! (4, 13, 15 and one of 33) has it until its answer begins; the waiting on an
-//! open one is the caller's. The public family (32) has none.
+//! can forget it: ten seconds, five for the start of a sign-in (25) and for a
+//! sign-out (28), 45 for the exchange (26) and for the relay (33), and a hundred
+//! and fifty for a press (18, 20 to 24). A stream (4, 13, 15 and one of 33) has
+//! it until its answer begins; the waiting on an open one is
+//! the caller's. The public family (32) has none: the program gives the head
+//! of its answer a time (the design's 2.7).
 
 #![cfg(feature = "unstable-routes")]
 
@@ -91,7 +93,9 @@ pub use crate::live::{Event, Events, Live};
 pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
 pub use crate::public::is_host;
-pub use crate::public::{LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse};
+pub use crate::public::{
+    ACCOUNT_HEADER, LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse,
+};
 pub use crate::relay::{
     Ask, FACTORY_HEADER, FRAMED_HEADER, RELAY_CALL_MAX, RELAY_HEADER, RELAY_LIMIT, Relay,
     RelayError, Relayed, Word,

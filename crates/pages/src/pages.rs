@@ -132,11 +132,22 @@ pub const VIEW_LOCALE: &str = "en";
 pub struct Shell {
     pub entries: Vec<MenuEntry>,
     pub login: Option<String>,
+    /// The number of their account, which the bar has as `data-account`: a press
+    /// names it, and a draft is kept for it. None where it is not known: a press
+    /// then names the login alone, and nothing is kept.
+    pub account: Option<String>,
     /// The name's first letter, uppercased: the round sign before it.
     pub initial: String,
     /// Whether an entry frames a plugin's view: the page then loads the
     /// element that frames it (#2528).
     pub framed: bool,
+    /// By which rights the page is drawn, as one value that its script compares
+    /// (`page-seen.js`): empty where it has no one value, None for nobody.
+    pub seen: Option<String>,
+    /// Whether industry is still asking which factories the person may read. The
+    /// bar then says that something may be missing, and the page looks again by
+    /// itself, with a value in `seen` or none.
+    pub waiting: bool,
     /// The flags and the served APIs for the pages' scripts, or None where
     /// none were handed in: the bar then says nothing of them.
     pub handed: Option<HandIn>,
@@ -149,11 +160,32 @@ impl Shell {
             framed: entries.iter().any(|e| e.view.is_some()),
             entries,
             login: login.map(str::to_owned),
+            account: None,
             initial: login
                 .and_then(|l| l.chars().next())
                 .map(|c| c.to_uppercase().to_string())
                 .unwrap_or_default(),
+            seen: None,
+            waiting: false,
             handed: None,
+        }
+    }
+
+    /// The bar of a page for the person of `account`.
+    pub fn of_account(self, account: Option<&str>) -> Shell {
+        Shell {
+            account: account.map(str::to_owned),
+            ..self
+        }
+    }
+
+    /// The bar of a page drawn by the rights `seen`, which says, when `waiting`,
+    /// that something may be missing.
+    pub fn seen(self, seen: String, waiting: bool) -> Shell {
+        Shell {
+            seen: Some(seen),
+            waiting,
+            ..self
         }
     }
 
@@ -268,6 +300,19 @@ pub fn signin_failed(why: &str, href: &str) -> String {
     render(&SigninFailed { why, href })
 }
 
+/// A page that cannot be drawn just now, because many ask for one.
+#[derive(Template)]
+#[template(path = "busy.html")]
+struct Busy<'a> {
+    why: &'a str,
+}
+
+/// The page that says `why`, whole sentences, in place of one that has no
+/// place to be drawn. It names no address: reloading it is what helps.
+pub fn busy(why: &str) -> String {
+    render(&Busy { why })
+}
+
 /// The room's stub (#2098): the shell's own answer where spec 7.2's list
 /// names the room. Plain and not available, never a pretence of content:
 /// the room's view is #2103's to draw.
@@ -358,12 +403,13 @@ pub fn hashed(path: &str) -> bool {
 /// The files the ticket page loads, the only ones a host site serves: the
 /// chat site's, at the same paths. Its scripts are the ones `ticket.js`
 /// imports ([`crate::assets::TICKET_JS_IMPORTS`]).
-const TICKET_ASSETS: [&str; 7] = [
+const TICKET_ASSETS: [&str; 8] = [
     crate::assets::PAGES_CSS,
     crate::assets::THEME_INDUSTRY_CSS,
     crate::assets::CHAT_CSS,
     crate::assets::TICKET_CSS,
     crate::assets::TICKET_JS,
+    crate::assets::PAGE_HELD_JS,
     "/favicon.svg",
     "/tehas-logotype.svg",
 ];
@@ -540,12 +586,17 @@ fn factory_row(
         }
     }
     for a in annexes.iter().filter(|a| a.factories.contains(name)) {
-        let _ = write!(
-            links,
-            "<a href=\"{}\" target=\"_blank\" rel=\"noopener\">{} ↗</a>",
-            escape(&a.url.replace("{factory}", name)),
-            escape(&capital(&a.name))
-        );
+        let to = escape(&a.url.replace("{factory}", name));
+        let title = escape(&capital(&a.name));
+        // A page of this site opens in its place, as "tokens" does.
+        let _ = if a.url.starts_with('/') && !a.url.starts_with("//") {
+            write!(links, "<a href=\"{to}\">{title}</a>")
+        } else {
+            write!(
+                links,
+                "<a href=\"{to}\" target=\"_blank\" rel=\"noopener\">{title} ↗</a>"
+            )
+        };
     }
     if known.factories.contains(name) {
         // Token spend is shown here only, not on the dashboard (#829).
@@ -569,7 +620,7 @@ fn pool_panel(
     annexes: &[AnnexPage],
 ) -> String {
     let factories = &p.factories;
-    let running: u64 = factories.iter().map(|f| u64::from(f.running)).sum();
+    let running = p.runs();
     let ceiling = p.ceiling;
     let rows: String = factories
         .iter()
@@ -832,7 +883,11 @@ pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Lan
         ),
         Some(s) => {
             let pools = &s.pools;
-            if pools.is_empty() {
+            // While something may be missing, the bar says that and not this.
+            let waiting = opts.shell.as_ref().is_some_and(|s| s.waiting);
+            if known.factories.is_empty() && !waiting {
+                body.push_str("<p class=\"lede\">No factory here that you may read.</p>\n");
+            } else if pools.is_empty() && !waiting {
                 body.push_str("<p class=\"lede\">No pools.</p>\n");
             }
             for p in pools {

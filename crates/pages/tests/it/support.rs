@@ -8,6 +8,8 @@
 //! file: `crates/testing/src/node.rs` and `crates/testing/src/browser.rs`.
 //! `support/line.rs` is what industry computes for the line panel.
 
+#[path = "support/bound.rs"]
+pub mod bound;
 #[path = "support/browser.rs"]
 pub mod browser;
 #[path = "support/line.rs"]

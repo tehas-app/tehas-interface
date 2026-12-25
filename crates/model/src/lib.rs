@@ -9,8 +9,8 @@
 //! from the gate's `usage --json` and `live --json` (P3). [`hello`] is what
 //! industry answers on `ui.sock` (N1, the design's 2.4) and [`annexes`]
 //! what it answers there of its annexes (N2a), [`reading`] how old an answer
-//! there is and what failed since, and [`people`] what the two
-//! say to sign a person in and out. The structs here are
+//! there is and what failed since, [`seen`] by which rights it was made, and
+//! [`people`] what the two say to sign a person in and out. The structs here are
 //! what the pages need beside them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +26,7 @@ pub mod line;
 pub mod liveness;
 pub mod people;
 pub mod reading;
+pub mod seen;
 pub mod status;
 pub mod usage;
 
@@ -59,7 +60,8 @@ pub struct Endpoint {
 pub struct AnnexPage {
     /// The annex's name, as its `[annex.<name>]` entry registers it.
     pub name: String,
-    /// The whole address, in which `{factory}` stands for a factory's name.
+    /// The whole address, or a path of the pages' own site, in which `{factory}`
+    /// stands for a factory's name.
     pub url: String,
     pub factories: BTreeSet<String>,
 }

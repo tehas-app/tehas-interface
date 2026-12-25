@@ -6,11 +6,13 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use tehas_interface_pages::pages;
+use tehas_interface_routes::is_plain;
 use tehas_interface_views::view_lists::PluginView;
 use tehas_interface_views::wire::view_list::hides_char;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::Plugins;
+use crate::relay::decode_once;
 use crate::serve::State;
 
 /// The part the program's own items sort as where an annex's view has the same
@@ -63,7 +65,7 @@ struct Item<'a> {
 /// to a factory's Releases stands in the place of the program's own for that
 /// factory, the first alone of the annexes that are on for it; one that says and leads to
 /// the same as an item of the program's is left out, and so is one whose address
-/// begins as a page or the chat of a factory the person may not read. A plugin's
+/// names a factory the person may not read ([`named_in`]). A plugin's
 /// is framed on its annex's view site, labelled by the plugin, and by its id too
 /// where the plugin has several.
 pub(super) fn entries(
@@ -150,7 +152,7 @@ fn core(order: u64, id: &str, label: &str, href: &str) -> Item<'static> {
 /// The factories the menu may name to the person, in industry's order.
 fn factories<'a>(state: &'a State, plugins: &'a Plugins) -> impl Iterator<Item = &'a str> {
     let all = state.factories.iter().map(String::as_str);
-    all.filter(|f| plugins.readable.contains(*f))
+    all.filter(|f| plugins.may_name(f))
 }
 
 /// The views of the annexes' own lists that the person may see, in the menu's
@@ -168,9 +170,9 @@ fn listed<'a>(state: &State, plugins: &'a Plugins) -> Vec<Item<'a>> {
             None if view.path.contains("{factory}") => return None,
             None => view.path.clone(),
         };
-        let shut = |f: &String| !plugins.readable.contains(f) && is_of(&href, f);
-        let shut = state.factories.iter().any(shut);
-        (!shut).then(|| Item {
+        let names = named_in(state, &href)?;
+        let all = names.iter().all(|f| plugins.may_name(f));
+        all.then(|| Item {
             order: view.order,
             part,
             id: view.id.clone(),
@@ -299,22 +301,74 @@ fn leads_here(href: &str, path: &str) -> bool {
     href == path || (href == "/chat" && path.starts_with("/chat/"))
 }
 
-/// Whether `href` is a page or the chat of factory `f`.
-fn is_of(href: &str, f: &str) -> bool {
-    let rest = ["/factory/", "/chat/"]
-        .iter()
-        .find_map(|of| href.strip_prefix(of));
-    let rest = rest.and_then(|rest| rest.strip_prefix(f));
-    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+/// The factories that `href`, an address of the landing site, names: in its path
+/// where a route of the site has one, in the `factory` of its query, and as the
+/// tab that the chat's page opens by the fragment. Every part is read with its
+/// escapes decoded. Such a name need not be a factory.
+///
+/// None where that cannot be said: an address the site does not take, an escape
+/// that does not read, and the sign-in's paths, which lead on to an address
+/// inside another.
+fn named_in(state: &State, href: &str) -> Option<Vec<String>> {
+    let (rest, tab) = href.split_once('#').unwrap_or((href, ""));
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    if !is_plain(&as_sent(path)) {
+        return None;
+    }
+    let path = decode_once(path)?;
+    let under = |of: &str| {
+        let rest = path.strip_prefix(of);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    if under("/auth") {
+        return None;
+    }
+    let mut names = Vec::new();
+    for route in &state.tables.landing.routes {
+        let prefix = route.registration.prefix.as_str();
+        let before = prefix.split_once("{factory}").map(|(before, _)| before);
+        let name = before.and_then(|before| path.strip_prefix(before)?.split('/').next());
+        names.extend(name.map(str::to_owned));
+    }
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let (key, value) = (decode_once(key)?, decode_once(value)?);
+        if key == "factory" {
+            names.push(value);
+        }
+    }
+    if under("/chat") {
+        let tab = decode_once(tab)?;
+        // The number of a line may stand after the name.
+        let line = |l: &str| !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit());
+        let name = tab.rsplit_once('/').filter(|(_, l)| line(l));
+        names.push(name.map_or(tab.as_str(), |(name, _)| name).to_owned());
+    }
+    names.retain(|name| !name.is_empty());
+    Some(names)
+}
+
+/// `path` as a browser sends it: what is no plain ASCII is escaped.
+fn as_sent(path: &str) -> String {
+    let sent = path.bytes().map(|b| {
+        if b.is_ascii_graphic() {
+            char::from(b).to_string()
+        } else {
+            format!("%{b:02X}")
+        }
+    });
+    sent.collect()
 }
 
 /// The views of the annexes' embedded plugins, each with its plugin's name before
 /// its own id in the order, so that two plugins of one annex that name a view
-/// alike keep one order and are both drawn. One whose label is [`Taken`] is not.
+/// alike keep one order and are both drawn. One whose label is [`Taken`] is not, nor
+/// one whose annex is on for no factory of the person's.
 fn framed<'a>(state: &State, plugins: &'a Plugins) -> impl Iterator<Item = Item<'a>> {
     let taken = Taken::of(state);
     let views = plugins.views.iter();
-    let views = views.filter(move |p| !taken.has(&p.annex, &p.label));
+    let views =
+        views.filter(move |p| plugins.read.on_for_some(&p.annex) && !taken.has(&p.annex, &p.label));
     views.map(|p| {
         let twin = |q: &PluginView| q.annex == p.annex && q.plugin == p.plugin && q.id != p.id;
         let label = if plugins.views.iter().any(twin) {
@@ -350,7 +404,9 @@ mod tests {
     use tehas_interface_model::annexes::Annexes;
 
     use super::*;
+    use crate::rights::{Readable, Rights};
     use crate::views::Read;
+    use tehas_interface_model::Known;
     use tehas_interface_views::view_list::BODY_MAX;
 
     /// A menu of two factories, `acme` and `beta`, both with milestones, whose
@@ -373,8 +429,17 @@ mod tests {
                 state: State::waiting(&hello.unwrap(), Path::new("/nowhere/ui.sock")),
                 plugins: Plugins {
                     read: Read::new(annexes),
+                    unread: false,
                     views: Vec::new(),
-                    readable: readable.iter().map(|f| (*f).to_owned()).collect(),
+                    readable: Readable {
+                        known: Some(Known {
+                            factories: readable.iter().map(|f| (*f).to_owned()).collect(),
+                            ..Known::default()
+                        }),
+                        seen: None,
+                    },
+                    already: None,
+                    rights: Rights::default(),
                 },
             }
         }
@@ -390,7 +455,8 @@ mod tests {
 
         /// What stands in the menu of a person beside the program's own items.
         fn added(&self) -> Vec<String> {
-            let readable: Vec<&str> = self.plugins.readable.iter().map(String::as_str).collect();
+            let known = self.plugins.readable.known.as_ref().unwrap();
+            let readable: Vec<&str> = known.factories.iter().map(String::as_str).collect();
             let own = Menu::new(&readable, &[]).of_a_person();
             let labels = self.of_a_person().into_iter().filter(|e| !own.contains(e));
             labels.map(|(label, _)| label).collect()
@@ -399,7 +465,7 @@ mod tests {
 
     fn annex(name: &str, menu: &[Value]) -> Value {
         json!({"name": name, "origin": format!("http://{name}.example"), "view_origin": null,
-            "served": false, "pinned": null, "factories": [], "menu": menu})
+            "served": false, "pinned": null, "factories": ["acme", "beta"], "menu": menu})
     }
 
     /// The annex `name`, on for the factories of `on`.
@@ -538,7 +604,8 @@ mod tests {
             view("a", 350, "Memos", "/memo"),
             view("b", 1, "Versions", "/factory/acme/releases"),
         ];
-        let mut menu = Menu::new(&["acme"], &[annex_on("memo", &["acme"], &list)]);
+        let both = [annex_on("memo", &["acme"], &list), annex("green", &[])];
+        let mut menu = Menu::new(&["acme"], &both);
         menu.plugins.views = vec![plugin("green", "wall", "main", 360)];
         let drawn = entries(&menu.state, "/", Some("person-1"), &menu.plugins);
         let whose: Vec<_> = drawn
@@ -751,7 +818,7 @@ mod tests {
                 view("c", 3, "Chat of it", "/chat/acme?tab=1"),
                 view("part", 3, "Part of it", "/factory/acme#x"),
                 view("d", 4, "First", "/memo/{factory}"),
-                view("e", 5, "Another", "/factory/acme-other"),
+                view("e", 5, "Another", "/memo/list"),
             ],
         );
         let menu = Menu::new(&["beta"], std::slice::from_ref(&memo));
@@ -759,6 +826,80 @@ mod tests {
         let first = ("First".to_owned(), "/memo/beta".to_owned());
         assert!(menu.of_a_person().contains(&first));
         assert_eq!(Menu::new(&[], &[memo]).added(), ["Another"]);
+    }
+
+    /// However an address writes the name, and one that cannot be read has no link.
+    /// The same addresses with a factory of the person's stay, but for those that
+    /// are not read whatever they name.
+    #[test]
+    fn an_address_names_a_factory_wherever_the_site_reads_one() {
+        let drawn = |path: &str, readable: &str| {
+            let memo = annex("memo", &[view("a", 1, "Memos", path)]);
+            let menu = Menu::new(&[readable], &[memo]);
+            !menu.added().is_empty()
+        };
+        for path in [
+            "/v/memo/main?factory=beta",
+            "/v/memo/main?a=1&factory=beta#x",
+            "/v/memo/main?factory=b%65ta",
+            "/v/memo/main?f%61ctory=beta",
+            "/v/memo/main?factory=beta&a=%C3%A4",
+            "/factory/b%65ta",
+            "/f%61ctory/beta/milestones",
+            "/factory/beta/none/such",
+            "/f/beta/t/7",
+            "/api/beta/ticket/7",
+            "/chat/b%65ta",
+            "/chat#beta",
+            "/chat#b%65ta/41",
+        ] {
+            assert!(drawn(path, "beta"), "{path}");
+            assert!(!drawn(path, "acme"), "{path}");
+        }
+        for path in [
+            "/v/memo/main?factory=acme&factory=beta",
+            "/chat/acme#beta",
+            // No factory anybody knows, or one with no chat: which of the two is
+            // not known here.
+            "/factory/gamma",
+        ] {
+            assert!(!drawn(path, "acme"), "{path}");
+        }
+        for path in [
+            "/memo/../factory/beta",
+            "/memo/%2e%2e/factory/beta",
+            "/factory%2Fbeta",
+            "/factory/b%2565ta",
+            "/factory//beta",
+            "/factory/%zz",
+            "/v/memo/main?factory=%zz",
+            "/v/memo/main?factory=%ff",
+            "/chat#%zz",
+            "/auth/signin?back=/factory/beta",
+            "/%61uth/signin?back=/factory/beta",
+        ] {
+            assert!(!drawn(path, "beta"), "{path}");
+        }
+        for path in [
+            "/memo/beta",
+            "/memo/ä b",
+            "/memo?a=beta",
+            "/authors",
+            "/chat?b=1",
+        ] {
+            assert!(drawn(path, "acme"), "{path}");
+        }
+    }
+
+    /// Neither its list nor its plugin: the name of such an annex is not for them.
+    #[test]
+    fn an_annex_on_for_no_factory_of_the_person_puts_nothing_in_the_menu() {
+        let list = [view("a", 1, "Memos", "/memo")];
+        for (on, drawn) in [(&["acme"][..], 2), (&[], 0)] {
+            let mut menu = Menu::new(&["acme"], &[annex_on("memo", on, &list)]);
+            menu.plugins.views = vec![plugin("memo", "wall", "main", 2)];
+            assert_eq!(menu.added().len(), drawn, "{on:?}");
+        }
     }
 
     #[test]

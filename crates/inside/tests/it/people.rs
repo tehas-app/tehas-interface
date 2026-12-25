@@ -132,6 +132,7 @@ async fn each_call_goes_and_comes_back_whole() {
     let who = who.expect("26");
     assert_eq!(who.login, made_up::LOGIN);
     assert_eq!(who.ends_at, Some(made_up::ENDS_AT));
+    assert_eq!(who.account.as_deref(), Some(made_up::ACCOUNT));
     assert!(who.handle == PersonHandle::new(made_up::HANDLE));
     assert!(!format!("{who:?}").contains(made_up::HANDLE));
     let body = json!({"site": SITE, "code": CODE});
@@ -190,6 +191,13 @@ async fn an_answer_of_26_with_a_field_more_is_refused() {
         ),
         // In the place of the handle.
         Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::TOKEN, "ends_at": null})),
+        // An account that is no text.
+        Answer::json(
+            &json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null, "account": null}),
+        ),
+        Answer::json(
+            &json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null, "account": 4711}),
+        ),
         // Without the end of the sign-in.
         Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::HANDLE})),
         Answer::json(&json!([made_up::LOGIN, made_up::HANDLE])),
@@ -261,6 +269,59 @@ async fn a_bad_login_handle_or_code_is_an_error() {
             matches!(got, PeopleError::Answer { .. }),
             "{answer}: {got:?}"
         );
+    }
+}
+
+/// An answer may name no account. One that is named is written as an account's id is,
+/// or the sign-in fails and its handle is given back.
+#[tokio::test]
+async fn an_account_is_named_well_or_not_at_all() {
+    let industry = fake().await;
+    let inside = caller(&industry);
+    let code = Secret::new(CODE);
+    let (long, longer) = ("9".repeat(19), "9".repeat(20));
+    let (letters, twice) = ("a1".repeat(20), "a1".repeat(32));
+    for (account, good) in [
+        (None, true),
+        (Some("4711"), true),
+        (Some("an-Account-1"), true),
+        (Some(&*long), true),
+        (Some("1b4e28ba-2fa1-11d2-883f-B9A761BDE3FB"), true),
+        (Some(&*longer), false),
+        (Some(&*letters), false),
+        (Some(&*twice), false),
+        (Some("1b4e28ba2fa111d2883fb9a761bde3fb"), false),
+        (Some("1b4e28ba-2fa1-11d2-883f-b9a761bde3fg"), false),
+        (Some("1b4e28ba-2fa1-11d2-883fb-9a761bde3fb"), false),
+        (Some(""), false),
+        (Some("47 11"), false),
+        (Some("an_account"), false),
+        (Some("4711\n"), false),
+    ] {
+        industry.forget();
+        industry.record_people("acme");
+        let mut who = json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null});
+        if let Some(account) = account {
+            who["account"] = json!(account);
+        }
+        industry.record(EXCHANGE.1, EXCHANGE.2, Answer::json(&who));
+        let before = industry.requests().len();
+        let got = inside.exchange(SITE, &code, &Call::none()).await;
+        assert_eq!(got.is_ok(), good, "{account:?}");
+        if let Ok(who) = got {
+            assert_eq!(who.account.as_deref(), account);
+            continue;
+        }
+        for _ in 0..200 {
+            if industry.requests().len() > before + 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let back = industry.requests().split_off(before + 1);
+        assert_eq!(back.len(), 1, "{account:?}");
+        assert_eq!(back[0].method, "DELETE", "{account:?}");
+        assert_eq!(back[0].header("x-industry-person"), Some(made_up::HANDLE));
     }
 }
 
@@ -404,7 +465,7 @@ async fn signed_out_is_for_a_named_person() {
     assert_eq!(inside.reads("acme", &Call::none()).await, Reads::Unsure);
 }
 
-/// 27 says yes, no or signed out only on the exact answer.
+/// 27 says yes, no, no factory or signed out only on the exact answer.
 #[tokio::test]
 async fn whatever_else_27_answers_is_unsure() {
     let industry = fake().await;
@@ -415,6 +476,7 @@ async fn whatever_else_27_answers_is_unsure() {
     for (answer, reads) in [
         (json(r#"{"reads":"yes"}"#), Reads::Yes),
         (json(r#"{"reads":"no"}"#), Reads::No),
+        (json(r#"{"reads":"none"}"#), Reads::NoFactory),
         (json(r#"{"reads":"unsure"}"#), Reads::Unsure),
         (json(r#"{"reads":"YES"}"#), Reads::Unsure),
         (json(r#"{"reads":true}"#), Reads::Unsure),
@@ -464,7 +526,7 @@ async fn whatever_else_27_answers_is_unsure() {
     // not ask for nobody.
     let before = industry.connections();
     for name in ["", "..", "a/b", "acme?x=1", "Acme"] {
-        assert_eq!(inside.reads(name, &call).await, Reads::Unsure, "{name}");
+        assert_eq!(inside.reads(name, &call).await, Reads::NoFactory, "{name}");
     }
     let odd = Call::none().person(PersonHandle::new("hush\r\nx: 1"));
     assert_eq!(inside.reads("acme", &odd).await, Reads::Unsure);
@@ -544,10 +606,10 @@ async fn each_call_has_a_connection_of_its_own() {
 async fn a_call_that_is_not_answered_ends_by_itself() {
     let call = signed_in();
     for (kind, limit) in [
-        (LINK, 10),
-        (EXCHANGE, 100),
+        (LINK, 5),
+        (EXCHANGE, 45),
         (READS, 10),
-        (SIGN_OUT, 10),
+        (SIGN_OUT, 5),
         (FRAME, 10),
     ] {
         // Before the first byte, and in the middle of the answer.

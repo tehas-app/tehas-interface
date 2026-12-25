@@ -74,18 +74,28 @@ pub const IDLE: i64 = 12 * 3600;
 /// session's cookie as long, so it does not lose the cookie of a session that
 /// lives.
 pub const SESSION_MAX: i64 = 2 * IDLE;
+/// How long before the end of a sign-in at the provider, in seconds, a
+/// `signed-out` is taken for that end: two clocks differ a little, and a call is
+/// under way for a while.
+const OWN_END: i64 = 5 * 60;
 /// The most codes kept at once, and the most used states.
 pub const STATES_MAX: usize = 1024;
 
+/// The most sign-ins of one login at once. One more ends the one that was used
+/// longest ago.
+pub const SIGN_INS_MAX: usize = 16;
+
 /// A signed-in person: their login, the random handle industry knows them by,
 /// which every call for them names, and when their sign-in ends at the
-/// provider. Industry keeps their token at the provider; there is no place for
-/// one here. `Debug` shows the handle as `Secret(..)`.
+/// provider, with their account there when it is known. Industry keeps their token
+/// at the provider; there is no place for one here. `Debug` shows the handle as
+/// `Secret(..)`.
 #[derive(Clone, Debug)]
 pub struct Person {
     pub login: String,
     handle: Secret,
     ends_at: Option<i64>,
+    account: Option<String>,
     /// Which sign-in the handle is of, counted from one, and 0 before it is
     /// counted ([`Auth::counted`]). No clock has a part in it.
     sign_in: u64,
@@ -99,13 +109,44 @@ impl Person {
             login,
             handle,
             ends_at,
+            account: None,
             sign_in: 0,
+        }
+    }
+
+    /// The same person, with their account at the provider: the text that stays the
+    /// same when their login changes. An empty one is none.
+    pub fn with_account(self, account: Option<String>) -> Person {
+        Person {
+            account: account.filter(|a| !a.is_empty()),
+            ..self
+        }
+    }
+
+    /// Whether this is a sign-in of `who`: of their account, as a login may be
+    /// another account's by now. Where one of the two names none, the login says it.
+    fn is(&self, who: &Person) -> bool {
+        match (&self.account, &who.account) {
+            (Some(ours), Some(theirs)) => ours == theirs,
+            _ => self.login.eq_ignore_ascii_case(&who.login),
         }
     }
 
     /// Whether their sign-in is over at the provider.
     pub(crate) fn is_over(&self, now: i64) -> bool {
         self.ends_at.is_some_and(|end| end <= now)
+    }
+
+    /// Whether their sign-in is over at the provider, or so soon that a
+    /// `signed-out` heard at `now` says no more than that ([`OWN_END`]).
+    fn runs_out(&self, now: i64) -> bool {
+        self.ends_at
+            .is_some_and(|end| end.saturating_sub(now) <= OWN_END)
+    }
+
+    /// Their account at the provider, when the sign-in named one.
+    pub fn account(&self) -> Option<&str> {
+        self.account.as_deref()
     }
 
     /// The handle, for a call to industry made for this person.
@@ -139,6 +180,9 @@ impl Sites {
 struct Sessions {
     kept: HashMap<String, Kept>,
     sign_ins: u64,
+    /// The sessions another one took the place of in their browser, by their
+    /// ids: the family of that other one, and when. For [`STATE_TTL`] seconds.
+    replaced: HashMap<String, (String, i64)>,
 }
 
 impl Sessions {
@@ -147,6 +191,43 @@ impl Sessions {
     fn used(&mut self, family: &str, now: i64) {
         let ours = self.kept.values_mut().filter(|k| k.family == family);
         ours.for_each(|k| k.last = now);
+    }
+
+    /// Notes that a session of `family` took the place of the session `id`.
+    fn replace(&mut self, id: String, family: &str, now: i64) {
+        self.replaced.retain(|_, (_, at)| now - *at <= STATE_TTL);
+        if self.replaced.len() >= STATES_MAX {
+            let oldest = self.replaced.iter().min_by_key(|(_, (_, at))| *at);
+            if let Some(oldest) = oldest.map(|(id, _)| id.clone()) {
+                self.replaced.remove(&oldest);
+            }
+        }
+        self.replaced.insert(id, (family.to_owned(), now));
+    }
+
+    /// The family of the session a browser was given last, when it still brings
+    /// the cookie of `id`: of that session, or of the one in its place.
+    fn family_now(&self, id: &str, now: i64) -> Option<String> {
+        if let Some(kept) = self.kept.get(id) {
+            return Some(kept.family.clone());
+        }
+        let (family, at) = self.replaced.get(id)?;
+        (now - at <= STATE_TTL).then(|| family.clone())
+    }
+
+    /// Of the sign-ins of `login`, those over [`SIGN_INS_MAX`] that were used
+    /// longest ago, and never `newest`.
+    fn over_the_most(&self, login: &str, newest: &str) -> Vec<String> {
+        let mut of: HashMap<&str, (i64, u64)> = HashMap::new();
+        for k in self.kept.values() {
+            if k.person.login.eq_ignore_ascii_case(login) && k.family != newest {
+                of.insert(&k.family, (k.last, k.person.sign_in));
+            }
+        }
+        let mut of: Vec<_> = of.into_iter().collect();
+        of.sort_unstable_by_key(|(_, used)| *used);
+        let over = (of.len() + 1).saturating_sub(SIGN_INS_MAX);
+        of[..over].iter().map(|(f, _)| (*f).to_owned()).collect()
     }
 
     /// Counts the sign-in of `person`, unless it is counted already.
@@ -160,6 +241,8 @@ impl Sessions {
 
 struct Kept {
     person: Person,
+    /// The site whose cookie holds it. A sign-in has one session on each.
+    site: String,
     /// When the person signed in.
     opened: i64,
     /// When a session of the family was used last.
@@ -540,8 +623,10 @@ impl Auth {
     /// site that asked, and only in the browser holding the nonce of the
     /// hand-off it asked for, and only while a session of the landing one's
     /// family lives. Opens that site's session, of the same family and for
-    /// what is left of its time. Returns the session id and the path to go
-    /// back to.
+    /// what is left of its time, in place of the one the sign-in had on that
+    /// site already: it is one browser's, which holds the new cookie from now on.
+    /// Another sign-in of that browser ends, as with [`Auth::open`]. Returns the
+    /// session id and the path to go back to.
     pub fn take(
         &self,
         site: &str,
@@ -569,11 +654,24 @@ impl Auth {
             .ok_or_else(refused)?;
         let kept = Kept {
             person: from.person.clone(),
+            site: site.to_owned(),
             opened: from.opened,
             last: now,
             family: handoff.family,
         };
+        let but = Some(kept.family.as_str());
+        let brought = self.end_brought(&mut sessions, site, cookie_header, but, now);
         sessions.used(&kept.family, now);
+        // Their handle lives on in the new session, so nobody is told.
+        let same = |k: &Kept| k.family == kept.family && k.site == kept.site;
+        let old: Vec<String> = sessions
+            .kept
+            .extract_if(|_, k| same(k))
+            .map(|(id, _)| id)
+            .collect();
+        for id in old.into_iter().chain(brought) {
+            sessions.replace(id, &kept.family, now);
+        }
         sessions.kept.insert(id.clone(), kept);
         Ok((id, path))
     }
@@ -587,8 +685,11 @@ impl Auth {
 
     /// [`Auth::open_session`] on `site` in a browser that brought this `Cookie`
     /// header: the new session's cookie takes the place of the one there, so
-    /// what that one names ends as with [`Auth::sign_out_at`]. Both are done
-    /// under one hold of the lock, and only once nothing can go wrong.
+    /// what that one names ends as with [`Auth::sign_out_at`]. Where another
+    /// sign-in of that browser took its place while this one was under way, that
+    /// one ends too. Of more than [`SIGN_INS_MAX`] sign-ins of the login the one
+    /// used longest ago ends. All is done under one hold of the lock, and only
+    /// once nothing can go wrong.
     pub(crate) fn open(
         &self,
         mut person: Person,
@@ -598,17 +699,41 @@ impl Auth {
     ) -> Result<String, String> {
         let id = self.ids.next_id()?;
         let mut sessions = lock(&self.sessions);
-        self.end_named(&mut sessions, site, cookie_header);
+        let brought = self.end_brought(&mut sessions, site, cookie_header, None, now);
         self.end(&mut sessions, |k| !k.live(now));
+        for old in brought {
+            sessions.replace(old, &id, now);
+        }
         sessions.count(&mut person);
+        for family in sessions.over_the_most(&person.login, &id) {
+            self.end_family(&mut sessions, &family);
+        }
         let kept = Kept {
             person,
+            site: site.to_owned(),
             opened: now,
             last: now,
             family: id.clone(),
         };
         sessions.kept.insert(id.clone(), kept);
         Ok(id)
+    }
+
+    /// Whether [`Auth::finish`] would take `state` in this browser now. Nothing
+    /// is used up by asking.
+    pub(crate) fn may_finish(
+        &self,
+        site: &str,
+        state: &str,
+        cookie_header: Option<&str>,
+        now: i64,
+    ) -> Result<String, String> {
+        let ours = self.marks.is_ours(Kind::Provider, site, state, now);
+        let path = self.path_back(site, state, cookie_header);
+        path.filter(|_| ours && !self.marks.is_used(state))
+            .ok_or_else(|| {
+                "the sign-in is not one this browser started, or it took too long".to_owned()
+            })
     }
 
     /// GitHub's answer on `site`. The state must be one this server gave
@@ -625,16 +750,9 @@ impl Auth {
         cookie_header: Option<&str>,
         now: i64,
     ) -> Result<Finished, String> {
-        let refused =
-            || "the sign-in is not one this browser started, or it took too long".to_owned();
-        if !self.marks.is_ours(Kind::Provider, site, state, now) {
-            return Err(refused());
-        }
-        let path = self
-            .path_back(site, state, cookie_header)
-            .ok_or_else(refused)?;
+        let path = self.may_finish(site, state, cookie_header, now)?;
         if !self.marks.use_up(state, now) {
-            return Err(refused());
+            return Err("the sign-in was finished already".to_owned());
         }
         if code.is_empty()
             || !code
@@ -670,39 +788,76 @@ impl Auth {
             let Some(family) = sessions.kept.get(id).map(|k| k.family.clone()) else {
                 continue;
             };
-            self.end(sessions, |k| k.family == family);
-            lock(&self.handoffs).retain(|_, h| h.family != family);
+            self.end_family(sessions, &family);
         }
     }
 
+    /// Ends the sign-ins whose sessions the browser of this `Cookie` header had on
+    /// `site`, also one that took the place of the session it still brings, but not
+    /// that of the family `but`. Returns the ids it brought of those that ended, for
+    /// the caller to [`Sessions::replace`].
+    fn end_brought(
+        &self,
+        sessions: &mut Sessions,
+        site: &str,
+        cookie_header: Option<&str>,
+        but: Option<&str>,
+        now: i64,
+    ) -> Vec<String> {
+        let name = cookie_names(site).0;
+        let mut brought = Vec::new();
+        for old in cookie_header.iter().flat_map(|h| cookies_of(h, name)) {
+            let family = sessions.family_now(old, now);
+            if let Some(family) = family.filter(|f| but != Some(f.as_str())) {
+                self.end_family(sessions, &family);
+                brought.push(old.to_owned());
+            }
+        }
+        brought
+    }
+
+    /// Ends every session of `family`, with the hand-offs none has taken yet.
+    fn end_family(&self, sessions: &mut Sessions, family: &str) {
+        self.end(sessions, |k| k.family == family);
+        lock(&self.handoffs).retain(|_, h| h.family != family);
+    }
+
     /// Industry was asked with the handle of `person`, and GitHub no longer
-    /// takes its token: ends the sessions of their login up to that sign-in,
+    /// takes its token: ends the sessions of that person up to that sign-in,
     /// with the hand-offs of those sessions, so the next press has to go
-    /// through the sign-in again. A later sign-in has a newer token,
-    /// and stays until it is said of its own handle.
+    /// through the sign-in again. Whose a session is goes by the account, whatever
+    /// its login is, and by the login only where one of the two names no
+    /// account. A later sign-in has a newer token,
+    /// and stays until it is said of its own handle. A token that has run out by
+    /// `now`, or does within [`OWN_END`], ends its own sign-in alone: it says
+    /// nothing of the others, which have ends of their own.
     ///
     /// This is for the answer to a sign-out, which is asked when the handle has
     /// no session left. For any other question it is [`Auth::end_login_in`].
-    pub fn end_login(&self, person: &Person) {
-        self.end_login_of(&mut lock(&self.sessions), person);
+    pub fn end_login(&self, person: &Person, now: i64) {
+        self.end_login_of(&mut lock(&self.sessions), person, now);
     }
 
     /// [`Auth::end_login`], when a session with the handle of `person` still
     /// lives at `now`, and nothing else. A handle whose sessions have ended was
     /// given back, and industry says `signed-out` of one it does not know too:
-    /// that tells nothing of the login's other sign-ins. The look and the end
+    /// that tells nothing of the person's other sign-ins. The look and the end
     /// are under one hold of the lock.
     pub fn end_login_in(&self, person: &Person, now: i64) {
         let mut sessions = lock(&self.sessions);
         let mut kept = sessions.kept.values();
         if kept.any(|k| k.person.handle == person.handle && k.live(now)) {
-            self.end_login_of(&mut sessions, person);
+            self.end_login_of(&mut sessions, person, now);
         }
     }
 
-    fn end_login_of(&self, sessions: &mut Sessions, person: &Person) {
+    fn end_login_of(&self, sessions: &mut Sessions, person: &Person, now: i64) {
+        let alone = person.runs_out(now);
         self.end(sessions, |k| {
-            k.person.sign_in <= person.sign_in && k.person.login.eq_ignore_ascii_case(&person.login)
+            if alone {
+                return k.person.handle == person.handle;
+            }
+            k.person.sign_in <= person.sign_in && k.person.is(person)
         });
         let left: HashSet<&str> = sessions.kept.values().map(|k| k.family.as_str()).collect();
         lock(&self.handoffs).retain(|_, h| left.contains(h.family.as_str()));

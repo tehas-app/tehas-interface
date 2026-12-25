@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { barView } from "../assets/industry-chat-bar.model.js";
 import { epicState, issueUrl, moveFor, pullUrl, queueView, stateOf, takes, tokens, waitUrl } from "../assets/industry-chat-queue.model.js";
-import { hashOf, isReader, lineView, presenceView, reasonOf, target, thinkingAfter } from "../assets/industry-chat-talk.model.js";
+import { ACTS, BOX_MAX, NOT_ANSWERED, draftsOf, draftsText, hashOf, isPosted, isReader, lineView, lostText, presenceView, saidOf, saidOfChoice, saidOfRow, shutWhy, target, thinkingAfter, triesAfter, triesOf, tryOf, withCopy } from "../assets/industry-chat-talk.model.js";
 
 const item = (issue, title, state) => ({ issue, title, state });
 const queue = (order) => ({
@@ -21,10 +21,10 @@ const queue = (order) => ({
 const web = { name: "acme-web", repo: "acme/acme-web", origin: "https://acme-web.example.org", tickets: "https://industry.example.org/f/acme-web/t/" };
 
 test("the bar has a tab per factory and the open one's dashboard", () => {
-  const m = barView([{ name: "a", waiting: true }, { name: "b" }], "b", "example.org", "jules");
+  const m = barView([{ name: "a", waiting: true }, { name: "b" }], "b", "example.org", "jules", "a");
   assert.deepEqual(m.tabs, [
-    { name: "a", on: false, waiting: true },
-    { name: "b", on: true, waiting: false },
+    { name: "a", on: false, waiting: true, come: true },
+    { name: "b", on: true, waiting: false, come: false },
   ]);
   assert.equal(m.landing, "//industry.example.org/");
   assert.deepEqual(m.dashboard, { href: "//b.example.org/", text: "b dashboard ↗" });
@@ -194,6 +194,12 @@ test("each kind of line draws as its own row", () => {
   const ask = lineView(5, { kind: "question", text: "?", links: ["javascript:x", "https://github.com/a/b/issues/9"], at }, "", "x", now, "Forge");
   assert.deepEqual(ask.links, [{ href: "https://github.com/a/b/issues/9", text: "Open #9 on Forge ↗" }]);
   assert.equal(lineView(6, { kind: "sender", from: "bot", text: "", at }, "", "x", now).who, "bot · a program, not the administrator");
+  // Only a program's message has a state, and one the page does not know is a
+  // line without it.
+  const stated = (kind, state) => lineView(6, { kind, from: "bot", text: "", at }, "", "x", now, "Forge", state);
+  assert.equal(stated("sender", "not-answered").left, NOT_ANSWERED);
+  assert.deepEqual([stated("sender", "unheard-of"), stated("sender", 7)], [stated("sender", undefined), stated("sender", undefined)]);
+  assert.deepEqual([stated("sender", undefined).left, stated("admin", "not-answered").left], [null, null]);
   const note = lineView(7, { kind: "folded", text: "<b>2 events</b>" }, undefined, "x", now);
   assert.deepEqual([note.cls, note.text, note.html, note.stamp], ["note folded", "<b>2 events</b>", null, null]);
   assert.equal(lineView(8, { kind: "working", text: "Reading #943" }, null, "x", now).text, "Millwright read #943");
@@ -243,11 +249,121 @@ test("a plugin's phase and a state the page does not know show by their names", 
   assert.deepEqual(stateOf({ "": false }), { text: "unknown", kind: "quiet" });
 });
 
-test("a refusal is said by its problem's title, else the fallback", () => {
-  assert.equal(reasonOf({ title: "Only labellers act here.", status: 403 }, "No."), "Only labellers act here.");
-  assert.equal(reasonOf({ title: "" }, "No."), "No.");
-  assert.equal(reasonOf({ title: 7 }, "No."), "No.");
-  // The old member alone is not read (#2093).
-  assert.equal(reasonOf({ error: "Gone." }, "No."), "No.");
-  assert.equal(reasonOf({}, "No."), "No.");
+test("a press that nothing came of is said by its title, and says that it was not done once", () => {
+  const no = (title, status = 409) => saidOf(ACTS.say, { status, refused: true, answer: { title } });
+  assert.equal(no("only labellers act here"), "Only labellers act here. The message was not sent.");
+  for (const said of ["Too many presses are under way. Nothing was done.", "You are person-2 now, so nothing was posted.", "This press cannot be sent.", "The message was not sent. Send it again."]) {
+    assert.equal(no(said).match(/\b(nothing was|not sent)\b/gi).length, 1, no(said));
+  }
+  // What was not read on the way to it is not the press.
+  const unread = "GitHub was asked to read the repository: GitHub's answer could not be read.";
+  assert.equal(saidOf(ACTS.move, { status: 503, refused: true, answer: { title: unread } }), unread + " The queue did not change.");
+  assert.equal(no("GitHub did not answer.", 503), "GitHub did not answer. The message was not sent.");
+  assert.equal(no("Viewer 3 has control of this chat.", 423), "Viewer 3 has control of this chat. The message was not sent.");
+  const locked = (holder) => saidOf(ACTS.move, { status: 423, refused: false, answer: { holder } });
+  assert.equal(locked("Viewer 3"), "Viewer 3 has control of this chat. The queue did not change.");
+  assert.equal(locked(undefined), "Someone else has control of this chat. The queue did not change.");
+});
+
+test("a press whose fate is not known never says that it was not done, and says where to look", () => {
+  const lost = (act, title, status = 504) => saidOf(act, { status, refused: false, answer: { title } });
+  const look = " Look in the chat before you send it again.";
+  assert.equal(lost(ACTS.say, "It is not known whether this was done. Look before you press again."), "It is not known whether this was done." + look);
+  assert.equal(lost(ACTS.say, "The model is down", 502), "The model is down. It is not known whether the message was sent." + look);
+  assert.equal(lost(ACTS.say, undefined, 502), "The server answered 502. It is not known whether the message was sent." + look);
+  // The old member alone is not read (#2093), nor a title that is no text.
+  assert.equal(saidOf(ACTS.say, { status: 500, refused: false, answer: { error: "Gone.", title: 7 } }), "The server answered 500. It is not known whether the message was sent." + look);
+  assert.match(lost(ACTS.say, "", 200), /^The answer was not this page's own.* It is not known whether the message was sent\./);
+  assert.equal(lost(ACTS.move, "The move is kept, but the queue could not be shown again.", 502), "The move is kept, but the queue could not be shown again. Look at the queue before you move it again.");
+  assert.equal(lost(ACTS.control, "No answer came.", 0), "No answer came. It is not known whether you have control. Look who has it before you press again.");
+  const run = "This page is from before a restart, so it is not known whether this was done. Load the page again, sign in, and look before you press again.";
+  assert.equal(lost(ACTS.move, run), run);
+  // A new page does not have what is in the box.
+  assert.equal(withCopy(run, true), run + " Copy your message first.");
+  assert.equal(withCopy(run, false), run);
+  assert.equal(withCopy("The queue did not change.", true), "The queue did not change.");
+});
+
+test("a choice whose row was not taken was not sent, whatever became of the row", () => {
+  const row = (status, refused, title) => saidOfRow({ status, refused, answer: { title } });
+  assert.equal(row(404, true, "not found"), "This no longer waits here. The choice was not sent.");
+  assert.equal(row(409, true, "It asks something else now. Nothing was sent."), "It asks something else now. Nothing was sent.");
+  assert.equal(row(423, true, "Viewer 3 has control of this chat."), "Viewer 3 has control of this chat. The choice was not sent.");
+  const again = "The choice was not sent. Press it again if it still waits.";
+  assert.equal(row(504, false, "It is not known whether this was done. Look before you press again."), again);
+  assert.equal(row(0, false, "No answer came."), "No answer came. " + again);
+  assert.equal(row(200, false, undefined), again);
+  const run = "This page is from before a restart, so it is not known whether this was done. Load the page again, sign in, and look before you press again.";
+  assert.equal(row(504, false, run), run);
+});
+
+test("a choice whose row was taken names the box, where it can be used", () => {
+  const no = (status, refused, title) => saidOfChoice({ status, refused, answer: { title } });
+  const box = " If it no longer waits here, write your choice in the box.";
+  assert.equal(no(503, true, "The message was not sent. Send it again."), "The message was not sent. Send it again." + box);
+  assert.equal(no(504, false, "No answer came."), "No answer came. It is not known whether the choice was sent. Look in the chat before you choose again." + box);
+  assert.equal(no(423, true, "Viewer 3 has control of this chat."), "Viewer 3 has control of this chat. The choice was not sent.");
+  assert.equal(no(409, true, "Nothing was posted. Load the page again."), "Nothing was posted. Load the page again.");
+});
+
+test("nothing is pressed by a visitor, in a chat that cannot be read, or where somebody else has control", () => {
+  const free = { holder: null, you: null };
+  const why = (signIn, down, presence) => shutWhy({ signIn, down, presence });
+  assert.equal(why(null, false, free), "");
+  assert.equal(why(null, false, { holder: "Viewer 2", you: "Viewer 2" }), "");
+  assert.equal(why(null, false, { holder: "Viewer 1", you: "Viewer 2" }), "Reading only: Viewer 1 has control");
+  assert.equal(why(null, true, { holder: "Viewer 1", you: "Viewer 2" }), "Nothing can be sent while the chat cannot be read.");
+  assert.equal(why("/auth/signin", true, free), "Sign in first to do this.");
+});
+
+test("the box's words keep their key while they stand, each in its own chat", () => {
+  const one = tryOf([], "a", "yes", "k1", 4);
+  const tries = triesAfter([], one, true);
+  const key = (factory, text) => tryOf(tries, factory, text, "k2", 4).key;
+  assert.deepEqual([key("a", "yes"), key("b", "yes"), key("a", "no")], ["k1", "k2", "k2"]);
+  assert.deepEqual(triesAfter(tries, one, true), [one]);
+  assert.deepEqual(triesAfter(tries, one, false), []);
+  assert.deepEqual(triesOf(tries, "a", " yes\n"), [one]);
+  for (const other of ["", "y", "yes, please"]) assert.deepEqual(triesOf(tries, "a", other), []);
+  // The box of another factory says nothing of it.
+  assert.deepEqual(triesOf(tries, "b", ""), [one]);
+});
+
+test("a tab's drafts are read back for their own account, by factory and with their keys", () => {
+  const lost = { factory: "a", text: "yes", key: "k1", after: 4, seen: true };
+  const words = new Map([["a", " yes\n"], ["__proto__", "no"], ["c", " \n"], ["d", "y".repeat(BOX_MAX + 5)]]);
+  const text = draftsText("4711", words, [lost, { ...lost, factory: "__proto__" }]);
+  const { words: back, tries } = draftsOf(JSON.parse(text), "4711");
+  assert.deepEqual([...back], [["a", " yes\n"], ["__proto__", "no"], ["d", "y".repeat(BOX_MAX)]]);
+  // A key is of its factory: the same words for another have none.
+  const both = draftsOf(JSON.parse(draftsText("4711", new Map([["b", "yes"], ["a", "yes"]]), [lost])), "4711");
+  assert.deepEqual(both.tries.map((t) => t.factory + t.key), ["ak1"]);
+  // The key goes with the words of its press alone, and no line of the chat ends it.
+  assert.deepEqual(tries, [{ factory: "a", text: "yes", key: "k1", after: Infinity }]);
+  assert.equal(isPosted(tries[0], "a", [{ seq: 9, text: "yes", from: "p" }], "p"), false);
+  const nothing = { words: new Map(), tries: [] };
+  for (const other of ["4712", "", "person-1"]) assert.deepEqual(draftsOf(JSON.parse(text), other), nothing, other);
+  for (const bad of ["null", "[]", "1", "\"a\"", '{"account":"4711"}', '{"login":"4711","words":[["a","b",""]]}', '{"account":"4711","words":[null,["a"],["a",1,""]]}']) {
+    assert.deepEqual(draftsOf(JSON.parse(bad), "4711"), nothing, bad);
+  }
+  assert.equal(draftsText("4711", new Map([["a", ""], ["b", " "]]), [lost]), "");
+});
+
+test("an ended sign-in is said with the way back, and what to copy where nothing is kept", () => {
+  const no = { status: 401, data: { title: "sign in first" } };
+  assert.equal(lostText(true, no, true, true), "Sign in again to go on.");
+  assert.equal(lostText(true, no, true, false), "Sign in again to go on. If you have begun a message, copy it first.");
+  const odd = { status: 404 + 6, data: { title: "gone" } };
+  assert.equal(lostText(true, odd, true, true), "This chat is not up to date. Gone. Load the page again.");
+  assert.equal(lostText(true, odd, true, false), "This chat is not up to date. Gone. If you have begun a message, copy it. Then load the page again.");
+});
+
+test("only the person's own words after the press end its key", () => {
+  const one = tryOf([], "a", "yes", "k1", 4);
+  const line = { seq: 5, text: "yes", from: "Person-1" };
+  const there = (l, factory = "a", login = "person-1") => isPosted(one, factory, [{ ...line, ...l }], login);
+  assert.equal(there({}), true);
+  for (const no of [{ seq: 4 }, { text: "yes!" }, { from: "person-2" }, { from: "" }]) assert.equal(there(no), false, JSON.stringify(no));
+  assert.equal(there({}, "b"), false);
+  assert.equal(there({ from: "" }, "a", ""), false);
 });

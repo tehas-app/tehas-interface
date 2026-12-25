@@ -325,11 +325,11 @@ async fn another_release_is_told_by_its_versions_whatever_its_shape() {
     use tehas_interface_program::{API_VERSION, INTERFACE_TAG};
     // As v2.3.0-alpha.6 had it. The tag is a parameter, since this program
     // has that very version until the next one is set.
-    let old = |tag: &str| {
+    let old = |tag: &str, api: u32| {
         json!({
             "industry": "2.3.0-ui.1",
             "interface": tag,
-            "api": 1,
+            "api": api,
             "listen": "127.0.0.1:1",
             "origins": [
                 {"host": "industry.example", "site": "landing"},
@@ -344,13 +344,15 @@ async fn another_release_is_told_by_its_versions_whatever_its_shape() {
     let mut lacking = hello_at(1);
     lacking.as_object_mut().expect("a hello").remove("adapter");
     for (document, code, named) in [
-        (old("v2.3.0-alpha.5"), 78, "v2.3.0-alpha.5 with api 1"),
+        (old("v2.3.0-alpha.5", 1), 78, "v2.3.0-alpha.5 with api 1"),
+        // The number alone stops it too.
+        (old(INTERFACE_TAG, 1), 78, "with api 1, this program"),
         (
             json!({"industry": "x", "interface": "v9.9.9", "api": 2}),
             78,
             "v9.9.9 with api 2",
         ),
-        (old(INTERFACE_TAG), 1, "missing field `origin`"),
+        (old(INTERFACE_TAG, API_VERSION), 1, "missing field `origin`"),
         (lacking, 1, "missing field `adapter`"),
         (
             json!({"industry": "x"}),
@@ -367,6 +369,30 @@ async fn another_release_is_told_by_its_versions_whatever_its_shape() {
         assert!(words.contains(named), "{words}");
         let own = format!("this program is {INTERFACE_TAG} with api {API_VERSION}");
         assert_eq!(words.contains(&own), code == 78, "{words}");
+    }
+}
+
+/// An industry with other calls is asked nothing but who it is, so no word goes
+/// to one that does not know it.
+#[tokio::test]
+async fn an_industry_with_other_calls_is_asked_for_its_hello_alone() {
+    use tehas_interface_fake_industry::{Answer, FakeIndustry};
+    use tehas_interface_program::API_VERSION;
+    for (what, other) in [
+        ("api", json!(API_VERSION - 1)),
+        ("api", json!(API_VERSION + 1)),
+        ("interface", json!("v9.9.9")),
+    ] {
+        let mut document = hello_at(1);
+        document[what] = other;
+        let fake = FakeIndustry::start().await.expect("the fake binds");
+        fake.record("GET", "/v1/hello", Answer::json(&document));
+        let error = run_from(fake.path(), std::future::pending())
+            .await
+            .expect_err("the mismatch must stop the start");
+        assert_eq!(exit_code(&error), 78, "{error}");
+        let asked: Vec<_> = fake.requests().into_iter().map(|c| c.path).collect();
+        assert_eq!(asked, ["/v1/hello"], "{what}");
     }
 }
 

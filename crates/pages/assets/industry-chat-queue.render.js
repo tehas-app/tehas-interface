@@ -14,13 +14,14 @@ import {
 } from "../../../vendor/tehas/host/fun/kit/vendor/solid.js";
 import { view } from "../../../vendor/tehas/host/fun/kit/parts.js";
 import { useChat } from "./industry-chat.state.js";
-import { isReader, reasonOf } from "./industry-chat-talk.model.js";
+import { ACTS, saidOf, shutWhy } from "./industry-chat-talk.model.js";
 import { moveFor, queueView, takes } from "./industry-chat-queue.model.js";
 import { post } from "./industry-chat.wire.js";
 
 export const mount = view(() => {
   const { state, actions } = useChat();
-  const reader = () => isReader(state.presence);
+  const why = () => shutWhy(state);
+  const reader = () => why() !== "";
   const factory = () => state.factories.find((f) => f.name === state.current);
   const m = createMemo(() => queueView(state.q, state.activity, factory(), document.body.dataset.adapter));
   const [moving, setMoving] = createOptimistic(false);
@@ -29,10 +30,14 @@ export const mount = view(() => {
 
   const move = action(async function* (m) {
     setMoving(true);
-    const { status, answer } = yield post(state.current, "queue", m);
-    if (status === 200 && answer.order) actions.queue(answer);
-    else if (status === 423) actions.locked(answer.holder);
-    else actions.note(reasonOf(answer, "The queue did not change."));
+    const at = state.current;
+    const done = yield post(at, "queue", m);
+    if (done.status === 200 && done.answer.order) {
+      if (state.current === at) actions.queue(done.answer);
+      return;
+    }
+    if (done.status === 423) actions.locked(at, done.answer.holder);
+    actions.tell(at, saidOf(ACTS.move, done));
   });
 
   // Makes a row draggable as `d`. Anything can be dropped on the chat. The
@@ -163,7 +168,7 @@ export const mount = view(() => {
   >
     <div class="panel-head">
       <h2>Queue</h2>
-      <span>drag to reorder · nothing is created or closed here</span>
+      <span>${() => why() || "drag to reorder · nothing is created or closed here"}</span>
     </div>
     <div class="queue">
       <div>

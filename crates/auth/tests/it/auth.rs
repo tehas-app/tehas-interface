@@ -671,7 +671,7 @@ fn the_end_of_a_login_ends_every_session_of_it() {
     let other = Person::new("someone".into(), Secret::new("another-handle"), None);
     let theirs = a.open_session(other, 1_000).unwrap();
     let last = a.person(Some(&format!("{COOKIE}={two}")), 1_000);
-    a.end_login(&last.unwrap());
+    a.end_login(&last.unwrap(), 1_000);
     for id in [one, two] {
         assert!(
             a.person(Some(&format!("{COOKIE}={id}")), 1_001).is_none(),

@@ -9,7 +9,7 @@ use tehas_interface_server::{self as server, Sessions, Unsure};
 use crate::{Exchange, Person, Readers, Reads, Secret, SignIn, Site};
 
 /// One site's sessions: what [`SignIn`] opened there, and no other.
-pub struct SiteSessions<E, R> {
+pub struct SiteSessions<E: Exchange, R> {
     sign_in: Arc<SignIn<E>>,
     site: Site,
     readers: R,
@@ -58,7 +58,7 @@ impl<E: Exchange, R: Readers> SiteSessions<E, R> {
     fn judged(&self, session: &Session, reads: Reads) -> Result<bool, Unsure> {
         match reads {
             Reads::Yes => Ok(true),
-            Reads::No => Ok(false),
+            Reads::No | Reads::NoFactory => Ok(false),
             Reads::Unsure => Err(Unsure),
             Reads::SignedOut => {
                 self.sign_in.end_login(&session.person);

@@ -114,7 +114,9 @@ impl Live {
             if std::mem::take(&mut self.too_long) {
                 let most = EVENT_MAX >> 20;
                 let why = format!("an event of the stream is over {most} MiB");
-                return Err(Error::Quiet(why));
+                // The same event would come again, so this is no quiet.
+                let endpoint = "the live stream";
+                return Err(Error::Answer { endpoint, why });
             }
             if self.ended && self.whole_only {
                 return Ok(None);
@@ -388,7 +390,7 @@ mod the_parser {
             let mut live = chunks(&written(&over), 8 << 10);
             live.next().await.expect("no break").expect("the first");
             let cut = live.next().await;
-            assert!(matches!(&cut, Err(Error::Quiet(why)) if why.ends_with("over 8 MiB")));
+            assert!(matches!(&cut, Err(Error::Answer { why, .. }) if why.ends_with("over 8 MiB")));
             assert!(matches!(live.next().await, Ok(None)), "it went on");
         }
     }

@@ -4,7 +4,8 @@
 //! one frame the size of the page, from the copy industry vouched for, told
 //! the factory it was opened for by the `factory` query, when the annex is on
 //! for that factory. The bar never frames such a view: it links to this page
-//! once for each factory the annex is on for ([`page_links`]).
+//! once for each factory the annex is on for ([`page_links`]). A factory's row on the
+//! landing page links Obeya's room so ([`row_links`]).
 //!
 //! The gate asked for a signed-in person before any of this. A factory that
 //! this person may not read is here as one that does not exist: the bar has
@@ -14,13 +15,18 @@
 use std::sync::Arc;
 
 use axum::response::Response;
-use tehas_interface_auth::Session;
+use bytes::Bytes;
+use tehas_interface_auth::{Reads, Session};
 use tehas_interface_inside::Error as InsideError;
+use tehas_interface_model::AnnexPage;
 use tehas_interface_pages::pages;
 use tehas_interface_views::view_lists::PluginView;
 
+use crate::reader::{May, unsure};
 use crate::serve::State;
-use crate::web::{Plugins, bar, framing_policy, login_of, not_found_of, page_under, plugin_views};
+use crate::sessions;
+use crate::views::Read;
+use crate::web::{Plugins, bar, framing_policy, not_found_of, page_under, person_of, plugin_views};
 
 /// The landing's address of the view `view` of the annex `part`, as the
 /// route table has it.
@@ -44,7 +50,11 @@ fn page_view<'v>(views: &'v [PluginView], part: &str, view: &str) -> Option<&'v 
 /// `session`, or 404: a view that is not one the bar may frame now or that its
 /// manifest does not open as a page, and a `factory` that is empty, not
 /// known here, not one the annex is on for or not one the person may read,
-/// with one answer for them all. The same is asked of industry for each.
+/// with one answer for them all. Where
+/// industry does not say which views there are, the answer is that it is not
+/// answering, and where it does not say whether the person may read the
+/// factory, that this could not be found out. The factory is asked about by
+/// itself: the bar's list, which is short when industry is slow, decides nothing.
 pub(crate) async fn view_page(
     state: &Arc<State>,
     part: &str,
@@ -52,17 +62,32 @@ pub(crate) async fn view_page(
     query: &str,
     session: Option<&Session>,
 ) -> Result<Response, InsideError> {
-    let login = login_of(session);
     let path = address(part, view);
-    let plugins = plugin_views(state, session, None).await?;
+    let factory = param(query, "factory");
+    let may = match (factory, session) {
+        (Some(f), Some(s)) => may_open(state, s, f).await?,
+        _ => May::NotReader,
+    };
+    let already = factory.filter(|_| may == May::Read);
+    let plugins = plugin_views(state, session, already).await?;
+    // Of a view that nobody could say anything about it is not said that there
+    // is none.
+    if plugins.unread {
+        return Err(InsideError::Quiet("30 annexes".to_owned()));
+    }
     let Some(v) = page_view(&plugins.views, part, view) else {
         return Ok(not_found_of(&path));
     };
-    let factory = match param(query, "factory") {
-        None => None,
-        Some(f) if annex_on_for(state, &plugins, part, f) => Some(f),
-        Some(_) => return Ok(not_found_of(&path)),
-    };
+    let named = |f: &str| opens_for(state, &plugins.read, part, f);
+    match factory {
+        Some(_) if may == May::Unsure => return Ok(unsure()),
+        // They may read it, and the annexes do not name it to them yet.
+        Some(f) if may == May::Read && plugins.read.waiting() && !named(f) => return Ok(unsure()),
+        Some(f) if may != May::Read || !named(f) => {
+            return Ok(not_found_of(&path));
+        }
+        _ => {}
+    }
     let frame = pages::PluginFrame {
         name: v.plugin.clone(),
         origin: v.origin.clone(),
@@ -71,7 +96,7 @@ pub(crate) async fn view_page(
         annex: v.annex.clone(),
         view: v.id.clone(),
     };
-    let shell = bar(state, &path, login, &plugins);
+    let shell = bar(state, &path, person_of(session), &plugins);
     let frames = shell
         .entries
         .iter()
@@ -82,6 +107,26 @@ pub(crate) async fn view_page(
         &framing_policy(frames),
         pages::view_page(&frame, &v.label, factory, Some(&shell)),
     ))
+}
+
+/// Whether the person of `session` may read factory `f`, which is any text
+/// somebody put into an address. A name nobody knows and a factory they may not
+/// read meet the same one question, so that neither the answer nor its time tells
+/// the one from the other. Only where industry itself says that it cannot tell is
+/// that the answer, as it is on the factory's own page
+/// ([`crate::reader::may_read`]).
+async fn may_open(state: &State, session: &Session, f: &str) -> Result<May, InsideError> {
+    let ours = state.factories.iter().any(|k| k == f);
+    let reads = sessions::may_read(&state.inside, Some(&session.person), f).await;
+    Ok(match reads {
+        Reads::SignedOut => {
+            let body = Bytes::new();
+            return Err(InsideError::SignedOut { body });
+        }
+        Reads::Yes if ours => May::Read,
+        Reads::Unsure => May::Unsure,
+        Reads::Yes | Reads::No | Reads::NoFactory => May::NotReader,
+    })
 }
 
 /// `entries`, the bar's, with each frame of a view that its manifest opens
@@ -132,19 +177,45 @@ pub(crate) fn page_links(
     out
 }
 
-/// Whether annex `annex` is on for factory `f`: one of the factories with a
+/// The annex whose room a factory's row on the landing page links, and the room.
+const ROOM: (&str, &str) = ("obeya", "room");
+
+/// What a factory's row on the landing page links of the annexes: the page each has
+/// for people, and Obeya's room, which is a view with a page on this site, for the
+/// factories that the page opens for. Obeya has no other page, so where the room
+/// does not open there is no link.
+pub(crate) fn row_links(state: &State, plugins: &Plugins) -> Vec<AnnexPage> {
+    let mut links = plugins.read.pages(|f| plugins.may_name(f));
+    let (annex, view) = ROOM;
+    links.retain(|l| l.name != annex);
+    if page_view(&plugins.views, annex, view).is_some() {
+        let on = state.factories.iter();
+        let on = on.filter(|f| annex_on_for(state, plugins, annex, f));
+        links.push(AnnexPage {
+            name: annex.to_owned(),
+            url: format!("{}?factory={{factory}}", address(annex, view)),
+            factories: on.cloned().collect(),
+        });
+    }
+    links
+}
+
+/// Whether the bar links to a view of annex `annex` for factory `f`: one of the factories with a
 /// chat, as `hello` names them, that industry's answer lists for the annex.
 /// An answer that did not come lists none. One the person may not read is
 /// none for them.
 fn annex_on_for(state: &State, plugins: &Plugins, annex: &str, f: &str) -> bool {
-    state.factories.iter().any(|known| known == f)
-        && plugins.readable.contains(f)
-        && plugins.read.on_for(annex, f)
+    plugins.may_name(f) && opens_for(state, &plugins.read, annex, f)
+}
+
+/// Whether a view of annex `annex` opens for factory `f`, whoever asks.
+fn opens_for(state: &State, read: &Read, annex: &str, f: &str) -> bool {
+    state.factories.iter().any(|known| known == f) && read.on_for(annex, f)
 }
 
 /// The value of `name` in a query string: the first `k=v` pair whose key is
 /// `name`, as written, nothing decoded (industry's `site::param`).
-fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
     query
         .split('&')
         .filter_map(|kv| kv.split_once('='))

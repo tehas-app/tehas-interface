@@ -9,9 +9,11 @@
 //!    session's cookie comes with a form on a sibling site too, and a page of
 //!    another site can send no JSON here.
 //! 4. The page's window, where the call names one: 400.
-//! 5. The body, in its time, 400, and up to its size, 413.
-//! 6. The session once more, since the body took its time.
-//! 7. The press's id, where the page gave one ([`once`]): a press that went out
+//! 5. A place: four presses of a login are under way at once, and the next is a
+//!    429. It is free again when industry has answered.
+//! 6. The body, in its time ([`arriving`]), 400, and up to its size, 413.
+//! 7. The session once more, since the body took its time.
+//! 8. The press's id, where the page gave one ([`once`]): a press that went out
 //!    before makes no second call.
 //!
 //! Then one call goes out, and no second one, whatever comes back. Whether the
@@ -26,29 +28,29 @@
 pub(crate) mod once;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::extract::Request;
 use axum::http::StatusCode;
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderName, ORIGIN};
+use axum::http::header::{CONTENT_TYPE, HeaderMap, HeaderName, ORIGIN};
 use axum::response::Response;
 use bytes::Bytes;
-use http_body_util::{BodyExt, LengthLimitError, Limited};
+use http_body_util::BodyExt;
 
 use tehas_interface_auth::same_origin;
 use tehas_interface_inside::{Call, Inside, PressAnswer, PressError};
 
 use self::once::{Begun, Named};
 use super::{Asked, answered, refused};
+use crate::arriving::{self, Unread, closing};
+use crate::door::no_press;
 use crate::serve::State;
 use crate::sessions::call_for;
 use crate::sites::{Site, address_of};
 
-/// How long the body of a press may take to arrive.
-const BODY_LIMIT: Duration = Duration::from_secs(30);
 /// The header in which a page names its window.
 const WINDOW: HeaderName = HeaderName::from_static("x-viewer");
 
+const LATE: &str = "The press did not arrive in time. Nothing was done.";
 const NOT_REACHED: &str = "Industry could not be reached. Nothing was done.";
 const NOT_SENT: &str = "This press cannot be sent. Nothing was done.";
 const REFUSED: &str = "Industry refused this. Nothing was done.";
@@ -88,6 +90,10 @@ where
         Ok(window) => call.window = window,
         Err(refusal) => return *refusal,
     }
+    let place = match asked.state.door.press(&session.person.login) {
+        Ok(place) => place,
+        Err(full) => return no_press(full),
+    };
     let body = match whole(asked.request, takes.body).await {
         Ok(body) => body,
         Err(refusal) => return *refusal,
@@ -123,6 +129,7 @@ where
     let (seats, person) = (Arc::clone(seats), session.person);
     let done = tokio::spawn(async move {
         let end = sent.await;
+        drop(place);
         if matches!(end, Err(PressError::SignedOut(_))) {
             seats.end_login(&person);
         }
@@ -230,29 +237,20 @@ fn is_window(id: &str) -> bool {
 
 /// The whole body, of `max` bytes at the most.
 async fn whole(request: &mut Request, max: usize) -> Result<Bytes, Box<Response>> {
-    let no = |status, kind, why| Err(Box::new(refused(status, kind, why)));
-    let too_big = || {
-        let why = "the request is too big";
-        no(StatusCode::PAYLOAD_TOO_LARGE, "too-large", why)
+    let body = std::mem::take(request.body_mut());
+    let bad = StatusCode::BAD_REQUEST;
+    let why = match arriving::whole(request.headers(), body, max).await {
+        Ok(body) => return Ok(body),
+        Err(why) => why,
     };
-    let said = only(request.headers(), &CONTENT_LENGTH).and_then(|n| n.parse::<u64>().ok());
-    if said.is_some_and(|n| n > max as u64) {
-        return too_big();
-    }
-    let body = Limited::new(std::mem::take(request.body_mut()), max);
-    match tokio::time::timeout(BODY_LIMIT, body.collect()).await {
-        Ok(Ok(body)) => Ok(body.to_bytes()),
-        Ok(Err(e)) if e.is::<LengthLimitError>() => too_big(),
-        Ok(Err(_)) => {
-            let why = "the request could not be read";
-            no(StatusCode::BAD_REQUEST, "bad-request", why)
+    Err(Box::new(match why {
+        Unread::TooLong => {
+            let why = "the request is too big";
+            refused(StatusCode::PAYLOAD_TOO_LARGE, "too-large", why)
         }
-        Err(_) => {
-            // Not a 408, which a browser answers by sending the press again.
-            let why = "The press did not arrive in time. Nothing was done.";
-            no(StatusCode::BAD_REQUEST, "bad-request", why)
-        }
-    }
+        Unread::Broken => refused(bad, "bad-request", "the request could not be read"),
+        Unread::Late => closing(refused(bad, "bad-request", LATE)),
+    }))
 }
 
 /// What the page is told of a press that came to `end`. Industry's words go on

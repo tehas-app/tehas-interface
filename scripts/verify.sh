@@ -168,7 +168,7 @@ else
 fi
 if [ -f prototype/oracle/package.json ]; then
   step "the prototype oracle (prototype/oracle)" \
-    bash -c 'cd prototype/oracle && npm ci --silent && npm test'
+    bash -c 'cd prototype/oracle && npm ci --silent && npm run --silent test:both'
 else
   skip "the prototype oracle" "prototype/ is not here yet; A7 brings it"
 fi

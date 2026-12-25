@@ -24,6 +24,8 @@
 <div id="stage"></div>
 <script type="module">
 import { Chat } from "./chat.js";
+import { answers, onlyText, shows, words } from "../tests/marked_answers.mjs";
+import { streamChecks } from "../tests/stream_checks.mjs";
 
 // A stand-in for the server: routes answer what a test set, and every
 // request is kept.
@@ -31,12 +33,12 @@ function fakeServer(routes) {
   const calls = [];
   const fetch = async (url, opts = {}) => {
     const method = (opts.method || "GET").toUpperCase();
-    const call = { method, url, headers: opts.headers || {}, body: opts.body };
+    const call = { method, url, headers: opts.headers || {}, body: opts.body, signal: opts.signal };
     calls.push(call);
     const key = method + " " + url.split("?")[0];
     const answer = routes[key];
     if (!answer) return new Response(JSON.stringify({ status: 404, title: "no route" }), { status: 404 });
-    const [status, body] = typeof answer === "function" ? answer(call) : answer;
+    const [status, body] = typeof answer === "function" ? await answer(call) : answer;
     return new Response(JSON.stringify(body), { status });
   };
   return { fetch, calls, posts: (path) => calls.filter((c) => c.method === "POST" && c.url === path) };
@@ -97,15 +99,18 @@ const settle = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise
 
 // The window's timers 20 times faster, each wait of a second or more kept
 // in `waits` but the kit's 30 s bound on an answer: the stream's waits
-// before it asks again. `real` waits real time.
+// before it asks again. The page's share of each wait is the least, 3/4.
+// `real` waits real time.
 function fastClock() {
   const real = window.setTimeout;
+  const random = Math.random;
+  Math.random = () => 0;
   const waits = [];
   window.setTimeout = (fn, ms = 0, ...rest) => {
     if (ms >= 1000 && ms !== 30000) waits.push(ms);
     return real(fn, ms >= 100 ? ms / 20 : ms, ...rest);
   };
-  return { waits, real: (ms) => new Promise((r) => real(r, ms)), restore: () => (window.setTimeout = real) };
+  return { waits, real: (ms) => new Promise((r) => real(r, ms)), restore: () => ((window.setTimeout = real), (Math.random = random)) };
 }
 
 // The page hidden, as a tab in the background, until `show` is called.
@@ -148,12 +153,16 @@ const FACTORIES = [
   { name: "acme-api", waiting: true, repo: "acme/acme-api" },
 ];
 
+// The address of the page that was started last.
+let addressed = { pathname: "" };
+
 // The page, started against the stand-ins. `confirm` answers the warning.
 async function page(opts = {}) {
   const stage = document.getElementById("stage");
   stage.replaceChildren();
   const root = document.createElement("div");
   if (opts.login) root.dataset.login = opts.login;
+  if (opts.account) root.dataset.account = opts.account;
   stage.append(root);
   const server = fakeServer(
     Object.assign(
@@ -172,25 +181,28 @@ async function page(opts = {}) {
   // Response.
   window.fetch = (url, init) => {
     if (!url.includes("/events?")) return server.fetch(url, init);
-    const answer = opts.events && opts.events(url);
+    const answer = opts.events && opts.events(url, init);
     return Promise.resolve(answer || streams.connect(url, init));
   };
   const asked = [];
   const copied = [];
   const hash = { fns: [] };
-  const location = { host: "chat.example.org", href: "https://chat.example.org/" + (opts.hash || ""), hash: opts.hash || "" };
+  const location = { host: "chat.example.org", href: "https://chat.example.org/" + (opts.hash || ""), hash: opts.hash || "", pathname: opts.path, reload: opts.reload || (() => {}) };
+  // The page before this one still hears the window's `popstate`: it has no address.
+  addressed.pathname = "";
+  addressed = location;
   const chat = Chat.start({
     root,
     fetch: server.fetch,
-    session: memory(),
-    local: memory(),
+    session: opts.session || memory(),
+    local: opts.local || memory(),
     location,
     confirm: (text) => {
       asked.push(text);
       return opts.confirm !== undefined ? opts.confirm : true;
     },
-    every: () => {},
-    later: () => {},
+    every: opts.every || (() => {}),
+    later: opts.later || (() => {}),
     clipboard: {
       writeText: async (t) => {
         if (opts.noClipboard) throw new Error("denied");
@@ -200,7 +212,9 @@ async function page(opts = {}) {
     onHash: (fn) => hash.fns.push(fn),
     frame: (fn) => requestAnimationFrame(fn),
   });
-  await chat.ready;
+  // A page that has no factories yet is not ready.
+  if (!opts.empty) await chat.ready;
+  else await eventually(() => root.querySelector(".lost"));
   await settle();
   const stream = () => streams.open()[0];
   // The address bar's hash changes, as a followed link changes it.
@@ -209,7 +223,29 @@ async function page(opts = {}) {
     location.href = "https://chat.example.org/" + h;
     for (const fn of hash.fns) fn();
   };
-  return { root, server, streams, stream, asked, chat, copied, go };
+  return { root, server, streams, stream, asked, chat, copied, go, location };
+}
+
+// Timers of the page that a test lets go itself: `go(ms)` runs those set for
+// `ms` until now.
+function timers() {
+  let set = [];
+  return {
+    later: (fn, ms) => set.push([fn, ms]),
+    waits: () => set.map(([, ms]) => ms),
+    async go(ms) {
+      const due = set.filter((t) => t[1] === ms);
+      set = set.filter((t) => t[1] !== ms);
+      for (const [fn] of due) fn();
+      await settle();
+    },
+  };
+}
+
+// What the page says of a chat it cannot read, or "".
+function lost(p) {
+  const said = p.root.querySelector(".lost");
+  return said.textContent;
 }
 
 function at(p, holder, you) {
@@ -288,6 +324,20 @@ function costSpy(log) {
   };
 }
 
+// Where a tab keeps what is written, and a tab that kept `words` for `account`.
+const DRAFT = "tehas.chat.draft";
+function kept(account, words) {
+  const session = memory();
+  session.setItem(DRAFT, JSON.stringify({ account, words }));
+  return session;
+}
+
+// What it says once the sign-in has ended.
+const OUT = "Sign in again to go on.";
+// The answer to a page's stream once another account is signed in.
+const ANOTHERS = [409, { type: "urn:tehas:industry:conflict", status: 409, title: "You are signed in to another account now, so nothing was posted. Load the page again to go on." }];
+const ASKING = "Industry is still finding out which factories you may read. What is missing comes by itself.";
+
 const tests = {
   async titles_are_text_not_html() {
     const p = await page();
@@ -308,6 +358,61 @@ const tests = {
     check(p.root.querySelector(".stream").textContent.includes(evil), "the line is not shown as text");
     const hrefs = [...p.root.querySelectorAll(".stream .body a, .stream .btns a")].map((a) => a.getAttribute("href"));
     check(hrefs.length === 1 && hrefs[0] === "https://github.com/acme/acme-web/issues/9", "links: " + JSON.stringify(hrefs));
+  },
+
+  // Whatever a press is answered, its words are text: a message's, a move's, a
+  // choice's row and its message, and control's.
+  async what_a_press_is_answered_is_text() {
+    const rows = [{ issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes"] }];
+    const presses = {
+      say: [(p) => { write(p, "hello"); submit(p); }, "say"],
+      queue: [(p) => drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector('[data-list="prio"]')), "queue"],
+      control: [(p) => p.root.querySelector(".take").click(), "control"],
+      waits: [(p) => p.root.querySelector(".waits button").click(), "waits"],
+      choice: [(p) => p.root.querySelector(".waits button").click(), "say"],
+    };
+    for (const [what, [press, path]] of Object.entries(presses)) {
+      for (const [status, body] of answers()) {
+        const of = what + " " + status;
+        const routes = { "POST /api/acme-web/waits": [200, { ok: true }], "GET /api/acme-web/waits": [200, []], ["POST /api/acme-web/" + path]: [status, body] };
+        const p = await page({ routes });
+        at(p, what === "control" ? "Viewer 1" : null);
+        p.stream().send("queue", queue());
+        p.stream().send("waits", rows);
+        await settle();
+        press(p);
+        await eventually(() => p.server.posts("/api/acme-web/" + path).length === 1);
+        await settle();
+        // An answer with a holder is control's own yes.
+        const taken = what === "control" && status === 200;
+        // The page has words of its own for a row that is gone.
+        const gone = what === "waits" && status === 404;
+        await eventually(() => taken || notes(p).length);
+        if (!taken && !gone) shows(of, notes(p).join(), "title");
+        if (status === 423 && what !== "control") shows(of, p.root.querySelector(".presence").textContent, "holder");
+        await onlyText(of);
+      }
+    }
+    // With no title it is the holder who is named.
+    const p = await page({ routes: { "POST /api/acme-web/say": [423, { holder: words().holder }] } });
+    at(p, null);
+    await settle();
+    write(p, "hello");
+    submit(p);
+    await eventually(() => notes(p).length);
+    shows("no title", notes(p).join(), "holder");
+    await onlyText("no title");
+    // The queue that a move is answered with.
+    const evil = queue();
+    evil.view.loose[9].title = words().title;
+    const q = await page({ routes: { "POST /api/acme-web/queue": [200, evil] } });
+    at(q, null);
+    q.stream().send("queue", queue());
+    await settle();
+    presses.queue[0](q);
+    await eventually(() => q.root.querySelector('.item[data-n="9"]').textContent.includes("Not taken"));
+    shows("the queue", q.root.querySelector('.item[data-n="9"]').textContent, "title");
+    await onlyText("the queue");
   },
 
   async a_held_start_says_why() {
@@ -448,6 +553,34 @@ const tests = {
     check(raw.textContent === "as sent" && !raw.querySelector("strong"), "the page rendered the text itself: " + raw.innerHTML);
   },
 
+  async a_message_that_a_restart_left_says_so() {
+    const p = await page();
+    const said = "Not answered: the workshop started again. A part may be done: look below first.";
+    const send = (seq, state) =>
+      p.stream().send("line", { seq, line: { kind: "sender", from: "work-session", text: "hold", links: [], at: seq }, html: "<p>hold</p>", ...state }, seq);
+    send(1, {});
+    send(2, { state: "unheard-of" });
+    send(3, { state: "not-answered" });
+    await settle();
+    const [plain, unheard, left] = p.root.querySelectorAll(".stream .msg.sender");
+    // The line without what is its number's alone: its id and its link.
+    const drawn = (m) => {
+      const copy = m.cloneNode(true);
+      copy.removeAttribute("id");
+      copy.querySelector(".stamp a").removeAttribute("href");
+      return copy;
+    };
+    check(!plain.querySelector(".left"), "said of a message that was not left: " + plain.textContent);
+    check(drawn(plain).isEqualNode(drawn(unheard)), "a state the page does not know changes the line: " + unheard.textContent);
+    const e = left.querySelector(".body + .left");
+    check(e && e.textContent === said, "not said below the message: " + left.textContent);
+    // A part of the message in the log, which is read out politely: no alarm.
+    check(!left.querySelector("[role], [aria-live], [aria-hidden]") && !left.hasAttribute("role"), "it is told apart from its message");
+    check(!left.querySelector("button:not(.copy)"), "there is something to press for it");
+    const lines = e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight);
+    check(lines > 0.9 && lines < 2.1, "it takes " + lines + " lines");
+  },
+
   async a_senders_message_is_named_and_apart_from_the_administrators() {
     const p = await page();
     p.stream().send("line", { seq: 1, line: { kind: "admin", text: "mine", links: [], at: 1 } });
@@ -464,7 +597,12 @@ const tests = {
     check(node.querySelector(".who").textContent.includes("not the administrator"), "not said apart: " + node.textContent);
     check(node.querySelector(".body strong").textContent === "#12", "not Markdown");
     check(!node.querySelector("img"), "a sender's HTML ran");
-    check(getComputedStyle(node).alignSelf === "flex-start", "on the administrator's side");
+    // By where they lie, as browsers name the same side differently.
+    const box = (e) => e.getBoundingClientRect();
+    const [log, mine, theirs] = [p.root.querySelector(".stream"), p.root.querySelector(".stream .msg.me"), node].map(box);
+    check(theirs.left - log.left < log.right - theirs.right, "on the administrator's side");
+    check(mine.left - log.left > log.right - mine.right, "the administrator's is on the other side");
+    check(theirs.left < mine.left, "both on one side");
     check(p.root.querySelectorAll(".stream .msg.me").length === 1, "the administrator's line is gone");
   },
 
@@ -1061,32 +1199,1251 @@ const tests = {
     check(Object.keys(take.headers).length === 2, "other headers: " + JSON.stringify(take.headers));
   },
 
-  // The stream ends for good on an answer an EventSource gave up on, as the
-  // page's EventSource did before the kit: a status that is not 200, a
-  // server failure among them, or a 200 that is not an event stream.
-  async a_refused_stream_ends_as_an_eventsource_ends() {
+  // The stream ends for good on a refusal, or on a 200 that is not an event
+  // stream. The page says why, so that an empty log is not taken for an empty chat.
+  async a_refused_stream_ends_for_good() {
     const clock = fastClock();
     try {
-      for (const [status, type] of [[503, "application/json"], [401, "application/json"], [200, "text/html"]]) {
+      for (const [status, type] of [[403, "application/json"], [401, "application/json"], [200, "text/html"]]) {
         const asked = [];
-        await page({
+        const p = await page({
+          login: "person-1",
           events: (url) => {
             asked.push(url.split("?")[0]);
             return new Response(JSON.stringify({ status, title: "no" }), { status, headers: { "Content-Type": type } });
           },
         });
-        // Past the EventSource's 3 s, and many times past the kit's 1 s.
+        // Many times past the first wait.
         await clock.real(400);
         check(asked.length === 1, status + " " + type + " was asked again: " + JSON.stringify(asked));
+        const said = lost(p);
+        check(said.startsWith(status === 401 ? OUT : "This chat cannot be read now. "), status + ": " + said);
+        const then = " If you have begun a message, copy it. Then load the page again.";
+        check(said.endsWith(then) === (status === 200), status + ": " + said);
       }
     } finally {
       clock.restore();
     }
   },
 
-  // A stream that breaks or that the server ends is asked again after 3 s,
-  // each time, as Chromium's EventSource waited.
-  async a_broken_or_ended_stream_is_asked_again_after_3_s() {
+  // While the server says that it cannot tell, the page asks again and says
+  // so; the sentence goes when the chat is read, and stays when it is not.
+  async a_server_that_does_not_answer_is_said_and_asked_again() {
+    const clock = fastClock();
+    try {
+      let quiet = true;
+      let n = 0;
+      // The gate's word when nobody can say who may read, and the program's own.
+      const no = () => {
+        const [status, title] = n % 2 ? [502, "It could not be checked. Try again."] : [503, "industry is not answering"];
+        return new Response(JSON.stringify({ title }), { status, headers: { "Content-Type": "application/problem+json" } });
+      };
+      // The fourth waits, and what was said stays meanwhile.
+      let open = null;
+      const p = await page({
+        login: "person-1",
+        events: () => (n++, n === 4 ? new Promise((r) => (open = r)) : quiet ? no() : null),
+      });
+      check(await eventually(() => lost(p) === "This chat cannot be read now. It could not be checked. The page keeps trying."), lost(p));
+      check(await eventually(() => lost(p) === "This chat cannot be read now. Industry is not answering. The page keeps trying."), lost(p));
+      check(await eventually(() => n === 4), "asked " + n + " times");
+      await clock.real(100);
+      check(lost(p).endsWith(" The page keeps trying."), "nothing said while it asks: " + lost(p));
+      quiet = false;
+      open(no());
+      check(await eventually(() => p.streams.open().length === 1 && lost(p) === ""), "still said: " + lost(p));
+      quiet = true;
+      p.stream().end();
+      check(await eventually(() => lost(p) !== ""), "a chat that is no longer read looks whole");
+      // The other tab has its own.
+      quiet = false;
+      p.root.querySelector('.tab[data-factory="acme-api"]').click();
+      check(await eventually(() => p.streams.open().length === 1 && lost(p) === ""), "said of the other tab: " + lost(p));
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // Why a chat could not be read stays when the next try takes long: "being read"
+  // does not take its place.
+  async a_failure_is_not_written_over_while_it_is_asked_again() {
+    const clock = fastClock();
+    const t = timers();
+    try {
+      let n = 0;
+      const no = () => new Response(JSON.stringify({ title: "industry is not answering" }), { status: 503, headers: { "Content-Type": "application/problem+json" } });
+      const p = await page({ login: "person-1", later: t.later, events: () => (n++ ? new Promise(() => {}) : no()) });
+      const said = "This chat cannot be read now. Industry is not answering. The page keeps trying.";
+      check(await eventually(() => n === 2), "not asked again");
+      check(lost(p) === said, lost(p));
+      check(t.waits().includes(5000), "nothing looks at it again: " + t.waits());
+      for (const ms of [2000, 5000]) await t.go(ms);
+      check(lost(p) === said, "written over: " + lost(p));
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // A page drawn for nobody asks again after a 401 too: a visitor gets it also
+  // while the server cannot find out who may read. It does not say that a
+  // sign-in is what the chat takes.
+  async a_visitor_is_not_refused_for_good() {
+    const clock = fastClock();
+    try {
+      let n = 0;
+      const no = () => new Response(JSON.stringify({ title: "sign in first" }), { status: 401, headers: { "Content-Type": "application/problem+json" } });
+      const p = await page({ events: () => (n++ < 3 ? no() : null) });
+      check(await eventually(() => lost(p) !== ""), "nothing said");
+      check(lost(p) === "This chat cannot be read now. The server does not show it just now. The page keeps trying.", lost(p));
+      check(await eventually(() => p.streams.open().length === 1 && lost(p) === ""), "asked " + n + " times, said: " + lost(p));
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // What a refusal and a line say is shown as text.
+  async a_refusal_and_a_name_are_text_not_html() {
+    const title = "<img src=x onerror=boom><b class=evil>no</b>";
+    const events = () => new Response(JSON.stringify({ title }), { status: 403, headers: { "Content-Type": "application/problem+json" } });
+    const p = await page({ login: "person-1", events });
+    check(await eventually(() => lost(p) === "This chat cannot be read now. " + title + "."), lost(p));
+    const said = p.root.querySelector(".lost");
+    check(said.children.length === 0, "markup in the sentence");
+    check(said.getAttribute("role") === "status", "nobody is told of it");
+    const q = await page();
+    q.stream().send("line", { seq: 7, line: { kind: "sender", from: title, text: "x", links: [], at: 7 } }, 7);
+    q.stream().send("line", { seq: 8, line: { kind: "note", text: title, links: [], at: 8 } }, 8);
+    await settle();
+    const log = q.root.querySelector(".stream");
+    check(log.textContent.split(title).length === 3, "not shown: " + log.textContent);
+    check(!log.querySelector(".evil, img"), "markup in the log");
+  },
+
+  // The factories are asked for until the server has an answer, and the page
+  // says why it is empty until then.
+  async the_factories_are_asked_for_again() {
+    const t = timers();
+    const answers = [];
+    const calls = [];
+    const p = await page({
+      empty: true,
+      login: "person-1",
+      later: t.later,
+      routes: { "GET /api/factories": (call) => (calls.push(call), new Promise((ok, no) => answers.push({ ok, no }))) },
+    });
+    check(lost(p) === "", "said at once: " + lost(p));
+    await t.go(2000);
+    check(lost(p) === "The chat is being read.", lost(p));
+    answers[0].ok([502, { title: "It could not be checked. Try again." }]);
+    check(await eventually(() => lost(p) === "This chat cannot be read now. It could not be checked. The page keeps trying."), lost(p));
+    check(calls.length === 1, "asked again at once");
+    // After the first wait, then after the second.
+    const wait = async (from, to) => {
+      const ms = t.waits().at(-1);
+      check(ms >= from && ms <= to, "the wait: " + ms);
+      await t.go(ms);
+    };
+    await wait(1500, 2500);
+    check(calls.length === 2, "not asked again");
+    // One that does not answer is given up after 30 s.
+    check(!calls[1].signal.aborted, "given up at once");
+    await t.go(30000);
+    check(calls[1].signal.aborted, "it waits for ever");
+    answers[1].no(calls[1].signal.reason);
+    check(await eventually(() => lost(p) === "This chat cannot be read now. The server could not be reached. The page keeps trying."), lost(p));
+    await wait(3000, 5000);
+    answers[2].ok([200, FACTORIES]);
+    check(await eventually(() => p.streams.open().length === 1 && lost(p) === ""), "still said: " + lost(p));
+    check(p.root.querySelectorAll(".tab").length === 2, "no tabs");
+    await t.go(2000);
+    check(lost(p) === "", "said of a chat that is read: " + lost(p));
+  },
+
+  // A refusal on the first load is the server's answer: it is said and not
+  // asked again, and "being read" does not take its place, nor that of a
+  // failure that is.
+  async a_refused_first_load_is_said_and_not_asked_again() {
+    const t = timers();
+    const calls = [];
+    const no = (call) => (calls.push(call), [403, { title: "You may not read this chat." }]);
+    const p = await page({ login: "person-1", later: t.later, routes: { "GET /api/factories": no } });
+    const said = "This chat cannot be read now. You may not read this chat.";
+    check(lost(p) === said, lost(p));
+    await t.go(2000);
+    check(lost(p) === said, "written over: " + lost(p));
+    for (const ms of [3000, 5000, 30000]) await t.go(ms);
+    check(calls.length === 1 && lost(p) === said, calls.length + " asked: " + lost(p));
+    // What may pass is asked again, as for the stream.
+    // The page's share of a wait is fixed, so that none is the 2000 ms of the
+    // first look.
+    const random = Math.random;
+    for (const status of [503, 408, 429]) {
+      const u = timers();
+      const asked = [];
+      const busy = (call) => (asked.push(call), [status, { title: "industry is not answering" }]);
+      Math.random = () => 0.25;
+      const q = await page({ login: "person-1", empty: true, later: u.later, routes: { "GET /api/factories": busy } }).finally(() => (Math.random = random));
+      const failed = "This chat cannot be read now. Industry is not answering. The page keeps trying.";
+      check(await eventually(() => lost(q) === failed), status + ": " + lost(q));
+      await u.go(2000);
+      check(lost(q) === failed, "written over: " + lost(q));
+      const ms = u.waits().at(-1);
+      check(ms === 1750, status + ": the wait is " + ms);
+      await u.go(ms);
+      check(await eventually(() => asked.length === 2), status + ": not asked again");
+    }
+  },
+
+  // Where no factory has a chat, that is what the page says, and no more that
+  // it is read.
+  async no_chat_at_all_is_said_alone() {
+    const t = timers();
+    let answer = () => {};
+    const p = await page({ login: "person-1", empty: true, later: t.later, routes: { "GET /api/factories": () => new Promise((r) => (answer = r)) } });
+    await t.go(2000);
+    check(lost(p) === "The chat is being read.", lost(p));
+    answer([200, []]);
+    check(await eventually(() => lost(p) === ""), "still said: " + lost(p));
+    check(p.root.querySelector(".of-tabs").textContent === "There is no chat here that you may read.", p.root.textContent);
+  },
+
+  // While industry is still finding out what the person may read, the page says
+  // that and not that there is nothing, and the tabs come by themselves.
+  async tabs_that_are_still_to_come_come_by_themselves() {
+    const t = timers();
+    const answers = [
+      [202, []],
+      [202, FACTORIES.slice(0, 1)],
+      // While it is asked again, what was listed stays.
+      [202, []],
+      [200, FACTORIES],
+    ];
+    const p = await page({ login: "person-1", empty: true, later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+    const says = () => p.root.querySelector(".of-tabs").textContent;
+    check(await eventually(() => says().includes("Industry is still finding out which factories you may read. What is missing comes by itself.")), says());
+    check(!says().includes("There is no chat"), says());
+    const tabs = () => p.root.querySelectorAll(".tab").length;
+    await t.go(5000);
+    check(await eventually(() => tabs() === 1), "tabs: " + tabs());
+    await t.go(5000);
+    check(await eventually(() => answers.length === 1), "it does not ask again");
+    await settle();
+    check(tabs() === 1, "a tab went for the length of a question");
+    await t.go(5000);
+    check(await eventually(() => tabs() === 2), "tabs: " + tabs());
+    check(answers.length === 0 && p.streams.open().length === 1, "asked on, or two streams");
+    check(p.streams.open()[0].url.includes(FACTORIES[0].name), "the open tab changed");
+  },
+
+  // The tab of the address opens when it comes, unless the person has opened
+  // another meanwhile.
+  async the_tab_of_the_address_opens_when_it_comes() {
+    for (const pressed of [false, true]) {
+      const t = timers();
+      const [first, second] = FACTORIES;
+      const answers = [[202, [first]], [200, [first, second]]];
+      const p = await page({ login: "person-1", path: "/chat/" + second.name, later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+      const at = () => p.streams.open().map((s) => s.url).join();
+      check(await eventually(() => at().includes(first.name)), "none opened: " + at());
+      if (pressed) p.root.querySelector(".tab").click();
+      await t.go(5000);
+      check(await eventually(() => p.root.querySelectorAll(".tab").length === 2), "the tab did not come");
+      await settle();
+      check(at().includes(pressed ? first.name : second.name), pressed + ": " + at());
+    }
+  },
+
+  // Once the person has touched the box, by its focus or by words, the page
+  // changes the tab by itself no more, also not after they have sent. The tab the
+  // address named is marked when it comes, and theirs to press.
+  async a_touched_box_keeps_its_tab() {
+    const [first, second] = FACTORIES;
+    const touches = {
+      nothing: () => {},
+      words: (box) => (box.value = "for the first"),
+      focus: (box) => box.focus(),
+      sent: async (box, p) => {
+        box.focus();
+        box.value = "for the first";
+        p.root.querySelector(".compose").requestSubmit();
+        await settle();
+        box.blur();
+        check(box.value === "", "it was not sent");
+      },
+    };
+    for (const [how, touch] of Object.entries(touches)) {
+      const t = timers();
+      const answers = [[202, [first]], [202, [first]], [200, [first, second]]];
+      const routes = { "GET /api/factories": () => answers.shift(), ["POST /api/" + second.name + "/say"]: [200, { ok: true }] };
+      const p = await page({ login: "person-1", path: "/chat/" + second.name, later: t.later, routes });
+      const at = () => p.streams.open().map((s) => s.url).join();
+      check(await eventually(() => at().includes(first.name)), how + ": none opened: " + at());
+      const box = p.root.querySelector(".compose textarea");
+      check(document.activeElement !== box, "the page itself is in the box");
+      await touch(box, p);
+      const words = box.value;
+      for (const left of [1, 0]) {
+        await t.go(5000);
+        check(await eventually(() => answers.length === left), how + ": it does not ask again");
+        await settle();
+      }
+      const says = p.root.querySelector(".of-tabs").textContent;
+      const tab = p.root.querySelector('.tab[data-factory="' + second.name + '"]');
+      check(tab, how + ": the tab did not come");
+      if (how === "nothing") {
+        check(at().includes(second.name) && says === "" && !tab.querySelector(".tab-come"), how + ": " + at() + says);
+        continue;
+      }
+      check(at().includes(first.name), how + ": the tab was changed: " + at());
+      check(box.value === words, how + ": the words went: " + box.value);
+      check(tab.querySelector(".tab-come"), how + ": the tab is not marked");
+      check(says === "The chat of " + second.name + " is here now. Press its tab to open it.", how + ": " + says);
+      tab.click();
+      check(await eventually(() => at().includes(second.name)), how + ": the press does not open it");
+      await settle();
+      check(p.root.querySelector(".of-tabs").textContent === "" && !p.root.querySelector(".tab-come"), how + ": still marked");
+      check(box.value === "", how + ": the words came along: " + box.value);
+    }
+  },
+
+  // While no chat is open the box takes no words, from its first paint on, and
+  // nothing done to the page counts as a touch. What this tab kept is for its own
+  // factory: it holds no tab, is not in the box of the one opened in the place of
+  // the wanted one, and is there with its own. What stands in the box by any other
+  // hand is nobody's, and goes. Only what comes after that opening holds the tab.
+  async words_from_before_any_tab_are_for_their_own() {
+    const [first, second] = FACTORIES;
+    const say = (f) => "POST /api/" + f.name + "/say";
+    // Before the first answer (a list that is held), and after one with nothing.
+    for (const held of [true, false]) {
+      for (const after of [false, true]) {
+        const how = (held ? "held" : "empty") + (after ? ", then touched" : "");
+        const t = timers();
+        const session = kept("4711", [[second.name, "for the second", ""], [first.name, "of the first", ""]]);
+        let give = () => {};
+        const answers = [held ? new Promise((r) => (give = r)) : [202, []], [202, [first]], [200, [first, second]]];
+        if (held) answers.splice(1, 1);
+        const coming = page({ login: "person-1", account: "4711", session, path: "/chat/" + second.name, later: t.later, routes: { "GET /api/factories": () => answers.shift(), [say(first)]: [200, { ok: true }], [say(second)]: [200, { ok: true }] } });
+        const find = () => document.querySelector("#stage .compose textarea");
+        check(await eventually(find), how + ": no box");
+        const box = find();
+        check(box.disabled && box.value === "", how + ": the box is open for no chat");
+        box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        box.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        box.value = "from nobody";
+        box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        document.querySelector("#stage .compose").requestSubmit();
+        give([202, [first]]);
+        const p = await coming;
+        const at = () => p.streams.open().map((s) => s.url).join();
+        if (!held) await t.go(5000);
+        check(await eventually(() => at().includes(first.name)), how + ": none opened: " + at());
+        await settle();
+        check(!box.disabled && box.value === "of the first", how + ": in the box: " + box.value);
+        if (after) write(p, "for the first");
+        await t.go(5000);
+        check(await eventually(() => p.root.querySelectorAll(".tab").length === 2), how + ": the tab did not come");
+        await settle();
+        if (after) {
+          check(at().includes(first.name) && box.value === "for the first", how + ": " + at() + box.value);
+          submit(p);
+          check(await eventually(() => box.value === ""), how + ": not sent");
+          p.root.querySelector('.tab[data-factory="' + second.name + '"]').click();
+        }
+        check(await eventually(() => at().includes(second.name)), how + ": held at " + at());
+        await settle();
+        check(box.value === "for the second", how + ": the words are not with their own: " + box.value);
+        submit(p);
+        await settle();
+        const sent = (f) => p.server.posts("/api/" + f.name + "/say").map((c) => JSON.parse(c.body).text).join();
+        check(sent(first) === (after ? "for the first" : "") && sent(second) === "for the second", how + ": " + sent(first) + " | " + sent(second));
+        check(!String(session.getItem(DRAFT)).includes("from nobody"), how + ": kept: " + session.getItem(DRAFT));
+      }
+    }
+  },
+
+  // What is written and not sent is there again on the next page of this tab, by
+  // factory, also when a factory comes only in a later visit. What was sent is not.
+  async a_draft_is_there_again_with_its_factory() {
+    const [first, second] = FACTORIES;
+    const session = memory();
+    const visit = (f, list = FACTORIES) => page({ login: "person-1", account: "4711", session, path: "/chat/" + f.name, routes: { "GET /api/factories": [200, list] } });
+    const boxOf = (p) => p.root.querySelector(".compose textarea");
+    let p = await visit(first);
+    write(p, "half\na thought");
+    await open(p, second.name);
+    write(p, "y".repeat(5000));
+    check(session.getItem(DRAFT).length < 4200, "the kept text has no bound: " + session.getItem(DRAFT).length);
+    p = await visit(first, [second]);
+    check(boxOf(p).value === "y".repeat(4000), "the second's: " + boxOf(p).value.length);
+    write(p, "");
+    p = await visit(second);
+    check(boxOf(p).value === "", "an emptied box is full again");
+    p = await visit(first);
+    check(boxOf(p).value === "half\na thought", "not there when its factory came: " + boxOf(p).value);
+    at(p, null);
+    await settle();
+    submit(p);
+    check(await eventually(() => boxOf(p).value === ""), "not sent");
+    check(!session.getItem(DRAFT), "still kept: " + session.getItem(DRAFT));
+    p = await visit(first);
+    check(boxOf(p).value === "", "a sent text came back");
+    // The answer comes while another chat is open.
+    let answer = () => {};
+    p = await page({ login: "person-1", account: "4711", session, path: "/chat/" + first.name, routes: { ["POST /api/" + first.name + "/say"]: () => new Promise((r) => (answer = r)) } });
+    at(p, null);
+    await settle();
+    write(p, "a second thought");
+    submit(p);
+    await settle();
+    await open(p, second.name);
+    check(session.getItem(DRAFT).includes("a second thought"), "not kept while it is on its way");
+    answer([200, { ok: true }]);
+    check(await eventually(() => !session.getItem(DRAFT)), "still kept after it was sent: " + session.getItem(DRAFT));
+  },
+
+  // A factory goes from the list for good while another chat is open: its words go to
+  // no other. They are not shown, stay kept in the tab, and are there with it if it
+  // comes back.
+  async words_of_a_factory_that_is_gone_go_to_no_other() {
+    const [first, second] = FACTORIES;
+    const session = memory();
+    const t = timers();
+    const answers = [[202, FACTORIES], [200, [second]]];
+    const visit = (more) => page({ login: "person-1", account: "4711", session, path: "/chat/" + first.name, ...more });
+    let p = await visit({ later: t.later, routes: { "GET /api/factories": () => answers.shift(), ["POST /api/" + second.name + "/say"]: [200, { ok: true }] } });
+    write(p, "for the first");
+    await open(p, second.name);
+    await t.go(5000);
+    check(await eventually(() => p.root.querySelectorAll(".tab").length === 1), "the tab stays");
+    const box = () => p.root.querySelector(".compose textarea").value;
+    check(box() === "", "in the other's box: " + box());
+    write(p, "for the second");
+    submit(p);
+    check(await eventually(() => box() === ""), "not sent");
+    // A page of this tab without the factory, and one with it.
+    p = await visit({ routes: { "GET /api/factories": [200, [second]] } });
+    check(box() === "" && session.getItem(DRAFT).includes("for the first"), "in the other's box, or gone: " + box());
+    p = await visit();
+    check(box() === "for the first", "not there with its factory: " + box());
+    const said = p.server.calls.concat().filter((c) => String(c.body).includes("for the first"));
+    check(said.length === 0, "sent somewhere");
+  },
+
+  // Another person sees no word of it, not for a moment, and it is gone once their
+  // page is there. It goes by the account: another one of the same login gets
+  // nothing, and the same one has it under a new login. A page for nobody neither
+  // shows it nor takes it away, and keeps nothing itself; nor does one that does
+  // not know the account.
+  async a_draft_is_for_its_own_account_alone() {
+    const value = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+    const [first] = FACTORIES;
+    const words = "a word of the first";
+    const visits = [
+      ["another person", { login: "person-2", account: "4712" }, "gone"],
+      ["another account of the login", { login: "person-1", account: "4712" }, "gone"],
+      ["another person who may read no chat", { login: "person-2", account: "4712", empty: true, routes: { "GET /api/factories": [200, []] } }, "gone"],
+      ["the account under a new login", { login: "person-9", account: "4711" }, "shown"],
+      ["nobody", {}, "kept"],
+      ["a page with no number", { login: "person-1" }, "kept"],
+    ];
+    for (const [who, of, what] of visits) {
+      const session = memory();
+      write(await page({ login: "person-1", account: "4711", session, path: "/chat/" + first.name }), words);
+      const before = session.getItem(DRAFT);
+      check(before.includes(words), "not kept: " + before);
+      const put = [];
+      Object.defineProperty(HTMLTextAreaElement.prototype, "value", { ...value, set(v) { put.push(v); value.set.call(this, v); } });
+      try {
+        const p = await page({ ...of, session, path: "/chat/" + first.name });
+        const shown = put.join().includes(words) || p.root.textContent.includes(words);
+        check(shown === (what === "shown"), who + ": " + (shown ? "it is shown" : "it is gone"));
+        const now = session.getItem(DRAFT);
+        check(what === "gone" ? !now : now === before, who + ": kept is " + now);
+        if (what !== "kept") continue;
+        write(p, "a secret");
+        window.dispatchEvent(new PageTransitionEvent("pagehide"));
+        check(session.getItem(DRAFT) === before, who + ": kept is " + session.getItem(DRAFT));
+      } finally {
+        Object.defineProperty(HTMLTextAreaElement.prototype, "value", value);
+      }
+    }
+    for (const old of ["person-1\nacme-web\n" + words, "{", JSON.stringify({ login: "person-1", words: [[first.name, words, ""]] })]) {
+      const session = memory();
+      session.setItem(DRAFT, old);
+      const p = await page({ login: "person-1", account: "4711", session, path: "/chat/" + first.name });
+      check(p.root.querySelector(".compose textarea").value === "" && !session.getItem(DRAFT), "another form is handed over");
+    }
+  },
+
+  // A page that the browser holds for back and forward has no word in it while it
+  // is held, and is loaded anew before it is used again, by whoever is there then.
+  async a_page_held_for_back_and_forward_has_no_words() {
+    const [first, second] = FACTORIES;
+    const session = memory();
+    const p = await page({ login: "person-1", account: "4711", session, path: "/chat/" + first.name });
+    write(p, "for the first");
+    await open(p, second.name);
+    write(p, "for the second");
+    const box = p.root.querySelector(".compose textarea");
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    check(box.value === "", "held with its words: " + box.value);
+    await open(p, first.name);
+    check(box.value === "", "held with another chat's words: " + box.value);
+    const now = session.getItem(DRAFT);
+    check(now.includes("for the first") && now.includes("for the second"), "not kept: " + now);
+    const q = await page({ login: "person-1", account: "4711", session, path: "/chat/" + second.name });
+    check(q.root.querySelector(".compose textarea").value === "for the second", "gone after back");
+  },
+
+  // The same words after an answer that did not come and a new page go with the
+  // same key, so they are posted once: also when the page is left while they are on
+  // their way, and when the chat shows them before or after that. Changed words, and
+  // the same ones written again after that, are a new message.
+  async a_pressed_draft_keeps_its_key_on_the_next_page() {
+    for (const how of ["lost", "on its way", "shown before", "shown after", "another chat", "changed", "sent and written again"]) {
+      const session = memory();
+      const keys = [];
+      const posted = new Set();
+      let answers = false;
+      const say = async (call) => {
+        const { key } = JSON.parse(call.body);
+        keys.push(key);
+        posted.add(key);
+        if (!answers) await (how === "on its way" ? new Promise(() => {}) : Promise.reject(new TypeError("Failed to fetch")));
+        return [200, { ok: true }];
+      };
+      const visit = () => page({ login: "person-1", account: "4711", session, path: "/chat/acme-web", routes: { "POST /api/acme-web/say": say } });
+      const line = (p) => p.stream().send("line", { seq: 7, line: { kind: "admin", text: "yes", links: [], from: "person-1", at: 1 } }, 7);
+      let p = await visit();
+      at(p, null);
+      await settle();
+      write(p, "yes");
+      submit(p);
+      await settle();
+      if (how === "shown before") line(p);
+      if (how === "another chat") await open(p, "acme-api");
+      await settle();
+      window.dispatchEvent(new PageTransitionEvent("pagehide"));
+      answers = true;
+      p = await visit();
+      at(p, null);
+      if (how === "shown after") line(p);
+      await settle();
+      const box = p.root.querySelector(".compose textarea");
+      check(box.value === "yes", how + ": the words are gone: " + box.value);
+      if (how === "changed") {
+        write(p, "yes, but");
+        write(p, "yes");
+      }
+      submit(p);
+      check(await eventually(() => box.value === ""), how + ": the words stay");
+      if (how === "sent and written again") {
+        write(p, "yes");
+        submit(p);
+        check(await eventually(() => box.value === ""), how + ": the words stay");
+      }
+      const count = how === "changed" || how.startsWith("sent") ? 2 : 1;
+      check(posted.size === count, how + ": posted " + posted.size + " times by " + keys);
+      check(!session.getItem(DRAFT), how + ": still kept: " + session.getItem(DRAFT));
+    }
+  },
+
+  // Where the tab's storage is blocked or full the page works as it did: the words
+  // stay in the box and with their factory, are sent, and an older text does not
+  // take their place. The page says to copy them only then.
+  async without_storage_nothing_is_lost_on_the_page() {
+    const [first, second] = FACTORIES;
+    const no = () => {
+      throw new DOMException("no", "QuotaExceededError");
+    };
+    const full = () => {
+      const m = memory();
+      return { getItem: m.getItem, setItem: (k, v) => (v.length > 90 ? no() : m.setItem(k, v)) };
+    };
+    const storages = {
+      blocked: () => ({ getItem: no, setItem: no }),
+      silent: () => ({ getItem: () => null, setItem: () => {} }),
+      full,
+      open: memory,
+    };
+    for (const [how, storage] of Object.entries(storages)) {
+      const clock = fastClock();
+      try {
+        const session = storage();
+        let out = false;
+        const events = () => (out ? new Response("{}", { status: 401, headers: { "Content-Type": "application/json" } }) : null);
+        const p = await page({ login: "person-1", account: "4711", session, events, path: "/chat/" + first.name, routes: { ["POST /api/" + second.name + "/say"]: [200, { ok: true }] } });
+        const box = p.root.querySelector(".compose textarea");
+        const [one, two] = ["one ".repeat(20) + "end", "two ".repeat(20) + "end"];
+        write(p, "short");
+        write(p, one);
+        await open(p, second.name);
+        write(p, two);
+        await open(p, first.name);
+        check(box.value === one, how + ": the first's words are gone: " + box.value);
+        await open(p, second.name);
+        check(box.value === two, how + ": the second's words are gone: " + box.value);
+        at(p, null);
+        await settle();
+        submit(p);
+        check(await eventually(() => box.value === ""), how + ": not sent");
+        if (how === "full") check(!session.getItem(DRAFT), "an older text is kept: " + session.getItem(DRAFT));
+        out = true;
+        p.stream().end();
+        const copy = OUT + " If you have begun a message, copy it first.";
+        check(await eventually(() => lost(p) === (how === "open" ? OUT : copy)), how + ": " + lost(p));
+        const link = p.root.querySelector(".lost a");
+        check(link.textContent === OUT && link.getAttribute("href") === "/chat/" + second.name, how + ": " + link.getAttribute("href"));
+        // What is said follows what is kept.
+        p.root.querySelector('.tab[data-factory="' + first.name + '"]').click();
+        check(await eventually(() => lost(p).startsWith(OUT)), how + ": nothing is said in the other tab");
+        check(box.value === one, how + ": the first's words are gone after the sign-out");
+        write(p, "");
+        await settle();
+        check(lost(p) === (how === "blocked" ? copy : OUT), how + ", emptied: " + lost(p));
+        if (how !== "full") continue;
+        write(p, one);
+        await settle();
+        check(lost(p) === copy, "full again: " + lost(p));
+      } finally {
+        clock.restore();
+      }
+    }
+  },
+
+  // Back, a link and a press on a tab are the person's own choice, also of the chat
+  // that is open already: the tab that the address named and that comes later takes
+  // the place of none of them, though nothing was touched.
+  async a_chosen_chat_is_not_replaced_by_a_late_tab() {
+    const [first, second] = FACTORIES;
+    const third = { name: "acme-docs", waiting: false, repo: "acme/acme-docs" };
+    const back = (p, f) => {
+      p.location.pathname = "/chat/" + f.name;
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    };
+    const link = (p, f) => p.go("#" + f.name + "/7");
+    const press = (p, f) => p.root.querySelector('.tab[data-factory="' + f.name + '"]').click();
+    for (const [how, choose, f] of [
+      ["nothing", () => {}, first],
+      ["back", back, second],
+      ["a link", link, second],
+      ["a press", press, second],
+      ["back to the open one", back, first],
+      ["a link to a line that is shown", link, first],
+    ]) {
+      const t = timers();
+      const answers = [[202, [first, second]], [200, [first, second, third]]];
+      const p = await page({ login: "person-1", path: "/chat/" + third.name, later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+      const at = () => p.streams.open().map((s) => s.url).join();
+      check(at().includes("/" + first.name + "/"), how + ": opened " + at());
+      p.stream().send("line", { seq: 7, line: { kind: "note", text: "a line", links: [], at: 1 } }, 7);
+      await settle();
+      choose(p, f);
+      check(await eventually(() => at().includes("/" + f.name + "/")), how + " does not open " + f.name);
+      await settle();
+      await t.go(5000);
+      check(await eventually(() => p.root.querySelectorAll(".tab").length === 3), how + ": the tab did not come");
+      await settle();
+      const is = how === "nothing" ? third : f;
+      check(at().includes("/" + is.name + "/"), how + ": then " + at());
+      const says = p.root.querySelector(".of-tabs").textContent;
+      check(says === "" && !p.root.querySelector(".tab-come"), how + ": the late tab is announced: " + says);
+    }
+  },
+
+  // Words belong to the factory whose chat was open when they were written. By
+  // whatever way another is opened they stay behind, and are there again with their
+  // own. What is sent goes to the open one, and its answer empties no other box.
+  async words_stay_with_the_factory_they_were_written_for() {
+    const [first, second] = FACTORIES;
+    let answer = () => {};
+    const say = (f) => "POST /api/" + f.name + "/say";
+    const p = await page({ login: "person-1", path: "/chat/" + first.name, routes: { [say(first)]: () => new Promise((r) => (answer = r)), [say(second)]: [200, { ok: true }] } });
+    const box = p.root.querySelector(".compose textarea");
+    const at = () => p.streams.open().map((s) => s.url).join();
+    const back = (f) => {
+      p.location.pathname = "/chat/" + f.name;
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    };
+    const ways = {
+      tab: (f) => p.root.querySelector('.tab[data-factory="' + f.name + '"]').click(),
+      back,
+      link: (f) => p.go("#" + f.name + "/7"),
+    };
+    const opens = async (way, f) => {
+      ways[way](f);
+      check(await eventually(() => at().includes("/" + f.name + "/")), way + " does not open " + f.name);
+      await settle();
+    };
+    for (const way of Object.keys(ways)) {
+      box.value = "one, " + way;
+      await opens(way, second);
+      check(box.value === "", way + " takes the words along: " + box.value);
+      box.value = "two, " + way;
+      await opens(way, first);
+      check(box.value === "one, " + way, way + ", back at the first: " + box.value);
+      await opens(way, second);
+      check(box.value === "two, " + way, way + ", back at the second: " + box.value);
+      box.value = "";
+      await opens(way, first);
+    }
+    const sent = (f) => p.server.posts("/api/" + f.name + "/say").map((c) => JSON.parse(c.body).text).join();
+    const submit = () => p.root.querySelector(".compose").requestSubmit();
+    box.value = "same words";
+    submit();
+    await settle();
+    await opens("tab", second);
+    box.value = "same words";
+    answer([200, { ok: true }]);
+    await settle();
+    await settle();
+    check(box.value === "same words", "the first's answer emptied the second's box");
+    submit();
+    check(await eventually(() => box.value === ""), "the second's words stay");
+    check(sent(first) === "same words" && sent(second) === "same words", sent(first) + " | " + sent(second));
+    await opens("tab", first);
+    check(box.value === "", "what was sent is back in the box: " + box.value);
+  },
+
+  // Once the sign-in has ended the list is asked for no more, and the page does
+  // not say that a tab comes by itself. An answer that may pass ends nothing.
+  async after_a_sign_out_the_list_is_asked_for_no_more() {
+    for (const [status, more] of [[401, 0], [503, 3]]) {
+      const t = timers();
+      let reads = 0;
+      const every = [];
+      const p = await page({ login: "person-1", later: t.later, every: (fn) => every.push(fn), routes: { "GET /api/factories": () => ((reads += 1), reads === 1 ? [202, FACTORIES] : [status, { title: "no" }]) } });
+      await t.go(5000);
+      check(await eventually(() => reads === 2), "it does not look again");
+      await settle();
+      check(p.root.querySelector(".of-tabs").textContent === (status === 401 ? "" : ASKING), status + ": " + p.root.querySelector(".of-tabs").textContent);
+      for (let n = 0; n < 3; n++) {
+        for (const fn of every) fn();
+        await settle();
+      }
+      check(every.length === 1 && reads === 2 + more, status + ": asked " + reads + " times");
+    }
+  },
+
+  // The person signs out and in again in another tab, and one read of the list falls
+  // between: refused once. The chat goes on by the new sign-in, so the list does too,
+  // or the page says that it does not: a chat that looks live never hides that a tab
+  // or a dot is missing. Also where the list was known and only a dot waits.
+  async a_list_refused_once_is_not_silent_while_the_chat_goes_on() {
+    const [first, second] = FACTORIES;
+    const now = [first, { ...second, waiting: true }];
+    for (const [status, before] of [[202, [first]], [200, [first, { ...second, waiting: false }]]]) {
+      const t = timers();
+      const every = [];
+      const answers = [[status, before], [401, { title: "no" }]];
+      let reads = 0;
+      const clock = fastClock();
+      try {
+        const p = await page({ login: "person-1", later: t.later, every: (fn) => every.push(fn), routes: { "GET /api/factories": () => ((reads += 1), answers.shift() || [200, now]) } });
+        // All that the page has set to do later, done.
+        const on = async () => {
+          for (const fn of every) fn();
+          for (const ms of new Set(t.waits())) await t.go(ms);
+          await settle();
+        };
+        await on();
+        check(await eventually(() => answers.length === 0), status + ": it does not look again");
+        await settle();
+        const streams = p.streams.all.length;
+        p.stream().end();
+        check(await eventually(() => p.streams.all.length > streams && p.streams.open().length === 1), status + ": the stream does not come again");
+        at(p, null);
+        await settle();
+        for (let n = 0; n < 4; n++) await on();
+        const tabs = [...p.root.querySelectorAll(".tab")].map((e) => e.dataset.factory);
+        const asks = reads > 2 && tabs.join() === [first.name, second.name].join();
+        const said = p.root.querySelector(".of-tabs").textContent;
+        check(asks || lost(p) !== "" || (said !== "" && said !== ASKING), status + ": live and silent, read " + reads + " times, tabs " + tabs + ", said: " + said + lost(p));
+      } finally {
+        clock.restore();
+      }
+    }
+  },
+
+  // No tab yet, and the sign-in ends: the page does not say beside it that what is
+  // missing comes by itself.
+  async after_a_sign_out_an_empty_list_promises_no_tab() {
+    const t = timers();
+    let answer = [202, []];
+    const p = await page({ login: "person-1", empty: true, later: t.later, routes: { "GET /api/factories": () => answer } });
+    const said = () => p.root.querySelector(".of-tabs").textContent;
+    check(await eventually(() => said() === ASKING), "not said while it asks: " + said());
+    answer = [401, { title: "no" }];
+    await t.go(5000);
+    check(await eventually(() => lost(p).startsWith(OUT)), "not said: " + lost(p));
+    await settle();
+    check(said() === "", "beside " + lost(p) + " stands: " + said());
+  },
+
+  // The list goes on by itself once the stream has opened after the refusal, which it
+  // does for the page's person alone. Until then the page says that the sign-in has
+  // ended, with the way back, and the box stays.
+  async a_refused_list_goes_on_for_the_same_account_alone() {
+    const [first, second] = FACTORIES;
+    // What the stream is answered when it comes again, and whether that is before
+    // the list's refusal is there.
+    for (const [how, refusal, late] of [
+      ["same", null, false],
+      ["same, by a late refusal", null, true],
+      ["another account", ANOTHERS, false],
+      ["nobody", [401, { title: "sign in first" }], false],
+    ]) {
+      const t = timers();
+      const every = [];
+      const list = [[200, [first]]];
+      let reads = 0;
+      let loads = 0;
+      let refuse = () => {};
+      let refused = null;
+      const clock = fastClock();
+      try {
+        const routes = {
+          "GET /api/factories": () => {
+            reads += 1;
+            if (reads === 2) return new Promise((r) => (refuse = () => r([401, { title: "no" }])));
+            return list.shift() || [202, [first, second]];
+          },
+        };
+        const events = () => refused && new Response(JSON.stringify(refused[1]), { status: refused[0] });
+        const p = await page({ login: "person-1", account: "4711", path: "/chat/" + first.name, later: t.later, every: (fn) => every.push(fn), routes, events });
+        p.location.reload = () => (loads += 1);
+        const box = p.root.querySelector(".compose textarea");
+        const comes = async () => {
+          const streams = p.streams.all.length;
+          p.stream().end();
+          check(await eventually(() => p.streams.all.length > streams && p.streams.open().length === 1), how + ": the stream does not come again");
+          await settle();
+        };
+        for (const fn of every) fn();
+        check(await eventually(() => reads === 2), how + ": it does not look");
+        if (late) await comes();
+        refuse();
+        if (!late) {
+          check(await eventually(() => lost(p) === OUT), how + ": not said: " + lost(p));
+          check(p.root.querySelector(".lost a").getAttribute("href") === "/chat/" + first.name && !box.disabled, how + ": no way back, or no box");
+        }
+        const tabs = () => p.root.querySelectorAll(".tab").length;
+        if (refusal === null) {
+          if (!late) await comes();
+          check(await eventually(() => tabs() === 2), how + ": the tab does not come, read " + reads);
+          check(lost(p) === "" && loads === 0, how + ": " + lost(p) + loads);
+          check(reads === 3, how + ": read " + reads);
+          await t.go(5000);
+          check(await eventually(() => reads === 4), how + ": it does not look again soon: " + t.waits());
+          continue;
+        }
+        const others = refusal === ANOTHERS;
+        refused = refusal;
+        p.stream().end();
+        const says = others ? "This chat is not up to date. " + ANOTHERS[1].title : OUT;
+        check(await eventually(() => lost(p) === says), how + ": says " + lost(p));
+        for (const fn of every) fn();
+        await settle();
+        check(reads === 2 && tabs() === 1, how + ": read " + reads + " times");
+        check(loads === (others ? 1 : 0), how + ": loaded " + loads + " times");
+      } finally {
+        clock.restore();
+      }
+    }
+  },
+
+  // Each time the chat's stream is asked for it names the page's person. For a page of
+  // somebody else there is none: the page is loaded anew and draws nothing more, with a
+  // stream that comes back and with one of another tab. A page whose very first
+  // answer that is was loaded just now, and says it.
+  async a_stream_of_somebody_else_loads_the_page_anew() {
+    const [, second] = FACTORIES;
+    const ways = {
+      first: null,
+      back: (p) => p.stream().end(),
+      "another tab": (p) => p.root.querySelector('.tab[data-factory="' + second.name + '"]').click(),
+    };
+    for (const [how, comes] of Object.entries(ways)) {
+      const asked = [];
+      let loads = 0;
+      let others = comes === null;
+      const clock = fastClock();
+      try {
+        const events = (_, init) => {
+          asked.push(init.headers);
+          return others && new Response(JSON.stringify(ANOTHERS[1]), { status: ANOTHERS[0] });
+        };
+        const p = await page({ login: "person-1", account: "4711", events, reload: () => (loads += 1) });
+        if (comes) {
+          others = true;
+          comes(p);
+        }
+        const title = ANOTHERS[1].title;
+        check(await eventually(() => lost(p).includes(title)), how + ": says " + lost(p));
+        await clock.real(200);
+        check(loads === 1, how + ": loaded " + loads + " times");
+        check(asked.length === (comes ? 2 : 1) && p.streams.open().length === 0, how + ": asked " + asked.length + " times");
+        for (const h of asked) check(h["x-industry-login"] === "person-1" && h["x-industry-account"] === "4711", how + ": " + JSON.stringify(h));
+      } finally {
+        clock.restore();
+      }
+    }
+  },
+
+  // A list that was asked for in one chat and comes in another is not taken: the
+  // next one is.
+  async a_list_asked_for_in_another_chat_is_not_taken() {
+    const [first, second] = FACTORIES;
+    const every = [];
+    const answers = [];
+    let reads = 0;
+    const p = await page({ login: "person-1", path: "/chat/" + first.name, every: (fn) => every.push(fn), routes: { "GET /api/factories": () => ((reads += 1), reads === 1 ? [200, [first, second]] : new Promise((r) => answers.push(r))) } });
+    const dots = () => [...p.root.querySelectorAll(".tab")].filter((e) => e.querySelector(".dot")).map((e) => e.dataset.factory).join();
+    check(dots() === second.name, "at first: " + dots());
+    const now = [200, [{ ...first, waiting: true }, { ...second, waiting: false }]];
+    for (const fn of every) fn();
+    await settle();
+    p.root.querySelector('.tab[data-factory="' + second.name + '"]').click();
+    await settle();
+    answers.shift()(now);
+    await settle();
+    await settle();
+    check(dots() === second.name, "taken: " + dots());
+    for (const fn of every) fn();
+    await settle();
+    answers.shift()(now);
+    check(await eventually(() => dots() === first.name), "the next is not taken: " + dots());
+  },
+
+  // Words that go on in the box while the message is on its way are there again when
+  // its chat is opened again.
+  async words_written_after_a_press_stay_in_a_box_that_was_left() {
+    const [first, second] = FACTORIES;
+    let answer = () => {};
+    const p = await page({ login: "person-1", path: "/chat/" + first.name, routes: { ["POST /api/" + first.name + "/say"]: () => new Promise((r) => (answer = r)) } });
+    const box = p.root.querySelector(".compose textarea");
+    const opens = async (f) => {
+      p.root.querySelector('.tab[data-factory="' + f.name + '"]').click();
+      await settle();
+    };
+    box.value = "the message";
+    p.root.querySelector(".compose").requestSubmit();
+    await settle();
+    box.value = "the message, and more";
+    await opens(second);
+    check(box.value === "", "the words came along: " + box.value);
+    answer([200, { ok: true }]);
+    await settle();
+    await settle();
+    await opens(first);
+    check(box.value === "the message, and more", "lost: " + box.value);
+  },
+
+  // The tab that the address named with a line comes late. Pressed, it opens at that
+  // line, and a log scrolled up is a touch that keeps it from opening by itself.
+  async a_late_tab_opens_at_its_line_and_waits_for_a_reader() {
+    const [first, second] = FACTORIES;
+    const t = timers();
+    const answers = [[202, [first]], [200, [first, second]]];
+    const p = await page({ login: "person-1", hash: "#" + second.name + "/71", later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+    const at = () => p.streams.open().map((s) => s.url).join();
+    check(at().includes("/" + first.name + "/"), "opened " + at());
+    const log = p.root.querySelector(".stream");
+    const frames = async () => {
+      for (let n = 0; n < 3; n++) await new Promise((r) => requestAnimationFrame(() => r()));
+    };
+    for (let seq = 1; seq <= 200; seq++) p.stream().send("line", { seq, line: { kind: "millwright", text: "line " + seq, links: [], at: seq } });
+    await settle();
+    await frames();
+    check(log.scrollTop > 100, "the log is too short to scroll: " + log.scrollTop);
+    log.scrollTop = 0;
+    await frames();
+    await t.go(5000);
+    check(await eventually(() => p.root.querySelector(".tab-come")), "the tab is not marked: " + at());
+    check(at().includes("/" + first.name + "/"), "the chat was taken from its reader: " + at());
+    p.root.querySelector('.tab[data-factory="' + second.name + '"]').click();
+    check(await eventually(() => at().includes("/" + second.name + "/")), "the press does not open it");
+    check(/[&?]after=[0-9]+/.test(at()) && !at().includes("tail="), "the line is forgotten: " + at());
+  },
+
+  // The open chat's factory is gone from the list: its words go nowhere else.
+  async words_stay_when_their_factory_goes_from_the_list() {
+    const [first, second] = FACTORIES;
+    const t = timers();
+    const answers = [[202, [first, second]], [200, [second]]];
+    const p = await page({ login: "person-1", path: "/chat/" + first.name, later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+    const box = p.root.querySelector(".compose textarea");
+    box.value = "for the first";
+    await t.go(5000);
+    check(await eventually(() => p.root.querySelectorAll(".tab").length === 1), "the tab stays");
+    await settle();
+    check(p.streams.open()[0].url.includes(first.name) && box.value === "for the first", p.streams.open()[0].url + box.value);
+    p.root.querySelector(".compose").requestSubmit();
+    await settle();
+    check(p.server.posts("/api/" + second.name + "/say").length === 0, "sent to another");
+    check(p.server.posts("/api/" + first.name + "/say").length === 1, "not sent");
+  },
+
+  // The same for an account whose words are kept, with another factory left and with
+  // none: the chat stays open and takes words, and what was written before and after
+  // is kept for its factory and goes to no other.
+  async words_are_kept_for_a_factory_that_goes_from_the_list() {
+    const [first, second] = FACTORIES;
+    for (const rest of [[second], []]) {
+      const t = timers();
+      const session = memory();
+      const answers = [[202, [first, second]], [200, rest]];
+      const p = await page({ login: "person-1", account: "4711", session, path: "/chat/" + first.name, later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+      const box = p.root.querySelector(".compose textarea");
+      write(p, "before");
+      await t.go(5000);
+      check(await eventually(() => p.root.querySelectorAll(".tab").length === rest.length), "the tab stays");
+      await settle();
+      check(!box.disabled && box.value === "before", rest.length + ", shut or empty: " + box.value);
+      write(p, "before and after");
+      const at = "/chat/" + second.name;
+      const q = await page({ login: "person-1", account: "4711", session, path: at });
+      check(q.root.querySelector(".compose textarea").value === "", "handed to another factory");
+      await open(q, first.name);
+      check(q.root.querySelector(".compose textarea").value === "before and after", "not kept for its own");
+    }
+  },
+
+  // A chat that is open says that more may be missing, until all is known, and
+  // once, in view above the box however long the log is: not where the page has a
+  // line for it below its bar. Then it says it no more, also when it is asked again.
+  async an_open_chat_says_that_more_may_come() {
+    for (const line of [false, true]) {
+      const t = timers();
+      const few = Object.assign(document.createElement("p"), { className: "shell-few" });
+      if (line) document.body.append(few);
+      try {
+        const [first, second] = FACTORIES;
+        const answers = [[202, [first]], [202, [first]], [200, [first, second]], [202, [first]]];
+        const p = await page({ login: "person-1", later: t.later, routes: { "GET /api/factories": () => answers.shift() } });
+        const tabs = () => p.root.querySelectorAll(".tab").length;
+        const says = p.root.querySelector(".of-tabs");
+        const right = (when) => {
+          check(says.textContent === (line ? "" : ASKING), line + ", " + when + ": " + says.textContent);
+          check(p.root.textContent.split(ASKING).length === (line ? 1 : 2), "said twice, " + when);
+        };
+        check(await eventually(() => p.streams.open().length === 1), "no chat opened");
+        for (let n = 1; n <= 60; n++) p.stream().send("line", { seq: n, line: { kind: "note", text: "line " + n, links: [], at: n } }, n);
+        check(await eventually(() => p.root.querySelectorAll(".stream .note").length === 60), "the log did not come");
+        right("at first");
+        const [log, own, form] = [".stream", ".of-tabs", ".compose"].map((s) => p.root.querySelector(s).getBoundingClientRect());
+        check(own.top >= log.bottom - 1 && own.bottom <= form.top + 1, "it is not between the log and the box");
+        await t.go(5000);
+        check(await eventually(() => answers.length === 2), "it does not ask again");
+        await settle();
+        right("after a look");
+        await t.go(5000);
+        check(await eventually(() => tabs() === 2), "tabs: " + tabs());
+        await settle();
+        check(says.textContent === "", "it stands though all is known");
+        p.root.querySelectorAll(".tab")[1].click();
+        check(await eventually(() => p.streams.open()[0]?.url.includes(second.name)), "the other did not open");
+        await settle();
+        check(says.textContent === "", "said again of a list that was known");
+      } finally {
+        few.remove();
+      }
+    }
+  },
+
+  // Nothing known, and then that there is nothing: the one sentence takes the
+  // place of the other. It asks soon six times, and then less often. Where the
+  // page has its own line below the bar the chat does not say it too.
+  async a_list_that_stays_empty_is_asked_for_less_often() {
+    const t = timers();
+    let answer = [202, []];
+    let reads = 0;
+    const p = await page({ login: "person-1", empty: true, later: t.later, routes: { "GET /api/factories": () => ((reads += 1), answer) } });
+    const says = () => p.root.querySelector(".of-tabs").textContent;
+    check(p.root.querySelector(".compose textarea").disabled, "one may write to no factory");
+    for (let n = 1; n <= 6; n++) {
+      check(await eventually(() => reads === n && t.waits().includes(5000)), "look " + n + ": " + reads + ", " + t.waits());
+      await t.go(5000);
+    }
+    check(await eventually(() => reads === 7 && t.waits().includes(30000)), "after six: " + t.waits());
+    check(!t.waits().includes(5000), "it goes on soon: " + t.waits());
+    check(says() === ASKING, says());
+    const few = Object.assign(document.createElement("p"), { className: "shell-few" });
+    document.body.append(few);
+    try {
+      await t.go(30000);
+      check(await eventually(() => reads === 8 && says() === ""), "said twice: " + says());
+    } finally {
+      few.remove();
+    }
+    answer = [200, []];
+    await t.go(30000);
+    check(await eventually(() => says() === "There is no chat here that you may read."), says());
+  },
+
+  // The list of the factories is for who is signed in: a visitor is told so,
+  // with the way there and back. Whose sign-in is over is told that.
+  async a_visitor_is_shown_the_way_to_the_sign_in() {
+    // The line that a link names is kept.
+    const line = "%2Fchat%2Facme-web%23acme-web%2F41";
+    for (const [path, back, hash] of [["/chat/acme-web", "%2Fchat%2Facme-web"], [undefined, "%2Fchat"], ["/chat/acme-web", line, "#acme-web/41"]]) {
+      const t = timers();
+      const no = { "GET /api/factories": [401, { title: "sign in first" }] };
+      const p = await page({ path, hash, later: t.later, routes: no });
+      check(lost(p) === "To read the chat here, sign in first. Sign in", lost(p));
+      const href = p.root.querySelector(".lost a").getAttribute("href");
+      check(href === "/auth/signin?back=" + back, href);
+      check(!p.root.textContent.includes("could not be read"), "a wrong reason: " + p.root.textContent);
+      check(t.waits().every((ms) => ms === 2000 || ms === 30000), "it is asked again: " + t.waits());
+      // No chat was open yet, so no message can have been begun.
+      const shut = (q) => [...q.root.querySelectorAll(".compose textarea, .compose button")].map((e) => e.disabled).join();
+      check(shut(p) === "true,true", "the box is open: " + shut(p));
+      const q = await page({ path, login: "person-1", routes: no });
+      check(lost(q) === OUT + " If you have begun a message, copy it first.", lost(q));
+      check(q.root.querySelector(".lost a").getAttribute("href") === (path || "/chat"), q.root.querySelector(".lost a").getAttribute("href"));
+      check(shut(q) === "true,true", "the box is open for no chat: " + shut(q));
+    }
+  },
+
+  // A line that comes twice, as after a stream is asked again, is shown once.
+  async a_line_that_comes_twice_is_shown_once() {
+    const p = await page();
+    const seven = { seq: 7, line: { kind: "note", text: "seven", links: [], at: 7 } };
+    p.stream().send("line", seven, 7);
+    p.stream().send("line", seven, 7);
+    p.stream().send("line", { seq: 6, line: { kind: "note", text: "six", links: [], at: 6 } }, 6);
+    await settle();
+    const said = [...p.root.querySelectorAll(".stream .note")].map((n) => n.textContent);
+    check(said.length === 1 && said[0].includes("seven"), JSON.stringify(said));
+  },
+
+  // An empty log is said to be on its way when it takes long, and not once
+  // the stream has opened or its tab is left. So is one that was read, when the
+  // stream ends and does not open again.
+  async a_slow_chat_is_said_to_be_on_its_way() {
+    const t = timers();
+    const clock = fastClock();
+    try {
+      let open = null;
+      const slow = () => new Promise((r) => (open = r));
+      const p = await page({ events: slow, later: t.later });
+      check(lost(p) === "", "said at once: " + lost(p));
+      await t.go(2000);
+      check(lost(p) === "The chat is being read.", lost(p));
+      open(p.streams.connect("/api/acme-web/events?"));
+      check(await eventually(() => lost(p) === ""), "still said: " + lost(p));
+      p.root.querySelector('.tab[data-factory="acme-api"]').click();
+      await settle();
+      await t.go(2000);
+      check(lost(p) === "The chat is being read.", "nothing said of the second: " + lost(p));
+      p.root.querySelector('.tab[data-factory="acme-web"]').click();
+      await settle();
+      check(lost(p) === "", "said of the tab before: " + lost(p));
+      open(p.streams.connect("/api/acme-web/events?"));
+      await settle();
+      await t.go(2000);
+      await t.go(5000);
+      check(lost(p) === "", "said of a chat that is read: " + lost(p));
+      open = null;
+      p.stream().end();
+      check(await eventually(() => open !== null), "not asked again");
+      check(lost(p) === "", "said at once after an end: " + lost(p));
+      await t.go(5000);
+      check(lost(p) === "This chat is not up to date. The server has not answered yet. The page keeps trying.", "an old chat looks whole: " + lost(p));
+      open(p.streams.connect("/api/acme-web/events?"));
+      check(await eventually(() => lost(p) === ""), "still said after it opened: " + lost(p));
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // A message on its way when the stream is refused is answered all the same.
+  async a_press_under_way_outlives_the_stream() {
+    const clock = fastClock();
+    try {
+      let answer = () => {};
+      let n = 0;
+      const no = () => new Response(JSON.stringify({ title: "sign in first" }), { status: 401, headers: { "Content-Type": "application/problem+json" } });
+      const p = await page({
+        login: "person-1",
+        events: () => (n++ ? no() : null),
+        routes: { "POST /api/acme-web/say": () => new Promise((r) => (answer = r)) },
+      });
+      at(p, "Viewer 1", "Viewer 1");
+      await settle();
+      const box = p.root.querySelector(".compose textarea");
+      box.value = "a thought";
+      p.root.querySelector(".compose").requestSubmit();
+      await settle();
+      p.stream().end();
+      check(await eventually(() => lost(p).startsWith(OUT)), "said: " + lost(p));
+      check(box.value === "a thought", "the words went with the stream");
+      answer([200, { ok: true }]);
+      check(await eventually(() => box.value === ""), "the message got no answer");
+      check(p.server.posts("/api/acme-web/say").length === 1, "posted again");
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // The line stands in the page before its words come, for a screen reader, and
+  // nothing moves for it.
+  async the_line_of_a_chat_that_is_not_read_stands_empty_before_its_words() {
+    const clock = fastClock();
+    try {
+      const p = await page();
+      const line = p.root.querySelector('.lost[role="status"]');
+      const log = p.root.querySelector(".stream");
+      const box = () => log.getBoundingClientRect().height;
+      check(line && !line.hidden && getComputedStyle(line).display !== "none", "it is not there");
+      check(line.textContent === "" && line.offsetHeight === 0, "it is not empty: " + line.offsetHeight + line.textContent);
+      const high = box();
+      line.style.display = "none";
+      check(box() === high, "the empty line takes room: " + (box() - high));
+      line.style.display = "";
+      p.stream().send("failed", { error: "It is too large.", last: true });
+      await settle();
+      check(p.root.querySelector(".lost") === line, "another line");
+      check(line.textContent === "It is too large." && line.offsetHeight > 0, "nothing said: " + line.textContent);
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // A line that is too large is told, the lines before it stay, and the page
+  // does not ask for it again and again.
+  async a_line_that_is_too_large_is_told_once_and_not_asked_again() {
+    const clock = fastClock();
+    try {
+      const p = await page();
+      const s = p.stream();
+      s.send("line", { seq: 7, line: { kind: "note", text: "seven", links: [], at: 7 } }, 7);
+      // One without the mark is not the end.
+      s.send("failed", { status: 502, error: "not this" });
+      s.send("line", { seq: 8, line: { kind: "note", text: "eight", links: [], at: 8 } }, 8);
+      await settle();
+      check(lost(p) === "", "taken for the end: " + lost(p));
+      const words = "Part of this chat could not be shown, as it is too large.";
+      s.send("failed", { error: words, last: true });
+      s.send("line", { seq: 9, line: { kind: "note", text: "nine", links: [], at: 9 } }, 9);
+      await settle();
+      s.end();
+      await clock.real(200);
+      check(lost(p) === words, lost(p));
+      const log = p.root.querySelector(".stream").textContent;
+      check(log.includes("seven") && log.includes("eight") && !log.includes("nine"), log);
+      check(p.streams.all.length === 1, "asked again: " + p.streams.all.length);
+      // It would be so for good, so the chat before it can still be answered.
+      check(!button(p).disabled, "nothing can be sent: " + button(p).title);
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // A stream that cannot be opened is asked for again after longer and longer
+  // waits, and one that the server ends after the first of them.
+  async a_broken_or_ended_stream_is_asked_again() {
     const clock = fastClock();
     try {
       let n = 0;
@@ -1096,7 +2453,7 @@ const tests = {
       await settle();
       p.stream().end();
       check(await eventually(() => p.streams.all.length === 2), "the ended stream was not asked again");
-      check(JSON.stringify(clock.waits) === "[3000,3000,3000]", "waits: " + JSON.stringify(clock.waits));
+      check(JSON.stringify(clock.waits) === "[1500,3000,1500]", "waits: " + JSON.stringify(clock.waits));
     } finally {
       clock.restore();
     }
@@ -1223,10 +2580,10 @@ const tests = {
 
     const calls = p.server.calls
       .filter((c) => c.url.includes("/waits") || c.url.includes("/say"))
-      .map((c) => c.method + " " + c.url + " " + (c.body || ""));
+      .map((c) => c.method + " " + c.url + " " + (c.body || "").replace(/"say-[0-9a-f]{32}"/, "KEY"));
     const want = [
-      'POST /api/acme-web/waits {"issue":4}',
-      'POST /api/acme-web/say {"text":"For #4: Yes"}',
+      'POST /api/acme-web/waits {"issue":4,"question":"Ship it?"}',
+      'POST /api/acme-web/say {"text":"For #4: Yes","key":KEY}',
       "GET /api/acme-web/waits ",
     ];
     check(JSON.stringify(calls) === JSON.stringify(want), "calls: " + JSON.stringify(calls));
@@ -1236,12 +2593,683 @@ const tests = {
     check(!again.some((b) => b.hasAttribute("aria-busy")), "a choice still says it is busy");
     check(p.root.querySelector(".stream").textContent.includes("The model is down."), "the failure is not said");
   },
+
+  // What was sent goes out of the box, and what was written meanwhile does not.
+  async a_box_is_emptied_only_of_what_was_sent() {
+    for (const [then, left] of [["hello", ""], [" hello\n", ""], ["hello, and one more thing", "hello, and one more thing"], ["", ""], ["another", "another"]]) {
+      let answer = () => {};
+      const p = await page({ routes: { "POST /api/acme-web/say": () => new Promise((r) => (answer = r)) } });
+      at(p, null);
+      await settle();
+      const box = write(p, "hello");
+      submit(p);
+      await settle();
+      check(!box.disabled && button(p).disabled, "the box is shut, or a second press goes");
+      write(p, then);
+      answer([200, { ok: true }]);
+      await settle();
+      check(box.value === left, JSON.stringify(then) + " left " + JSON.stringify(box.value));
+      check(!button(p).disabled, "Send stays shut");
+    }
+  },
+
+  // After each answer that does not say what became of the message its words
+  // stay, the page says to look first, and the same words go with the same key.
+  async a_message_that_may_have_gone_keeps_its_words_and_its_key() {
+    const look = "Look in the chat before you send it again.";
+    const cut = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const late = () => {
+      throw new DOMException("too late", "TimeoutError");
+    };
+    for (const [first, why] of [
+      [[504, { title: "It is not known whether this was done. Look before you press again." }], "It is not known whether this was done. "],
+      [[502, { title: "The model is down." }], "The model is down. It is not known whether the message was sent. "],
+      [[500, "no"], "The server answered 500. It is not known whether the message was sent. "],
+      [[413, "no"], "The server answered 413. It is not known whether the message was sent. "],
+      [[200, "<p>Sign in</p>"], "The answer was not this page's own, as when your sign-in has ended. It is not known whether the message was sent. "],
+      [cut, "The workshop could not be reached. It is not known whether the message was sent. "],
+      [late, "No answer came. It is not known whether the message was sent. "],
+    ]) {
+      const answers = [first, [423, { title: "Viewer 3 has control of this chat.", holder: "Viewer 3" }], [200, { ok: true }], first, [200, { ok: true }]];
+      const keys = [];
+      const p = await page({
+        routes: {
+          "POST /api/acme-web/say": (call) => {
+            keys.push(JSON.parse(call.body).key);
+            const answer = answers[keys.length - 1];
+            return typeof answer === "function" ? answer() : answer;
+          },
+        },
+      });
+      at(p, null);
+      await settle();
+      const box = write(p, "hello");
+      const press = async () => {
+        submit(p);
+        await settle();
+      };
+      await press();
+      check(notes(p).join() === why + look, JSON.stringify(notes(p)));
+      check(box.value === "hello" && !button(p).disabled, "the words are lost, or cannot be sent");
+      check(p.root.querySelector(".thinking").hidden, "millwright thinks about it");
+      check(keys.length === 1, "it was sent again by itself");
+      // Refused the second time, it may still have gone the first time.
+      await press();
+      at(p, null);
+      await settle();
+      await press();
+      check(/^say-[0-9a-f]{32}$/.test(keys[0]) && keys[1] === keys[0] && keys[2] === keys[0], "keys: " + keys);
+      check(box.value === "", "not emptied: " + box.value);
+      // The same words later are a new message, and so they are once the box was
+      // emptied after a lost answer.
+      write(p, "hello");
+      await press();
+      write(p, "");
+      write(p, "hello");
+      await press();
+      check(new Set(keys).size === 3, "keys: " + keys);
+    }
+  },
+
+  // Who has control is said in words, also where the box is full of words.
+  async a_423_says_who_has_control() {
+    const no = [423, { title: "Viewer 3 has control of this chat.", holder: "Viewer 3" }];
+    const row = { issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes"] };
+    const routes = { "GET /api/acme-web/waits": [200, [row]] };
+    for (const path of ["say", "waits", "queue"]) routes["POST /api/acme-web/" + path] = no;
+    const p = await page({ routes });
+    const free = async () => {
+      at(p, null);
+      await settle();
+    };
+    p.stream().send("queue", queue());
+    p.stream().send("waits", [row]);
+    await free();
+    const box = write(p, "hello");
+    submit(p);
+    await settle();
+    check(box.value === "hello" && box.disabled, "the message was lost");
+    await free();
+    p.root.querySelector(".waits button").click();
+    await settle();
+    await free();
+    drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector('[data-list="prio"]'));
+    await settle();
+    const said = "Viewer 3 has control of this chat. ";
+    const want = [said + "The message was not sent.", said + "The choice was not sent.", said + "The queue did not change."];
+    check(notes(p).join("|") === want.join("|"), JSON.stringify(notes(p)));
+    // And what can no longer be used says so.
+    const why = "Reading only: Viewer 3 has control";
+    check(button(p).title === why && box.placeholder === why, button(p).title);
+    check(p.root.querySelector(".waits button").disabled && p.root.querySelector(".waits button").title === why, "the choice");
+    check(p.root.querySelector(".waits-panel .label").textContent.includes(why), p.root.querySelector(".waits-panel .label").textContent);
+    check(p.root.querySelector(".queue-panel .panel-head span").textContent === why, "the queue");
+    // Freed again, all can be used again.
+    await free();
+    check(!button(p).disabled && !button(p).title && !p.root.querySelector(".waits button").disabled, "still shut");
+    check(p.root.querySelector(".queue-panel .panel-head span").textContent.startsWith("drag to reorder"), "the queue is still shut");
+  },
+
+  // While the chat cannot be read nothing is pressed, since what came of it could
+  // not be seen. What is written in the box stays there, and more can be.
+  async nothing_is_pressed_while_the_chat_cannot_be_read() {
+    const clock = fastClock();
+    try {
+      const row = { issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes"] };
+      const why = "Nothing can be sent while the chat cannot be read.";
+      // A server with no answer, and one that has as many windows of this person
+      // as it takes: that is for good.
+      for (const [status, title, ends] of [[503, "industry is not answering", false], [429, "Too many windows are open.", true]]) {
+        let quiet = false;
+        const problem = () => new Response(JSON.stringify({ title }), { status, headers: { "Content-Type": "application/problem+json" } });
+        const p = await page({ login: "person-1", events: () => (quiet ? problem() : null) });
+        p.stream().send("queue", queue());
+        p.stream().send("waits", [row]);
+        at(p, null);
+        await settle();
+        const box = write(p, "hello");
+        // One drag is under way when the chat is lost, and ends after that.
+        const held = new DataTransfer();
+        const fire = (node, type) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: held }));
+        fire(p.root.querySelector('.item[data-n="10"]'), "dragstart");
+        quiet = true;
+        p.stream().end();
+        check(await eventually(() => lost(p).includes("is not up to date")), lost(p));
+        check(lost(p).toLowerCase().includes(title.toLowerCase()), lost(p));
+        const chat = p.root.querySelector(".panel.chat");
+        check(fire(chat, "dragover"), "the chat takes a drop");
+        fire(chat, "drop");
+        await settle();
+        check(p.server.calls.every((c) => c.method !== "POST"), "a drop was sent");
+        fire(p.root.querySelector('.item[data-n="10"]'), "dragend");
+        const choice = p.root.querySelector(".waits button");
+        check(button(p).disabled && button(p).title === why && !box.disabled, "the box: " + button(p).title);
+        check(choice.disabled && choice.title === why, "the choice: " + choice.title);
+        check(p.root.querySelector(".queue-panel .panel-head span").textContent === why, "the queue");
+        check(p.root.querySelector('.item[data-n="10"]').getAttribute("draggable") === "false", "it can be dragged");
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        submit(p);
+        choice.click();
+        drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector('[data-list="prio"]'));
+        drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector(".panel.chat"));
+        const take = p.root.querySelector(".take");
+        check(take.disabled && take.title === why, "Take control: " + take.title);
+        take.click();
+        await settle();
+        const sent = p.server.calls.filter((c) => c.method === "POST");
+        check(sent.length === 0 && box.value === "hello", "sent: " + JSON.stringify(sent));
+        if (ends) continue;
+        quiet = false;
+        check(await eventually(() => p.streams.open().length === 1 && !button(p).disabled), "still shut: " + button(p).title);
+        submit(p);
+        await settle();
+        check(p.server.posts("/api/acme-web/say").length === 1 && box.value === "", "it does not go afterwards");
+      }
+    } finally {
+      clock.restore();
+    }
+  },
+
+  // A choice goes to the chat it was pressed in, though another is open by the
+  // time its row is taken; and what becomes of it is said with that name.
+  async a_choice_goes_to_its_own_chat() {
+    const row = { issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes"] };
+    let taken = () => {};
+    const p = await page({
+      routes: {
+        "POST /api/acme-web/waits": () => new Promise((r) => (taken = r)),
+        "POST /api/acme-web/say": [423, { title: "Viewer 3 has control of this chat.", holder: "Viewer 3" }],
+      },
+    });
+    at(p, null);
+    p.stream().send("waits", [row]);
+    await settle();
+    p.root.querySelector(".waits button").click();
+    await settle();
+    p.root.querySelector('.tab[data-factory="acme-api"]').click();
+    await settle();
+    taken([200, { ok: true }]);
+    await settle();
+    await settle();
+    const sent = p.server.calls.filter((c) => c.method === "POST").map((c) => c.url);
+    check(sent.join() === "/api/acme-web/waits,/api/acme-web/say", "sent: " + sent);
+    check(notes(p).join() === "acme-web: Viewer 3 has control of this chat. The choice was not sent.", JSON.stringify(notes(p)));
+    check(!p.root.querySelector(".compose textarea").disabled, "the other chat is shut");
+  },
+
+  // The row of a choice may be gone by the time its message fails, so the page
+  // names the box as the other way to answer.
+  async a_choice_that_did_not_go_names_the_box() {
+    for (const [answer, said] of [
+      [[503, { title: "The message was not sent. Send it again." }], "The message was not sent. Send it again."],
+      [[504, {}], "The server answered 504. It is not known whether the choice was sent. Look in the chat before you choose again."],
+    ]) {
+      const p = await page({ routes: { "POST /api/acme-web/waits": [200, { ok: true }], "GET /api/acme-web/waits": [200, []], "POST /api/acme-web/say": answer } });
+      at(p, null);
+      p.stream().send("waits", [WAIT]);
+      await settle();
+      p.root.querySelector(".waits button").click();
+      await settle();
+      await settle();
+      check(p.root.querySelector(".waits-panel").hidden, "the row is still there");
+      check(notes(p).join() === said + " If it no longer waits here, write your choice in the box.", JSON.stringify(notes(p)));
+    }
+  },
+
+  // A row that is not taken away sends no choice, and what waits is read again.
+  async a_choice_whose_row_stays_is_not_sent() {
+    const row = { issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes"] };
+    for (const [answer, said] of [
+      [[409, { title: "It asks something else now than the page showed. Nothing was sent." }], "It asks something else now than the page showed. Nothing was sent."],
+      [[404, { title: "not found" }], "This no longer waits here. The choice was not sent."],
+      [[504, { title: "It is not known whether this was done. Look before you press again." }], "The choice was not sent. Press it again if it still waits."],
+      [[200, "<p>Sign in</p>"], "The choice was not sent. Press it again if it still waits."],
+    ]) {
+      const p = await page({ routes: { "POST /api/acme-web/waits": answer, "GET /api/acme-web/waits": [200, []] } });
+      at(p, null);
+      p.stream().send("waits", [row]);
+      await settle();
+      p.root.querySelector(".waits button").click();
+      await settle();
+      await settle();
+      check(p.server.posts("/api/acme-web/say").length === 0, "sent after " + answer[0]);
+      check(notes(p).join() === said, JSON.stringify(notes(p)));
+      check(p.root.querySelector(".waits-panel").hidden, "what waits was not read again");
+    }
+  },
+
+  // A move and control whose fate is not known: the page guesses nothing and
+  // says where to look.
+  async a_move_and_control_that_may_have_been_done_say_where_to_look() {
+    const p = await page({
+      routes: {
+        "POST /api/acme-web/queue": [502, { title: "The move is kept, but the queue could not be shown again." }],
+        "POST /api/acme-web/control": [200, "<p>Sign in</p>"],
+      },
+    });
+    p.stream().send("queue", queue());
+    at(p, null);
+    await settle();
+    drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector('[data-list="prio"]'));
+    await settle();
+    check(!p.root.querySelector('[data-list="prio"] .item'), "the page guessed the move");
+    at(p, "Viewer 1", "Viewer 2");
+    await settle();
+    p.root.querySelector(".take").click();
+    await settle();
+    check(p.root.querySelector(".compose textarea").disabled, "the page guessed that it has control");
+    const [move, control] = notes(p);
+    check(move === "The move is kept, but the queue could not be shown again. Look at the queue before you move it again.", move);
+    check(control.endsWith(" It is not known whether you have control. Look who has it before you press again."), control);
+  },
+
+  // What became of a press is in view, though its reader was further up.
+  async what_became_of_a_press_is_in_view() {
+    const p = await page({ routes: { "POST /api/acme-web/say": [502, { title: "The model is down." }] } });
+    at(p, null);
+    for (let n = 1; n <= 80; n++) p.stream().send("line", { seq: n, line: { kind: "millwright", text: "line " + n, links: [], at: n } }, n);
+    await settle();
+    await frames();
+    const log = p.root.querySelector(".stream");
+    log.scrollTop = 0;
+    await frames();
+    write(p, "hello");
+    submit(p);
+    await settle();
+    await frames();
+    const note = log.querySelector(".note.local").getBoundingClientRect();
+    const seen = log.getBoundingClientRect();
+    check(note.height > 0 && note.top >= seen.top && note.bottom <= seen.bottom + 1, "the note is at " + note.top + " of " + seen.top + " to " + seen.bottom);
+    const send = button(p).getBoundingClientRect();
+    check(send.right <= window.innerWidth + 1 || window.innerWidth >= 1280, "Send is past the edge: " + send.right);
+  },
+
+  // A word that is pressed later is a message of its own, whatever became of the
+  // same words before: the server posts a text once for each key.
+  async the_same_words_later_are_posted_again() {
+    // How the first "yes" leaves the box: by another message, or by hand.
+    const leaves = {
+      sent: async (p) => {
+        write(p, "Now stop the release.");
+        submit(p);
+      },
+      changed: async (p) => {
+        write(p, "yes, but");
+        write(p, "yes");
+      },
+      "a new line": async (p) => {
+        const box = p.root.querySelector(".compose textarea");
+        box.setSelectionRange(1, 1);
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+        box.value = "yes";
+      },
+    };
+    for (const [how, leave] of Object.entries(leaves)) {
+      const server = keyed();
+      const p = await page({ routes: { "POST /api/acme-web/say": server.say, "POST /api/acme-api/say": [200, { ok: true }] } });
+      at(p, null);
+      await settle();
+      const box = write(p, "yes");
+      submit(p);
+      await settle();
+      await leave(p);
+      await settle();
+      write(p, "yes");
+      submit(p);
+      await settle();
+      const yes = server.posted.filter((t) => t === "yes").length;
+      check(yes === 2 && box.value === "", how + ": posted " + server.posted.join("|") + ", box " + box.value);
+    }
+  },
+
+  // The words that stay in the box go once, also after a look into another chat
+  // where the same words were sent.
+  async words_left_in_the_box_are_posted_once() {
+    const server = keyed();
+    const p = await page({ routes: { "POST /api/acme-web/say": server.say, "POST /api/acme-api/say": [200, { ok: true }] } });
+    at(p, null);
+    await settle();
+    const box = write(p, "yes");
+    submit(p);
+    await settle();
+    await open(p, "acme-api");
+    write(p, "yes");
+    submit(p);
+    await settle();
+    await open(p, "acme-web");
+    check(box.value === "yes", "the words went with the tab");
+    submit(p);
+    await settle();
+    check(server.posted.join() === "yes" && box.value === "", "posted " + server.posted.join("|") + ", box " + box.value);
+  },
+
+  // Once the chat shows the words of a lost answer, their key ends and they stay
+  // in the box: sent after that they are a new message. A line does not say which
+  // press it came of, so no line takes words out of the box.
+  async words_that_the_chat_shows_are_a_new_message() {
+    const line = (p, seq, more = {}) => p.stream().send("line", { seq, line: { kind: "admin", text: "yes", links: [], from: "person-1", at: 1, ...more } }, seq);
+    // What becomes of each press: "ok", "lost" (posted, with no answer), or
+    // "never" (not posted, with no answer).
+    const start = async (...acts) => {
+      const had = new Set();
+      const posted = [];
+      const say = async (call) => {
+        const { text, key } = JSON.parse(call.body);
+        const act = acts.shift() ?? "ok";
+        if (act !== "never" && !had.has(key)) {
+          had.add(key);
+          posted.push(text);
+        }
+        await during();
+        if (act !== "ok") throw new TypeError("Failed to fetch");
+        return [200, { ok: true }];
+      };
+      let during = async () => {};
+      const p = await page({ login: "person-1", routes: { "POST /api/acme-web/say": say } });
+      at(p, null);
+      await settle();
+      const press = async () => {
+        write(p, "yes");
+        submit(p);
+        await settle();
+        await settle();
+        await settle();
+      };
+      // Presses what stands in the box, and holds that it is `count` posts then.
+      const again = async (count, what) => {
+        const box = p.root.querySelector(".compose textarea");
+        check(box.value === "yes", what + ": the word is gone, posted " + posted.length);
+        submit(p);
+        await settle();
+        check(posted.length === count && box.value === "", what + ": posted " + posted.length + ", box " + box.value);
+      };
+      return { p, press, again, during: (fn) => (during = fn) };
+    };
+
+    let c = await start("lost");
+    await c.press();
+    line(c.p, 1);
+    await settle();
+    await c.again(2, "shown, and pressed for the next question");
+
+    c = await start("ok", "never");
+    await c.press();
+    await c.press();
+    line(c.p, 1);
+    await settle();
+    await c.again(2, "an older line that comes late");
+
+    c = await start("ok", "never");
+    await c.press();
+    c.during(async () => {
+      line(c.p, 1);
+      await settle();
+    });
+    await c.press();
+    c.during(async () => {});
+    check(notes(c.p).length === 1, "a line while it was on its way took the note: " + JSON.stringify(notes(c.p)));
+    await c.again(2, "an older line while it is on its way");
+
+    c = await start("ok", "never");
+    await c.press();
+    line(c.p, 1);
+    await settle();
+    await open(c.p, "acme-api");
+    await open(c.p, "acme-web");
+    await c.press();
+    line(c.p, 1);
+    await settle();
+    await c.again(2, "a chat opened again whose old lines come late");
+
+    c = await start("never");
+    await c.press();
+    line(c.p, 1);
+    await settle();
+    await c.again(1, "the same word from another window");
+
+    // The words of somebody else, other words, and a line from before the press
+    // say nothing of it: the key stays, and the message is posted once.
+    c = await start("ok", "lost");
+    await c.press();
+    line(c.p, 1);
+    await settle();
+    await c.press();
+    line(c.p, 2, { from: "person-2" });
+    line(c.p, 3, { text: "no" });
+    await settle();
+    await open(c.p, "acme-api");
+    await open(c.p, "acme-web");
+    line(c.p, 1);
+    await settle();
+    await c.again(2, "lines that are not of the press");
+  },
+
+  // A choice and a drop say the same words each time, so each press of one is a
+  // message, also after a lost answer.
+  async a_choice_and_a_drop_are_messages_of_their_own() {
+    const server = keyed();
+    const p = await page({ routes: { "POST /api/acme-web/waits": [200, { ok: true }], "GET /api/acme-web/waits": [200, []], "POST /api/acme-web/say": server.say } });
+    at(p, null);
+    p.stream().send("queue", queue());
+    await settle();
+    for (const question of ["Ship it?", "Ship it?", "Delete the old data?"]) {
+      p.stream().send("waits", [{ ...WAIT, question }]);
+      await settle();
+      p.root.querySelector(".waits button").click();
+      await settle();
+      await settle();
+    }
+    write(p, "For #4: Yes");
+    submit(p);
+    await settle();
+    check(server.posted.join("|") === Array(4).fill("For #4: Yes").join("|"), "posted " + server.posted.join("|"));
+    server.cut();
+    for (let n = 0; n < 2; n++) {
+      drag(p.root.querySelector('[data-list="loose"] .item[data-n="9"]'), p.root.querySelector(".panel.chat"));
+      await settle();
+    }
+    check(server.posted.filter((t) => t.startsWith("Summarize #9")).length === 2, "posted " + server.posted.join("|"));
+    check(server.keys.length === 6 && new Set(server.keys).size === 6, "one key for two messages: " + server.keys);
+  },
+
+  // Two messages never go with one key, in one chat or in two pages.
+  async each_message_has_a_key_of_its_own() {
+    const server = keyed();
+    for (let n = 0; n < 2; n++) {
+      const p = await page({ routes: { "POST /api/acme-web/say": server.say } });
+      at(p, null);
+      await settle();
+      for (const text of ["one", "two", "two"]) {
+        write(p, text);
+        submit(p);
+        await settle();
+      }
+    }
+    check(server.keys.length === 6 && new Set(server.keys).size === 6, "one key for two messages: " + server.keys);
+  },
+
+  // Where only a new page helps the page says so, and to copy first what is begun
+  // in the box, whatever was pressed.
+  async a_new_page_is_asked_for_with_the_words_copied() {
+    const run = "This page is from before a restart, so it is not known whether this was done. Load the page again, sign in, and look before you press again.";
+    const routes = { "GET /api/acme-web/waits": [200, [WAIT]] };
+    for (const path of ["say", "waits", "queue", "control"]) routes["POST /api/acme-web/" + path] = [504, { title: run }];
+    for (const begun of ["", "hello"]) {
+      const p = await page({ routes });
+      p.stream().send("queue", queue());
+      p.stream().send("waits", [WAIT]);
+      at(p, null);
+      await settle();
+      write(p, begun);
+      submit(p);
+      await settle();
+      p.root.querySelector(".waits button").click();
+      await settle();
+      await settle();
+      drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector('[data-list="prio"]'));
+      await settle();
+      at(p, "Viewer 1", "Viewer 2");
+      await settle();
+      p.root.querySelector(".take").click();
+      await settle();
+      const want = Array(begun ? 4 : 3).fill(run + (begun ? " Copy your message first." : ""));
+      check(notes(p).join("|") === want.join("|"), JSON.stringify(notes(p)));
+    }
+  },
+
+  // One move at a time.
+  async a_second_move_waits_for_the_first() {
+    let answer = () => {};
+    const p = await page({ routes: { "POST /api/acme-web/queue": () => new Promise((r) => (answer = r)) } });
+    at(p, null);
+    p.stream().send("queue", queue());
+    await settle();
+    const move = async (n) => {
+      drag(p.root.querySelector('.item[data-n="' + n + '"]'), p.root.querySelector('[data-list="prio"]'));
+      await settle();
+    };
+    const moves = () => p.server.posts("/api/acme-web/queue").length;
+    await move(10);
+    await move(9);
+    check(moves() === 1, "moves under way: " + moves());
+    answer([200, queue()]);
+    await settle();
+    await move(9);
+    check(moves() === 2, "nothing can be moved afterwards");
+  },
+
+  // What was pressed in a chat changes nothing in the one that is open by the
+  // time of its answer.
+  async an_answer_changes_only_its_own_chat() {
+    const presses = {
+      say: [(p) => { write(p, "hello"); submit(p); }, { ok: true }],
+      queue: [(p) => drag(p.root.querySelector('.item[data-n="10"]'), p.root.querySelector('[data-list="prio"]')), queue({ priority: [{ issue: 10 }], epics: [1], loose: [9, 10] })],
+      control: [(p) => p.root.querySelector(".take").click(), { holder: "Viewer 2" }],
+    };
+    for (const [path, [press, body]] of Object.entries(presses)) {
+      let answer = () => {};
+      const p = await page({ routes: { ["POST /api/acme-web/" + path]: () => new Promise((r) => (answer = r)) } });
+      const here = async () => {
+        at(p, path === "control" ? "Viewer 1" : null, "Viewer 2");
+        p.stream().send("queue", queue());
+        await settle();
+      };
+      await here();
+      press(p);
+      await settle();
+      await open(p, "acme-api");
+      await here();
+      const seen = () => [p.root.querySelector(".thinking").hidden, p.root.querySelector(".presence").textContent, Boolean(p.root.querySelector('[data-list="prio"] .item'))].join();
+      const before = seen();
+      answer([200, body]);
+      await settle();
+      await settle();
+      check(p.server.posts("/api/acme-web/" + path).length === 1, path + " was not sent");
+      check(seen() === before, path + ": " + before + " became " + seen());
+    }
+  },
 };
 
+// The box of the chat with `text` in it, as a person writes it.
+function write(p, text) {
+  const box = p.root.querySelector(".compose textarea");
+  box.value = text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  return box;
+}
+// Opens the tab of chat `name`, in which nobody has control.
+async function open(p, name) {
+  p.root.querySelector('.tab[data-factory="' + name + '"]').click();
+  await settle();
+  at(p, null);
+  await settle();
+}
+const WAIT = { issue: 4, link: "acme/acme-web/issues/4", question: "Ship it?", options: ["Yes"] };
+// A server that posts a text once for each key, and whose first answer is lost,
+// as is the next one after `cut`.
+function keyed() {
+  const had = new Set();
+  const posted = [];
+  const keys = [];
+  let lost = true;
+  return {
+    posted,
+    keys,
+    cut: () => (lost = true),
+    say(call) {
+      const { text, key } = JSON.parse(call.body);
+      keys.push(key);
+      if (!had.has(key + " " + text)) posted.push(text);
+      had.add(key + " " + text);
+      if (!lost) return [200, { ok: true }];
+      lost = false;
+      throw new TypeError("Failed to fetch");
+    },
+  };
+}
+const button = (p) => p.root.querySelector(".compose button");
+const submit = (p) => p.root.querySelector(".compose").requestSubmit();
+// What the page itself said in the log.
+const notes = (p) => [...p.root.querySelectorAll(".stream .note.local")].map((n) => n.textContent);
+const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+// On a phone's width, asked for by `?presses`: what a person presses, and
+// a sentence that has to fit.
+const PRESSES = [
+  "a_message_that_a_restart_left_says_so",
+  "drop_posts_one_move",
+  "refused_move_is_a_note",
+  "reader_cannot_type_or_drag",
+  "free_control_is_taken_by_the_first_send",
+  "a_drop_on_the_chat_asks_for_a_summary",
+  "locked_answer_makes_a_reader",
+  "no_press_of_the_chat_is_made_as_another_person",
+  "take_control_warns_first",
+  "a_visitor_is_shown_the_way_to_the_sign_in",
+  "a_choice_goes_once_and_its_row_comes_back_when_the_send_fails",
+  "a_box_is_emptied_only_of_what_was_sent",
+  "a_message_that_may_have_gone_keeps_its_words_and_its_key",
+  "a_423_says_who_has_control",
+  "nothing_is_pressed_while_the_chat_cannot_be_read",
+  "a_choice_goes_to_its_own_chat",
+  "a_choice_whose_row_stays_is_not_sent",
+  "a_choice_that_did_not_go_names_the_box",
+  "a_move_and_control_that_may_have_been_done_say_where_to_look",
+  "what_became_of_a_press_is_in_view",
+  "the_same_words_later_are_posted_again",
+  "words_left_in_the_box_are_posted_once",
+  "words_that_the_chat_shows_are_a_new_message",
+  "a_choice_and_a_drop_are_messages_of_their_own",
+  "each_message_has_a_key_of_its_own",
+  "a_new_page_is_asked_for_with_the_words_copied",
+  "a_second_move_waits_for_the_first",
+  "an_answer_changes_only_its_own_chat",
+];
+
+// The chat's stream through an outage, a sign-out and a refusal
+// (tests/stream_checks.mjs), at both widths.
+const following = streamChecks({
+  start: async (answer) => {
+    const p = await page({ login: "person-1", events: (_url, init) => answer(init), later: (fn, ms) => window.setTimeout(fn, ms) });
+    return { line: () => p.root.querySelector(".lost") };
+  },
+  // The next page stops it.
+  stop: () => {},
+  stale: "This chat is not up to date.",
+  out: OUT,
+  view: "event: presence\ndata: " + JSON.stringify({ here: 1, holder: null, you: "Viewer 1" }) + "\n\n",
+});
+Object.assign(tests, following);
+PRESSES.push(...Object.keys(following));
+
 (async () => {
+  const phone = window.location.search === "?presses";
+  if (phone) document.getElementById("stage").style.width = "auto";
   const report = document.getElementById("report");
   let failed = 0;
-  for (const [name, fn] of Object.entries(tests)) {
+  for (const [name, fn] of phone ? PRESSES.map((n) => [n, tests[n]]) : Object.entries(tests)) {
     try {
       await fn();
       report.textContent += "ok    " + name + "\n";
@@ -1252,6 +3280,7 @@ const tests = {
   }
   document.getElementById("stage").replaceChildren();
   report.textContent += failed ? "FAIL\n" : "PASS\n";
+  if (phone) report.textContent += "at " + window.innerWidth + "px";
   document.title = failed ? "FAIL" : "PASS";
 })();
 </script>

@@ -7,8 +7,7 @@
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use tehas_interface_auth::Session;
-use tehas_interface_inside::{ACT_BODY_MAX, Call};
+use tehas_interface_inside::ACT_BODY_MAX;
 use tehas_interface_model::{ISSUE_MAX, issue_number};
 use tehas_interface_pages::pages::{self, TicketHome};
 use tehas_interface_pages::routes::Handler;
@@ -16,12 +15,14 @@ use tehas_interface_pages::routes::Handler;
 use super::data::as_written;
 use super::front::bar_on;
 use super::press::{Takes, press};
-use super::stream::handed_on;
+use super::stream::{Rules, handed_on};
 use super::{
-    Asked, InsideError, login_of, not_found_of, page_under, plugin_views, refused, shell_policy,
+    Asked, InsideError, login_of, not_found_of, page_under, person_of, plugin_views, refused,
+    shell_policy,
 };
-use crate::sessions::call_for;
+use crate::sessions::call_of;
 use crate::sites::Site;
+use crate::visitor::noted;
 
 /// What the page says when industry sends something of the ticket that the
 /// program cannot hand on.
@@ -54,26 +55,18 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
     }
 }
 
-/// The call for the person of `session`, or for nobody.
-fn call_of(session: Option<&Session>) -> Call {
-    session.map_or_else(Call::none, |session| call_for(&session.person))
-}
-
 /// The page's skeleton, which its script fills from the stream.
 async fn page(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, InsideError> {
     let session = asked.session.as_ref();
     let plugins = plugin_views(asked.state, session, Some(factory)).await?;
     let (path, login) = (asked.request.uri().path(), login_of(session));
-    let shell = bar_on(asked.state, asked.site, path, login, &plugins);
+    let shell = bar_on(asked.state, asked.site, path, person_of(session), &plugins);
     let home = match asked.site {
         Site::Host { .. } => TicketHome::Host,
         _ => TicketHome::Chat,
     };
-    Ok(page_under(
-        asked.state,
-        &shell_policy(&shell),
-        pages::ticket_at(home, factory, number, login, Some(&shell)),
-    ))
+    let body = pages::ticket_at(home, factory, number, login, Some(&shell));
+    Ok(page_under(asked.state, &shell_policy(&shell), body))
 }
 
 async fn data(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, InsideError> {
@@ -86,13 +79,13 @@ async fn events(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response
     let last = asked.request.headers().get("last-event-id");
     let last = last.and_then(|id| id.to_str().ok());
     let inside = &asked.state.inside;
-    match inside.ticket_events(factory, number, last, &call).await {
-        Ok(events) => {
-            let session = asked.session;
-            Ok(handed_on(asked.state, factory, session, events, CUT))
-        }
-        Err(why) => as_written(Err(why)),
-    }
+    let opening = inside.ticket_events(factory, number, last, &call);
+    let who = noted(asked.request);
+    let rules = Rules {
+        cut: CUT,
+        first_within: None,
+    };
+    handed_on(asked.state, factory, asked.session, &who, opening, rules).await
 }
 
 /// What the page wrote, with the question it showed and the key of a text for

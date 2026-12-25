@@ -94,7 +94,7 @@ pub(super) fn fixture(name: &str) -> Value {
 /// A fixture of the pages crate, as the pages tests read it: the bar's
 /// pages ask the same reads the pages tests seat the fake with, and the
 /// answers here are those same bytes.
-fn pages_fixture(name: &str) -> Value {
+pub(super) fn pages_fixture(name: &str) -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../pages/tests/fixtures/");
     let text = std::fs::read_to_string(format!("{path}{name}"))
         .unwrap_or_else(|e| panic!("no fixture {name}: {e}"));
@@ -196,9 +196,9 @@ pub(super) fn version(manifest: &[u8]) -> String {
     hex(index_body(manifest).as_bytes())[..16].to_owned()
 }
 
-/// The origins that may frame a view: the landing site and the
-/// factory's dashboard, as `hello` names them and the program derives the
-/// ancestors from them (what the answers' policy is held to).
+/// The origins that may frame a view: the landing site and the dashboard of the
+/// factory the annex is on for, as `hello` names them and the program derives
+/// the ancestors from them (what the answers' policy is held to).
 fn ancestors() -> Vec<String> {
     vec![
         "http://industry.example".to_owned(),
@@ -283,8 +283,11 @@ impl Seated {
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello_at(port);
             hello["factories"] = json!(factories);
+            hello["proxies"] = json!(["127.0.0.1"]);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record("GET", "/v1/annexes", annexes.clone());
+            let none = Answer::json(&json!({"reads": "none"}));
+            fake.record_prefix("GET /v1/people/reads/", none);
             // Everybody may read them, so a page's bar names them.
             for factory in factories {
                 let reads = format!("/v1/people/reads/{factory}");
@@ -301,7 +304,7 @@ impl Seated {
                 "GET",
                 "/v1/known",
                 Answer::json(&json!({
-                    "factories": ["acme"],
+                    "factories": factories,
                     "repos": {},
                     "endpoints": [],
                 })),
@@ -1443,13 +1446,10 @@ async fn the_landing_page_links_an_annex_s_page_for_who_may_read_the_factory() {
         .collect();
     assert_eq!(shown, should);
 
-    for word in ["no", "unsure"] {
-        let answer = Answer::json(&json!({ "reads": word }));
-        seated
-            .fake
-            .record("GET", "/v1/people/reads/acme-api", answer);
-        assert_eq!(links().await, both("acme-web"), "{word}");
-    }
+    // What industry gives the person has the one factory alone.
+    let known = json!({"factories": ["acme-web"], "repos": {}, "endpoints": []});
+    seated.fake.record("GET", "/v1/known", Answer::json(&known));
+    assert_eq!(links().await, both("acme-web"));
 
     for elsewhere in ["//x.example/", "x", "@x.example/", "/\\x", "/a\u{202e}b"] {
         says(&[("memo", Some(elsewhere)), ("plans", page)]);
@@ -1480,5 +1480,126 @@ async fn the_bar_draws_no_frames_for_nobody() {
         "a bar for nobody frames nothing: {}",
         got.text()
     );
+    seated.stop().await;
+}
+
+/// An address has 160 files of views on their way, and one that nobody reads keeps
+/// its place. Another address and the pages of the other sites have theirs.
+#[tokio::test]
+async fn a_view_file_that_nobody_reads_keeps_its_place() {
+    super::many_files();
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let d = TestDir::new("h1-files");
+    // A large file its index vouches for: the manifest, with room after it.
+    let large = [MANIFEST, &vec![b' '; 1 << 20]].concat();
+    copy_in_manifest(d.path(), large.leak());
+    let seated = Seated::start(d.path()).await;
+    let open = async |address: &str| {
+        let at = ("127.0.0.1", seated.port);
+        let mut s = tokio::net::TcpStream::connect(at).await.expect("up");
+        let path = format!("/plugin/{PLUGIN}/tehas-plugin.json");
+        let ask = format!(
+            "GET {path} HTTP/1.1\r\nHost: {VIEW_HOST}\r\nx-forwarded-for: {address}\r\n\r\n"
+        );
+        s.write_all(ask.as_bytes()).await.expect("it writes");
+        let mut head = [0; 12];
+        s.read_exact(&mut head).await.expect("it answers");
+        (s, String::from_utf8_lossy(&head[9..]).into_owned())
+    };
+    let one = "192.0.2.1";
+    let mut held = Vec::new();
+    for n in 0..160 {
+        let (s, status) = open(one).await;
+        assert_eq!(status, "200", "{n}");
+        held.push(s);
+    }
+    assert_eq!(open(one).await.1, "429");
+    assert_eq!(open("192.0.2.2").await.1, "200");
+    let page = seated.get(LANDING, "/factory/acme", &[]).await;
+    assert_eq!(page.status, 200, "{}", page.text());
+    held.pop();
+    for _ in 0..200 {
+        if open(one).await.1 == "200" {
+            drop(held);
+            return seated.stop().await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("no place came free");
+}
+
+/// A file takes the answer of a question that is under way, but not of one that
+/// began a second ago: the pin may have changed since.
+#[tokio::test]
+async fn a_file_joins_no_old_question() {
+    use std::time::Duration;
+    let d = TestDir::new("h1-old-question");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let path = format!("/plugin/{PLUGIN}/tehas-plugin.json");
+    let file = || seated.get(VIEW_HOST, &path, &[]);
+    let reads = || {
+        let calls = seated.fake.requests().into_iter();
+        calls.filter(|call| call.path == "/v1/annexes").count()
+    };
+    let mut before_it = fixture("annexes.json");
+    before_it["annexes"][0]["pinned"] = json!("v9.9.9");
+    let slow = Answer::json(&before_it).after(Duration::from_secs(3));
+    seated.fake.record("GET", "/v1/annexes", slow);
+    let asked = reads();
+    let soon = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        file().await
+    };
+    let later = async {
+        tokio::time::sleep(Duration::from_millis(1300)).await;
+        assert_eq!(reads() - asked, 1, "the second file asked too");
+        let now = Answer::json(&fixture("annexes.json"));
+        seated.fake.record("GET", "/v1/annexes", now);
+        file().await
+    };
+    let (first, soon, later) = tokio::join!(file(), soon, later);
+    assert_eq!([first.status, soon.status, later.status], [404, 404, 200]);
+    seated.stop().await;
+}
+
+/// Thirty people, each at an address of their own, open a view at one moment with
+/// nothing kept, as a browser asks for a built one: its page, and then its scripts
+/// in waves. Every file comes, also when industry is slow to say what the views
+/// are, and it is asked once for all who ask at one time.
+#[tokio::test]
+async fn a_team_opens_a_view_at_one_moment() {
+    super::many_files();
+    use std::time::Duration;
+    let d = TestDir::new("h1-team");
+    copy_in(d.path());
+    let seated = Seated::start(d.path()).await;
+    let path = format!("/plugin/{PLUGIN}/tehas-plugin.json");
+    let path = path.as_str();
+    let reads = || {
+        let calls = seated.fake.requests().into_iter();
+        calls.filter(|call| call.path == "/v1/annexes").count()
+    };
+    for slow in [2, 100] {
+        let annexes = Answer::json(&fixture("annexes.json")).after(Duration::from_millis(slow));
+        seated.fake.record("GET", "/v1/annexes", annexes);
+        let before = reads();
+        let person = async |n: usize| {
+            let from = format!("192.0.2.{n}");
+            let mut refused = 0;
+            for wave in [1, 11, 1, 28, 3] {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                let with = [("x-forwarded-for", from.as_str())];
+                let files = (0..wave).map(|_| seated.get(VIEW_HOST, path, &with));
+                let got = futures_util::future::join_all(files).await;
+                refused += got.iter().filter(|got| got.status != 200).count();
+            }
+            refused
+        };
+        let team = futures_util::future::join_all((1..=30).map(person)).await;
+        assert_eq!(team, [0; 30], "{slow} ms");
+        let asked = reads() - before;
+        assert!(asked < 30 * 44 / 4, "{asked} questions for 1320 files");
+    }
     seated.stop().await;
 }

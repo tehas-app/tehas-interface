@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>landing.js tests</title>
+<!-- Open in a browser (headless Chrome is enough), once at a phone's width
+     (390px) and once at a wide one (1280px). Each check loads the page's own
+     script anew against a stand-in server, on the token panel as the server
+     writes it, with one bar; the title ends as PASS or FAIL and the body lists
+     every check. tests/it/browser.rs runs it in the gate, at both widths. -->
+<link rel="stylesheet" href="../../../vendor/tehas/host/fun/theme-beesknees26.css">
+<link rel="stylesheet" href="../../../vendor/tehas/host/fun/pages.css">
+<link rel="stylesheet" href="theme-industry.css">
+<link rel="stylesheet" href="chat.css">
+<style>
+  #report { font: 13px/1.5 monospace; padding: 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body data-login="person-1">
+<main class="landing" id="stage"></main>
+<pre id="report"></pre>
+<script type="module">
+import { streamChecks, testClock } from "../tests/stream_checks.mjs";
+
+const UNREACHED = "This page cannot reach the server. These numbers are not updating.";
+const STALE = "These numbers are not up to date.";
+
+function check(ok, what) {
+  if (!ok) throw new Error(what);
+}
+
+// The panel, as crates/pages/src/usage.rs writes its frame.
+function panel() {
+  const part = (tag, id, className = "") => Object.assign(document.createElement(tag), { id, className });
+  const usage = part("section", "usage", "panel usage");
+  const note = part("p", "usage-offline", "usage-note");
+  note.textContent = UNREACHED;
+  note.hidden = true;
+  const body = part("div", "usage-body");
+  body.append(part("p", "usage-flight"), part("div", "usage-second"));
+  usage.append(note, body);
+  document.getElementById("stage").replaceChildren(usage);
+  return note;
+}
+
+// The page's script on a new panel: `stream` answers the live stream, `poll`
+// the numbers' poll, `page` the page itself taken anew. `state` counts the
+// requests of the last two.
+let loads = 0;
+const realFetch = window.fetch;
+async function load(stream, poll = () => Promise.resolve(new Response("{}", { status: 502 })), page = () => Promise.reject(new TypeError("no page"))) {
+  const note = panel();
+  const state = { polls: 0, pages: 0 };
+  window.fetch = (url, init) => {
+    if (String(url).endsWith("/live")) return stream(init);
+    if (String(url) === location.pathname + location.search) {
+      state.pages += 1;
+      return page();
+    }
+    state.polls += 1;
+    return poll(state.polls);
+  };
+  loads += 1;
+  await import("./landing.js?load=" + loads);
+  return { note, state };
+}
+// A page has no end but its window's: what is left of it is refused.
+function leave() {
+  window.fetch = () => Promise.resolve(new Response("{}", { status: 403 }));
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+const fresh = () => Promise.resolve(Response.json({ panel: "<p id=\"usage-flight\"></p><div id=\"usage-second\"></div>" }));
+const second = (n) => "event: second\ndata: " + JSON.stringify({ flight: n + " in flight", html: "<b>" + n + "</b>" }) + "\n\n";
+const live = (send) => {
+  const enc = new TextEncoder();
+  return new Response(new ReadableStream({ start: (c) => send((text) => c.enqueue(enc.encode(text)), c) }), { headers: { "Content-Type": "text/event-stream" } });
+};
+
+// Whether the line is in view; an empty one takes no room.
+const shown = (note) => note.offsetHeight > 0;
+
+// Until `ok`, for what a browser reads in its own time; the test's clock stands.
+async function read(clock, ok) {
+  for (let i = 0; i < 100 && !ok(); i++) await clock.settle();
+}
+
+const tests = {
+  async the_line_of_old_numbers_stands_empty_before_its_words() {
+    const clock = testClock();
+    try {
+      const answers = [];
+      const { note } = await load(() => new Promise((ok) => answers.push(ok)));
+      check(answers.length === 1 && note.textContent === "", "said before the stream's answer: " + note.textContent);
+      answers[0](live(() => {}));
+      await clock.settle();
+      check(!note.hidden && note.role === "status" && note.textContent === "", "it does not stand there empty: " + note.textContent);
+      check(note.offsetHeight === 0, "the empty line takes room: " + note.offsetHeight);
+      await clock.advance(30000);
+      check(shown(note) && note.textContent === UNREACHED, "nothing said: " + note.textContent);
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  async each_second_is_drawn_and_one_that_holds_nothing_is_not() {
+    const clock = testClock();
+    try {
+      let send = () => {};
+      const { note } = await load(() => Promise.resolve(live((s) => (send = s))), fresh);
+      await clock.settle();
+      send(second(3));
+      await clock.settle();
+      const drawn = () => document.getElementById("usage-flight").textContent + "|" + document.getElementById("usage-second").textContent;
+      check(drawn() === "3 in flight|3", drawn());
+      send("event: second\ndata: null\n\nevent: second\ndata: <html>\n\nevent: other\ndata: {\"flight\":\"x\"}\n\n");
+      await clock.settle();
+      check(drawn() === "3 in flight|3" && !shown(note), drawn() + note.textContent);
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  // One line for the poll and the stream: while neither comes, that the server
+  // cannot be reached; and the numbers are read at once when the stream is back.
+  async the_poll_and_the_stream_say_it_in_one_line() {
+    const clock = testClock();
+    try {
+      let up = true;
+      let out = null;
+      let opened = 0;
+      const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+      const { note, state } = await load(() => (up ? Promise.resolve(live((_, c) => ((out = c), (opened += 1)))) : lost()), () => (up ? fresh() : lost()));
+      await clock.advance(30000);
+      check(!shown(note) && state.polls === 1, "said: " + note.textContent);
+      up = false;
+      out.error(new TypeError("network error"));
+      await clock.settle();
+      check(shown(note) && note.textContent.startsWith(STALE), note.textContent);
+      await clock.advance(60000);
+      check(shown(note) && note.textContent === UNREACHED, note.textContent);
+      up = true;
+      const polls = state.polls;
+      for (let i = 0; i < 380 && opened < 2; i++) await clock.advance(100);
+      await read(clock, () => !shown(note));
+      check(opened === 2 && !shown(note) && state.polls > polls, "still said: " + note.textContent);
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  // The stream is back while an older poll still hangs, and the numbers are read
+  // anew: how the older one ends is not shown.
+  async an_older_poll_that_ends_late_changes_nothing() {
+    const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+    const numbers = (n) => Response.json({ panel: '<p id="usage-flight">' + n + "</p>" });
+    for (const late of [(no) => no(new DOMException("late", "TimeoutError")), (_, ok) => ok(numbers("old"))]) {
+      const clock = testClock();
+      try {
+        let up = false;
+        let back = false;
+        let end = null;
+        const polls = [lost, () => new Promise((ok, no) => (end = () => late(no, ok))), () => Promise.resolve(numbers("new"))];
+        const { note, state } = await load(() => (up ? Promise.resolve(live(() => (back = true))) : lost()), (n) => polls[Math.min(n, 3) - 1]());
+        await clock.advance(60000);
+        check(end && shown(note) && state.polls === 2, "no poll hangs: " + state.polls);
+        up = true;
+        for (let i = 0; i < 380 && !back; i++) await clock.advance(100);
+        const drawn = () => document.getElementById("usage-flight").textContent;
+        await read(clock, () => !shown(note) && drawn() === "new");
+        check(!shown(note) && drawn() === "new", "not back: " + note.textContent + drawn());
+        end();
+        await read(clock, () => shown(note) || drawn() !== "new");
+        check(!shown(note) && drawn() === "new", "the older poll is shown: " + note.textContent + drawn());
+      } finally {
+        leave();
+        clock.restore();
+      }
+    }
+  },
+
+  // The stream opens and ends every two seconds, and each poll takes five, so
+  // there is always a later question: the numbers are shown all the same.
+  async numbers_that_come_slowly_are_shown_though_later_ones_are_asked_for() {
+    const clock = testClock();
+    try {
+      let up = false;
+      const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+      const numbers = (n) => Response.json({ panel: '<p id="usage-flight">' + n + "</p>" });
+      const slow = (n) => new Promise((ok) => window.setTimeout(() => ok(numbers(n)), 5000));
+      const short = () => live((_, c) => window.setTimeout(() => c.close(), 100));
+      const { note, state } = await load(() => (up ? Promise.resolve(short()) : lost()), (n) => (up ? slow(n) : lost()));
+      await clock.advance(30000);
+      check(note.textContent === UNREACHED, "nothing said: " + note.textContent);
+      up = true;
+      const drawn = () => Number(document.getElementById("usage-flight").textContent);
+      for (let i = 0; i < 600 && !drawn(); i++) await clock.advance(100);
+      check(drawn() > 0, "nothing is shown of " + state.polls + " answers");
+      check(state.polls > drawn(), "no later one was asked for: " + state.polls);
+      check(note.textContent !== UNREACHED, "still said: " + note.textContent);
+      let last = drawn();
+      for (let i = 0; i < 120; i++) {
+        await clock.advance(1000);
+        check(drawn() >= last, "older numbers over newer ones: " + drawn() + " after " + last);
+        last = drawn();
+      }
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  // Two polls hang. The older one's failure says nothing, as the later one may
+  // still be answered; when that fails too, it is said.
+  async a_failure_counts_only_where_nothing_was_asked_after_it() {
+    const clock = testClock();
+    try {
+      const fails = [];
+      const { note, state } = await load(() => Promise.resolve(live(() => {})), () => new Promise((_, no) => fails.push(() => no(new DOMException("late", "TimeoutError")))));
+      await clock.advance(60000);
+      check(state.polls === 2 && note.textContent === "", state.polls + " polls, said: " + note.textContent);
+      fails[0]();
+      await clock.settle();
+      await clock.settle();
+      check(note.textContent === "", "the older failure is said: " + note.textContent);
+      fails[1]();
+      await read(clock, () => note.textContent);
+      check(note.textContent === UNREACHED, "nothing said: " + note.textContent);
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  // The stream's last word is about the stream alone.
+  async the_numbers_are_read_on_after_the_streams_last_word() {
+    const clock = testClock();
+    try {
+      let send = () => {};
+      const { note, state } = await load(() => Promise.resolve(live((s) => (send = s))), fresh);
+      await clock.settle();
+      send('event: failed\ndata: {"error":"It is too large.","last":true}\n\n');
+      await read(clock, () => note.textContent);
+      const { polls } = state;
+      await clock.advance(5 * 60000);
+      check(state.polls === polls + 10, state.polls - polls + " polls in five minutes");
+      check(note.textContent === "The numbers of each second are not up to date. It is too large.", note.textContent);
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  // A refusal is the answer to the whole panel: the poll ends with the stream,
+  // and what it said before gives way.
+  async after_a_refusal_the_poll_asks_no_more() {
+    const clock = testClock();
+    try {
+      let up = false;
+      const { note, state } = await load(() => (up ? Promise.resolve(new Response("{}", { status: 401 })) : Promise.reject(new TypeError("Failed to fetch"))));
+      await clock.advance(60000);
+      check(shown(note) && note.textContent === UNREACHED, note.textContent);
+      up = true;
+      await clock.advance(37500);
+      const { polls } = state;
+      await clock.advance(60 * 60000);
+      check(note.textContent === STALE + " You are signed out. Load the page again." && shown(note), note.textContent);
+      check(state.polls === polls, state.polls - polls + " polls after it");
+    } finally {
+      leave();
+      clock.restore();
+    }
+  },
+
+  ...streamChecks({
+    start: async (answer) => {
+      const { note } = await load(answer, fresh);
+      return { line: () => note };
+    },
+    stop: leave,
+    stale: STALE,
+    view: second(3),
+  }),
+};
+
+// The rights a page may be drawn by, as industry writes them.
+const [BEFORE, AFTER] = ["waiting 00000000000000aa", "whole 00000000000000bb"];
+
+// A whole page for `login` as the server draws it by the rights `seen`: what the
+// bar links, whether it says that something may be missing, and the cards, of
+// which the token panel is always one.
+const whole = (login, seen, links, few, cards) =>
+  '<!doctype html><html><body><header class="shell-bar" data-login="' + login + '" data-seen="' + seen + '"><nav class="shell-nav">' +
+  '<tehas-plugin-view src="/view"></tehas-plugin-view>' + links.map((l) => '<a href="' + l + '">' + l + "</a>").join("") + "</nav></header>" +
+  (few ? '<p class="shell-few">Some may be missing.</p>' : "") + '<main class="landing">' + cards + "</main></body></html>";
+const USAGE = '<section class="panel usage" id="usage"></section>';
+const activity = (names) => {
+  const all = ["", ...names];
+  const buttons = all.map((n) => '<input type="radio" name="activity" value="' + n + '"' + (n ? "" : " checked") + ">");
+  const views = all.map((n) => '<div class="act-tab" data-tab="' + n + '">' + n + "</div>");
+  return '<section id="activity"><fieldset class="act-switch">' + buttons.join("") + "</fieldset>" + views.join("") + "</section>";
+};
+
+// Puts the page `html` around the panel that is there, and gives what takes it
+// away again.
+function around(html) {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const bar = document.importNode(page.querySelector(".shell-bar"), true);
+  const few = document.importNode(page.querySelector(".shell-few"), true);
+  document.body.prepend(bar, few);
+  const stage = document.getElementById("stage");
+  const usage = document.getElementById("usage");
+  for (const card of [...page.querySelector("main").children]) stage.append(card.id === "usage" ? usage : document.importNode(card, true));
+  return () => {
+    for (const e of [bar, ...document.querySelectorAll(".shell-few")]) e.remove();
+    stage.replaceChildren();
+  };
+}
+const saysSeen = (seen) => "event: seen\ndata: " + JSON.stringify({ seen }) + "\n\n";
+
+Object.assign(tests, {
+  // The stream says that the person may read other factories than the page was
+  // drawn for: the new cards come by themselves, and what stays is not touched.
+  async new_cards_come_by_themselves() {
+    const clock = testClock();
+    let away = () => {};
+    try {
+      let send = () => {};
+      const next = whole("person-1", AFTER, ["/chat", "/factory/new"], false, '<section id="pool-a">new</section>' + USAGE + activity(["old", "new"]));
+      const { state } = await load(() => Promise.resolve(live((s) => (send = s))), fresh, () => Promise.resolve(new Response(next)));
+      away = around(whole("person-1", BEFORE, ["/chat"], true, '<section id="pool-a">old</section>' + USAGE + activity(["old"])));
+      const [usage, link, view] = ["#usage", ".shell-nav a", ".shell-nav tehas-plugin-view"].map((s) => document.querySelector(s));
+      document.querySelector('input[value="old"]').checked = true;
+      await clock.settle();
+      // What the page was drawn by changes nothing.
+      send(saysSeen(BEFORE));
+      await clock.settle();
+      check(state.pages === 0, "taken anew for nothing");
+      send(saysSeen(AFTER));
+      await read(clock, () => document.querySelector("#pool-a").textContent === "new");
+      const stage = document.getElementById("stage");
+      check([...stage.children].map((e) => e.id).join() === "pool-a,usage,activity", stage.textContent);
+      check(stage.children[0].textContent === "new", stage.textContent);
+      check(document.querySelector("#usage") === usage && document.querySelector("#usage-body"), "the panel is another");
+      const nav = [...document.querySelectorAll(".shell-nav > *")];
+      check(nav[0] === view && nav[1] === link && nav[2].getAttribute("href") === "/factory/new" && nav.length === 3, "the bar: " + nav.length);
+      check(!document.querySelector(".shell-few"), "it still says that some may be missing");
+      check(document.querySelector('input[value="old"]').checked, "the chosen view of the activity is lost");
+      check([...document.querySelectorAll(".act-tab")].filter((t) => !t.hidden).map((t) => t.dataset.tab).join() === "old", "the views of the activity");
+      // It is drawn by these now.
+      send(saysSeen(AFTER));
+      await clock.settle();
+      check(state.pages === 1, "taken again: " + state.pages);
+    } finally {
+      leave();
+      away();
+      clock.restore();
+    }
+  },
+
+  // A page that says that something may be missing looks again by itself, until
+  // it does not say it any more.
+  async a_page_that_waits_looks_again() {
+    const clock = testClock();
+    let away = () => {};
+    try {
+      let send = () => {};
+      const at = (seen, few) => whole("person-1", seen, [], few, '<section id="pool-a">' + seen + "</section>" + USAGE);
+      const pages = [at(AFTER, true), at(AFTER, true), at(AFTER, false)];
+      const { state } = await load(() => Promise.resolve(live((s) => (send = s))), fresh, () => Promise.resolve(new Response(pages.shift())));
+      away = around(at(BEFORE, true));
+      await clock.settle();
+      send(saysSeen(AFTER));
+      await read(clock, () => document.querySelector("#pool-a").textContent === AFTER);
+      for (const n of [2, 3]) {
+        await clock.advance(5000);
+        await read(clock, () => state.pages === n);
+        await clock.settle();
+        check(state.pages === n, "it looks " + state.pages + " times");
+      }
+      await read(clock, () => !document.querySelector(".shell-few"));
+      check(!document.querySelector(".shell-few"), "it still says it");
+      await clock.advance(20000);
+      check(state.pages === 3, "it looks on: " + state.pages);
+    } finally {
+      leave();
+      away();
+      clock.restore();
+    }
+  },
+
+  // A page whose bar has no value for the rights says all the same that something
+  // may be missing, and looks again by itself. One that has such a value is not that
+  // page.
+  async a_page_with_no_such_value_looks_again_too() {
+    const clock = testClock();
+    let away = () => {};
+    try {
+      const plain = (html) => html.replace(/ data-seen="[^"]*"/, "");
+      const at = (login, few, link) => whole(login, AFTER, [link], few, USAGE);
+      const pages = [at("person-1", false, "/valued"), plain(at("person-1", true, "/one")), plain(at("person-1", false, "/two"))];
+      const { state } = await load(() => Promise.resolve(live(() => {})), fresh, () => Promise.resolve(new Response(pages.shift())));
+      away = around(plain(at("person-1", true, "/old")));
+      const link = () => document.querySelector(".shell-nav a").getAttribute("href");
+      await import("./page-seen.js?plain=" + loads);
+      for (const [n, now] of ["/old", "/one", "/two"].entries()) {
+        await clock.advance(5000);
+        await read(clock, () => state.pages === n + 1 && link() === now);
+        await clock.settle();
+        check(state.pages === n + 1 && link() === now, "look " + (n + 1) + ": " + state.pages + ", " + link());
+      }
+      check(!document.querySelector(".shell-few"), "it still says it");
+      check(!("seen" in document.querySelector(".shell-bar").dataset), "the bar has a value now");
+      await clock.advance(40000);
+      check(state.pages === 3, "it looks on: " + state.pages);
+    } finally {
+      leave();
+      away();
+      clock.restore();
+    }
+  },
+
+  // While something may be missing it looks after 5 seconds, six times, and then
+  // every 30.
+  async a_page_that_waits_long_looks_less_often() {
+    const clock = testClock();
+    let away = () => {};
+    try {
+      const html = whole("person-1", AFTER, ["/a"], true, USAGE);
+      const { state } = await load(() => Promise.resolve(live(() => {})), fresh, () => Promise.resolve(new Response(html)));
+      away = around(html);
+      await import("./page-seen.js?long=" + loads);
+      const looks = [];
+      for (let s = 1; s <= 120; s++) {
+        const had = state.pages;
+        await clock.advance(1000);
+        await clock.settle();
+        if (state.pages > had) looks.push(s);
+      }
+      check(looks.join() === "5,10,15,20,25,30,60,90,120", "it looks at " + looks);
+    } finally {
+      leave();
+      away();
+      clock.restore();
+    }
+  },
+
+  // Once the sign-in has ended it looks no more, however that is answered, and the
+  // line says so. An answer that may pass ends nothing.
+  async after_a_sign_out_a_page_looks_no_more() {
+    const plain = (status) => () => Promise.resolve(new Response("{}", { status }));
+    const answers = {
+      "a 401": [plain(401), 1],
+      "the sign-in's page": [() => Promise.resolve(new Response("<p>Sign in</p>")), 1],
+      "another's page": [() => Promise.resolve(new Response(whole("person-2", AFTER, ["/b"], true, USAGE))), 1],
+      "another account's page": [() => Promise.resolve(new Response(whole("person-1", AFTER, ["/b"], true, USAGE).replace(" data-seen", ' data-account="4712" data-seen'))), 1],
+      "the way to the sign-in": [() => Promise.resolve(Object.defineProperties(new Response(""), { type: { value: "opaqueredirect" }, status: { value: 0 }, ok: { value: false } })), 1],
+      "a 503": [plain(503), 6],
+    };
+    for (const [how, [answer, pages]] of Object.entries(answers)) {
+      const clock = testClock();
+      let away = () => {};
+      try {
+        const { state } = await load(() => Promise.resolve(live(() => {})), fresh, answer);
+        away = around(whole("person-1", BEFORE, ["/a"], true, USAGE));
+        await import("./page-seen.js?over=" + loads);
+        for (let n = 0; n < 6; n++) await clock.advance(5000);
+        await clock.settle();
+        check(state.pages === pages, how + ": it looked " + state.pages + " times");
+        const says = document.querySelector(".shell-few").textContent;
+        check((says === "This page may be incomplete, and it no longer updates by itself. Load it again.") === (pages === 1), how + ": " + says);
+        check(document.querySelector(".shell-nav a").getAttribute("href") === "/a", how + ": it is drawn");
+      } finally {
+        leave();
+        away();
+        clock.restore();
+      }
+    }
+  },
+
+  // With no stream the poll says it. A page that is another person's, or none,
+  // changes nothing.
+  async the_poll_brings_new_cards_too_and_another_s_page_none() {
+    const clock = testClock();
+    let away = () => {};
+    try {
+      const cards = '<section id="pool-a">new</section>' + USAGE;
+      const card = () => document.querySelector("#pool-a").textContent;
+      // What stood there at each request, so after all the pages before it.
+      const before = [];
+      const pages = [
+        new Response(whole("person-2", AFTER, [], false, cards)),
+        new Response("<p>Sign in</p>"),
+        new Response(whole("person-1", AFTER, [], false, cards)),
+      ];
+      const numbers = () => Promise.resolve(Response.json({ panel: "", seen: AFTER }));
+      const lost = () => Promise.resolve(new Response("{}", { status: 502 }));
+      await load(lost, numbers, () => (before.push(card()), Promise.resolve(pages.shift())));
+      away = around(whole("person-1", BEFORE, [], true, '<section id="pool-a">old</section>' + USAGE));
+      for (let i = 0; i < 6 && card() === "old"; i++) {
+        await clock.advance(30000);
+        await read(clock, () => card() === "new");
+      }
+      check(card() === "new" && before.join() === "old,old,old", card() + ", before: " + before);
+    } finally {
+      leave();
+      away();
+      clock.restore();
+    }
+  },
+});
+
+(async () => {
+  const report = document.getElementById("report");
+  let failed = 0;
+  const lines = [];
+  for (const [name, fn] of Object.entries(tests)) {
+    try {
+      await fn();
+      lines.push("ok    " + name);
+    } catch (e) {
+      failed += 1;
+      lines.push("FAIL  " + name + ": " + e.message);
+    }
+  }
+  window.fetch = realFetch;
+  report.textContent = lines.join("\n") + "\n" + (failed ? failed + " failed" : "all passed") + " at " + window.innerWidth + "px";
+  document.title = failed ? "FAIL" : "PASS";
+})();
+</script>
+</body>
+</html>

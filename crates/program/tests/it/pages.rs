@@ -140,6 +140,8 @@ impl Seated {
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             fake.record("GET", "/v1/hello", Answer::json(&hello_at(port, factories)));
             fake.record("GET", "/v1/status", Answer::json(&fixture("status.json")));
+            let none = Answer::json(&json!({"reads": "none"}));
+            fake.record_prefix("GET /v1/people/reads/", none);
             // Everybody may read them, so a page's bar names them.
             for factory in factories {
                 let reads = format!("/v1/people/reads/{factory}");
@@ -389,8 +391,8 @@ impl Got {
 }
 
 /// Hold a page answer to the headers the snapshot holds a page's answer
-/// to: its type, `no-cache`, no sniffing, the shell's one policy, and an
-/// entity tag held to its being set and not to its value.
+/// to: its type, no sniffing and the shell's one policy; and it is a person's, so
+/// nothing keeps it and it has no entity tag.
 fn hold_page(got: &Got, content_type: &str) {
     assert_eq!(
         got.status,
@@ -399,7 +401,7 @@ fn hold_page(got: &Got, content_type: &str) {
         got.text()
     );
     assert_eq!(got.header("content-type"), Some(content_type));
-    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    assert_eq!(got.header("cache-control"), Some("private, no-store"));
     assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
     assert_eq!(
         got.header("content-security-policy"),
@@ -410,7 +412,7 @@ fn hold_page(got: &Got, content_type: &str) {
         ),
         "the page speaks a policy that is not the shell's"
     );
-    assert!(got.header("etag").is_some(), "a page with no entity tag");
+    assert_eq!(got.header("etag"), None);
 }
 
 /// The seven paths the unit lands, as the table holds them.
@@ -493,7 +495,7 @@ async fn usage_json_carries_the_answer_and_the_drawn_panel() {
         .await;
     assert_eq!(got.status, 200, "{}", got.text());
     assert_eq!(got.header("content-type"), Some("application/json"));
-    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    assert_eq!(got.header("cache-control"), Some("private, no-store"));
     assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
     let body = got.json();
     let fixture = fixture("usage.json");
@@ -654,7 +656,7 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
 }
 
 /// A live stream opens as the snapshot holds it: `text/event-stream`,
-/// `no-cache`, and the seconds of the gate framed as events. The stream
+/// for its person alone, and the seconds of the gate framed as events. The stream
 /// comes chunked, as any streamed answer does, and the reader undoes
 /// the framing to see the frames.
 #[tokio::test]
@@ -664,7 +666,7 @@ async fn the_live_stream_streams_the_seconds() {
     let got = seated.get(LANDING, "/live", &[("cookie", &cookie)]).await;
     assert_eq!(got.status, 200, "{}", got.text());
     assert_eq!(got.header("content-type"), Some("text/event-stream"));
-    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    assert_eq!(got.header("cache-control"), Some("private, no-store"));
     let body = got.text();
     assert!(
         body.contains("event: second"),
@@ -787,7 +789,7 @@ async fn the_factory_usage_file_carries_the_narrowed_panel() {
         .await;
     assert_eq!(got.status, 200, "{}", got.text());
     assert_eq!(got.header("content-type"), Some("application/json"));
-    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    assert_eq!(got.header("cache-control"), Some("private, no-store"));
     assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
     let body = got.json();
     let narrowed = narrowed_read();
@@ -826,7 +828,7 @@ async fn the_factory_live_stream_streams_the_seconds() {
         .await;
     assert_eq!(got.status, 200, "{}", got.text());
     assert_eq!(got.header("content-type"), Some("text/event-stream"));
-    assert_eq!(got.header("cache-control"), Some("no-cache"));
+    assert_eq!(got.header("cache-control"), Some("private, no-store"));
     let body = got.text();
     assert!(
         body.contains("event: second"),
@@ -965,27 +967,6 @@ async fn a_stream_that_will_not_open_is_the_quiet_line() {
         "not-answering",
         "industry is not answering",
     );
-    seated.stop().await;
-}
-
-/// The entity tag the page was given answers a second visit: 304, no
-/// body, the tag again — the page is not drawn to a browser that holds
-/// it.
-#[tokio::test]
-async fn a_page_held_by_its_tag_answers_304() {
-    let seated = Seated::start().await;
-    let cookie = seated.sign_in("good").await;
-    let first = seated.get(LANDING, "/", &[("cookie", &cookie)]).await;
-    let tag = first.header("etag").expect("a page with no tag").to_owned();
-    let again = seated
-        .get(
-            LANDING,
-            "/",
-            &[("cookie", &cookie), ("if-none-match", &tag)],
-        )
-        .await;
-    assert_eq!(again.status, 304, "the tag was not held: {}", again.text());
-    assert!(again.bytes.is_empty(), "a 304 carries no body");
     seated.stop().await;
 }
 

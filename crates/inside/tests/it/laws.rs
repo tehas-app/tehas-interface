@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use http_body_util::BodyExt;
 use serde_json::json;
 use tehas_interface_fake_industry::{Answer, FakeIndustry};
 use tehas_interface_inside::{Call, Error, Inside};
@@ -385,25 +386,29 @@ async fn the_public_family_passes_its_error_statuses_through() {
 }
 
 #[tokio::test]
-async fn a_public_5xx_is_the_one_quiet_answer() {
-    // The family's law of 5xx, said in the docs and here held: no page
-    // reads a 5xx of the public routes — the caller draws it plain, as
-    // for every other quiet (the design's 2.6).
+async fn a_public_5xx_goes_on_whole_and_no_answer_is_quiet() {
+    // The family's answers go on as they stand, a 5xx with its words too;
+    // only where there is none is it quiet (the design's 2.6).
     let fake = FakeIndustry::start().await.expect("the fake binds");
     fake.record_prefix(
         "GET /v1/public",
         Answer::problem(503, "not-there", "the workshop is not answering"),
     );
-    match caller(&fake)
-        .public(tehas_interface_inside::PublicRequest::new(
-            hyper::Method::GET,
-            "industry.example.org",
-            "/host/message/7",
-        ))
-        .await
-    {
+    let inside = caller(&fake);
+    let ask = || {
+        let get = hyper::Method::GET;
+        let (host, path) = ("industry.example.org", "/host/message/7");
+        inside.public(tehas_interface_inside::PublicRequest::new(get, host, path))
+    };
+    let answer = ask().await.expect("a 5xx is an answer");
+    assert_eq!(answer.status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+    let body = answer.body.collect().await.expect("its body").to_bytes();
+    let body = String::from_utf8_lossy(&body);
+    assert!(body.contains("the workshop is not answering"), "{body}");
+    fake.stop();
+    match ask().await {
         Err(Error::Quiet(_)) => {}
-        other => panic!("a public 5xx is quiet, not {other:?}"),
+        other => panic!("no answer is quiet, not {other:?}"),
     }
 }
 
@@ -441,7 +446,7 @@ async fn a_read_has_a_longest_answer() {
     let of = |length: usize| with(200, length);
     fake.record("GET", "/v1/factories", of(LONGEST));
     let whole = inside.factories(&Call::none()).await.expect("it fits");
-    assert_eq!(whole.len(), LONGEST);
+    assert_eq!(whole.0.len(), LONGEST);
     let refusal = with(403, LONGEST + 1);
     for over in [of(LONGEST + 1), of(LONGEST + 1).left_open(), refusal] {
         fake.record("GET", "/v1/factories", over);
@@ -449,8 +454,20 @@ async fn a_read_has_a_longest_answer() {
         assert!(
             matches!(&got, Err(Error::Answer { why, .. }) if why.ends_with("over 64 MiB")),
             "{:?}",
-            got.map(|b| b.len())
+            got.map(|b| b.0.len())
         );
+    }
+    // The two that industry reads on its own clock, their "not yet" too.
+    let long = |e: &Error| matches!(e, Error::Answer { why, .. } if why.ends_with("over 64 MiB"));
+    for status in [200, 503] {
+        for path in ["/v1/usage", "/v1/activity"] {
+            fake.record("GET", path, with(status, LONGEST + 1));
+        }
+        let usage = inside.usage(&Call::none()).await.expect_err("too long");
+        assert!(long(&usage), "{status}: {usage:?}");
+        let activity = inside.activity(&Call::none()).await;
+        let activity = activity.expect_err("too long");
+        assert!(long(&activity), "{status}: {activity:?}");
     }
 }
 
