@@ -796,9 +796,11 @@ async fn the_bar_of_the_chat_and_of_a_ticket_links_a_view_of_the_dock() {
         }
         let policy = got.header("content-security-policy").expect("a policy");
         assert_eq!(policy, industrys_policy(), "{host}");
-        // A visitor, and who may read none of the annex's factories.
+        // A visitor, whom the chat asks for a sign-in, and who may read none
+        // of the annex's factories.
         let bare = seated.get(host, path, &[]).await;
-        assert_eq!(bare.status, 200, "{host}: {}", bare.text());
+        let status = if host == CHAT { 303 } else { 200 };
+        assert_eq!(bare.status, status, "{host}: {}", bare.text());
         seated.fake.record("GET", "/v1/annexes", on_for(&[]));
         let none = seated.get(host, path, &with).await;
         assert_eq!(none.status, 200, "{host}: {}", none.text());

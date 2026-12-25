@@ -576,7 +576,7 @@ people).
 | Files of the views' sites on their way at once, and with them the visitors who wait for a page | 864; 160 for one address; 648 for all those of no known address | a file over the share of its address waits for one of the same address to leave, 30 seconds at most, in a line of 432, one address 272 of them. Then, or where the line has no room, a word in plain text, with the same statuses and `Retry-After: 2` |
 | An answer after which its connection goes on | 32 KiB, to somebody signed in | a larger one is the last on its connection, and so are a stream and each answer to a request with no live session |
 | Live streams open at once | 256; 24 for one login; 64 for all visitors, or 48 where no address is known | 429 when it is one's share, else 503; the page says so and asks again by itself. A view hears `down`, 429, and may ask again |
-| Answers with the lines of a chat (14) on their way at once | 8; 2 for one login; 4 for all visitors, 1 for one address, or 3 for all where no address is known | 429 when it is one's share, else 503; `Retry-After: 2` |
+| Answers with the lines of a chat (14) on their way at once | 8; 2 for one login | 429 when it is one's share, else 503; `Retry-After: 2` |
 | Reads of framed views (33) under way at once | 256; 32 for one login | the view hears `down`, 429, and may ask again |
 | Writes of framed views (33) under way at once | 64; 4 for one login. Of those with a body over 64 KiB, or of no named length: 16; 2 for one login | the view hears `refused`, 429; nothing was done, and the page says so |
 | Presses on the program's own pages (18 and 20 to 24) under way at once | 256; 4 for one login | 429 before the body is read; nothing was done, and the page says so |
@@ -623,9 +623,9 @@ people).
   16 at least. It says in its log when that is fewer than 1536. With 1536 it opens
   3489 files at the most.
 - **What visitors hold.** All that visitors who are not signed in can hold at once is
-  1156 connections: 64 pages, 864 files of views and visitors who wait, 64 live
-  streams, 4 answers with the lines of a chat, 64 passed-on calls and 96 sign-ins. So
-  380 are left for the signed in, whatever visitors do. This holds with 1536
+  1152 connections: 64 pages, 864 files of views and visitors who wait, 64 live
+  streams, 64 passed-on calls and 96 sign-ins. So
+  384 are left for the signed in, whatever visitors do. This holds with 1536
   connections, not with fewer.
   A test names every table of places and what visitors hold
   of it, so a new one is counted too.
@@ -907,7 +907,8 @@ reads anything for the page:
 | `signed-out` | | the person's sessions up to this sign-in end, or its own alone (2.6), then the sign-in |
 
 - A ticket's data and its events want a signed-in person of a public
-  repository too. Every press does.
+  repository too, and so does all of a factory's chat: its page, its lines, its
+  events, its queue and its waits. Every press does.
 - No answer of a page that follows the repository tells who is not signed in a
   private factory from an unknown name, by its status, its words or its headers.
   A host name may tell it.

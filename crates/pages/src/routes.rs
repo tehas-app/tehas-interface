@@ -45,7 +45,8 @@
 //!
 //! The table only says so: whoever serves it asks. A site that cannot ask must
 //! want a signed-in person on such a route, and never take it for a public one.
-//! Two handlers say more than their audience, and [`Route::wants_person`]
+//! The chat and a ticket's data say more than their audience: they want a
+//! signed-in person of a public repository too, and [`Route::wants_person`]
 //! answers for them.
 //!
 //! # Two factory names
@@ -147,9 +148,27 @@ impl Route {
     }
 
     /// Whether a route that follows a repository wants a signed-in person of a
-    /// public one too, since what it answers is that person's.
+    /// public one too: a ticket's data is that person's, and a chat holds what
+    /// people wrote with their account on the code host. Every route does but
+    /// those that are named here, so a new one is shut until it is.
     pub fn wants_person(&self) -> bool {
-        matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+        use Handler::{ChatTicketPage, HostTicketPage, ShellTicketPage};
+        use Handler::{FactoryLive, FactoryPage, FactoryUsage};
+        use Handler::{MilestonesJson, MilestonesPage, ReleasesJson, ReleasesPage};
+        let shown_to_anybody = matches!(
+            self.handler,
+            FactoryPage
+                | FactoryUsage
+                | FactoryLive
+                | MilestonesPage
+                | MilestonesJson
+                | ReleasesPage
+                | ReleasesJson
+                | ShellTicketPage
+                | ChatTicketPage
+                | HostTicketPage
+        );
+        self.follows_repository() && !shown_to_anybody
     }
 }
 
@@ -170,7 +189,8 @@ pub enum Handler {
     ShellSignin,
     /// `h_room`: the room's page.
     Room,
-    /// `h_chat_redirect`: on to the same path of the chat site.
+    /// `h_chat_redirect`: on to the same path of the chat site, for a
+    /// signed-in person ([`Route::wants_person`]).
     ChatRedirect,
     /// `usage_json`: every factory's usage.
     UsageJson,
@@ -217,7 +237,8 @@ pub enum Handler {
     /// two, not those of the press: `act_as` and what it calls are too much
     /// to read again at each change.
     TicketAct,
-    /// `chat_page`. Keeps: 404 for `/chat/{factory}` of an unknown factory.
+    /// `chat_page`, for a signed-in person ([`Route::wants_person`]), as all of
+    /// the chat is. Keeps: 404 for `/chat/{factory}` of an unknown factory.
     ChatPage,
     /// `factories`: the chat's factories.
     Factories,
@@ -225,7 +246,8 @@ pub enum Handler {
     Lines,
     /// `events`: a factory's chat as it goes on.
     Events,
-    /// `queue_json`: a factory's queue, for who may read its repository.
+    /// `queue_json`: a factory's queue, for a signed-in person who may read its
+    /// repository.
     Queue,
     /// `move_queue`: a person's move in the queue. Keeps: operator, and the
     /// control lock.

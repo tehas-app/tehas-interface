@@ -30,7 +30,7 @@ const PEOPLE: Rule = Rule::of(128, 8).by_share_alone().with_line(512, 64, WAIT);
 /// visitors who wait for a page. The files share one question of industry's
 /// ([`views`](crate::views)) and one copy of each, so one more costs its connection
 /// alone. Thirty people who open a view of 28 scripts at one moment have room. With
-/// all that visitors may hold beside it, that is 1156 connections: the other 380
+/// all that visitors may hold beside it, that is 1152 connections: the other 384
 /// are for who is signed in.
 ///
 /// A browser does not ask again for a script it was refused, and the view stays
@@ -66,8 +66,6 @@ const PRESSES: Rule = Rule::of(256, 4).by_share_alone();
 /// The answers with the lines of a chat (14), each until it has left. One may be
 /// 64 MiB. Nobody waits for one: no page asks for them by itself.
 const LINES: Rule = Rule::of(8, 2).by_share_alone();
-/// Those of them that visitors have.
-const VISITORS_LINES: Rule = Rule::of(4, 1).by_share_alone();
 
 /// The live streams open at once, everybody's.
 const STREAMS: Rule = Rule::of(256, 24).by_share_alone();
@@ -107,7 +105,6 @@ pub(crate) struct Door {
     large_writes: Places,
     presses: Places,
     lines: Places,
-    visitors_lines: Places,
     streams: Places,
     visitors_streams: Places,
 }
@@ -132,7 +129,6 @@ impl Door {
             large_writes: Places::new(LARGE_WRITES),
             presses: Places::new(PRESSES),
             lines: Places::new(LINES),
-            visitors_lines: Places::new(VISITORS_LINES),
             streams: Places::new(STREAMS),
             visitors_streams: Places::new(VISITORS_STREAMS),
         }
@@ -196,14 +192,9 @@ impl Door {
         self.presses.take(&Who::person(login))
     }
 
-    /// The places of an answer with the lines of a chat, for the person of `login`,
-    /// or for the visitor `who`.
-    pub(crate) fn lines(&self, login: Option<&str>, who: &Who) -> Result<Vec<Place>, Full> {
-        let Some(login) = login else {
-            let own = self.visitors_lines.take(who)?;
-            return Ok(vec![own, self.lines.take(&Who::Unnamed)?]);
-        };
-        Ok(vec![self.lines.take(&Who::person(login))?])
+    /// The place of an answer with the lines of a chat, for the person of `login`.
+    pub(crate) fn lines(&self, login: &str) -> Result<Place, Full> {
+        self.lines.take(&Who::person(login))
     }
 
     /// The place of a stream for the person of `login`, or for the visitor
@@ -278,12 +269,8 @@ pub(crate) fn no_press(full: Full) -> Response {
 }
 
 /// What a request for the lines of a chat meets that finds no place.
-pub(crate) fn no_lines(full: Full, signed_in: bool) -> Response {
+pub(crate) fn no_lines(full: Full) -> Response {
     let (status, why) = match full {
-        Full::Share if !signed_in => (
-            StatusCode::TOO_MANY_REQUESTS,
-            "Lines of a chat are on their way to you or your network already. Try again when they are there.",
-        ),
         Full::Share => (
             StatusCode::TOO_MANY_REQUESTS,
             "Lines of a chat are on their way to you already. Try again when they are there.",
@@ -594,14 +581,13 @@ mod tests {
             ("auth/sign_in.rs TRADES", 0, "in the number of the starts"),
             ("inside/client.rs READS_AT_ONCE", 0, calls),
             ("program/door.rs LARGE_WRITES", 0, signed_in),
-            ("program/door.rs LINES", 0, counted),
+            ("program/door.rs LINES", 0, signed_in),
             ("program/door.rs PEOPLE", 0, signed_in),
             ("program/door.rs PRESSES", 0, signed_in),
             ("program/door.rs STREAMS", 0, counted),
             ("program/door.rs VIEW_READS", 0, signed_in),
             ("program/door.rs VIEW_WRITES", 0, signed_in),
             ("program/door.rs VISITORS", VISITORS.all, ""),
-            ("program/door.rs VISITORS_LINES", VISITORS_LINES.all, ""),
             ("program/door.rs VISITORS_STREAMS", VISITORS_STREAMS.all, ""),
             ("program/door.rs crowd", CROWD.all, ""),
             ("program/listen.rs most", 0, "all of the connections"),
@@ -666,19 +652,17 @@ mod tests {
     }
 
     /// All that visitors can hold at once, also while they wait and while they sign
-    /// in, leaves 380 connections to people who are signed in. And the open files of
+    /// in, leaves 384 connections to people who are signed in. And the open files of
     /// a full program fit what the unit may open.
     #[tokio::test(start_paused = true)]
-    async fn visitors_leave_380_connections_to_the_signed_in() {
+    async fn visitors_leave_384_connections_to_the_signed_in() {
         for many in [true, false] {
             let door = &Door::of(CONNECTIONS);
             let who = |n: usize| if many { at(n) } else { Who::Unnamed };
             let mut held = Vec::new();
             let mut streams = Vec::new();
-            let mut lines = Vec::new();
             for n in 0..2000 {
                 // Two places for each: of all, and of the visitors'.
-                lines.extend(door.lines(None, &who(n)));
                 streams.extend(door.stream(None, &who(n)));
                 held.extend(door.visitors.take(&who(n)));
             }
@@ -699,12 +683,12 @@ mod tests {
                     files.extend(door.crowd.take(&who(n)));
                 }
                 assert!(begun.elapsed() < WAIT);
-                let all = waits.get() + files.len() + held.len() + streams.len() + lines.len();
+                let all = waits.get() + files.len() + held.len() + streams.len();
                 all + passed::PLACES.all + SIGN_INS
             };
             let (_, all) = tokio::join!(waiting, files);
             let most: usize = tables().iter().map(|(_, visitors, _)| visitors).sum();
-            assert_eq!(most, crate::listen::CONNECTIONS - 380);
+            assert_eq!(most, crate::listen::CONNECTIONS - 384);
             assert!(all <= most, "{all} of {most}");
             assert!(!many || all == most, "{all}: the plan says {most}");
         }
@@ -729,8 +713,7 @@ mod tests {
         for (answer, whose) in [
             (no_stream(Full::Share, true), "for you just now"),
             (no_stream(Full::Share, false), "for you or your network"),
-            (no_lines(Full::Share, true), "to you already"),
-            (no_lines(Full::Share, false), "to you or your network"),
+            (no_lines(Full::Share), "to you already"),
         ] {
             assert_eq!(answer.status(), StatusCode::TOO_MANY_REQUESTS);
             let body = axum::body::to_bytes(answer.into_body(), 4096).await;
@@ -776,23 +759,21 @@ mod tests {
     }
 
     #[test]
-    fn a_login_has_two_answers_with_lines_and_visitors_four() {
+    fn a_login_has_two_answers_with_lines_and_the_last_go_to_who_has_none() {
         let door = Door::of(CONNECTIONS);
         let mut held = Vec::new();
-        for n in 0..6 {
-            held.extend((0..3).map_while(|_| door.lines(None, &at(n)).ok()));
+        for n in 1..4 {
+            let login = format!("person-{n}");
+            held.extend((0..3).map_while(|_| door.lines(&login).ok()));
+            assert_eq!(held.len(), 2 * n);
         }
-        assert_eq!(held.len(), 4);
-        let one = Some("person-1");
-        held.extend((0..3).map_while(|_| door.lines(one, &at(1)).ok()));
-        assert_eq!(held.len(), 6);
         // The last go to who has none.
-        for n in 2..6 {
-            held.extend(door.lines(Some(&format!("person-{n}")), &at(1)));
+        for n in 1..6 {
+            held.extend(door.lines(&format!("person-{n}")));
         }
         assert_eq!(held.len(), 8);
         drop(held);
-        assert_eq!(door.lines.taken() + door.visitors_lines.taken(), 0);
+        assert_eq!(door.lines.taken(), 0);
     }
 
     #[tokio::test(start_paused = true)]

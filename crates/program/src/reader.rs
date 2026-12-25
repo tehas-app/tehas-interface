@@ -1,8 +1,9 @@
 //! Who may read a factory's pages: they follow its repository
 //! (tehas-app/tehas-interface#142). The rule is industry's read gate, the
 //! `page_gate` of its `crates/workshop/src/web/reader.rs`. A public
-//! repository's pages answer anyone, a private one's its readers, and
-//! whatever cannot be found out answers no page.
+//! repository's pages answer anyone, all but the chat and a ticket's data,
+//! which want somebody signed in (`Route::wants_person`). A private one's
+//! answer its readers, and whatever cannot be found out answers no page.
 //!
 //! Which routes follow a repository is the route table's to say
 //! (`Tables::follows`). The question goes to industry, call 27, each time it

@@ -18,7 +18,7 @@ pub struct Call {
     pub request_id: Option<String>,
     /// Who the call is for, sent as `x-industry-person`. None, nobody is
     /// signed in: a read goes with no such header, since the pages of a
-    /// public repository are open to all.
+    /// public repository, all but its chat, are open to all.
     pub person: Option<PersonHandle>,
     /// The window that asks, sent as `x-industry-viewer`: the id a page
     /// makes for itself. It names a window, never a person, and industry

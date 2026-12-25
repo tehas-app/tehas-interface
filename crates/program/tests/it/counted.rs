@@ -167,7 +167,6 @@ fn a_visitor_s_address_is_for_counting_alone() {
             "program/src/web.rs: who: &Who,",
             "program/src/web.rs: who: &Who,",
             "program/src/web/chat.rs: handed_on(asked.state, factory, asked.session, &who, opening, rules).await",
-            "program/src/web/chat.rs: let places = match state.door.lines(login, &noted(asked.request)) {",
             "program/src/web/chat.rs: let who = noted(asked.request);",
             "program/src/web/stream.rs: let place = match state.door.stream(login_of(session.as_ref()), who) {",
             "program/src/web/stream.rs: who: &Who,",

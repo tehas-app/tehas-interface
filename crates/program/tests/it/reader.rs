@@ -53,10 +53,19 @@ impl Followed {
             .then(|| self.path.replace("acme", other))
     }
 
-    /// Whether a signed-in person alone gets it, public or not: `asker` in
-    /// crates/workshop/src/web.rs lines 4533 to 4538.
+    /// Whether a signed-in person alone gets it, public or not: a ticket's
+    /// data, and the chat.
     fn wants_person(&self) -> bool {
-        matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+        self.of_the_chat() || matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+    }
+
+    /// Whether it is the factory's chat or a part of it, by its address: all of
+    /// the chat's site but the tickets, and the landing site's way there.
+    fn of_the_chat(&self) -> bool {
+        match self.host {
+            CHAT => !self.path.contains("/ticket/"),
+            _ => self.path.starts_with("/chat/"),
+        }
     }
 }
 
@@ -180,12 +189,15 @@ fn hold_refusal_headers(got: &Got) {
     assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
 }
 
-/// Nobody signed in: a public repository's page, and else the ordinary
-/// sign-in, which is one and the same whatever the reason. Industry is asked
+/// Nobody signed in: a public repository's page, but for its chat and a
+/// ticket's data, and else the ordinary sign-in, which is one and the same whatever the reason. Industry is asked
 /// once, for nobody, and before the answer nothing else is.
 #[tokio::test]
 async fn nobody_signed_in_reads_what_is_public_and_learns_nothing_else() {
     let (run, _) = signed_in().await;
+    let chat = followed().iter().filter(|p| p.of_the_chat()).count();
+    let shut = followed().iter().filter(|p| p.wants_person()).count();
+    assert_eq!((chat, shut), (6, 12), "the other ten are open");
     for page in followed() {
         let at = format!("{}{}", page.host, page.path);
         says(&run, "acme", "no");
@@ -871,7 +883,7 @@ async fn a_factory_s_stream_ends_with_its_session_while_industry_is_silent() {
 
 /// A visitor on a public factory's page where all places of visitors are taken: a
 /// 503 with a sentence that is true of a page that asks again by itself, and the
-/// stream when one is free.
+/// stream when one is free. A person who is signed in has a place meanwhile.
 #[tokio::test]
 async fn a_visitor_s_numbers_wait_for_a_place() {
     super::many_files();
@@ -893,11 +905,14 @@ async fn a_visitor_s_numbers_wait_for_a_place() {
     assert_eq!(got.status, 503, "{}", got.body);
     let why = "\"Too many live pages are open just now.\"";
     assert!(got.body.contains(why), "{}", got.body);
+    run.signs_in("person-1", &handle('a'));
+    let person = run.sign_in(LANDING).await;
+    let of_theirs = open_stream(run.port, path, Some(&person)).await;
     open.pop();
     for _ in 0..200 {
         let got = tokio::time::timeout(Duration::from_millis(100), more()).await;
         if got.is_err() {
-            drop(open);
+            drop((open, of_theirs));
             return run.stop().await;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;

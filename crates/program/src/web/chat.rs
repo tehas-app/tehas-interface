@@ -18,6 +18,7 @@ use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
 use super::front::bar_on;
+use super::press::sign_in_first;
 use super::stream::{Rules, handed_on};
 use super::{
     Asked, InsideError, login_of, not_found_of, page_under, person_of, plugin_views, refused,
@@ -61,15 +62,16 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
                 return Ok(no_number("after"));
             };
             // Many lines are a large answer, so few of them are held at once.
-            let login = login_of(asked.session.as_ref());
-            let places = match state.door.lines(login, &noted(asked.request)) {
-                Ok(places) => places,
-                Err(full) => return Ok(no_lines(full, login.is_some())),
+            let Some(login) = login_of(asked.session.as_ref()) else {
+                return Ok(sign_in_first());
+            };
+            let place = match state.door.lines(login) {
+                Ok(place) => place,
+                Err(full) => return Ok(no_lines(full)),
             };
             let answer = as_written(state.inside.lines(factory, after, &call).await)?;
-            let on = asked.request.extensions();
-            let held = |answer, place| leaving::held(answer, Until::new(place, on));
-            Ok(places.into_iter().fold(answer, held))
+            let until = Until::new(place, asked.request.extensions());
+            Ok(leaving::held(answer, until))
         }
         (Handler::Queue, Some(factory)) => as_written(state.inside.queue(factory, &call).await),
         (Handler::Waits, Some(factory)) => as_written(state.inside.waits(factory, &call).await),
