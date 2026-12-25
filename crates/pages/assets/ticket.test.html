@@ -876,7 +876,7 @@ check("a_refused_stream_after_a_press_that_came_too_late_keeps_its_sentence", as
   const { root } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "You are person-2 now." }] }, null, later);
   root.querySelector('.tk-quick button[data-kind="top"]').click();
   assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this.", root.querySelector(".tk-error").textContent);
+  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this. Load the page again to ask once more.", root.querySelector(".tk-error").textContent);
   const said = root.querySelector(".tk-chat .tk-said");
   assert(shown(said) && said.textContent === "You are person-2 now.", "what became of the press is gone: " + said.textContent);
 });
@@ -892,7 +892,7 @@ check("a_refusal_long_after_a_press_says_nothing_of_it", async () => {
   assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
   streams.all[1].end();
   assert(await eventually(() => root.querySelector(".tk-error"), 4000), "the refusal is not said");
-  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this.", root.querySelector(".tk-error").textContent);
+  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this. Load the page again to ask once more.", root.querySelector(".tk-error").textContent);
 });
 
 // The page was drawn for person-1 and the browser's session is person-2's by

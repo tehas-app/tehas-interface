@@ -45,8 +45,10 @@ test("a stream that is asked for again says why, and that the page does it", () 
 test("a stream that has ended says what is so, and to load the page only where that helps", () => {
   const says = (error, begun) => offWords(HEAD, "ended", error, begun);
   assert.equal(says(answer(401, "sign in first")), HEAD + " You are signed out. Load the page again.");
-  assert.equal(says(answer(403, "You may not read this")), HEAD + " You may not read this.");
-  assert.equal(says(answer(403)), HEAD + " You may not read it.");
+  assert.equal(says(answer(403, "You may not read this")), HEAD + " You may not read this. Load the page again to ask once more.");
+  assert.equal(says(answer(403, "You may not read this"), "Copy it"), HEAD + " You may not read this. Load the page again to ask once more. Copy it before that.");
+  assert.equal(says(answer(403, "You may not read this"), null), HEAD + " You may not read this.");
+  assert.equal(says(answer(403)), HEAD + " You may not read it. Load the page again to ask once more.");
   assert.equal(says(answer(404)), HEAD + " It is not there.");
   assert.equal(says(answer(404, "no such ticket"), "Copy it"), HEAD + " No such ticket.");
   assert.equal(says(answer(401), "Copy it"), HEAD + " You are signed out. Copy it. Then load the page again.");

@@ -417,7 +417,7 @@ async fn opens(
             // Still awaited is a doubt like any other here.
             (Some(factory), None) => reader::settled(state, session, factory, NoIs::LikeNone)
                 .await
-                .unwrap_or(Reads::Unsure),
+                .map_or(Reads::Unsure, |said| said.reads()),
             (Some(factory), Some(at)) => looks::reads(state, person, factory, at).await,
         }
     };

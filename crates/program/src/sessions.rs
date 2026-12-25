@@ -26,7 +26,9 @@ use tehas_interface_auth::{
     Auth, Bar, Exchange, Framed, Person, Readers, Reads, Secret, Session, SignIn, Site as People,
     Sites, Told,
 };
-use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads as Answered, Share};
+use tehas_interface_inside::{
+    Call, Inside, PeopleError, PersonHandle, Reads as Answered, ReadsSaid, Share,
+};
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::people::Secret as Sent;
 use tehas_interface_pages::pages::{MenuEntry, Shell};
@@ -81,7 +83,26 @@ impl Industry {
 /// read the repository of `factory`.
 pub(crate) async fn may_read(inside: &Inside, person: Option<&Person>, factory: &str) -> Reads {
     let said = reads_said(inside, person, factory).await;
-    said.unwrap_or(Reads::Unsure)
+    said.map_or(Reads::Unsure, |said| said.reads())
+}
+
+/// What industry says of a person and a factory (27).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Said {
+    Word(Reads),
+    /// It has no word on the person, and asking again tells no more: the status and
+    /// the sentence that its own page refuses them with, or None where it has none.
+    Shut(Option<(StatusCode, String)>),
+}
+
+impl Said {
+    /// The word on the person. A refusal of the question is a doubt.
+    pub(crate) fn reads(&self) -> Reads {
+        match self {
+            Said::Word(reads) => *reads,
+            Said::Shut(_) => Reads::Unsure,
+        }
+    }
 }
 
 /// The same, with None where industry did not answer.
@@ -89,16 +110,22 @@ pub(crate) async fn reads_said(
     inside: &Inside,
     person: Option<&Person>,
     factory: &str,
-) -> Option<Reads> {
+) -> Option<Said> {
     let call = person.map_or_else(Call::none, call_for);
-    let said = inside.reads_said(factory, &call).await?;
-    Some(match said {
+    let said = match inside.reads_said(factory, &call).await? {
+        ReadsSaid::Word(said) => said,
+        ReadsSaid::Shut(own) => {
+            let own = own.and_then(|own| Some((own.status(), own.title()?.to_owned())));
+            return Some(Said::Shut(own));
+        }
+    };
+    Some(Said::Word(match said {
         Answered::Yes => Reads::Yes,
         Answered::No => Reads::No,
         Answered::NoFactory => Reads::NoFactory,
         Answered::Unsure => Reads::Unsure,
         Answered::SignedOut => Reads::SignedOut,
-    })
+    }))
 }
 
 /// The call for the person of `session`, or for nobody.

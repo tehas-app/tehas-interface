@@ -25,11 +25,11 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 
 use crate::looks;
 use crate::serve::State;
-use crate::sessions;
+use crate::sessions::{self, Said};
 use crate::web;
 
 /// Whether somebody may read what is a factory's, and else what they meet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum May {
     Read,
     /// Nobody is signed in, or nobody is any more: the sign-in's answer. It
@@ -40,6 +40,8 @@ pub(crate) enum May {
     NotReader,
     /// It could not be found out whether the signed-in person may.
     Unsure,
+    /// The same, and asking again tells no more ([`Said::Shut`]).
+    Shut(Option<(StatusCode, String)>),
     /// Industry is still finding out what the signed-in person may read. It is
     /// said of every name that they are not known to read or not to read, so it
     /// tells nobody whether there is such a factory.
@@ -82,9 +84,15 @@ const ROUND: Duration = Duration::from_secs(1);
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
     let reads = match session {
         Some(session) => settled(state, session, factory, NoIs::Told).await,
-        None => Some(sessions::may_read(&state.inside, None, factory).await),
+        None => Some(Said::Word(
+            sessions::may_read(&state.inside, None, factory).await,
+        )),
     };
-    reads.map_or(May::Awaited, |reads| judged(state, session, reads))
+    match reads {
+        Some(Said::Word(reads)) => judged(state, session, reads),
+        Some(Said::Shut(own)) => May::Shut(own),
+        None => May::Awaited,
+    }
 }
 
 /// Whether a page tells a person that they may not read a factory, or answers it as
@@ -104,9 +112,10 @@ pub(crate) enum NoIs {
 /// every name and is the same whatever the name:
 ///
 /// - It names the factory: a yes, unless 27 has said since this one was asked that it
-///   is none. That is the newer word, and the name counts as not there.
+///   is none, that they may not read it, or that it cannot tell. That is the newer
+///   word.
 /// - It has every word and does not name it: the name is none where a no is not told,
-///   and else what 27 says.
+///   and else what 27 says, its refusal of the person among it ([`Said::Shut`]).
 /// - It lacks words and waited for them: it is asked again, up to [`BOUND`].
 /// - It lacks words and waited for none: industry failed to get them, and that is the
 ///   answer at once.
@@ -117,13 +126,13 @@ pub(crate) async fn settled(
     session: &Session,
     factory: &str,
     is: NoIs,
-) -> Option<Reads> {
+) -> Option<Said> {
     let from = Instant::now();
     // What 27 said, or None where it did not answer.
-    let ends = |said: &Option<Reads>| match said {
-        Some(Reads::Yes | Reads::SignedOut) => true,
-        Some(Reads::No) => is == NoIs::Told,
-        Some(Reads::NoFactory | Reads::Unsure) | None => false,
+    let ends = |said: &Option<Said>| match said {
+        Some(Said::Word(Reads::Yes | Reads::SignedOut)) => true,
+        Some(Said::Word(Reads::No)) => is == NoIs::Told,
+        Some(Said::Word(Reads::NoFactory | Reads::Unsure) | Said::Shut(_)) | None => false,
     };
     let ask = || sessions::reads_said(&state.inside, Some(&session.person), factory);
     let call = sessions::call_of(Some(session));
@@ -134,7 +143,8 @@ pub(crate) async fn settled(
     };
     let mut reads = pin!(ask());
     let mut said = None;
-    // When it said that the person may not read it, or that it is none.
+    // When it said that the person may not read it, that it is none, or that it
+    // cannot tell however often it is asked.
     let mut shut = None;
     // Whether industry said last that it is still finding out.
     let mut open = false;
@@ -150,7 +160,10 @@ pub(crate) async fn settled(
                         if ends(&answer) {
                             return answer;
                         }
-                        if matches!(answer, Some(Reads::No | Reads::NoFactory)) {
+                        if let Some(
+                            Said::Word(Reads::No | Reads::NoFactory) | Said::Shut(_),
+                        ) = answer
+                        {
                             shut = Some(Instant::now());
                         }
                         said = Some(answer);
@@ -158,10 +171,10 @@ pub(crate) async fn settled(
                     answer = &mut five => break answer,
                 }
             };
-            let newer = shut.is_none_or(|at| at <= asked);
+            let newer = is_newer(asked, shut);
             match known {
                 Ok((known, _)) if newer && known.factories.contains(factory) => {
-                    return Some(Reads::Yes);
+                    return Some(Said::Word(Reads::Yes));
                 }
                 Ok((_, seen)) if seen.waiting => {
                     if asked.elapsed() < ROUND {
@@ -170,19 +183,21 @@ pub(crate) async fn settled(
                     open = true;
                     next = Instant::now();
                 }
-                Ok(_) if is == NoIs::LikeNone => return Some(Reads::NoFactory),
+                Ok(_) if is == NoIs::LikeNone => return Some(Said::Word(Reads::NoFactory)),
                 Ok(_) => {
                     // What was said before the last word came may not be so any more.
                     let again = std::mem::take(&mut open);
-                    let word = match said {
+                    let word = match said.take() {
                         Some(_) if again => ask().await,
                         Some(said) => said,
                         None => reads.await,
                     };
-                    return Some(word.unwrap_or(Reads::Unsure));
+                    return Some(word.unwrap_or(Said::Word(Reads::Unsure)));
                 }
-                Err(InsideError::SignedOut { .. }) => return Some(Reads::SignedOut),
-                Err(_) if said == Some(None) => return Some(Reads::Unsure),
+                Err(InsideError::SignedOut { .. }) => {
+                    return Some(Said::Word(Reads::SignedOut));
+                }
+                Err(_) if said == Some(None) => return Some(Said::Word(Reads::Unsure)),
                 Err(_) => {
                     open = false;
                     next = asked + ROUND;
@@ -191,7 +206,13 @@ pub(crate) async fn settled(
         }
     };
     let settled = timeout_at(from + BOUND, settled).await;
-    settled.unwrap_or(if open { None } else { Some(Reads::Unsure) })
+    settled.unwrap_or_else(|_| (!open).then_some(Said::Word(Reads::Unsure)))
+}
+
+/// Whether an answer of 5 that was asked at `asked` counts as newer than what 27 said
+/// at `shut`. One of the same moment does: 5 was asked with that word in hand.
+fn is_newer(asked: Instant, shut: Option<Instant>) -> bool {
+    shut.is_none_or(|at| at <= asked)
 }
 
 /// [`may_read`] for an open stream's look of `at`, with one question for all the
@@ -238,6 +259,22 @@ pub(crate) fn unsure() -> Response {
     web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", title)
 }
 
+/// What a person is told where it cannot be found out, however often it is asked.
+const NO_WAY_TO_TELL: &str =
+    "What your account may do could not be checked. Whoever runs this industry can say why.";
+
+/// The answer where asking again tells no more ([`May::Shut`]): what industry's own
+/// page says, or else that it could not be checked.
+pub(crate) fn shut(own: Option<(StatusCode, String)>) -> Response {
+    match own {
+        Some((StatusCode::FORBIDDEN, title)) => {
+            web::refused(StatusCode::FORBIDDEN, "forbidden", &title)
+        }
+        Some((status, title)) => web::refused(status, "unavailable", &title),
+        None => web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", NO_WAY_TO_TELL),
+    }
+}
+
 const AWAITED: &str = "What your account may do is still being checked. Try again.";
 
 /// The mark of [`awaited`], by which a browser gets a page in its place.
@@ -274,4 +311,19 @@ pub(crate) fn checked_again(state: &State, answer: Response) -> Response {
     let by = HeaderValue::from_static("accept, sec-fetch-dest");
     page.headers_mut().insert(VARY, by);
     page
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_asked_with_the_refusal_in_hand_is_newer_than_it() {
+        let at = Instant::now();
+        let step = std::time::Duration::from_nanos(1);
+        assert!(is_newer(at, None));
+        assert!(is_newer(at + step, Some(at)));
+        assert!(is_newer(at, Some(at)));
+        assert!(!is_newer(at, Some(at + step)));
+    }
 }

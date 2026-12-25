@@ -249,7 +249,7 @@ window as well.
 | 24 | `POST f/{f}/control` | P, W | control taken | new |
 | 25 | `POST people/link` `{"site","state"}` | | sign-in: the provider's address, `{"url"}`, https and on the web host of `hello` | new |
 | 26 | `POST people/exchange` `{"site","code"}` | | sign-in: the person, for a code, `{"login","handle","ends_at","account"?}` and no other field; `ends_at` is when the sign-in ends at the provider, in seconds since 1970, or `null`; `account` is the person's account there (3.2) | new |
-| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"none"\|"unsure"}` and no other field | new |
+| 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"none"\|"unsure"}` and no other field; or, where asking again does not help, a refusal: 403 `forbidden`, 503 `unavailable` or 503 `no-way-to-tell` (3.3) | new |
 | 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
 | 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}`; the challenge is a SHA-256 in base64url with no padding, 43 characters | new |
 | 30 | `GET annexes` | P, or nobody | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says; only the landing page may frame the files of its view; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
@@ -486,10 +486,25 @@ people).
   - A 404 of the type `no-such-call`, or a 405, says that there is no such call. On
     9 to 17 it is a wrong answer and says nothing of the ticket or the chat: the
     page has the line that industry is not answering.
-  - A 403 is a no that industry is sure of: on 10 to 17 this person may not read
-    the repository, and on 18 and 20 to 24 they may not press this. Where it could
-    not be found out, the answer is a 503 of the type `unsure`, on 10 to 18, on 20
-    to 24 and on 4 for one factory. It is a doubt and no refusal of the person: it
+  - A 403 is industry's last word: on 10 to 17 this person may not read the
+    repository, and on 18 and 20 to 24 they may not press this. Or the code host
+    refuses the person the question itself, on all of these, on 27 and on 4 for one
+    factory. That is not always of the person alone: it says that the code host
+    does not let this sign-in ask now. A refusal of the factory's app is a doubt, and so is a
+    spent limit where it can be told. GitHub may send a limit as a 403 too. It publishes how to
+    tell it: `x-ratelimit-remaining` is `0` for the first limit, and for a second one
+    there is "an error message that indicates that you exceeded a secondary rate
+    limit", where `retry-after` may be missing
+    (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+    It does not publish the message itself. The adapter goes by these headers and by
+    the words "rate limit" and "abuse detection"; a limit that comes with none of them
+    reads as a refusal of the person. A 403 ends no sign-in. Where industry does not reach the
+    code host for the factory, they answer 503 of the type `unavailable`. Both have
+    the sentence of industry's own page. Where it could not be found out otherwise, the
+    answer is a 503 of the type `unsure`, on 10 to 18, on 20 to 24 and on 4 for one
+    factory; or, where asking again does not help since the code host has no such
+    account or the repository's name cannot be asked for, of the type
+    `no-way-to-tell`, on all of these and on 27. It is a doubt and no refusal of the person: it
     passes to the page, which asks again by itself where it reads, and a press that
     is answered so was not done. On 4 it is the line that industry is not
     answering.
@@ -921,11 +936,23 @@ said below:
 | `no` | the sign-in, as on any other page | 403, `not-a-reader`, in the same words for a factory without a repository |
 | `none`: no factory has this name | not said to a call for nobody | the page itself answers: 404; the 502 below while 5 is `waiting` or does not answer |
 | `unsure`, or no answer | the sign-in | 502, `bad-gateway`: that it could not be checked, or while 5 is `waiting` that it is still being checked |
+| a 403 `forbidden`: the code host refuses the person the question; or a 503 `unavailable`: industry does not reach it for this factory | not said to a call for nobody | the same status and sentence, where the sentence is fit to show |
+| a 503 `no-way-to-tell`: the code host has no such account, or the repository's name cannot be asked for | not said to a call for nobody | 502, `bad-gateway`: that it could not be checked, and who can say why |
 | `signed-out` | | the person's sessions up to this sign-in end, or its own alone (2.6), then the sign-in |
 
 - A ticket's data and its events want a signed-in person of a public
   repository too, and so does all of a factory's chat: its page, its lines, its
   events, its queue and its waits. Every press does.
+- A repository that is open to anybody is open to this person too, as it is to
+  nobody signed in, with no name that a stranger does not see; a 403 comes there on
+  what asks for a person alone.
+- So a `yes` of 27 may be of what anybody reads, and a chat is not that: it asks for
+  the person's own right. For who is signed in, the program makes a read of the chat
+  (17) before it opens the page of a factory's chat, or the way to it on the landing
+  site. A 403 is the page's, `signed-out` leads to the sign-in, `unsure` is the 502 that
+  says that it is still being checked, and `no-way-to-tell` the 502 of the table above.
+  Any other failure of that read shuts no page: the page makes it again and says so
+  itself.
 - No answer of a page that follows the repository tells who is not signed in a
   private factory from an unknown name, by its status, its words or its headers.
   A host name may tell it.
@@ -936,13 +963,16 @@ said below:
   not read its list of factories yet or could not find out: then the page is the
   502 and an open stream ends. A factory whose repository industry does not know
   answers the people on its own list, `yes`, and everybody else `no`.
-  A word the program does not know is `unsure`.
+  A word the program does not know is `unsure`, and so is a refusal that is none of
+  the three above. An older industry says `unsure` for them too, and an older program
+  takes them for no answer: either opens nothing.
 - Where 27 has not said `yes` within 0.3 seconds, and on a factory's own pages not
   `no` either, the program asks 5 what the person may read. From then on a `yes` of
   27 opens the page as soon as it comes, and so does a 5 that names the factory. But a
   5 that was asked before 27 said `no` or `none` opens nothing after it: its name counts
   as not there, so the answer is the one that a name that is none has. A 5 asked later
-  opens it again. Else 5 decides:
+  opens it again. A refusal of 27 counts here as a `no`, and ends no wait. Else 5
+  decides:
 
   | 5 | A factory's pages, data and chat | A view's page, and a framed view's calls (33) |
   | --- | --- | --- |
@@ -959,6 +989,9 @@ said below:
   takes nine is not seen; the next try has it. A sign-out in the wait is met when the
   wait is over, after 8.5 seconds at the most. The page of a view reads its bar after
   the wait, so it can take 10.5 seconds, and longer where 5 does not answer at all.
+  Where the person's share of the reads is under way, the reads of that bar wait for a
+  place first, up to 10 seconds more (2.7). A read of 5 in the wait itself may
+  find no place too: it counts as one that fails, within the same 8.5 seconds.
 - A browser that asks for a page has the 502 of what is still being checked as a page,
   which loads itself again: after 3, 6, 12 and 24 seconds, each longer by chance by up
   to a half. It does so only while it is looked at. After the fourth time, or when the

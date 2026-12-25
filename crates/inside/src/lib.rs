@@ -91,7 +91,7 @@ pub use crate::client::{Inside, READ_CONNECTIONS, READ_FAILED, Start, UsageRead}
 pub use crate::connect::UiConnector;
 pub use crate::error::Error;
 pub use crate::live::{Event, Events, Live};
-pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
+pub use crate::people::{PeopleError, Reads, ReadsSaid, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
 pub use crate::public::is_host;
 pub use crate::public::{

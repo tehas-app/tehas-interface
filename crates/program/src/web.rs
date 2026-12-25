@@ -278,7 +278,11 @@ pub(crate) async fn dispatch(
         // The other pages, a line for each file that answers some. A handler
         // the table gains is named here too, or this does not compile.
         Handler::ShellSignin | Handler::ChatRedirect => {
-            front::answer(Asked::of(state, site, handler, session, &mut request)).await
+            front::answer(
+                Asked::of(state, site, handler, session, &mut request),
+                binds,
+            )
+            .await
         }
         Handler::MilestonesPage
         | Handler::MilestonesJson

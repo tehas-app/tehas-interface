@@ -76,7 +76,7 @@ pub const PAGE_SEEN_JS: &str = "/page-seen.30b75a2f.js";
 /// `page-seen.render.js` as the pages name it.
 pub const PAGE_SEEN_RENDER_JS: &str = "/page-seen.render.626417b2.js";
 /// `page-stream.model.js` as the pages name it.
-pub const PAGE_STREAM_MODEL_JS: &str = "/page-stream.model.77fff040.js";
+pub const PAGE_STREAM_MODEL_JS: &str = "/page-stream.model.ebb42bb2.js";
 /// `page-stream.render.js` as the pages name it.
 pub const PAGE_STREAM_RENDER_JS: &str = "/page-stream.render.fc1fb725.js";
 /// `pages.css` as the pages name it.

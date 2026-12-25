@@ -157,7 +157,7 @@ async fn may_open(state: &State, session: &Session, f: &str) -> Result<May, Insi
     let Some(reads) = reader::settled(state, session, f, NoIs::LikeNone).await else {
         return Ok(May::Awaited);
     };
-    Ok(match reads {
+    Ok(match reads.reads() {
         Reads::SignedOut => {
             let body = Bytes::new();
             return Err(InsideError::SignedOut { body });

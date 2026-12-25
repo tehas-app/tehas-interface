@@ -97,11 +97,12 @@ function show() {
  * `answer` answers, and gives the element of the line that says that the page
  * is not up to date, or null; `stop` is called after each check. `stale` is how
  * that line begins once the page was read, `view` the text of the events that
- * fill the page, `out` what the line begins with after a sign-out.
- * @param {{ start: (answer: (init?: RequestInit) => Promise<Response>) => Promise<{ line: () => HTMLElement | null }>, stop: () => void, stale: string, view: string, out?: string }} page
+ * fill the page, `out` what the line begins with after a sign-out, `refused` how
+ * it ends after a refusal.
+ * @param {{ start: (answer: (init?: RequestInit) => Promise<Response>) => Promise<{ line: () => HTMLElement | null }>, stop: () => void, stale: string, view: string, out?: string, refused?: string }} page
  * @returns {Record<string, () => Promise<void>>}
  */
-export function streamChecks({ start, stop, stale, view, out = stale + " You are signed out." }) {
+export function streamChecks({ start, stop, stale, view, out = stale + " You are signed out.", refused = " Load the page again to ask once more." }) {
   // Opens the page with its stream open and its view shown.
   const run = (check) => async () => {
     const clock = testClock();
@@ -214,7 +215,7 @@ export function streamChecks({ start, stop, stale, view, out = stale + " You are
       server.mode = [403, "You may not read this."];
       server.ends();
       await clock.advance(2500);
-      must(said() === stale + " You may not read this.", said());
+      must(said() === stale + " You may not read this." + refused, said());
       await clock.advance(60 * MINUTE);
       must(asked(server) === 2, "asked again after a 403");
     }),

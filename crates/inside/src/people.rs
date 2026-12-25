@@ -94,6 +94,22 @@ pub enum Reads {
     SignedOut,
 }
 
+/// What industry said to call 27.
+#[derive(Clone, Debug)]
+pub enum ReadsSaid {
+    Word(Reads),
+    /// It has no word, and asking again tells no more: its own page refuses the
+    /// person with this, which has a title. None where it has no such page, or its
+    /// sentence is none to show.
+    Shut(Option<Refusal>),
+}
+
+/// The kinds of the refusals of call 27 that are a [`ReadsSaid::Shut`], each with
+/// its status. The last has no page of its own.
+const FORBIDDEN: (StatusCode, &str) = (StatusCode::FORBIDDEN, "forbidden");
+const NOT_REACHED: (StatusCode, &str) = (StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+const NO_WAY_TO_TELL: (StatusCode, &str) = (StatusCode::SERVICE_UNAVAILABLE, "no-way-to-tell");
+
 /// Why one of these calls gave nothing. Neither `Display` nor `Debug` shows
 /// anything that was sent or answered but a status.
 #[derive(Clone, Debug)]
@@ -127,10 +143,25 @@ pub enum PeopleError {
 pub struct Refusal {
     endpoint: &'static str,
     status: StatusCode,
+    kind: Option<String>,
     title: Option<String>,
 }
 
 impl Refusal {
+    fn is(&self, (status, kind): (StatusCode, &str)) -> bool {
+        self.status == status && self.kind.as_deref() == Some(kind)
+    }
+
+    /// What the refusal of a call 27 says, or None where it is a doubt that may
+    /// pass.
+    fn shut(self) -> Option<ReadsSaid> {
+        if self.is(NO_WAY_TO_TELL) {
+            return Some(ReadsSaid::Shut(None));
+        }
+        let own = self.is(FORBIDDEN) || self.is(NOT_REACHED);
+        own.then(|| ReadsSaid::Shut(Some(self).filter(|own| own.title.is_some())))
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }
@@ -346,17 +377,19 @@ impl Inside {
     /// read the repository of `factory`. For nobody it asks whether the
     /// repository is open to all. Nothing is kept here.
     pub async fn reads(&self, factory: &str, call: &Call) -> Reads {
-        self.reads_said(factory, call)
-            .await
-            .unwrap_or(Reads::Unsure)
+        match self.reads_said(factory, call).await {
+            Some(ReadsSaid::Word(reads)) => reads,
+            Some(ReadsSaid::Shut(_)) | None => Reads::Unsure,
+        }
     }
 
     /// The same, with None where industry did not answer, which is another doubt
-    /// than the [`Reads::Unsure`] that it says itself.
-    pub async fn reads_said(&self, factory: &str, call: &Call) -> Option<Reads> {
+    /// than the [`Reads::Unsure`] that it says itself, and with what it refuses the
+    /// person with where asking again tells no more.
+    pub async fn reads_said(&self, factory: &str, call: &Call) -> Option<ReadsSaid> {
         // Industry is not asked about what no factory can be called.
         if !is_name(factory) {
-            return Some(Reads::NoFactory);
+            return Some(ReadsSaid::Word(Reads::NoFactory));
         }
         let path = format!("reads/{factory}");
         let who = call.person.as_ref();
@@ -367,13 +400,15 @@ impl Inside {
             .await;
         let answer = answer.and_then(|answer| READS.read::<ReadsAnswer>(&answer));
         match answer {
-            Ok(ReadsAnswer { reads }) => Some(match reads {
+            Ok(ReadsAnswer { reads }) => Some(ReadsSaid::Word(match reads {
                 ReadsWord::Yes => Reads::Yes,
                 ReadsWord::No => Reads::No,
                 ReadsWord::NoFactory => Reads::NoFactory,
                 ReadsWord::Unsure => Reads::Unsure,
-            }),
-            Err(PeopleError::SignedOut { .. }) => Some(Reads::SignedOut),
+            })),
+            Err(PeopleError::SignedOut { .. }) => Some(ReadsSaid::Word(Reads::SignedOut)),
+            // For nobody there is nothing to say but the sign-in.
+            Err(PeopleError::Refused(refusal)) if who.is_some() => refusal.shut(),
             Err(_) => None,
         }
     }
@@ -493,6 +528,7 @@ impl Endpoint {
         Some(PeopleError::Refused(Refusal {
             endpoint: self.name,
             status,
+            kind: error::problem_kind(content_type, &answer.body),
             title,
         }))
     }

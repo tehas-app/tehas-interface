@@ -9,6 +9,7 @@ use tehas_interface_auth::Person;
 use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
 
+use super::chat::kept_out;
 use super::{
     Asked, InsideError, Plugins, answered, bar, not_found, page_under, person_of, plugin_views,
     shell_policy,
@@ -17,10 +18,14 @@ use crate::serve::State;
 use crate::sites::{Site, address_of};
 use crate::view_page::dock_links;
 
-pub(super) async fn answer(asked: Asked<'_>) -> Result<Response, InsideError> {
+pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Response, InsideError> {
     match asked.handler {
         Handler::ShellSignin => signin(asked).await,
-        _ => Ok(to_the_chat(&asked)),
+        _ => {
+            let factory = binds.first().map(String::as_str);
+            let kept_out = kept_out(asked.state, asked.session.as_ref(), factory).await?;
+            Ok(kept_out.unwrap_or_else(|| to_the_chat(&asked)))
+        }
     }
 }
 

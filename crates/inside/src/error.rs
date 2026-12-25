@@ -114,11 +114,15 @@ pub(crate) fn is_signed_out(
 
 /// Whether an answer is a JSON problem whose type names `kind`.
 pub(crate) fn is_problem_of(kind: &str, content_type: Option<&HeaderValue>, body: &[u8]) -> bool {
-    is_problem(content_type)
-        && serde_json::from_slice::<serde_json::Value>(body)
-            .ok()
-            .and_then(|v| Some(kind_of(v.get("type")?.as_str()?) == kind))
-            .unwrap_or(false)
+    problem_kind(content_type, body).is_some_and(|k| k == kind)
+}
+
+/// The kind that the type of a JSON problem names.
+pub(crate) fn problem_kind(content_type: Option<&HeaderValue>, body: &[u8]) -> Option<String> {
+    let problem: serde_json::Value = is_problem(content_type)
+        .then(|| serde_json::from_slice(body).ok())
+        .flatten()?;
+    Some(kind_of(problem.get("type")?.as_str()?).to_owned())
 }
 
 /// Whether an answer is a JSON problem, by its content type.
