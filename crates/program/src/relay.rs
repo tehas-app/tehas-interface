@@ -229,15 +229,15 @@ pub(crate) async fn answer(state: &Arc<State>, request: Request) -> Response {
         return refused(StatusCode::UNAUTHORIZED, SIGN_IN);
     };
     // Before industry is asked anything, and before the body is read.
-    let login = &session.person.login;
+    let person = &session.person;
     let place = if !writes && events {
-        match state.door.stream(Some(login), &Who::Unnamed) {
+        match state.door.stream(Some(person), &Who::Unnamed) {
             Ok(place) => Held::Stream(place),
             Err(full) => return no_stream(full),
         }
     } else {
         let large = writes && !body.is_end_stream() && !is_small(headers);
-        match state.door.call(login, writes, large) {
+        match state.door.call(person, writes, large) {
             Ok(places) => Held::Call(places),
             Err(full) => return no_call(full, writes),
         }

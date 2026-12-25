@@ -38,7 +38,7 @@
 //! ([`SignIn::end_login`]), which ends the sign-ins of the account up to the one
 //! industry was asked about, or that one alone when its end was near. A new sign-in or a hand-off ends
 //! another one whose cookie the browser brought there. A sign-in has one
-//! session on each site, and a login [`SIGN_INS_MAX`] sign-ins at once: one more
+//! session on each site, and a person [`SIGN_INS_MAX`] sign-ins at once: one more
 //! ends the one used longest ago. When the last session under a handle ends, industry is told ([`Exchange::sign_out`]), and
 //! nobody waits for it. This needs the tokio runtime the routes run on, and
 //! [`SignIn::sweep`] called now and then.

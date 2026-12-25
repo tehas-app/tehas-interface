@@ -1,18 +1,20 @@
 //! The places at the program's door (the plan's 2.7): how many pages that
 //! industry is asked for are drawn at once, and how many live streams are
 //! open. Visitors who are not signed in have places of their own, counted by
-//! address, and the signed-in theirs, counted by login. So nobody who only
+//! address, and the signed-in theirs, counted by account. So nobody who only
 //! visits can hold up a person who works.
 
+use std::hash::{BuildHasher, RandomState};
 use std::time::Duration;
 
 use axum::http::header::{CACHE_CONTROL, ETAG, RETRY_AFTER};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
-use tehas_interface_auth::SIGN_INS;
 use tehas_interface_auth::places::{Full, Place, Places, Rule, Who};
 use tehas_interface_auth::wants_data;
+use tehas_interface_auth::{Person, SIGN_INS};
 use tehas_interface_pages::pages;
+use tokio::time::Instant;
 
 use crate::listen::CONNECTIONS;
 use crate::passed;
@@ -30,8 +32,8 @@ const PEOPLE: Rule = Rule::of(128, 8).by_share_alone().with_line(512, 64, WAIT);
 /// visitors who wait for a page. The files share one question of industry's
 /// ([`views`](crate::views)) and one copy of each, so one more costs its connection
 /// alone. Thirty people who open a view of 28 scripts at one moment have room. With
-/// all that visitors may hold beside it, that is 1152 connections: the other 384
-/// are for who is signed in.
+/// all that visitors may hold beside it through the proxy, that is 1152 connections:
+/// the other 384 are for who is signed in.
 ///
 /// A browser does not ask again for a script it was refused, and the view stays
 /// broken. So over the share of an address a file waits for one of the same address
@@ -67,21 +69,27 @@ const PRESSES: Rule = Rule::of(256, 4).by_share_alone();
 /// 64 MiB. Nobody waits for one: no page asks for them by itself.
 const LINES: Rule = Rule::of(8, 2).by_share_alone();
 
-/// The live streams open at once, everybody's.
-const STREAMS: Rule = Rule::of(256, 24).by_share_alone();
-/// Those of them that visitors have.
+/// The live streams of signed-in people open at once. Nobody else can have one of
+/// these places, and the last quarter is for people who have none.
+const STREAMS: Rule = Rule::of(192, 24).by_share_alone();
+/// Those of visitors, beside them.
 const VISITORS_STREAMS: Rule = Rule::of(64, 12);
+/// Both together.
+const ALL_STREAMS: usize = STREAMS.all + VISITORS_STREAMS.all;
+/// How long a visitor's stream is open, give or take a quarter. Their page asks
+/// again by itself, so the places go round, also where some would keep theirs.
+const VISIT: Duration = Duration::from_secs(15 * 60);
 
 /// The calls that have a place each until they end: the streams, what framed
 /// views ask, the presses, the passed-on calls and the sign-ins.
 const PLACED: usize =
-    STREAMS.all + VIEW_READS.all + VIEW_WRITES.all + PRESSES.all + passed::PLACES.all + SIGN_INS;
+    ALL_STREAMS + VIEW_READS.all + VIEW_WRITES.all + PRESSES.all + passed::PLACES.all + SIGN_INS;
 
 /// The connections to industry that no connection of a person's stands for: the
 /// reads under way or kept, and the questions of the open streams, with the one
 /// about the annexes. The program's own open files are reckoned with them
 /// ([`listen`](crate::listen)).
-pub(crate) const UNPLACED: usize = tehas_interface_inside::READ_CONNECTIONS + STREAMS.all + 1;
+pub(crate) const UNPLACED: usize = tehas_interface_inside::READ_CONNECTIONS + ALL_STREAMS + 1;
 
 /// The most connections the program has open to industry at once. industry
 /// reckons its own open files by it, so what a new limit adds stands here too:
@@ -92,9 +100,9 @@ pub const CALLS_AT_ONCE: usize = PLACED + UNPLACED + VISITORS.all + PEOPLE.all;
 
 /// Those of them that industry sends on to an annex, each over one connection
 /// more: the calls of framed views, and their event streams, each for as long as
-/// it is open. A view's stream has one of the places of all streams, and all of
-/// them may be views'.
-pub const RELAYED_AT_ONCE: usize = VIEW_READS.all + VIEW_WRITES.all + STREAMS.all;
+/// it is open. A view's stream has one of the places of the streams, and is
+/// reckoned as if any of them could be one.
+pub const RELAYED_AT_ONCE: usize = VIEW_READS.all + VIEW_WRITES.all + ALL_STREAMS;
 
 pub(crate) struct Door {
     visitors: Places,
@@ -139,19 +147,34 @@ impl Door {
 #[derive(Debug)]
 pub(crate) struct StreamPlace {
     _place: Place,
-    _of_visitors: Option<Place>,
+    /// When its time is over, where it has one.
+    ends: Option<Instant>,
+}
+
+impl StreamPlace {
+    /// Waits until its time is over: for ever where it has no end.
+    pub(crate) async fn is_over(&self) {
+        match self.ends {
+            Some(end) => tokio::time::sleep_until(end).await,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+/// [`VISIT`] with a quarter less to a quarter more, by `chance`.
+fn a_visit(chance: u64) -> Duration {
+    let spread = VISIT / 2;
+    let more = u128::from(chance) * spread.as_millis() / u128::from(u64::MAX);
+    VISIT - VISIT / 4 + Duration::from_millis(u64::try_from(more).unwrap_or_default())
 }
 
 impl Door {
-    /// The place of a page for the person of `login`, or for the visitor
+    /// The place of a page for `person`, or for the visitor
     /// `who`. A visitor has it until the answer begins, and a person until it
     /// has left.
-    pub(crate) async fn page(&self, login: Option<&str>, who: &Who) -> Result<Place, Full> {
-        match login {
-            Some(login) => {
-                let person = Who::person(login);
-                self.people.wait(&person).await
-            }
+    pub(crate) async fn page(&self, person: Option<&Person>, who: &Who) -> Result<Place, Full> {
+        match person {
+            Some(person) => self.people.wait(&Who::person(person)).await,
             None => {
                 if let Ok(place) = self.visitors.take(who) {
                     return Ok(place);
@@ -172,9 +195,14 @@ impl Door {
         self.crowd.take(who)
     }
 
-    /// The places of a call of a framed view, for the person of `login`.
-    pub(crate) fn call(&self, login: &str, writes: bool, large: bool) -> Result<Vec<Place>, Full> {
-        let who = Who::person(login);
+    /// The places of a call of a framed view, for `person`.
+    pub(crate) fn call(
+        &self,
+        person: &Person,
+        writes: bool,
+        large: bool,
+    ) -> Result<Vec<Place>, Full> {
+        let who = Who::person(person);
         let of_all = if writes {
             &self.view_writes
         } else {
@@ -187,27 +215,29 @@ impl Door {
         Ok(places)
     }
 
-    /// The place of a press of the person of `login`.
-    pub(crate) fn press(&self, login: &str) -> Result<Place, Full> {
-        self.presses.take(&Who::person(login))
+    /// The place of a press of `person`.
+    pub(crate) fn press(&self, person: &Person) -> Result<Place, Full> {
+        self.presses.take(&Who::person(person))
     }
 
-    /// The place of an answer with the lines of a chat, for the person of `login`.
-    pub(crate) fn lines(&self, login: &str) -> Result<Place, Full> {
-        self.lines.take(&Who::person(login))
+    /// The place of an answer with the lines of a chat, for `person`.
+    pub(crate) fn lines(&self, person: &Person) -> Result<Place, Full> {
+        self.lines.take(&Who::person(person))
     }
 
-    /// The place of a stream for the person of `login`, or for the visitor
-    /// `who`. Nobody waits for one.
-    pub(crate) fn stream(&self, login: Option<&str>, who: &Who) -> Result<StreamPlace, Full> {
-        let (of_visitors, who) = match login {
-            Some(login) => (None, Who::person(login)),
-            // Their share is counted among the visitors.
-            None => (Some(self.visitors_streams.take(who)?), Who::Unnamed),
-        };
-        Ok(StreamPlace {
-            _place: self.streams.take(&who)?,
-            _of_visitors: of_visitors,
+    /// The place of a stream for `person`, or for the visitor `who`, which has one
+    /// for about [`VISIT`]. Nobody waits for one. Which streams a visitor may ask for is
+    /// in the table of routes, and the door does not lean on it.
+    pub(crate) fn stream(&self, person: Option<&Person>, who: &Who) -> Result<StreamPlace, Full> {
+        Ok(match person {
+            Some(person) => StreamPlace {
+                _place: self.streams.take(&Who::person(person))?,
+                ends: None,
+            },
+            None => StreamPlace {
+                _place: self.visitors_streams.take(who)?,
+                ends: Some(Instant::now() + a_visit(RandomState::new().hash_one(()))),
+            },
         })
     }
 }
@@ -250,6 +280,10 @@ pub(crate) fn no_stream(full: Full, signed_in: bool) -> Response {
         Full::Share => (
             StatusCode::TOO_MANY_REQUESTS,
             "No more live pages can be open for you or your network just now. Close one.",
+        ),
+        Full::All if !signed_in => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "All live places for visitors are taken just now. Who signs in has places of their own.",
         ),
         Full::All => (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -321,10 +355,15 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    use tehas_interface_auth::Secret;
     use tokio::task::JoinHandle;
 
     use super::*;
     use crate::passed;
+
+    fn person(login: &str) -> Person {
+        Person::new(login.to_owned(), Secret::new("made-up"), None)
+    }
 
     fn at(n: usize) -> Who {
         let address = format!("198.18.{}.{}", n / 256, n % 256);
@@ -332,10 +371,10 @@ mod tests {
     }
 
     #[test]
-    fn a_login_has_24_streams_and_visitors_a_quarter() {
+    fn a_person_has_24_streams_of_192_and_visitors_64_others() {
         let door = Door::of(CONNECTIONS);
         let mut held = Vec::new();
-        let one = "person-1";
+        let one = &person("person-1");
         for _ in 0..24 {
             held.push(door.stream(Some(one), &Who::Unnamed).expect("a place"));
         }
@@ -346,18 +385,58 @@ mod tests {
         }
         assert_eq!(held.len(), 24 + 64);
         assert_eq!(door.stream(None, &at(201)).err(), Some(Full::All));
+        // The people have all of theirs, whatever the visitors have.
         for n in 2..200 {
-            held.extend(door.stream(Some(&format!("person-{n}")), &Who::Unnamed));
+            held.extend(door.stream(Some(&person(&format!("person-{n}"))), &Who::Unnamed));
         }
         assert_eq!(held.len(), 256);
-        let last = door.stream(Some("person-0"), &Who::Unnamed);
+        let last = door.stream(Some(&person("person-0")), &Who::Unnamed);
         assert_eq!(last.err(), Some(Full::All));
         drop(held);
         assert_eq!(door.streams.taken() + door.visitors_streams.taken(), 0);
     }
 
+    /// The other way round: the people's streams, all of them, take none of the
+    /// visitors'.
     #[test]
-    fn no_login_has_all_the_calls_of_the_views() {
+    fn people_leave_the_visitors_their_streams() {
+        let door = Door::of(CONNECTIONS);
+        let mut held = Vec::new();
+        for n in 0..400 {
+            let one = person(&format!("person-{n}"));
+            held.extend((0..25).map_while(|_| door.stream(Some(&one), &Who::Unnamed).ok()));
+        }
+        assert_eq!(held.len(), 192);
+        held.extend((0..200).filter_map(|n| door.stream(None, &at(n)).ok()));
+        assert_eq!(held.len(), 192 + 64);
+    }
+
+    /// Each visitor's has an end of its own, so that pages that came together do not
+    /// all ask again together.
+    #[tokio::test(start_paused = true)]
+    async fn a_visitors_stream_has_about_15_minutes_and_a_persons_no_end() {
+        let minutes = |of: u64| Duration::from_secs(of * 60);
+        assert_eq!(a_visit(0), minutes(15) * 3 / 4);
+        assert!(a_visit(u64::MAX) <= minutes(15) * 5 / 4);
+        assert!(a_visit(u64::MAX) > minutes(18));
+        let door = Door::of(CONNECTIONS);
+        let began = Instant::now();
+        let mut ends = std::collections::BTreeSet::new();
+        for n in 0..32 {
+            let place = door.stream(None, &at(n)).expect("a place");
+            let end = place.ends.expect("an end") - began;
+            assert!(end >= minutes(11) && end <= minutes(19), "{end:?}");
+            ends.insert(end);
+        }
+        assert!(ends.len() > 16, "they end together: {ends:?}");
+        let place = door.stream(Some(&person("person-1")), &at(1));
+        let place = place.expect("a place");
+        let day = tokio::time::timeout(minutes(60 * 24), place.is_over());
+        assert!(day.await.is_err());
+    }
+
+    #[test]
+    fn no_person_has_all_the_calls_of_the_views() {
         for (writes, large, own, all) in [
             (false, false, 32, 256),
             (true, false, 4, 64),
@@ -367,10 +446,10 @@ mod tests {
             let mut held = Vec::new();
             let mut last = [Full::All; 2];
             for n in 0..200 {
-                let login = format!("person-{n}");
+                let one = person(&format!("person-{n}"));
                 let from = held.len();
                 let full = loop {
-                    match door.call(&login, writes, large) {
+                    match door.call(&one, writes, large) {
                         Ok(places) => held.push(places),
                         Err(full) => break full,
                     }
@@ -480,7 +559,11 @@ mod tests {
             let began = tokio::time::Instant::now();
             let other = &at(200);
             drop(door.page(None, other).await.expect("a page"));
-            drop(door.page(Some("person-1"), &at(0)).await.expect("a page"));
+            drop(
+                door.page(Some(&person("person-1")), &at(0))
+                    .await
+                    .expect("a page"),
+            );
             assert_eq!(view(door, other, Duration::ZERO).await, 0, "{from}");
             assert!(began.elapsed() < Duration::from_millis(100), "it waited");
             held.iter().for_each(JoinHandle::abort);
@@ -573,8 +656,7 @@ mod tests {
     /// Every table of places in the program, how many of its places visitors can have
     /// together, each with a connection, and why where that is none.
     fn tables() -> Vec<(&'static str, usize, &'static str)> {
-        let signed_in = "a login's";
-        let counted = "who has one holds another place too, which is counted";
+        let signed_in = "a person's";
         let calls = "calls to industry, by whoever has a place or a session";
         vec![
             ("auth/sign_in.rs STARTS", SIGN_INS, ""),
@@ -586,7 +668,7 @@ mod tests {
             ("program/door.rs LINES", 0, signed_in),
             ("program/door.rs PEOPLE", 0, signed_in),
             ("program/door.rs PRESSES", 0, signed_in),
-            ("program/door.rs STREAMS", 0, counted),
+            ("program/door.rs STREAMS", 0, signed_in),
             ("program/door.rs VIEW_READS", 0, signed_in),
             ("program/door.rs VIEW_WRITES", 0, signed_in),
             ("program/door.rs VISITORS", VISITORS.all, ""),
@@ -653,9 +735,9 @@ mod tests {
         }
     }
 
-    /// All that visitors can hold at once, also while they wait and while they sign
-    /// in, leaves 384 connections to people who are signed in. And the open files of
-    /// a full program fit what the unit may open.
+    /// All that visitors can hold at once through the proxy, also while they wait and
+    /// while they sign in, leaves 384 connections to people who are signed in. And the
+    /// open files of a full program fit what the unit may open.
     #[tokio::test(start_paused = true)]
     async fn visitors_leave_384_connections_to_the_signed_in() {
         for many in [true, false] {
@@ -664,7 +746,7 @@ mod tests {
             let mut held = Vec::new();
             let mut streams = Vec::new();
             for n in 0..2000 {
-                // Two places for each: of all, and of the visitors'.
+                // Each has a stream and a page.
                 streams.extend(door.stream(None, &who(n)));
                 held.extend(door.visitors.take(&who(n)));
             }
@@ -743,35 +825,35 @@ mod tests {
         }
     }
 
-    /// 48 logins have four presses each, and the last quarter is for one of each
-    /// other login.
+    /// 48 people have four presses each, and the last quarter is for one of each
+    /// other person.
     #[test]
-    fn a_login_has_four_presses_and_the_last_go_to_who_has_none() {
+    fn a_person_has_four_presses_and_the_last_go_to_who_has_none() {
         let door = Door::of(CONNECTIONS);
         let mut held = Vec::new();
         for n in 0..112 {
-            let login = format!("person-{n}");
+            let one = person(&format!("person-{n}"));
             let from = held.len();
-            held.extend((0..5).map_while(|_| door.press(&login).ok()));
+            held.extend((0..5).map_while(|_| door.press(&one).ok()));
             assert_eq!(held.len() - from, if n < 48 { 4 } else { 1 });
         }
-        assert_eq!(door.press("person-112").err(), Some(Full::All));
+        assert_eq!(door.press(&person("person-112")).err(), Some(Full::All));
         drop(held);
         assert_eq!(door.presses.taken(), 0);
     }
 
     #[test]
-    fn a_login_has_two_answers_with_lines_and_the_last_go_to_who_has_none() {
+    fn a_person_has_two_answers_with_lines_and_the_last_go_to_who_has_none() {
         let door = Door::of(CONNECTIONS);
         let mut held = Vec::new();
         for n in 1..4 {
-            let login = format!("person-{n}");
-            held.extend((0..3).map_while(|_| door.lines(&login).ok()));
+            let one = person(&format!("person-{n}"));
+            held.extend((0..3).map_while(|_| door.lines(&one).ok()));
             assert_eq!(held.len(), 2 * n);
         }
         // The last go to who has none.
         for n in 1..6 {
-            held.extend(door.lines(&format!("person-{n}")));
+            held.extend(door.lines(&person(&format!("person-{n}"))));
         }
         assert_eq!(held.len(), 8);
         drop(held);
@@ -788,14 +870,64 @@ mod tests {
             held.extend(soon.await.ok().and_then(Result::ok));
         }
         assert_eq!(held.len(), 64);
-        let one = "person-1";
+        let one = &person("person-1");
         for _ in 0..8 {
             held.push(door.page(Some(one), &at(1)).await.expect("a place"));
         }
         let over = door.page(Some(one), &at(1)).await;
         assert_eq!(over.err(), Some(Full::Share));
-        // Another login has its own.
-        let other = door.page(Some("person-2"), &at(1)).await;
+        // Another person has their own.
+        let other = door.page(Some(&person("person-2")), &at(1)).await;
         assert!(other.is_ok());
+    }
+
+    /// What takes one place more for a person.
+    type Takes<'a> = dyn Fn(&Person) -> Result<Vec<Place>, Full> + 'a;
+
+    /// An account has one share of each table, whatever its login was at each
+    /// sign-in, and another account that has the login by now has its own.
+    #[tokio::test(start_paused = true)]
+    async fn a_new_login_gives_nobody_a_second_share() {
+        let of = |login: &str, account: &str| person(login).with_account(Some(account.to_owned()));
+        let (one, renamed) = (of("person-1", "101"), of("person-one", "101"));
+        let other = of("person-1", "102");
+        let door = Door::of(CONNECTIONS);
+        let pages = async |who: &Person| {
+            let page = door.page(Some(who), &Who::Unnamed);
+            page.await.map(|place| vec![place])
+        };
+        let mut held = Vec::new();
+        for n in 0..8 {
+            held.extend(
+                pages(if n % 2 == 0 { &one } else { &renamed })
+                    .await
+                    .expect("a page"),
+            );
+        }
+        assert_eq!(pages(&renamed).await.err(), Some(Full::Share));
+        assert!(pages(&other).await.is_ok());
+
+        let lines = |who: &Person| door.lines(who).map(|place| vec![place]);
+        let press = |who: &Person| door.press(who).map(|place| vec![place]);
+        let read = |who: &Person| door.call(who, false, false);
+        let write = |who: &Person| door.call(who, true, false);
+        let of_one: [(usize, &Takes<'_>); 4] = [(2, &lines), (4, &press), (32, &read), (4, &write)];
+        for (share, take) in of_one {
+            let mut held = Vec::new();
+            for n in 0..share {
+                held.extend(take(if n % 2 == 0 { &one } else { &renamed }).expect("a place"));
+            }
+            for full in [&one, &renamed] {
+                assert_eq!(take(full).err(), Some(Full::Share), "{share}");
+            }
+            assert!(take(&other).is_ok(), "{share}");
+        }
+        let stream = |who: &Person| door.stream(Some(who), &Who::Unnamed);
+        let mut held = Vec::new();
+        for n in 0..24 {
+            held.push(stream(if n % 2 == 0 { &one } else { &renamed }).expect("a place"));
+        }
+        assert_eq!(stream(&renamed).err(), Some(Full::Share));
+        assert!(stream(&other).is_ok());
     }
 }

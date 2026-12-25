@@ -9,7 +9,7 @@
 //!    session's cookie comes with a form on a sibling site too, and a page of
 //!    another site can send no JSON here.
 //! 4. The page's window, where the call names one: 400.
-//! 5. A place: four presses of a login are under way at once, and the next is a
+//! 5. A place: four presses of a person are under way at once, and the next is a
 //!    429. It is free again when industry has answered.
 //! 6. The body, in its time ([`arriving`]), 400, and up to its size, 413.
 //! 7. The session once more, since the body took its time.
@@ -101,7 +101,7 @@ where
         Ok(window) => call.window = window,
         Err(refusal) => return *refusal,
     }
-    let place = match asked.state.door.press(&session.person.login) {
+    let place = match asked.state.door.press(&session.person) {
         Ok(place) => place,
         Err(full) => return no_press(full),
     };

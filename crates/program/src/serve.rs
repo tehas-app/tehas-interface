@@ -581,14 +581,14 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     }
     if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
         let session = seats.session(&here, request.headers());
-        let login = web::login_of(session.as_ref());
+        let person = web::person_of(session.as_ref());
         let _place = match request.uri().path() {
             // A signed-in person's code for an annex is asked of industry.
-            "/auth/frame" if login.is_some() => {
-                match state.door.page(login, &visitor::noted(&request)).await {
+            "/auth/frame" if person.is_some() => {
+                match state.door.page(person, &visitor::noted(&request)).await {
                     Ok(place) => Some(place),
                     Err(full) => {
-                        return door::no_page(state, full, login.is_some(), request.uri().path());
+                        return door::no_page(state, full, person.is_some(), request.uri().path());
                     }
                 }
             }
@@ -607,14 +607,14 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         // For nobody signed in the gate answers all the rest by itself.
         let asks = session.is_some() || follows.as_ref().is_some_and(|p| !p.wants_person);
         let who = visitor::noted(&request);
-        let login = web::login_of(session.as_ref());
+        let person = web::person_of(session.as_ref());
         if asks {
-            match state.door.page(login, &who).await {
+            match state.door.page(person, &who).await {
                 Ok(place) => {
-                    until = Some((login.is_some(), Until::new(place, request.extensions())))
+                    until = Some((person.is_some(), Until::new(place, request.extensions())))
                 }
                 Err(full) => {
-                    return door::no_page(state, full, login.is_some(), request.uri().path());
+                    return door::no_page(state, full, person.is_some(), request.uri().path());
                 }
             }
         }

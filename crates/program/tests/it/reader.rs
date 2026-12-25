@@ -1170,7 +1170,7 @@ async fn a_visitor_s_numbers_wait_for_a_place() {
     let got = tokio::time::timeout(Duration::from_secs(5), more()).await;
     let got = got.expect("one more was opened");
     assert_eq!(got.status, 503, "{}", got.body);
-    let why = "\"Too many live pages are open just now.\"";
+    let why = "\"All live places for visitors are taken just now. Who signs in has places of their own.\"";
     assert!(got.body.contains(why), "{}", got.body);
     run.signs_in("person-1", &handle('a'));
     let person = run.sign_in(LANDING).await;

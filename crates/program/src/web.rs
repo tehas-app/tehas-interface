@@ -549,7 +549,7 @@ async fn live_stream(
     session: Option<Session>,
     who: &Who,
 ) -> Result<Response, InsideError> {
-    let place = match state.door.stream(login_of(session.as_ref()), who) {
+    let place = match state.door.stream(person_of(session.as_ref()), who) {
         Ok(place) => place,
         Err(full) => return Ok(no_stream(full, session.is_some())),
     };
@@ -564,12 +564,10 @@ async fn live_stream(
     let numbers = ok(numbers)?.and_then(|read| read.last);
     let numbers = numbers.zip(seen);
     let (tx, rx) = mpsc::channel(4);
+    let to_page = tx.clone();
     let task = live_task(Arc::clone(state), factory, live, tx, numbers, session);
-    tokio::spawn(async move {
-        // Free again when the stream ends, whoever ends it.
-        let _place = place;
-        task.await;
-    });
+    // Free again when the stream ends, whoever ends it.
+    tokio::spawn(stream::in_place(place, to_page, task));
     let mut answer = Response::new(Body::new(Sse(rx)));
     let h = answer.headers_mut();
     h.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));

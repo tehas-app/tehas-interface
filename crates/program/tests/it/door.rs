@@ -84,10 +84,10 @@ async fn one_visitor_does_not_hold_up_the_others() {
     run.stop().await;
 }
 
-/// A login has 24 live streams open and no more. One that ends leaves its
-/// place, and another login has its own.
+/// A person has 24 live streams open and no more. One that ends leaves its
+/// place, and another person has their own.
 #[tokio::test]
-async fn a_login_has_24_streams() {
+async fn a_person_has_24_streams() {
     let run = Run::start().await;
     run.is_quiet();
     let cookie = run.sign_in(LANDING).await;

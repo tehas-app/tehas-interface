@@ -62,10 +62,10 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
                 return Ok(no_number("after"));
             };
             // Many lines are a large answer, so few of them are held at once.
-            let Some(login) = login_of(asked.session.as_ref()) else {
+            let Some(person) = person_of(asked.session.as_ref()) else {
                 return Ok(sign_in_first());
             };
-            let place = match state.door.lines(login) {
+            let place = match state.door.lines(person) {
                 Ok(place) => place,
                 Err(full) => return Ok(no_lines(full)),
             };

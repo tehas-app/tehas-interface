@@ -494,7 +494,7 @@ async fn a_ticket_s_stream_has_a_place() {
     panic!("no place came free");
 }
 
-/// Where all 256 are taken a ticket's page, which shows nothing without its stream,
+/// Where all 192 are taken a person's page of a ticket, which shows nothing without its stream,
 /// gets a 503 with a sentence that is true of it. After that it asks again by itself,
 /// and has its stream when one is free.
 #[tokio::test]
@@ -504,16 +504,16 @@ async fn a_ticket_s_stream_waits_for_a_place() {
     run.fake().record("GET", EVENTS, quiet());
     let path = format!("{}42/events", SITES[0].2);
     let mut open = Vec::new();
-    // Eight people with 24 each, and the last quarter goes to 64 others.
-    for n in 0..72 {
+    // Six people with 24 each, and the last quarter goes to 48 others.
+    for n in 0..54 {
         run.signs_in(&format!("person-{n}"), &format!("{n:064x}"));
         let cookie = run.sign_in(LANDING).await;
         let with = [("cookie", cookie.as_str())];
-        for _ in 0..if n < 8 { 24 } else { 1 } {
+        for _ in 0..if n < 6 { 24 } else { 1 } {
             open.push(Open::at(&run, LANDING, &path, &with).await);
         }
     }
-    assert_eq!(open.len(), 256);
+    assert_eq!(open.len(), 192);
     let asked = of_tickets(&run).len();
     let with = [("cookie", cookies[0].as_str())];
     let got = ask(run.port, LANDING, "GET", &path, &with).await;

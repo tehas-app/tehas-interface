@@ -524,7 +524,7 @@ people).
     with. With another address or body it is a 400. From another sign-in it is the 504 of a
     press that is not known, and so it is when a check refuses the request that
     brings it again. An id of the wrong shape is a 400.
-  - The program keeps an id for five minutes after its answer, 64 of a login and
+  - The program keeps an id for five minutes after its answer, 64 of a person and
     4,096 in all, and 32 MiB of answers. When there is no place, the one answered
     longest ago goes. An id whose answer is not kept any more is a 504.
   - Ids are not kept over a restart. A press with the mark of another run makes
@@ -560,9 +560,12 @@ people).
 
 ### 2.7 The program's own limits
 
+A person is counted by the number of their account, or by their login where it is
+not known, in every share that this table gives one person. So a new login gives nobody a second one.
+
 | What | Limit | At the limit |
 | --- | --- | --- |
-| Reads under way at once (1 to 17, and 30) | 128; 16 for one person, by the number of their account, or by their login where it is not known; 64 for all who are not signed in | the next one waits for a place, 8 seconds at most in the share of a person and 2 among all, and then counts as not answered |
+| Reads under way at once (1 to 17, and 30) | 128; 16 for one person; 64 for all who are not signed in | the next one waits for a place, 8 seconds at most in the share of a person and 2 among all, and then counts as not answered |
 | Connections of ended reads kept for the next | 32, for 30 seconds | closed; the program looks every 30 seconds, so within a minute |
 | The answer of a read | 64 MiB | it counts as an answer that does not read |
 | One event of a stream (its id, its name and its data together), and one line of it | 8 MiB | the events before it are handed on, and the stream ends as an answer that does not read, since the same event would come again |
@@ -572,14 +575,14 @@ people).
 | A connection between two requests | 150 seconds, the next head included | the connection is closed |
 | An answer that waits to be read | 64 KiB have to be taken in every 120 seconds | the connection is closed |
 | Pages drawn at once for visitors who are not signed in | 64; one address up to 32, and 8 when more are taken | the next one waits in a line of 256, one address 64 of them and those of no known address 192, for 2 seconds at most, and then meets a page and `Retry-After: 2`: 429 when it is the address's share, else 503 |
-| Pages drawn at once for the signed in | 128; 8 for one login | the same, in a line of 512, one login 64 of them |
+| Pages drawn at once for the signed in | 128; 8 for one person | the same, in a line of 512, one person 64 of them |
 | Files of the views' sites on their way at once, and with them the visitors who wait for a page | 864; 160 for one address; 648 for all those of no known address | a file over the share of its address waits for one of the same address to leave, 30 seconds at most, in a line of 432, one address 272 of them. Then, or where the line has no room, a word in plain text, with the same statuses and `Retry-After: 2` |
 | An answer after which its connection goes on | 32 KiB, to somebody signed in | a larger one is the last on its connection, and so are a stream and each answer to a request with no live session |
-| Live streams open at once | 256; 24 for one login; 64 for all visitors, or 48 where no address is known | 429 when it is one's share, else 503; the page says so and asks again by itself. A view hears `down`, 429, and may ask again |
-| Answers with the lines of a chat (14) on their way at once | 8; 2 for one login | 429 when it is one's share, else 503; `Retry-After: 2` |
-| Reads of framed views (33) under way at once | 256; 32 for one login | the view hears `down`, 429, and may ask again |
-| Writes of framed views (33) under way at once | 64; 4 for one login. Of those with a body over 64 KiB, or of no named length: 16; 2 for one login | the view hears `refused`, 429; nothing was done, and the page says so |
-| Presses on the program's own pages (18 and 20 to 24) under way at once | 256; 4 for one login | 429 before the body is read; nothing was done, and the page says so |
+| Live streams open at once | 192 for the signed in, 24 for one person, and the last 48 for people who have none; 64 others for all visitors, 12 for one address once 32 are taken, or 48 where no address is known | 429 when it is one's share, else 503; the page says so and asks again by itself. A view hears `down`, 429, and may ask again |
+| Answers with the lines of a chat (14) on their way at once | 8; 2 for one person | 429 when it is one's share, else 503; `Retry-After: 2` |
+| Reads of framed views (33) under way at once | 256; 32 for one person | the view hears `down`, 429, and may ask again |
+| Writes of framed views (33) under way at once | 64; 4 for one person. Of those with a body over 64 KiB, or of no named length: 16; 2 for one person | the view hears `refused`, 429; nothing was done, and the page says so |
+| Presses on the program's own pages (18 and 20 to 24) under way at once | 256; 4 for one person | 429 before the body is read; nothing was done, and the page says so |
 | Sign-ins that begin (25), at once | 32; one address up to 16, and 4 when more are taken | a page and `Retry-After: 5`: 429 when it is the address's share, else 503 |
 | Sign-ins that come back (26), at once | 64; one address up to 32, and 8 when more are taken | the same. The state and its cookie stay good, so a reload finishes the sign-in |
 | Passed-on calls (32) under way at once | 64; one address up to 32, and 16 when more are taken | 429 when it is the address's share, else 503; `Retry-After: 2` |
@@ -591,7 +594,7 @@ people).
 | A stop | 8 seconds for the requests under way | what is still open is closed |
 | Sign-outs told to industry (28), at once | 4, and 1024 wait | the one that waits longest is not sent |
 | One line of the log on a sign-in, or on 25 to 29 | once a minute | the same one is counted, and the number written at the end of the minute |
-| Sign-ins of one login | 16, with one session on each site | the one used longest ago ends |
+| Sign-ins of one person | 16, with one session on each site | the one used longest ago ends |
 | A request's `Host` | one, a name with a port in digits or none | 400, before a site is looked for; `/health` answers all the same |
 | The code host's label | 40 characters | a page shows it cut, with `…` |
 
@@ -630,10 +633,18 @@ people).
 - **What visitors hold.** All that visitors who are not signed in can hold at once is
   1152 connections: 64 pages, 864 files of views and visitors who wait, 64 live
   streams, 64 passed-on calls and 96 sign-ins. So
-  384 are left for the signed in, whatever visitors do. This holds with 1536
+  384 are left for the signed in, whatever visitors do through the proxy: it opens a
+  connection here only for a request whose head is whole, and a visitor's request with
+  no place is answered at once, its body unread. Who reaches this address past the
+  proxy can hold a connection for ten seconds with half a head. This holds with 1536
   connections, not with fewer.
   A test names every table of places and what visitors hold
   of it, so a new one is counted too.
+- **Live streams.** Visitors and the signed in take no place from each other. A
+  visitor's stream ends after 15 minutes, a quarter more or less by chance, and the
+  page asks again two seconds later, so the 64 go round. Its last event is `again`:
+  the page says nothing of it, and learns that the server is well. A person's stream
+  has no such end.
 - **An office behind one address.** A browser has six requests to a view's site under
   way, and does not ask again for a script it was refused. So 160 files on their way and
   272 that wait are 72 people. One that waits holds its connection, so it counts within
@@ -740,8 +751,8 @@ people).
   come at 28 KB a second. A press has ten seconds, and one on a ticket 30: the
   longest text of a logbook comes in 29 at 50 kbit a second. It is never a 408, after which a browser may send the
   same press again by itself. It keeps its place meanwhile. For the signed in those
-  places are shares of a login: six logins with two large writes each hold 12 of
-  the 16, and each other login one of the last four.
+  places are shares of a person: six people with two large writes each hold 12 of
+  the 16, and each other person one of the last four.
 - **A framed view's call** has its place before industry is asked anything for it
   and before its body is read, and nobody waits for one. It keeps it until its
   answer has left. A body may be 16 MiB, and takes twice that for a moment while
@@ -800,7 +811,7 @@ session stands. One of the same sign-in ends no other session, and a hand-off th
 is refused ends nothing.
 
 A sign-in has one session on each site: one handed over again takes the place of
-the one there. A login has 16 sign-ins at once, and one more ends the one that
+the one there. A person has 16 sign-ins at once, and one more ends the one that
 was used longest ago, on every site.
 A page or data that is still being made when its session ends is not handed over:
 the program looks at the session again once the answer is there, and gives what
@@ -828,8 +839,8 @@ session of each.
       {"login":"person-1","handle":"<64 hex digits>","ends_at":1800000000,"account":"4711"}
       {"login":"person-1","handle":"<64 hex digits>","ends_at":null}
 
-  The program keeps it with the session, for the end of a person's sign-ins alone
-  (2.6). It sends it nowhere. The shares of 2.7 go by the login.
+  The program keeps it with the session, for the end of a person's sign-ins (2.6)
+  and for their shares (2.7). It sends it nowhere.
 - The program sends each of 25 to 29 once. An answer that was lost is a failed
   sign-in. A refusal is a 4xx, or a 503 with a title. Its title is a sentence
   for the person: the program shows it in the page and writes only the status

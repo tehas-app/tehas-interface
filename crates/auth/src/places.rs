@@ -15,6 +15,8 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 
+use crate::Person;
+
 /// Whom a place is counted against.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Who {
@@ -25,8 +27,8 @@ pub enum Who {
         /// The net above it, whose share is twice as large.
         above: Option<IpAddr>,
     },
-    /// A person who is signed in, in lower case, see [`Who::person`].
-    Login(String),
+    /// A person who is signed in, see [`Who::person`].
+    Person(String),
     /// A visitor whose address nobody named. They have no share, and the last
     /// places are not for them.
     Unnamed,
@@ -66,9 +68,10 @@ impl Who {
         Who::Address { net, above }
     }
 
-    /// The person of `login`, however its case is written.
-    pub fn person(login: &str) -> Who {
-        Who::Login(login.to_ascii_lowercase())
+    /// `person`, with one share for all the sign-ins of their account
+    /// ([`Person::counted_as`]).
+    pub fn person(person: &Person) -> Who {
+        Who::Person(person.counted_as())
     }
 
     /// The counts it is in, each with how many shares that count may have.
@@ -81,7 +84,7 @@ impl Who {
                     .flatten()
                     .collect()
             }
-            Who::Login(login) => vec![(Count::Login(login.clone()), 1)],
+            Who::Person(one) => vec![(Count::Person(one.clone()), 1)],
             Who::Unnamed => Vec::new(),
         }
     }
@@ -98,7 +101,7 @@ impl Who {
 enum Count {
     Net(IpAddr),
     Above(IpAddr),
-    Login(String),
+    Person(String),
 }
 
 /// How many places there are and who may have them.
@@ -473,6 +476,7 @@ impl Drop for Place {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Secret;
 
     /// The rule of the trades of a sign-in.
     const TRADES: Rule = Rule::of(64, 8);
@@ -549,14 +553,16 @@ mod tests {
         assert_ne!(device(1), device(2));
         let device = device(1);
         assert!(matches!(device, Who::Address { above: None, .. }));
-        assert_eq!(Who::person("Person-1"), Who::person("person-1"));
     }
 
     #[test]
     fn a_share_alone_holds_from_the_first_place() {
         let places = Places::new(Rule::of(128, 8).by_share_alone());
         let mut held = Vec::new();
-        let person = |n: usize| Who::person(&format!("person-{n}"));
+        let person = |n: usize| {
+            let handle = Secret::new("made-up");
+            Who::person(&Person::new(format!("person-{n}"), handle, None))
+        };
         for n in 0..12 {
             assert_eq!(all(&places, &person(n), &mut held), (8, Full::Share));
         }

@@ -262,6 +262,22 @@ export function streamChecks({ start, stop, stale, view, out = stale + " You are
       }
     }),
 
+    a_stream_that_ends_every_15_minutes_is_nothing_to_the_reader: run(async ({ clock, server, said }) => {
+      // The program's end of a visitor's stream, here of one that says nothing else.
+      for (let n = 1; n <= 12; n++) {
+        await clock.advance(15 * MINUTE);
+        must(asked(server) === n, "asked " + asked(server) + " times before end " + n);
+        server.send("event: again\ndata: {}\n\n");
+        await clock.settle();
+        server.ends();
+        for (const ms of [0, 1000, 1500]) {
+          await clock.advance(ms);
+          must(said() === "", "said after end " + n + ": " + said());
+        }
+        must(asked(server) === n + 1, "not asked again after end " + n);
+      }
+    }),
+
     a_hidden_tab_asks_seldom_and_at_once_when_it_is_shown: run(async ({ clock, server, said }) => {
       server.send("id: 7\nevent: nothing\ndata: {}\n\n");
       await clock.settle();

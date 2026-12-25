@@ -18,8 +18,8 @@ use tehas_interface_auth::places::Who;
 use tehas_interface_inside::{Error as InsideError, Event, Events};
 
 use super::data::as_written;
-use super::{STREAM_TICK, Sse, event, login_of, watched};
-use crate::door::no_stream;
+use super::{STREAM_TICK, Sse, event, person_of, watched};
+use crate::door::{StreamPlace, no_stream};
 use crate::looks::Asker;
 use crate::reader::{May, may_read_on};
 use crate::serve::{State, quiet_line};
@@ -41,8 +41,9 @@ pub(super) struct Rules {
 /// It has a place of the person's, or of the visitor `who`, before industry is
 /// asked and until it has ended.
 ///
-/// The stream ends when industry's does, when the browser goes, and when the
-/// session or the right to read is over ([`watched`]). When industry sends what
+/// The stream ends when industry's does, when the browser goes, when the session
+/// or the right to read is over ([`watched`]), and when the time of a visitor's
+/// place is ([`in_place`]). When industry sends what
 /// cannot be handed on, the last event is `failed` with the words of `rules` and
 /// the mark `last`: the page says them and does not ask again. A `failed` of
 /// industry's own has no such mark, and goes on like any event.
@@ -54,7 +55,7 @@ pub(super) async fn handed_on(
     opening: impl Future<Output = Result<Events, InsideError>>,
     rules: Rules,
 ) -> Result<Response, InsideError> {
-    let place = match state.door.stream(login_of(session.as_ref()), who) {
+    let place = match state.door.stream(person_of(session.as_ref()), who) {
         Ok(place) => place,
         Err(full) => return Ok(no_stream(full, session.is_some())),
     };
@@ -73,7 +74,8 @@ pub(super) async fn handed_on(
     // One event waits at the most, as each may be large. None is left out.
     let (tx, rx) = mpsc::channel(1);
     let (state, factory) = (Arc::clone(state), factory.to_owned());
-    tokio::spawn(async move {
+    let to_page = tx.clone();
+    let sends = async move {
         let seats = state.seats.as_ref();
         let over = || {
             let session = session.as_ref();
@@ -87,13 +89,33 @@ pub(super) async fn handed_on(
         let all = stream::iter(first).chain(each(events));
         let sends = pass_on(all, &tx, &over, rules.cut);
         watched(state.looks.ticks(&asker), &tx, &over, shut, sends).await;
-        drop(place);
-    });
+    };
+    tokio::spawn(in_place(place, to_page, sends));
     let mut answer = Response::new(Body::new(Sse(rx)));
     let headers = answer.headers_mut();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     Ok(answer)
+}
+
+/// Runs `sends`, what a stream sends to its page, until it is done or the time of
+/// its `place` is over, and gives the place back. The page asks again by itself
+/// after an end. The event `again` tells it that nothing is wrong, since it asks
+/// less and less often after streams that ended and never said a thing.
+pub(super) async fn in_place(
+    place: StreamPlace,
+    to_page: mpsc::Sender<Bytes>,
+    sends: impl Future<Output = ()>,
+) {
+    tokio::select! {
+        biased;
+        () = sends => {}
+        () = place.is_over() => {
+            let last = to_page.send(event("again", None, &"{}"));
+            // A page that reads nothing just now goes without it.
+            let _ = timeout(Duration::from_secs(1), last).await;
+        }
+    }
 }
 
 /// The events one by one, with what went wrong as the last.
