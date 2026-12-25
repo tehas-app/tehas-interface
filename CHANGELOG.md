@@ -5,6 +5,224 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.11] (2026-12-25)
+
+The program has the whole of its pages now: the chat, the tickets, and what one
+presses on them. Its limits are there, and a page asks for its live updates again by
+itself. It needs an industry that answers the calls named below, and its API number
+is 2.
+
+This version is not for people yet. Do not set up the program's socket on a
+host.
+
+What it does not do yet:
+
+- No released industry answers these calls. With an industry of another API number,
+  or that was built with another version of the Interface, the program stops at its
+  start, with exit code 78.
+- No industry installs or starts the program by itself. Until one does, whoever
+  tries it out starts it by hand, and the proxy in front has to send the calls of
+  annexes and senders to industry.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page
+  is loaded again before they are sent.
+- When you sign in to another account, a page that was open is loaded anew without
+  asking, and words of the account before that were not sent are gone.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+The next alpha, 2.3.0-alpha.12, is the one an industry installs and starts by itself,
+and 2.3.0-beta.1 follows.
+
+Shown against the made-up industry of the tests alone: signing in and out, a press by
+a person, the live updates of the chat and of a ticket, and two accounts one after the
+other in one browser. Not shown yet on a real industry, nor started by systemd on a
+host.
+
+- **What an industry has to answer.** The calls of 2.3.0-alpha.10, and these. The API
+  number of both is 2.
+
+  | Call | Path | What is new |
+  | --- | --- | --- |
+  | 1 | `GET /v1/hello` | `proxies`, optional: the addresses that the people's proxy connects from. Without it the limits do not tell one visitor from another |
+  | 2 to 6, 8 | `GET /v1/status`, `usage`, `live`, `known`, `activity`, `line` | each is answered for the person of the call, or for nobody. Call 7, the achievements, is gone |
+  | 9 | `GET /v1/factories` | the factories with a chat that the person may read; 202 while more may come |
+  | 14 | `GET /v1/f/{f}/lines?after=` | the chat's lines; a line may have `"state": "not-answered"` |
+  | 15 to 17 | `GET /v1/f/{f}/events`, `queue`, `waits` | the chat's stream, its queue, and what waits for a person |
+  | 21 | `POST /v1/f/{f}/say` | `key`, optional: a text that comes again with its key is posted once |
+  | 22 | `POST /v1/f/{f}/waits` | `question`, optional: a row that asks another question is a 409 |
+  | 23, 24 | `POST /v1/f/{f}/queue`, `control` | a move in the queue, and taking control |
+  | 26 | `POST /v1/people/exchange` | `account`, optional: the person's account at the code host |
+  | 27 | `GET /v1/people/reads/{f}` | `none`, for a factory without a repository |
+  | 30 | `GET /v1/annexes` | answered for the person of the call, or for nobody |
+
+  The 200 of 2, 3, 4, 5, 6, 8, 9 and 30 has the header `x-industry-seen`: `whole` or
+  `waiting`, and 16 hexadecimal digits. The stream of 4 has an event `seen` too. Where
+  it cannot be found out who may read a factory the answer is a 503 of the kind
+  `unsure`.
+
+- **The crates.** The API number is `API_VERSION` in `tehas-interface-program` and
+  `status::API` in `tehas-interface-model`. `tehas-interface-inside`: `ACCOUNT_HEADER` and
+  `annexes_at_once` are new, `known_at_once` is gone, and `status`, `usage`, `known`,
+  `activity`, `line`, `factories` and `annexes` give a `Seen` beside their answer.
+  In the model `Seen`, `SeenData` and `SEEN_EVENT` are new, the status has
+  `hold`, and its pools have `running`. `tehas-interface-pages`: `Shell` has `account`,
+  `seen` and `waiting`, and `busy` is new. `tehas-interface-auth`: `Person` has an
+  account, `places` and `SIGN_INS_MAX` are new, and `end_login` takes the time.
+
+- A message of a program in the chat that a restart of the workshop left without
+  an answer says so below its words, and to look in the chat before it is sent
+  again (tehas-app/tehas-industry#3367).
+- When the code host takes a sign-in back, the person's earlier sign-ins end by their
+  account there, where both sign-ins name it, and not by their login. So one from
+  before the login changed ends too, and whoever had that login before stays signed
+  in.
+- A sign-in that runs out at the code host ends alone. The same person's
+  sign-ins in other browsers go on, each to its own end. When the code host
+  takes a sign-in back more than five minutes before its end, or names no end,
+  the person's earlier sign-ins still end with it.
+- The pages of the chat, a ticket, the landing and a factory follow their streams in
+  one way (tehas-app/tehas-interface#108). While the server does not answer, or
+  after the connection broke, a page asks again by itself, after 2 s at first and
+  30 s at the most, each page a little apart from the others. A tab that nobody
+  looks at asks every five minutes after its first tries, and at once when it is
+  shown.
+- Meanwhile a line on the page says that it is not up to date, and why. The line
+  goes when the page is up to date again.
+- When the person is signed out, may not read the page or there is no such page,
+  the line says that, and the page asks for its stream no more. A ticket that was
+  shown stays on the page, with what was typed in it.
+- The program serves the chat's page and all it reads
+  (tehas-app/tehas-interface#108): `/`, `/chat` and `/chat/<factory>` on the
+  chat's site, the factories, the lines, the queue, what waits for a person, and
+  the stream of a factory's chat. What is one factory's follows its repository:
+  the chat's data of a public factory answers without a sign-in. Its page wants
+  one: a visitor's box is closed, and the way to the sign-in is shown, which
+  leads back to the line a link named.
+- An event over 8 MiB, on the stream of the chat or of a ticket, is told as one
+  named `failed` with the mark `last`, and there the stream ends.
+- The chat's page says when it hears that the chat cannot be read, and why, under
+  what it shows, and when an answer takes long. While the server gives no answer
+  it goes on asking, for the factories at the start and for an open chat. After a
+  refusal it stops, and says to copy a message that was begun. It says too when a
+  part of the chat is too large to be shown.
+- The program uses `proxies` of `hello`: a visitor's address is the last entry of
+  `X-Forwarded-For`, on a connection from one of those addresses alone. It is
+  what a visitor's share of the limits is counted by. Without it all visitors
+  count together, and the log says so at the start.
+- At most 1536 connections of people are served at once, and fewer where the
+  program may open few files, which its log then says. The next ones wait. A
+  connection that sends no whole request in 10 seconds is closed, and an idle
+  one after 150.
+- A `hello` over 8 MiB is not read, and the program does not start.
+- A passed-on call's 5xx goes on whole, with its words. Only where there is no
+  answer does the program say that industry is not answering.
+- At most 32 sign-ins begin and 64 come back at once, and one network address
+  cannot take them all. One too many meets a page that says so, with
+  `Retry-After`, and a reload goes on with the same sign-in. The program waits 45
+  seconds for the exchange of a sign-in, and 5 for its start.
+- A sign-in has one session on each site, and a login at most 16 sign-ins at
+  once: one more ends the one used longest ago.
+- Industry hears of four ended sign-ins at once, and up to 1024 wait for it. A
+  line of the log that a visitor can bring about is written once a minute, and
+  then the number of the others.
+- At most 64 calls are passed on to industry at once, and one network address
+  cannot take them all. The answer has 45 seconds to begin. A late one is a 504, and
+  one that says nothing for 60 seconds is broken off.
+- At most 64 pages are drawn at once for visitors who are not signed in, and 128
+  for the signed in. The next ones wait up to 2 seconds in a line. Whoever finds
+  no place meets a page that says so. So many visitors do not hold up the people
+  who work.
+- At most 256 live streams are open, 24 for one login and 64 for all visitors. A
+  stream that opened without numbers reads them again after 5 seconds.
+- The page of a view says that industry is not answering when the read of the
+  views had no answer.
+- A view's site names the landing site and the sites of the factories its annex is
+  on for as those that may frame it, and no other factory.
+- The page of a view asks about its own factory by itself, so it is there also
+  when industry is slow to answer for others.
+- The files of views have 864 places of their own, 160 for one network address.
+- A passed-on call whose connection breaks before the answer is answered 502.
+- A person has 32 reads and 4 writes of framed views under way at once, 2 of the
+  writes with a body over 64 KiB, and everybody together 256, 64 and 16. One write
+  too many is refused before its body is read, and the page says that nothing was
+  done. A view may ask again for a read or a stream that found no place.
+- A person has 4 presses on the program's own pages under way at once, and everybody
+  together 256. One too many is refused before its body is read, and the page says
+  that nothing was done.
+- The events of a ticket's page and those of a chat count among the 24 live streams of
+  a login. A page that finds no place for its stream says so and asks again by itself.
+- Two answers with the lines of a chat are on their way to a login at once, four to all
+  visitors, one of them to one network address, and eight to everybody.
+- A live stream whose next line is too long tells the landing page and a factory's
+  page so, and they do not ask for it again and again.
+- The page says that a view gets no more updates also when one of its events was too
+  large for it.
+- The body of a press and of a framed view's call may rest for
+  30 seconds and take ten minutes in all, so a slow line can send it. After that it
+  is a 400 that closes the connection, and nothing was done. The page of a press
+  waits 160 seconds in all, the sending included. Then it says that it is not known
+  whether the press was done.
+- The page of a framed view waits 62 seconds for a call, and 674 for one with a
+  body, past all the program may take for it.
+- The limit on connections holds on the listener handed over by systemd. The next
+  ones wait in its queue, also from one start of the program's service to the next.
+- A stop takes 8 seconds at the most, whatever is still open. The log says how many
+  sign-outs industry was not told of.
+- In a factory's row on the landing page, "Obeya" opens Obeya's room for that
+  factory in the program's own pages. The link is there where the room opens for
+  the person.
+- When the chat or a ticket's site takes over a sign-in from the landing site,
+  another sign-in that the browser still held there ends, on every site.
+- What you write in the chat's box and have not sent is there again when you load the
+  page again in the same browser tab, for each factory, up to 4000 characters. A
+  message whose answer did not come is posted once when you press it again. What is
+  kept is yours alone: another person's page takes it away, and a page with nobody
+  signed in does not show it. The logbook's box of a ticket keeps its text in the
+  same way.
+- When you go back to a page, or open a closed tab again, the page is loaded anew.
+  Words you had not sent in a reply to the planner or as the reason for a hold are gone
+  then.
+- A page that was open before you signed in to another account posts nothing for the
+  new one: it says "You are signed in to another account now, so nothing was posted.
+  Load the page again to go on." Every read of a page names the person it was
+  drawn for. Once you look at such a page, or it reads something, it is loaded anew by
+  itself, and words that were not sent are gone.
+- When your sign-in has ended the chat stops and says "Sign in again to go on.", with
+  a link that opens it again. It says to copy your message only where the browser tab
+  could not keep it.
+- What a person presses in the chat works in the program
+  (tehas-app/tehas-interface#108): a message, a choice on what waits, a move in
+  the queue, and taking control. Each goes to industry
+  once, for the person who is signed in and from the window it was pressed in.
+- After a press the chat's page says what is known of it. When nothing was done it
+  says so and why; when somebody else has control, it names them. When the answer
+  was lost it says that it is not known, and where to look first.
+- A message stays in the box until the chat has taken it, and what was written
+  meanwhile stays too. Each message goes with a key. After a lost answer the
+  words left in the box go with the same key, and are posted once. They are a new
+  message when they were changed or written again, and when the chat has shown
+  them.
+- A choice names the question that the page showed, and each press of one is a
+  message of its own. It goes to the chat it was pressed in, also when another one
+  is open by then.
+- Where only a new page helps, the page says so, and to copy first what is begun
+  in the box.
+- While the chat cannot be read, and for a visitor, nothing can be pressed: the
+  message, the choices and the queue say why. What is in the box stays.
+- The chat says above its box while more factories may still come that industry is
+  finding out which you may read, and says it no more once all are known. While
+  there is none yet it asks soon six times and then every 30 seconds.
+- Once you have touched the chat's message box, by its focus or by words, the page
+  opens no other tab by itself. The one that the address named is marked when it
+  comes, and opens by a press.
+- What you write in the chat's box stays with its factory: it is not in the box of
+  another one that you open, and is there again when you come back. While no
+  chat is open the box is closed.
+- A page that says that something may be missing looks again by itself also where
+  its bar has no value for what its person may read. It stops, and says so, once
+  the sign-in has ended.
+- The page of a factory that has no repository is shown to the people on that
+  factory's own list.
+
 ## [2.3.0-alpha.10] (2026-12-24)
 
 The program now has its first limits, the views of the annexes work on its
