@@ -1,1 +1,0 @@
-- Only the landing page may frame the files of an annex's view.

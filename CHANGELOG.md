@@ -5,6 +5,119 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-alpha.12] (2026-12-25)
+
+The program knows the people's proxy by its address and its word, a chat is for people
+who are signed in, and a page that cannot be opened yet asks again by itself. The
+program needs an industry that answers the calls named below. The API number is 2, as
+in 2.3.0-alpha.11.
+
+This version is not for people yet. Do not set up the program's socket on a
+host.
+
+What it does not do yet:
+
+- No released industry answers these calls. With an industry of another API number,
+  or that was built with another version of the Interface, the program stops at its
+  start, with exit code 78.
+- No released industry installs or starts the program by itself. Until one does,
+  whoever tries it out starts it by hand, and the proxy in front has to send the calls
+  of annexes and senders to industry.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page
+  is loaded again before they are sent.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+The industry that installs and starts it is built with this version or a later one of
+2.3, and 2.3.0-beta.1 of the Interface follows.
+
+Shown against the made-up industry of the tests alone, in Chrome where a page is
+concerned. Not shown yet on a real industry, nor started by systemd on a host.
+
+- **What an industry has to answer.** The calls of 2.3.0-alpha.11, with these changes.
+
+  | Call | Path | What is new |
+  | --- | --- | --- |
+  | 1 | `GET /v1/hello` | `proxy`, optional, in place of `proxies`: the people's proxy, `{"address","word"}`. The word is hexadecimal digits |
+  | 14 to 17 | `GET /v1/f/{f}/lines`, `events`, `queue`, `waits` | the program asks them for somebody who is signed in alone, also where the repository is public |
+  | 27 | `GET /v1/people/reads/{f}` | where asking again does not help, a refusal: 403 `forbidden` or 503 `unavailable`, each with the sentence the person is shown, or 503 `no-way-to-tell` |
+  | 4, 10 to 18, 20 to 24 | the reads of one factory and the presses | the same three refusals, where they are of the person and not of what was asked for |
+
+- **The crates.** `tehas-interface-model`: the `hello` has `proxy`, a `Proxied`, in place
+  of `proxies`; `Proxy`, `Word` and `SOMEBODY` are new. `tehas-interface-inside`: a `Call`
+  has a `share`, `Share`, and `reads_said` gives a `ReadsSaid`, which is new. So are
+  `READ_CONNECTIONS`, `OTHER_PERSON_HEADER`, `CALLER_HEADER` and `CALLER_WORD`.
+  `tehas-interface-auth`: `Who::person` takes the `Person`; `Person::counted_as`, `same`
+  and a `Rule`'s `within` are new. `tehas-interface-pages`: `checking` is new.
+  `tehas-interface-program`: `CALLS_AT_ONCE` and `RELAYED_AT_ONCE` are new.
+
+- The page of a factory's chat, and the way to it from the landing site, open for
+  somebody signed in by their own right to read the repository, also where the
+  repository is public. Who has none reads there what the chat's own data says, and
+  goes on to read the factory's other pages as anybody does.
+- A page whose updates end since its reader may not read the factory says that it can
+  be loaded again to ask once more.
+- When 160 files of views are under way for one network address, 272 more wait for up
+  to 30 seconds, so 72 people behind one address can open a view at one moment.
+- While your rights are still being checked, a page that cannot be opened yet loads
+  itself again, four times at the most and only while you look at it. After that, or
+  when you stop it, it says that it has stopped.
+- A page that you leave open is loaded anew by itself once somebody else is signed in
+  in the same browser: when you come back to it, when it reads something, and when you
+  click into the view of an annex on it. Words that were not sent are gone then.
+- What such a page asked for is answered with a sentence of its own: "You are signed in
+  as person-2 now, and this page was drawn for somebody else. Load the page again to go
+  on as person-2." A press says that nothing was posted.
+- A page that was open during the upgrade may be loaded once more by itself.
+- The page of a ticket on a factory's own site adds by itself what its bar was still
+  missing, as the pages of the other sites do.
+- A program that sends a message to an address that is for people alone is told:
+  "This address takes no messages from programs. Who runs this industry can say which
+  one does. Nothing was done." The answer is a 404 with any key and with none.
+- The chat and a ticket page link an annex's view, and the link opens it on a page of
+  its own. Whoever sees the view on the landing page can open it there.
+- The chat of a factory, with its queue and the questions that wait, is for people who
+  are signed in and may read the factory's repository, also where that repository is
+  public. The factory's page, its milestones, releases and token use, and its ticket
+  pages show a public repository without a sign-in.
+- The panel of the tokens says how many lines of the records did not read, and
+  `/usage.json` has the number as `unreadable`.
+- Somebody who is not signed in is told no name of a person by the pages of a factory
+  with a public repository. The token use says how much of it was local work, as one sum,
+  and a release that waits for its pull request is shown without who pressed it. A
+  Milestones page with nothing to show says so to everybody, and why to who is signed in.
+- Only the landing page may frame the files of an annex's view. A factory's dashboard
+  that was changed to frame a view stops doing so: let it link to the view's page on
+  the landing site, `/v/<annex>/<view>`, with `?factory=<factory>` after it when the
+  view opens as a page of its own. The files may send no form and set no base address,
+  and their policy names the view's own address beside `'self'`, as industry says it.
+- Live pages have places of their own for people who are signed in: 192, 24 for one
+  person, and the last 48 of them for people who have none open. Visitors who are not
+  signed in have 64 others, so they never take one of those.
+- The live page of a visitor connects anew by itself about every 15 minutes, so that
+  the visitors' places go round. The page stays as it is; where all places are taken by
+  then, it says so and keeps trying.
+- Each share of a person is counted by their account at the code host.
+- The program knows the people's proxy by its address and by its word, which `hello`
+  gives as `proxy` in place of `proxies`. The proxy names a visitor's address in
+  `x-industry-caller` with the word beside it, in `x-industry-caller-word`, and a
+  visitor's share of the limits is counted by that. `X-Forwarded-For` is not read, and
+  is not passed on to industry. Both headers are taken off every request.
+- Whoever connects without the word counts by the address of the connection. Without a
+  proxy in `hello` all visitors count together. The log says so at the start, also
+  when what `hello` has there is no address with a word. It also says when requests
+  come past the proxy from another address, and when a request from the program's own
+  machine has the header for the word though `hello` names another address for the proxy.
+- A site answers under every name the proxy serves it by, also under another suffix
+  than its own, and a sign-in that is begun under one, or a page that needs one, goes
+  on at once on the site's own name. Past the proxy a site answers by its own name
+  alone. Of the other names whose first label is a site's, the log says 16 in an hour.
+- The body of a press has ten seconds to arrive whole, and that of a press on a ticket
+  30.
+- Where a page cannot be opened because your rights could not be checked, it says
+  what to do: try again while they are still being checked, or ask whoever runs this
+  industry when it stays so. Where the code host refuses you the question, or the
+  workshop does not reach it for the factory, the page says that instead.
+
 ## [2.3.0-alpha.11] (2026-12-25)
 
 The program has the whole of its pages now: the chat, the tickets, and what one
