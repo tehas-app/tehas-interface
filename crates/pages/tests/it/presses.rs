@@ -268,3 +268,49 @@ fn no_script_posts_past_the_place_that_names_the_person() {
     want.sort();
     assert_eq!(found, want);
 }
+
+/// What a form or a button needs to send anything of its own, without a script.
+const ADDRESSES: [&str; 3] = [" action=", " formaction=", " method="];
+
+/// No page has a form with an address but the sign-out. Every other press goes out by a
+/// script alone, which names the person.
+#[test]
+fn no_form_has_an_address_but_the_sign_out() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (mut signs_out, mut wrong) = (0, Vec::new());
+    let mut hold = |at: &str, text: &str| {
+        for tag in ["<form", "<button", "<input"] {
+            for one in text.split(tag).skip(1) {
+                let one = one
+                    .split('>')
+                    .next()
+                    .unwrap_or("")
+                    .replace(['\\', '\n'], " ");
+                if !ADDRESSES.iter().any(|a| one.contains(a)) {
+                    continue;
+                }
+                if one == r#" class="signout" method="post" action="/auth/signout""# {
+                    signs_out += 1;
+                } else {
+                    wrong.push(format!("{at}: {tag}{one}"));
+                }
+            }
+        }
+    };
+    for (page, html) in every_page(Some("person-1")) {
+        hold(page, &html);
+    }
+    for dir in ["assets", "src"] {
+        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            if name.contains(".test.") || ![".js", ".html", ".rs"].iter().any(|e| name.ends_with(e))
+            {
+                continue;
+            }
+            hold(&name, &std::fs::read_to_string(&path).unwrap());
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(signs_out >= 3, "{signs_out}");
+}

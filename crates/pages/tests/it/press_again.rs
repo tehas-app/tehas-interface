@@ -99,8 +99,9 @@ fn a_press_that_the_browser_sends_again_has_the_same_id() {
             Err(_) => break None,
         }
     };
+    let told = child.told();
     stop(&mut child);
-    let end = end.unwrap_or_else(|| panic!("no end: {seen:?}"));
+    let end = end.unwrap_or_else(|| panic!("no end: {seen:?}\n{told}"));
     let of = |path: &str| -> Vec<&str> {
         let posts = seen.iter().filter(|[p, _, _]| p == path);
         posts.map(|[_, id, _]| id.as_str()).collect()
