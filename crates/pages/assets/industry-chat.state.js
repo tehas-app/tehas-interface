@@ -332,7 +332,6 @@ export function follow(src, came) {
         if (now === "open") came();
       },
       later: useEnv().env.later,
-      anew: () => useEnv().env.location.reload(),
     }),
   );
 }

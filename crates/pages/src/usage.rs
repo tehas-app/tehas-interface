@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 
 use chrono::{DateTime, Duration, Timelike, Utc};
 use interface_model::usage::{
-    Book, Flow, Group, LIVE_SECONDS, LiveLine, NO_PERSON, SLOTS, Seconds as LiveSeconds,
+    Book, Flow, Group, LIVE_SECONDS, LiveLine, NO_PERSON, SLOTS, SOMEBODY, Seconds as LiveSeconds,
     USAGE_DAYS, Usage,
 };
 use interface_site::numbers::{ago, compact, full, plural};
@@ -335,12 +335,12 @@ impl Bar {
             );
         }
         for (person, tokens) in &self.people {
-            let _ = write!(
-                out,
-                "\nof which local work, {}: {} tokens",
-                escape(person),
-                full(*tokens)
-            );
+            let whose = match person.as_str() {
+                SOMEBODY => String::new(),
+                person => format!(", {}", escape(person)),
+            };
+            let tokens = full(*tokens);
+            let _ = write!(out, "\nof which local work{whose}: {tokens} tokens");
         }
         out
     }
@@ -1049,11 +1049,14 @@ fn notes(u: &Usage, age: i64, failed: bool) -> String {
     }
     // The panel is drawn for the landing page too, where nobody is signed
     // in, and the text in `first_error` can come from any line of the
-    // records, so it is not shown (#1133). Neither is how many did not read:
-    // they may be of a factory that the page is not about. The gate's journal
-    // keeps both.
+    // records, so it is not shown (#1133). The gate's journal keeps it.
     if u.unreadable > 0 {
-        out.push_str("<p class=\"usage-note\">These totals are incomplete.</p>\n");
+        let _ = writeln!(
+            out,
+            "<p class=\"usage-note\">{} did not read and {} not counted.</p>",
+            plural(u.unreadable, "line"),
+            if u.unreadable == 1 { "is" } else { "are" }
+        );
     }
     out
 }

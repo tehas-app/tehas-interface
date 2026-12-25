@@ -53,6 +53,13 @@ It ends when tehas-flags is published and its record takes the key
 branch takes it. Its generator then writes the registries, and the jig
 goes.
 
+### C7: a browser has a page in place of a problem
+
+A browser that asks for a page gets a page in place of
+`application/problem+json`, with the same status, in three cases: the program or
+its sign-in is busy, a sign-in failed, or a person's right to read is still
+being checked.
+
 ### Contracts: the calls between industry and the program are internal
 
 The standard calls a private socket internal when it is between two programs of

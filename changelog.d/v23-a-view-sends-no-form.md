@@ -1,0 +1,1 @@
+- The files of an annex's view may send no form and set no base address.

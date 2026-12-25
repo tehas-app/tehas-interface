@@ -26,7 +26,7 @@ use tehas_interface_auth::{
     Auth, Bar, Exchange, Framed, Person, Readers, Reads, Secret, Session, SignIn, Site as People,
     Sites, Told,
 };
-use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads as Answered};
+use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads as Answered, Share};
 use tehas_interface_model::hello::{Hello, OriginSite};
 use tehas_interface_model::people::Secret as Sent;
 use tehas_interface_pages::pages::{MenuEntry, Shell};
@@ -80,14 +80,25 @@ impl Industry {
 /// Call 27 over `inside`: whether `person`, or anybody where it is `None`, may
 /// read the repository of `factory`.
 pub(crate) async fn may_read(inside: &Inside, person: Option<&Person>, factory: &str) -> Reads {
+    let said = reads_said(inside, person, factory).await;
+    said.unwrap_or(Reads::Unsure)
+}
+
+/// The same, with None where industry did not answer.
+pub(crate) async fn reads_said(
+    inside: &Inside,
+    person: Option<&Person>,
+    factory: &str,
+) -> Option<Reads> {
     let call = person.map_or_else(Call::none, call_for);
-    match inside.reads(factory, &call).await {
+    let said = inside.reads_said(factory, &call).await?;
+    Some(match said {
         Answered::Yes => Reads::Yes,
         Answered::No => Reads::No,
         Answered::NoFactory => Reads::NoFactory,
         Answered::Unsure => Reads::Unsure,
         Answered::SignedOut => Reads::SignedOut,
-    }
+    })
 }
 
 /// The call for the person of `session`, or for nobody.
@@ -97,7 +108,9 @@ pub(crate) fn call_of(session: Option<&Session>) -> Call {
 
 /// A call to industry for `person`, named by their handle.
 pub fn call_for(person: &Person) -> Call {
-    Call::none().person(PersonHandle::new(person.handle().expose()))
+    Call::none()
+        .person(PersonHandle::new(person.handle().expose()))
+        .share(Share::Person(person.counted_as()))
 }
 
 impl Exchange for Industry {
@@ -317,6 +330,15 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn a_person_s_reads_are_counted_by_their_account() {
+        let person = Person::new("person-1".to_owned(), Secret::new("a"), None);
+        let person = person.with_account(Some("7".to_owned()));
+        let share = Share::Person("account 7".to_owned());
+        assert_eq!(call_for(&person).share, share);
+        assert_eq!(call_of(None).share, Share::Visitors);
+    }
 
     #[test]
     fn the_log_says_what_a_stop_left() {

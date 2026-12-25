@@ -681,3 +681,20 @@ fn the_end_of_a_login_ends_every_session_of_it() {
     let left = a.person(Some(&format!("{COOKIE}={theirs}")), 1_001);
     assert_eq!(left.expect("nobody else's session").login, "someone");
 }
+
+/// All the sign-ins of one account have one share, whatever its login is, and
+/// another account has another. Where no account is known the login says it.
+#[test]
+fn a_share_is_an_account_s_or_else_a_login_s() {
+    let of = |login: &str, handle: &str, account: Option<&str>| {
+        let person = Person::new(login.to_owned(), Secret::new(handle), None);
+        person.with_account(account.map(str::to_owned)).counted_as()
+    };
+    let one = of("person-1", "a", Some("7"));
+    assert_eq!(of("person-3", "b", Some("7")), one);
+    let login = of("person-1", "a", None);
+    assert_eq!(of("Person-1", "c", None), login);
+    for other in [of("person-1", "a", Some("8")), of("7", "a", None), login] {
+        assert_ne!(other, one);
+    }
+}

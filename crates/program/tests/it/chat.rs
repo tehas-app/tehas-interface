@@ -38,7 +38,8 @@ pub(super) async fn start() -> (Run, String) {
 #[tokio::test]
 async fn an_account_s_number_is_on_its_own_person_s_pages_alone() {
     let (run, _) = start().await;
-    let nobodys = run.get(CHAT, "/chat/acme", None).await;
+    let shown = "/acme/ticket/42";
+    let nobodys = run.get(CHAT, shown, None).await;
     let tag = nobodys.header("etag").expect("a tag").to_owned();
     assert_eq!(nobodys.header("cache-control"), Some("no-cache"));
     let mut cookies = Vec::new();
@@ -83,7 +84,7 @@ async fn an_account_s_number_is_on_its_own_person_s_pages_alone() {
         }
     }
     let with = [("if-none-match", tag.as_str())];
-    let again = ask(run.port, CHAT, "GET", "/chat/acme", &with).await;
+    let again = ask(run.port, CHAT, "GET", shown, &with).await;
     assert_eq!((again.status, again.body.as_str()), (304, ""));
     run.stop().await;
 }
@@ -124,22 +125,23 @@ async fn the_chat_page_is_as_recorded_under_the_person_s_bar() {
     run.stop().await;
 }
 
-/// The page of a factory's chat follows its repository, so a public one's is
-/// open to a visitor. The page of all of them asks for a sign-in.
+/// The chat asks a visitor for a sign-in, also that of a public factory, and
+/// industry hears of none of it.
 #[tokio::test]
-async fn a_visitor_sees_the_page_of_a_public_factory_alone() {
+async fn a_visitor_sees_no_chat_of_a_public_factory() {
     let (run, _) = start().await;
-    let got = run.get(CHAT, "/chat/acme", None).await;
-    hold_as_recorded(&got, "chat /");
-    assert!(!got.body.contains("person-1"));
-    for path in ["/", "/chat", "/api/factories"] {
+    let before = run.fake().requests().len();
+    let data = DATA.map(|(path, ..)| path);
+    let pages = ["/", "/chat", "/chat/acme", WINDOW, "/api/acme/events"];
+    for path in pages.into_iter().chain(data) {
         hold_sign_in(&run.get(CHAT, path, None).await, path);
     }
+    hold_sign_in(&run.get(LANDING, "/chat/acme", None).await, "/chat/acme");
+    assert_eq!(asked(&run, before), []);
     run.stop().await;
 }
 
-/// The data goes on byte for byte, and the call names the person it is for, or
-/// nobody.
+/// The data goes on byte for byte, and the call names the person it is for.
 #[tokio::test]
 async fn the_chat_s_data_is_what_industry_wrote() {
     let (run, cookie) = start().await;
@@ -148,20 +150,16 @@ async fn the_chat_s_data_is_what_industry_wrote() {
         let body = format!(" {} ", recorded(name)["body"].as_str().expect("a body"));
         let answer = Answer::bytes(200, "application/json", body.clone());
         run.fake().record("GET", call, answer);
-        for (cookie, person) in [(None, None), (Some(cookie.as_str()), Some(handle('a')))] {
-            if cookie.is_none() && path == "/api/factories" {
-                continue;
-            }
-            let before = run.fake().requests().len();
-            let got = run.get(CHAT, path, cookie).await;
-            hold_as_recorded(&got, name);
-            assert_eq!(got.body, body, "{path}");
-            let mut want = vec![(call.to_owned(), person.clone())];
-            if path != "/api/factories" {
-                want.insert(0, ("/v1/people/reads/acme".to_owned(), person));
-            }
-            assert_eq!(asked(&run, before), want, "{path}");
+        let person = Some(handle('a'));
+        let before = run.fake().requests().len();
+        let got = run.get(CHAT, path, Some(&cookie)).await;
+        hold_as_recorded(&got, name);
+        assert_eq!(got.body, body, "{path}");
+        let mut want = vec![(call.to_owned(), person.clone())];
+        if path != "/api/factories" {
+            want.insert(0, ("/v1/people/reads/acme".to_owned(), person));
         }
+        assert_eq!(asked(&run, before), want, "{path}");
     }
     run.stop().await;
 }
@@ -247,6 +245,7 @@ async fn nobody_reads_a_chat_without_the_right_to_it() {
     }
     for (answer, status) in [(says("no"), 403), (Answer::problem(503, "x", "x"), 502)] {
         reads(&run, answer);
+        run.fake().record("GET", "/v1/known", known(&[]));
         for path in ["/chat/acme", DATA[1].0, DATA[2].0, DATA[3].0] {
             let before = run.fake().requests().len();
             let got = run.get(CHAT, path, Some(&cookie)).await;
@@ -450,10 +449,10 @@ async fn the_stream_is_industry_s_event_by_event() {
         end,
     ]);
     let half = whole.clone().and_then_bytes("id: 43\nevent: line\ndata: {");
-    for (answer, person) in [(whole, true), (half, false)] {
+    for answer in [whole, half] {
         run.fake().record("GET", EVENTS, answer);
         let before = run.fake().requests().len();
-        let got = run.get(CHAT, WINDOW, person.then_some(&cookie)).await;
+        let got = run.get(CHAT, WINDOW, Some(&cookie)).await;
         hold_as_recorded(&got, "chat api ticket events");
         let want = format!(
             "event: presence\ndata: {HERE}\n\nid: 41\nevent: line\ndata: {FIRST}\n\n\
@@ -469,8 +468,8 @@ async fn the_stream_is_industry_s_event_by_event() {
         assert_eq!(events.path, EVENTS);
         assert_eq!(events.query.as_deref(), Some("tail=10000"));
         assert_eq!(events.header("x-industry-viewer"), Some("w1"));
-        let who = person.then(|| handle('a'));
-        assert_eq!(events.header("x-industry-person"), who.as_deref());
+        let who = handle('a');
+        assert_eq!(events.header("x-industry-person"), Some(who.as_str()));
         assert_eq!(events.header("last-event-id"), None);
     }
     run.stop().await;
@@ -544,6 +543,7 @@ async fn an_old_event_number_opens_nothing() {
     assert!(got.body.contains("\"seq\":41"), "{}", got.body);
     for (answer, status) in [(says("no"), 403), (Answer::problem(503, "x", "x"), 502)] {
         reads(&run, answer);
+        run.fake().record("GET", "/v1/known", known(&[]));
         let before = run.fake().requests().len();
         for with in [&with[..], &with[1..]] {
             let got = ask(run.port, CHAT, "GET", WINDOW, with).await;
@@ -675,22 +675,17 @@ async fn the_bar_names_no_private_factory() {
     run.stop().await;
 }
 
-/// It ends when the person, or a visitor of a public repository, may read no
-/// more, or nobody can say so.
+/// It ends when the person may read no more, or nobody can say so.
 #[tokio::test]
 async fn a_stream_ends_with_the_right_to_read() {
-    for (answer, visitor) in [
-        (says("no"), false),
-        (says("no"), true),
-        (Answer::problem(503, "x", "x"), false),
-    ] {
+    for answer in [says("no"), Answer::problem(503, "x", "x")] {
         let (run, cookie) = start().await;
         let talks = opening().again(Duration::from_millis(20));
         run.fake().record("GET", EVENTS, talks);
-        let mut window = Window::open(&run, (!visitor).then_some(&cookie)).await;
+        let mut window = Window::open(&run, Some(&cookie)).await;
         assert!(window.until("\"seq\":41").await);
         reads(&run, answer);
-        assert!(window.ends().await, "it goes on, visitor {visitor}");
+        assert!(window.ends().await, "it goes on");
         until(|| run.fake().streams() == 0).await;
         assert!(run.is_in(CHAT, &cookie).await);
         run.stop().await;
@@ -791,7 +786,9 @@ async fn a_chat_s_stream_has_a_place() {
         open.push(Window::open(&run, Some(&cookie)).await);
     }
     let asked = run.fake().arrived("GET", EVENTS);
-    let got = run.get(CHAT, WINDOW, Some(&cookie)).await;
+    let got = run.get(CHAT, WINDOW, Some(&cookie));
+    let got = tokio::time::timeout(Duration::from_secs(5), got).await;
+    let got = got.expect("one more was opened");
     assert_eq!(got.status, 429, "{}", got.body);
     assert_eq!(run.fake().arrived("GET", EVENTS), asked);
     open.pop();
@@ -854,35 +851,6 @@ async fn lines_that_nobody_reads_keep_their_place() {
             return run.stop().await;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("no place came free");
-}
-
-/// A visitor's chat where all places of visitors are taken: the page is told so
-/// with a 503, after which it asks again by itself, and has its stream when one is
-/// free. A person who is signed in has a place meanwhile.
-#[tokio::test]
-async fn a_visitor_s_chat_waits_for_a_place() {
-    let (run, cookie) = start().await;
-    run.fake().record("GET", EVENTS, opening().left_open());
-    let mut open = Vec::new();
-    // Their address is not known, so the last quarter of 64 is not for them.
-    for _ in 0..48 {
-        open.push(Window::open(&run, None).await);
-    }
-    let got = run.get(CHAT, WINDOW, None).await;
-    assert_eq!(got.status, 503, "{}", got.body);
-    let why = "Too many live pages are open just now.";
-    assert!(got.body.contains(why), "{}", got.body);
-    Window::open(&run, Some(&cookie)).await;
-    open.pop();
-    for _ in 0..200 {
-        let one = run.get(CHAT, WINDOW, None);
-        let one = tokio::time::timeout(Duration::from_millis(300), one).await;
-        if one.is_err() {
-            drop(open);
-            return run.stop().await;
-        }
     }
     panic!("no place came free");
 }

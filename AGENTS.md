@@ -85,5 +85,10 @@ their larger numbers at an rc or final, and checks that no entry is left in
 it checks the tag against the workspace version and publishes a GitHub
 release, marked prerelease for alphas, betas and rcs, with the tag's
 `CHANGELOG.md` section as its body. There are no binaries in it.
+A `publish` that stopped is run again by itself, not the tag: it reads the
+same commit. Look at the tag's page first. When the release stands there it is
+done, though the job is red; GitHub refuses a second one for the tag. A release
+that is published is never replaced; what is wrong in it is cured in the next
+version.
 The API freezes at beta.1 (`api/surface-2.3.txt`, from B10), add-only
 after.

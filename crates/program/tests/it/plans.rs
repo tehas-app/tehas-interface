@@ -71,7 +71,11 @@ pub(super) fn hold_as_recorded(got: &Got, name: &str) {
 /// The program with acme and beta, acme alone with milestones, and the cookie
 /// of person-1 on the landing site.
 pub(super) async fn start() -> (Run, String) {
-    let run = Run::with_milestones(&["acme", "beta"], &["acme"]).await;
+    signed_in(Run::with_milestones(&["acme", "beta"], &["acme"]).await).await
+}
+
+/// `run` with acme and beta known, and the cookie of person-1.
+pub(super) async fn signed_in(run: Run) -> (Run, String) {
     let known = json!({
         "factories": ["acme", "beta"],
         "repos": {"acme": "example/acme", "beta": "example/beta"},
@@ -150,7 +154,11 @@ async fn the_data_is_what_industry_wrote() {
             let path = format!("/factory/acme/{view}.json");
             let got = run.get(LANDING, &path, cookie).await;
             hold_as_recorded(&got, name);
-            assert_eq!(got.body, body, "{path}");
+            // Of the milestones somebody who is not signed in gets the fields that
+            // are named for them.
+            let whole = cookie.is_some() || view == "releases";
+            assert_eq!(got.body == body, whole, "{path}: {}", got.body);
+            assert_eq!(got.body.contains("unknown"), whole, "{path}");
             let reads = ("/v1/people/reads/acme".to_owned(), person.clone());
             assert_eq!(
                 asked(&run, before),

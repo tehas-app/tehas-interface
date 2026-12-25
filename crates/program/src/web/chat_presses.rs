@@ -8,7 +8,7 @@ use bytes::Bytes;
 use tehas_interface_inside::PRESS_BODY_MAX;
 use tehas_interface_pages::routes::Handler;
 
-use super::press::{Takes, press};
+use super::press::{PRESS_TIME, Takes, press};
 use super::{Asked, InsideError, not_found_of};
 use crate::serve::pages_not_served;
 
@@ -24,7 +24,11 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
         Handler::Control => 0,
         _ => return Ok(pages_not_served()),
     };
-    let takes = Takes { body, window: true };
+    let takes = Takes {
+        body,
+        time: PRESS_TIME,
+        window: true,
+    };
     let done = press(asked, takes, move |inside, body: Bytes, call| async move {
         match handler {
             Handler::Say => inside.say(&factory, body, &call).await,

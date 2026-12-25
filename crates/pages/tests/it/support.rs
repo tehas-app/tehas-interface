@@ -14,6 +14,8 @@ pub mod bound;
 pub mod browser;
 #[path = "support/line.rs"]
 pub mod line;
+#[path = "support/named_files.rs"]
+pub mod named_files;
 #[path = "support/node.rs"]
 pub mod node;
 

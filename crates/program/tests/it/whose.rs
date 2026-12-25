@@ -30,7 +30,7 @@ const FOR_NOBODY: [&str; 3] = ["/v1/hello", "/v1/people/link", "/v1/people/excha
 
 /// The answers of all factories as industry gives them to who may read acme:
 /// `more` stands in every text there is, and is a factory of its own beside it.
-fn answers(more: Option<&str>) -> Vec<(&'static str, Answer)> {
+pub(super) fn answers(more: Option<&str>) -> Vec<(&'static str, Answer)> {
     let mut names = vec!["acme"];
     names.extend(more);
     let word = more.unwrap_or("so");
@@ -99,7 +99,7 @@ fn answers(more: Option<&str>) -> Vec<(&'static str, Answer)> {
 
 /// The program over an industry that has acme and [`HIDDEN`], with every answer
 /// that is of acme alone. What `hello` says, which has no person, names both.
-async fn start() -> Run {
+pub(super) async fn start() -> Run {
     let run = Run::with(&["acme", HIDDEN]).await;
     let of = |rest: &str| format!("/v1/f/acme/{rest}");
     for rest in [
@@ -159,7 +159,7 @@ fn addresses() -> Vec<(&'static str, String)> {
 }
 
 /// The whole of what each address says to `cookies`, one for each site.
-async fn said(run: &Run, cookies: Option<&[String; 3]>) -> Vec<(String, String)> {
+pub(super) async fn said(run: &Run, cookies: Option<&[String; 3]>) -> Vec<(String, String)> {
     let mut all = Vec::new();
     for (host, path) in addresses() {
         let site = SITES.iter().position(|(_, h)| *h == host).expect("a site");
@@ -290,9 +290,26 @@ async fn the_landing_page_says_by_which_rights_it_was_drawn() {
     let numbers = run.get(LANDING, "/usage.json", Some(&cookie)).await;
     let numbers: Value = serde_json::from_str(&numbers.body).expect("JSON");
     assert_eq!(numbers["seen"], OPEN);
-    // Whether some lines did not read, and not how many of whatever factory.
-    assert_eq!(numbers["incomplete"], true);
-    assert_eq!(numbers["unreadable"], Value::Null);
+    // How many lines did not read is a number of all factories' and names none:
+    // nothing beside it says which line, of which file or of whom.
+    assert_eq!(numbers["unreadable"], 2);
+    let words: Vec<&String> = numbers.as_object().expect("an object").keys().collect();
+    assert_eq!(
+        words,
+        [
+            "at",
+            "live_at",
+            "behind_bytes",
+            "unreadable",
+            "age_seconds",
+            "panel",
+            "seen"
+        ]
+    );
+    let panel = numbers["panel"].as_str().expect("a panel");
+    let note = "<p class=\"usage-note\">2 lines did not read and are not counted.</p>";
+    assert_eq!(panel.matches("did not read").count(), 1, "{panel}");
+    assert!(panel.contains(note), "{panel}");
     run.stop().await;
 }
 

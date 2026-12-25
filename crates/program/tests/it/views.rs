@@ -196,14 +196,10 @@ pub(super) fn version(manifest: &[u8]) -> String {
     hex(index_body(manifest).as_bytes())[..16].to_owned()
 }
 
-/// The origins that may frame a view: the landing site and the dashboard of the
-/// factory the annex is on for, as `hello` names them and the program derives
-/// the ancestors from them (what the answers' policy is held to).
+/// The one origin that may frame a view: the landing site, as `hello` names it
+/// (what the answers' policy is held to).
 fn ancestors() -> Vec<String> {
-    vec![
-        "http://industry.example".to_owned(),
-        "http://acme.example".to_owned(),
-    ]
+    vec!["http://industry.example".to_owned()]
 }
 
 /// The endpoint-30 read of the same inputs the program reads: for
@@ -262,7 +258,7 @@ impl Exchange for Provider {
 /// fixture and the reads the bar's page asks, and over a temp folder
 /// holding the annex's copy with its set beside it.
 pub(super) struct Seated {
-    port: u16,
+    pub(super) port: u16,
     _held: TcpSocket,
     pub(super) fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,
@@ -283,7 +279,7 @@ impl Seated {
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello_at(port);
             hello["factories"] = json!(factories);
-            hello["proxies"] = json!(["127.0.0.1"]);
+            hello["proxy"] = super::proxy();
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record("GET", "/v1/annexes", annexes.clone());
             let none = Answer::json(&json!({"reads": "none"}));
@@ -457,6 +453,19 @@ impl Seated {
             )
             .await;
         assert_eq!(got.status, 303, "the sign-in opens: {}", got.text());
+        got.cookie(COOKIE)
+    }
+
+    /// The session of `host` that the one of the landing hands over.
+    pub(super) async fn session_on(&self, host: &str, landing: &str) -> String {
+        let asked = self.get(host, "/x", &[]).await;
+        let to = asked.header("location").expect("the landing").to_owned();
+        let pass = to.split_once(LANDING).expect("the landing").1;
+        let got = self.get(LANDING, pass, &[("cookie", landing)]).await;
+        let to = got.header("location").expect("a take").to_owned();
+        let take = to.split_once(host).expect("the site that asked").1;
+        let nonce = asked.cookie(NONCE);
+        let got = self.get(host, take, &[("cookie", &nonce)]).await;
         got.cookie(COOKIE)
     }
 }
@@ -649,14 +658,191 @@ async fn a_vouched_file_is_served_as_the_views_crate_renders_it() {
     assert_eq!(got.header("cache-control"), Some("no-store"));
     let csp = got.header("content-security-policy").unwrap_or_default();
     assert!(
-        csp.starts_with("default-src 'self'; connect-src 'none'"),
+        csp.starts_with("default-src 'self' http://green-view.example; connect-src 'none'"),
         "{csp}"
     );
     assert!(
-        csp.contains("frame-ancestors http://industry.example http://acme.example"),
-        "the site frames only the landing and the factory: {csp}"
+        csp.contains("; frame-ancestors http://industry.example; "),
+        "the landing page alone frames the site: {csp}"
     );
     held_to_the_views_crate(&got, "/plugin/room/dist/main.js", d.path(), &[]).await;
+    seated.stop().await;
+}
+
+/// Only the landing page may frame the files of an annex's view: the header is
+/// the same whichever factories the annex is on for, one that everybody may
+/// read, one that nobody here may, one that the program does not know, or none,
+/// and it names none of them.
+#[tokio::test]
+async fn the_files_of_a_view_name_the_landing_page_alone() {
+    let d = TestDir::new("n5-view-landing-alone");
+    copy_in(d.path());
+    let wanted = "default-src 'self' http://green-view.example; connect-src 'none'; \
+                  frame-ancestors http://industry.example; \
+                  form-action 'none'; base-uri 'none'";
+    for on in [
+        &["acme"][..],
+        &["beta"],
+        &["unheard-of"],
+        &["acme", "beta", "unheard-of"],
+        &[],
+    ] {
+        let mut annexes = fixture("annexes.json");
+        annexes["annexes"][0]["factories"] = json!(on);
+        let seated = Seated::with(d.path(), &["acme", "beta"], Answer::json(&annexes)).await;
+        // Nobody may read beta: endpoint 13 says so.
+        let shut = Answer::json(&json!({"reads": "none"}));
+        seated.fake.record("GET", "/v1/people/reads/beta", shut);
+        for path in [
+            "/plugin/room/dist/main.js",
+            "/plugin/room/dist/view/index.html",
+        ] {
+            let got = seated.view(path, &[]).await;
+            assert_eq!(got.status, 200, "{on:?} {path}: {}", got.text());
+            let said = got.header("content-security-policy");
+            assert_eq!(said, Some(wanted), "{on:?} {path}");
+            for (name, value) in &got.headers {
+                for factory in ["acme", "beta", "unheard-of"] {
+                    assert!(!value.contains(factory), "{on:?} {path}: {name}: {value}");
+                }
+            }
+        }
+        seated.stop().await;
+    }
+}
+
+/// The policy of a file of `annex`'s view, by the views crate's own `site` over
+/// the copies in `folder`, with `annexes` as endpoint 30's answer.
+fn policy_of(folder: &Path, annexes: &Value, annex: &str, with: &[(&str, &str)]) -> String {
+    let answer = serde_json::from_value(annexes.clone()).expect("an answer");
+    let read = Read::new(answer);
+    let request = axum::http::Request::builder().uri("/plugin/room/dist/main.js");
+    let request = with.iter().fold(request, |r, (n, v)| r.header(*n, *v));
+    let request = request.body(axum::body::Body::empty()).unwrap();
+    let copies = Copies::new(folder, &read);
+    let got = annex_view::site(&read, &copies, annex, &request, &ancestors());
+    assert_eq!(got.status(), 200, "{annexes}");
+    let said = got.headers().get_all("content-security-policy");
+    let said: Vec<_> = said.iter().map(|v| v.to_str().unwrap()).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    said[0].to_owned()
+}
+
+/// The whole policy of a file, whose first words are `first`.
+fn whole(first: &str) -> String {
+    format!(
+        "default-src {first}; connect-src 'none'; \
+         frame-ancestors http://industry.example; form-action 'none'; base-uri 'none'"
+    )
+}
+
+/// The policy of a view's files names the view's own origin as industry says it,
+/// scheme and port and all, before the word for WebAssembly. Where industry says
+/// none, or what is no plain origin, it has `'self'` alone, and no word more.
+#[test]
+fn the_files_of_a_view_name_the_view_s_own_origin() {
+    const DECLARES: &[u8] =
+        br#"{"label":"Room","view_wasm":{"main":{"path":"dist/view/wasm/main.wasm"}},"views":[]}"#;
+    for (manifest, wasm) in [(MANIFEST, ""), (DECLARES, " 'wasm-unsafe-eval'")] {
+        let d = TestDir::new("n5-view-own-origin");
+        copy_in_manifest(d.path(), manifest);
+        let said = |origin: Value| {
+            let mut annexes = fixture("annexes.json");
+            annexes["annexes"][0]["view_origin"] = origin;
+            policy_of(d.path(), &annexes, ANNEX, &[])
+        };
+        for origin in [
+            "http://green-view.example",
+            "https://green-view.example.org",
+            "https://green-view.example.org:8443",
+        ] {
+            let wanted = whole(&format!("'self' {origin}{wasm}"));
+            assert_eq!(said(json!(origin)), wanted);
+        }
+        let bare = whole(&format!("'self'{wasm}"));
+        assert_eq!(said(Value::Null), bare);
+        for origin in [
+            "",
+            "null",
+            "*",
+            "https:",
+            "'unsafe-inline'",
+            "http://*.example",
+            "http://green-view.example/",
+            "http://green-view.example;script-src *",
+            "http://green-view.example; script-src *",
+            "http://green-view.example http://else.example",
+            "http://green-view.example\thttp://else.example",
+            "http://green-view.example,http://else.example",
+            "http://green-view.example\r\nset-cookie: a=b",
+            " http://green-view.example",
+        ] {
+            assert_eq!(said(json!(origin)), bare, "{origin:?}");
+        }
+    }
+}
+
+/// Of two annexes each view's files name their own origin and never the other's.
+#[test]
+fn two_annexes_name_each_its_own_origin() {
+    let d = TestDir::new("n5-view-two");
+    let copy = copy_in(d.path());
+    let to = d.path().join("blue/plugin/room");
+    for (p, bytes) in FILES {
+        let at = to.join(p);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, bytes).unwrap();
+    }
+    for p in ["tehas-plugin.json", INDEX] {
+        std::fs::copy(copy.join("plugin/room").join(p), to.join(p)).unwrap();
+    }
+    let set = set_body(MANIFEST).replace("\"green\"", "\"blue\"");
+    std::fs::write(d.path().join("blue.set.json"), set).unwrap();
+    let mut annexes = fixture("annexes.json");
+    let mut blue = annexes["annexes"][0].clone();
+    blue["name"] = json!("blue");
+    blue["view_origin"] = json!("https://blue-view.example:8443");
+    annexes["annexes"].as_array_mut().unwrap().push(blue);
+    let of = |annex: &str| policy_of(d.path(), &annexes, annex, &[]);
+    assert_eq!(of("green"), whole("'self' http://green-view.example"));
+    assert_eq!(of("blue"), whole("'self' https://blue-view.example:8443"));
+}
+
+/// The origin in the policy is industry's word and nothing of the request: a
+/// foreign `Host`, a header of a proxy or an `Origin` changes nothing.
+#[tokio::test]
+async fn no_header_of_a_request_changes_the_origin_in_the_policy() {
+    let d = TestDir::new("n5-view-foreign-host");
+    copy_in(d.path());
+    let annexes = fixture("annexes.json");
+    let wanted = whole("'self' http://green-view.example");
+    let seated = Seated::start(d.path()).await;
+    let foreign = [
+        ("x-forwarded-host", "else.example"),
+        ("x-forwarded-proto", "https"),
+        ("forwarded", "host=else.example;proto=https"),
+        ("origin", "http://else.example"),
+        ("x-industry-caller", "192.0.2.1"),
+    ];
+    for one in foreign.into_iter().chain([("host", "else.example")]) {
+        assert_eq!(
+            policy_of(d.path(), &annexes, ANNEX, &[one]),
+            wanted,
+            "{one:?}"
+        );
+        if one.0 != "host" {
+            let got = seated.view("/plugin/room/dist/main.js", &[one]).await;
+            let said = got.header("content-security-policy");
+            assert_eq!(said, Some(wanted.as_str()), "{one:?}");
+        }
+    }
+    // A `Host` in another writing is the site's still.
+    let got = seated
+        .get("GREEN-VIEW.example", "/plugin/room/dist/main.js", &[])
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    let said = got.header("content-security-policy");
+    assert_eq!(said, Some(wanted.as_str()));
     seated.stop().await;
 }
 
@@ -1499,7 +1685,8 @@ async fn a_view_file_that_nobody_reads_keeps_its_place() {
         let mut s = tokio::net::TcpStream::connect(at).await.expect("up");
         let path = format!("/plugin/{PLUGIN}/tehas-plugin.json");
         let ask = format!(
-            "GET {path} HTTP/1.1\r\nHost: {VIEW_HOST}\r\nx-forwarded-for: {address}\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {VIEW_HOST}\r\nx-industry-caller: {address}\r\nx-industry-caller-word: {}\r\n\r\n",
+            super::WORD
         );
         s.write_all(ask.as_bytes()).await.expect("it writes");
         let mut head = [0; 12];
@@ -1589,7 +1776,7 @@ async fn a_team_opens_a_view_at_one_moment() {
             let mut refused = 0;
             for wave in [1, 11, 1, 28, 3] {
                 tokio::time::sleep(Duration::from_millis(30)).await;
-                let with = [("x-forwarded-for", from.as_str())];
+                let with = super::from_proxy(&from);
                 let files = (0..wave).map(|_| seated.get(VIEW_HOST, path, &with));
                 let got = futures_util::future::join_all(files).await;
                 refused += got.iter().filter(|got| got.status != 200).count();

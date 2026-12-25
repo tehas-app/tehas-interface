@@ -13,6 +13,7 @@ use tehas_interface_model::usage;
 
 use crate::CallBody;
 use crate::error::Error;
+use crate::nobody;
 
 /// One event of a stream, as the framing wrote it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,9 +82,20 @@ pub struct Live {
     /// Whether an event with no blank line after it is dropped at the end
     /// of the stream.
     whole_only: bool,
+    /// Whether it was opened for nobody, who gets of an event what
+    /// [`nobody::event`] says.
+    for_nobody: bool,
 }
 
 impl Live {
+    /// The seconds, for a person or `for_nobody`.
+    pub(crate) fn seconds(body: Incoming, for_nobody: bool) -> Live {
+        Live {
+            for_nobody,
+            ..Live::new(body)
+        }
+    }
+
     pub(crate) fn new(body: Incoming) -> Live {
         Live::from_boxed(CallBody::new(
             body.map_err(box_it as fn(hyper::Error) -> crate::BoxError),
@@ -100,6 +112,7 @@ impl Live {
             ended: false,
             too_long: false,
             whole_only: false,
+            for_nobody: false,
         }
     }
 
@@ -107,6 +120,14 @@ impl Live {
     /// mid-event is quiet, as every unanswer is (the design's 2.6): the
     /// page draws what it had, plain.
     pub async fn next(&mut self) -> Result<Option<Event>, Error> {
+        let said = self.read_next().await?;
+        Ok(match self.for_nobody {
+            true => said.map(nobody::event),
+            false => said,
+        })
+    }
+
+    async fn read_next(&mut self) -> Result<Option<Event>, Error> {
         loop {
             if let Some(event) = self.ready.pop_front() {
                 return Ok(Some(event));

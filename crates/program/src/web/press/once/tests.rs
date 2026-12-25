@@ -58,13 +58,13 @@ async fn an_id_is_kept_for_five_minutes_after_its_answer() {
     assert!(presses.kept().is_empty());
 }
 
-/// The one answered longest ago makes room, and of the same login. One under way
+/// The one answered longest ago makes room, and of the same person. One under way
 /// is never let go: there is no room for a new one instead.
 #[tokio::test(start_paused = true)]
-async fn a_login_has_so_many_and_all_have_so_many() {
+async fn a_person_has_so_many_and_all_have_so_many() {
     let presses = Presses::new();
     end(first(&presses, 9999, "person-2"), "");
-    let mut open: Vec<First> = (0..OF_LOGIN)
+    let mut open: Vec<First> = (0..OF_ONE)
         .map(|n| first(&presses, n, "person-1"))
         .collect();
     assert!(matches!(begun(&presses, 100, "person-1"), Begun::Full));
@@ -76,7 +76,7 @@ async fn a_login_has_so_many_and_all_have_so_many() {
     assert!(!presses.has_sent(&id(&presses, 7)));
     assert!(presses.has_sent(&id(&presses, 3)));
     assert!(presses.has_sent(&id(&presses, 9999)));
-    assert_eq!(presses.kept().len(), OF_LOGIN + 1);
+    assert_eq!(presses.kept().len(), OF_ONE + 1);
 
     let mut others = Vec::new();
     let held = presses.kept().len();
@@ -90,6 +90,24 @@ async fn a_login_has_so_many_and_all_have_so_many() {
     assert!(!presses.has_sent(&id(&presses, 3)));
     assert!(matches!(begun(&presses, 20_002, "person-z"), Begun::Full));
     assert_eq!(presses.kept().len(), IN_ALL);
+}
+
+/// An account has one share, whatever its login was at each sign-in, and another
+/// account that has the login by now has its own.
+#[test]
+fn a_new_login_has_no_share_of_its_own() {
+    let presses = Presses::new();
+    let of =
+        |login: &str, account: &str| person(login, login).with_account(Some(account.to_owned()));
+    let people = [of("person-1", "101"), of("person-one", "101")];
+    let takes = |n: usize, who: &Person| presses.begin(id(&presses, n), who, "/a", b"{}");
+    let _open: Vec<_> = (0..OF_ONE).map(|n| takes(n, &people[n % 2])).collect();
+    assert_eq!(presses.kept().len(), OF_ONE);
+    for (n, who) in people.iter().enumerate() {
+        assert!(matches!(takes(100 + n, who), Begun::Full), "{n}");
+    }
+    let other = takes(200, &of("person-1", "102"));
+    assert!(matches!(other, Begun::First(_)));
 }
 
 /// Of the answers the oldest go when they are too long together. The id stays,

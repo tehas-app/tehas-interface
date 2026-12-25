@@ -20,6 +20,7 @@ mod presses;
 mod prototype_kit;
 mod record;
 mod routes;
+mod served;
 mod support;
 mod test_pages;
 mod ticket_parts;

@@ -29,12 +29,14 @@
 mod chat;
 mod chat_presses;
 mod data;
-mod front;
+pub(crate) mod front;
 mod menu;
 mod plans;
 pub(crate) mod press;
 mod stream;
 mod tickets;
+
+pub(crate) use menu::{is_taken, may_frame};
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -76,7 +78,7 @@ use tehas_interface_views::view_lists::PluginView;
 
 use crate::door::no_stream;
 use crate::looks::{self, Asker};
-use crate::reader::{May, may_read_on};
+use crate::reader::{May, awaited, may_read_on};
 use crate::rights::{Readable, Rights, apart};
 use crate::serve::State;
 use crate::sessions::call_of;
@@ -463,10 +465,7 @@ async fn usage_json(
         out.insert("at".to_owned(), serde_json::json!(a.at));
         out.insert("live_at".to_owned(), serde_json::json!(a.live_at));
         out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
-        // That some lines did not read, and not how many: they may be any
-        // factory's.
-        let incomplete = a.unreadable > 0;
-        out.insert("incomplete".to_owned(), serde_json::json!(incomplete));
+        out.insert("unreadable".to_owned(), serde_json::json!(a.unreadable));
     }
     // The age of the read the file answers with, and nothing at all where
     // there is no read, as industry's file gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.
@@ -496,8 +495,10 @@ async fn factory_page(
     // is none.
     let plugins = plugin_views(state, session, Some(&name)).await?;
     let known = known_beside(state, session, &plugins).await?;
-    if !is_factory(known, plugins.readable.may_miss(), session, &name)? {
-        return Ok(not_found());
+    match is_factory(known, plugins.readable.may_miss(), session, &name)? {
+        Named::One => {}
+        Named::None => return Ok(not_found()),
+        Named::Awaited => return Ok(awaited()),
     }
     let read = apart(state.inside.usage(&call_of(session)).await).0;
     let section = factory_draw(state, &name, read, usage::section)?;
@@ -525,8 +526,10 @@ async fn factory_usage(
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found_problem());
     };
-    if !asks_of_factory(state, session, &name).await? {
-        return Ok(not_found_problem());
+    match asks_of_factory(state, session, &name).await? {
+        Named::One => {}
+        Named::None => return Ok(not_found_problem()),
+        Named::Awaited => return Ok(awaited()),
     }
     let read = apart(state.inside.usage(&call_of(session)).await).0;
     let body = factory_draw(state, &name, read, usage::body)?;
@@ -546,7 +549,7 @@ async fn live_stream(
     session: Option<Session>,
     who: &Who,
 ) -> Result<Response, InsideError> {
-    let place = match state.door.stream(login_of(session.as_ref()), who) {
+    let place = match state.door.stream(person_of(session.as_ref()), who) {
         Ok(place) => place,
         Err(full) => return Ok(no_stream(full, session.is_some())),
     };
@@ -561,12 +564,10 @@ async fn live_stream(
     let numbers = ok(numbers)?.and_then(|read| read.last);
     let numbers = numbers.zip(seen);
     let (tx, rx) = mpsc::channel(4);
+    let to_page = tx.clone();
     let task = live_task(Arc::clone(state), factory, live, tx, numbers, session);
-    tokio::spawn(async move {
-        // Free again when the stream ends, whoever ends it.
-        let _place = place;
-        task.await;
-    });
+    // Free again when the stream ends, whoever ends it.
+    tokio::spawn(stream::in_place(place, to_page, task));
     let mut answer = Response::new(Body::new(Sse(rx)));
     let h = answer.headers_mut();
     h.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
@@ -587,8 +588,10 @@ async fn factory_live(
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found());
     };
-    if !asks_of_factory(state, session.as_ref(), &name).await? {
-        return Ok(not_found());
+    match asks_of_factory(state, session.as_ref(), &name).await? {
+        Named::One => {}
+        Named::None => return Ok(not_found()),
+        Named::Awaited => return Ok(awaited()),
     }
     live_stream(state, Some(name), last_event_id, session, who).await
 }
@@ -1037,6 +1040,15 @@ pub(crate) fn bar(
     }
 }
 
+/// What is known of a name that a page has in its path.
+enum Named {
+    /// A factory that the person may read.
+    One,
+    None,
+    /// One of theirs may still be missing, so nobody can say that it is none.
+    Awaited,
+}
+
 /// A factory the page cannot tell known from unknown because industry
 /// did not answer is not a factory there is no page for: the quiet line,
 /// the one word that says who is missing, rather than the 404 of a name
@@ -1045,7 +1057,7 @@ async fn asks_of_factory(
     state: &Arc<State>,
     session: Option<&Session>,
     name: &str,
-) -> Result<bool, InsideError> {
+) -> Result<Named, InsideError> {
     let (known, seen) = apart(state.inside.known(&call_of(session)).await);
     let readable = Readable {
         known: ok(known)?,
@@ -1063,13 +1075,12 @@ fn is_factory(
     may_miss: bool,
     session: Option<&Session>,
     name: &str,
-) -> Result<bool, InsideError> {
-    let quiet = || Err(InsideError::Quiet("5 known".to_owned()));
+) -> Result<Named, InsideError> {
     match known {
-        Some(known) if known.factories.contains(name) => Ok(true),
-        Some(_) if session.is_some() && may_miss => quiet(),
-        Some(_) => Ok(false),
-        None => quiet(),
+        Some(known) if known.factories.contains(name) => Ok(Named::One),
+        Some(_) if session.is_some() && may_miss => Ok(Named::Awaited),
+        Some(_) => Ok(Named::None),
+        None => Err(InsideError::Quiet("5 known".to_owned())),
     }
 }
 
@@ -1139,6 +1150,16 @@ pub(crate) fn page_under(state: &State, policy: &str, body: String) -> Response 
     let mut answer = answered(StatusCode::OK, "text/html; charset=utf-8", body);
     answer.headers_mut().insert(CONTENT_SECURITY_POLICY, policy);
     answer.headers_mut().insert(ETAG, tag);
+    answer
+}
+
+/// `body` with `status`, in place of the page that was asked for: nobody keeps it.
+pub(crate) fn in_place_of_page(state: &State, status: StatusCode, body: String) -> Response {
+    let mut answer = page_under(state, POLICY, body);
+    *answer.status_mut() = status;
+    let headers = answer.headers_mut();
+    headers.remove(ETAG);
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     answer
 }
 

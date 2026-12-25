@@ -7,14 +7,21 @@ mod another_account;
 mod arriving;
 #[path = "../../../pages/tests/it/support/bound.rs"]
 mod bound;
+mod by_proxy;
 mod chat;
 mod chat_presses;
+mod counted;
 mod door;
+mod doubt;
 mod files;
 mod frame;
 mod how_old;
 mod in_a_browser;
+mod lost_scripts;
 mod named;
+#[path = "../../../pages/tests/it/support/named_files.rs"]
+mod named_files;
+mod no_names;
 mod pages;
 mod pass_through;
 mod plans;
@@ -24,7 +31,9 @@ mod proxy_status;
 mod public_names;
 mod reader;
 mod relay;
+mod served;
 mod sessions;
+mod shares;
 mod signed_out_since;
 mod sites;
 mod startup;
@@ -73,6 +82,22 @@ pub fn hello(listen: &str) -> Value {
         "milestones": ["acme"],
         "adapter": {"label": ADAPTER, "web_host": ADAPTER_HOST},
     })
+}
+
+/// The word of the people's proxy in these tests.
+pub const WORD: &str = "5ec2e75ec2e75ec2e7";
+
+/// The people's proxy of a `hello`, where the tests stand in its place.
+pub fn proxy() -> Value {
+    json!({"address": "127.0.0.1", "word": WORD})
+}
+
+/// What that proxy writes of a request that came from `address`.
+pub fn from_proxy(address: &str) -> [(&str, &str); 2] {
+    [
+        ("x-industry-caller", address),
+        ("x-industry-caller-word", WORD),
+    ]
 }
 
 /// [`hello`] with every origin under `scheme` and with `port` (`":8490"`,

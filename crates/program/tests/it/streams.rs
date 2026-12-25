@@ -8,8 +8,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-use super::plans;
-use super::through_industry::{CHAT, Run};
+use super::through_industry::{CHAT, LANDING, Run, handle};
+use super::{from_proxy, plans};
 
 /// The chat's stream of a factory, or that of a ticket of it.
 type Which = (&'static str, Option<u32>);
@@ -168,5 +168,123 @@ async fn the_streams_of_a_person_share_their_looks() {
     let looks = asked() - before;
     assert!((2..=3).contains(&looks), "{looks}");
     drop(streams);
+    run.stop().await;
+}
+
+/// The live streams there are: of all factories, of one, of a chat and of a ticket.
+/// Visitors have the second alone, of a public factory.
+const LANDINGS: (&str, &str) = (LANDING, "/live");
+const FACTORYS: (&str, &str) = (LANDING, "/factory/acme/live");
+const CHATS: (&str, &str) = (CHAT, "/api/acme/events?viewer=w1&tail=9");
+const TICKETS: (&str, &str) = (CHAT, "/api/acme/ticket/7/events");
+
+/// Asks for a stream with the lines `with` of its head, and gives what the program
+/// says first: all of it, but for a stream that is open.
+async fn ask(run: &Run, (host, path): (&str, &str), with: &[(&str, &str)]) -> (TcpStream, String) {
+    let mut s = TcpStream::connect(("127.0.0.1", run.port)).await.unwrap();
+    let with: String = with.iter().map(|(n, v)| format!("{n}: {v}\r\n")).collect();
+    let ask = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{with}\r\n");
+    s.write_all(ask.as_bytes()).await.unwrap();
+    let mut head = vec![0; 4096];
+    let n = timeout(Duration::from_secs(5), s.read(&mut head)).await;
+    let n = n.expect("no answer").unwrap();
+    let mut said = String::from_utf8_lossy(&head[..n]).into_owned();
+    if !said.starts_with("HTTP/1.1 200") {
+        said += &some(&mut s, Duration::from_millis(100)).await;
+    }
+    (s, said)
+}
+
+/// Every stream of industry's is open, and says one word at the most.
+fn all_are_quiet(run: &Run) {
+    run.is_quiet();
+    for which in [("acme", None), ("acme", Some(7))] {
+        run.fake()
+            .record("GET", &at(which).1, word("one").left_open());
+    }
+}
+
+/// Visitors have all the streams they can. Whoever is signed in opens one of each
+/// kind nevertheless, up to their share, and that leaves the others theirs.
+#[tokio::test]
+async fn neither_visitors_nor_one_person_take_the_streams_of_the_others() {
+    super::many_files();
+    let (run, landing) = plans::start().await;
+    let chat = run.session_on(CHAT, &landing).await;
+    all_are_quiet(&run);
+    run.signs_in("person-2", &handle('b'));
+    let other = run.sign_in(LANDING).await;
+    let mut open = Vec::new();
+    for n in 0..64 {
+        let address = format!("192.0.2.{n}");
+        let (s, said) = ask(&run, FACTORYS, &from_proxy(&address)).await;
+        assert!(said.starts_with("HTTP/1.1 200"), "{n}: {said}");
+        open.push(s);
+    }
+    let (_, said) = ask(&run, FACTORYS, &from_proxy("192.0.2.99")).await;
+    assert!(said.starts_with("HTTP/1.1 503"), "{said}");
+    assert!(
+        said.contains("Who signs in has places of their own."),
+        "{said}"
+    );
+    let of_one = [
+        (LANDINGS, &landing),
+        (FACTORYS, &landing),
+        (CHATS, &chat),
+        (TICKETS, &chat),
+    ];
+    for n in 0..24 {
+        let (of, cookie) = of_one[n % 4];
+        let (s, said) = ask(&run, of, &[("Cookie", cookie)]).await;
+        assert!(said.starts_with("HTTP/1.1 200"), "{n} {of:?}: {said}");
+        open.push(s);
+    }
+    for (of, cookie) in of_one {
+        let (_, said) = ask(&run, of, &[("Cookie", cookie)]).await;
+        assert!(said.starts_with("HTTP/1.1 429"), "{of:?}: {said}");
+    }
+    let (s, said) = ask(&run, LANDINGS, &[("Cookie", &other)]).await;
+    assert!(said.starts_with("HTTP/1.1 200"), "{said}");
+    drop((open, s));
+    run.stop().await;
+}
+
+/// A visitor's stream ends after 15 minutes or so, with a word that nothing is
+/// wrong, and can be asked for again. A person's stays open.
+#[tokio::test]
+async fn a_visitors_stream_ends_after_a_while_and_a_persons_does_not() {
+    let (run, landing) = plans::start().await;
+    let chat = run.session_on(CHAT, &landing).await;
+    all_are_quiet(&run);
+    let (mut visitor, said) = ask(&run, FACTORYS, &from_proxy("192.0.2.1")).await;
+    assert!(said.starts_with("HTTP/1.1 200"), "{said}");
+    let mut persons = Vec::new();
+    for (of, cookie) in [(FACTORYS, &landing), (CHATS, &chat), (TICKETS, &chat)] {
+        let (s, said) = ask(&run, of, &[("Cookie", cookie)]).await;
+        assert!(said.starts_with("HTTP/1.1 200"), "{of:?}: {said}");
+        persons.push((of, s));
+    }
+    let later = async |minutes: u64| {
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(minutes * 60)).await;
+        tokio::time::resume();
+    };
+    later(11).await;
+    let first = std::iter::once((FACTORYS, &mut visitor));
+    for (of, s) in first.chain(persons.iter_mut().map(|(of, s)| (*of, s))) {
+        let got = some(s, Duration::from_millis(300)).await;
+        assert!(!got.contains("\r\n0\r\n\r\n"), "{of:?} ended: {got}");
+    }
+    later(8).await;
+    let got = some(&mut visitor, Duration::from_millis(500)).await;
+    let end = "event: again\ndata: {}\n\n\r\n0\r\n\r\n";
+    assert!(got.ends_with(end), "{got}");
+    let (_, said) = ask(&run, FACTORYS, &from_proxy("192.0.2.1")).await;
+    assert!(said.starts_with("HTTP/1.1 200"), "{said}");
+    for (of, s) in &mut persons {
+        let got = some(s, Duration::from_millis(300)).await;
+        assert!(!got.contains("\r\n0\r\n\r\n"), "{of:?} ended: {got}");
+    }
+    drop((visitor, persons));
     run.stop().await;
 }

@@ -534,7 +534,7 @@ fn record(
         "industry": "2.3.0", "interface": INTERFACE_TAG, "api": API_VERSION,
         "listen": format!("127.0.0.1:{port}"),
         "origins": origins,
-        "factories": [API, WEB], "milestones": [WEB], "proxies": ["127.0.0.1"],
+        "factories": [API, WEB], "milestones": [WEB],
         "adapter": {"label": "GitHub", "web_host": "github.com"},
     });
     let get = |path: &str, answer: &Value| industry.record("GET", path, Answer::json(answer));

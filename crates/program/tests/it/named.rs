@@ -4,7 +4,7 @@
 
 use serde_json::json;
 use tehas_interface_fake_industry::{Answer, Seen};
-use tehas_interface_inside::{ACCOUNT_HEADER, LOGIN_HEADER};
+use tehas_interface_inside::{ACCOUNT_HEADER, LOGIN_HEADER, OTHER_PERSON_HEADER};
 
 use super::sessions::{Got, Seated, ask, hold_refusal};
 use super::through_industry::{Run, handle};
@@ -47,6 +47,31 @@ const READS: [(&str, &str, &str); 10] = [
 const SENTENCE: &str = "You are signed in as person-2 now, so nothing was posted. \
                         Load the page again to go on as person-2.";
 
+/// What a read is told instead.
+const READ: [(&str, &str); 2] = [
+    (
+        "so nothing was posted. Load the page again to go on as",
+        "and this page was drawn for somebody else. Load the page again to go on as",
+    ),
+    (
+        "so nothing was posted",
+        "and this page was drawn for a different one",
+    ),
+];
+
+/// `got` is the 409 that says that somebody else is signed in, in the words of a press
+/// or of a read, and by its header.
+fn hold_other(got: &Got, method: &str, sentence: &str) {
+    let mut words = sentence.to_owned();
+    if method == "GET" {
+        let told = READ.iter().find(|(press, _)| words.contains(press));
+        let (press, read) = told.expect("the words of a press");
+        words = words.replace(press, read);
+    }
+    hold_refusal(got, 409, &words);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), Some("true"), "{got:?}");
+}
+
 /// The program with a public route of industry behind it, and `person-2`
 /// signed in.
 async fn signed_in() -> (Seated, String) {
@@ -81,7 +106,7 @@ async fn a_press_for_another_person_does_nothing_and_says_why() {
     for at in PRESSES {
         for name in ["person-1", "", "person-22"] {
             let got = press(&seated, at, &cookie, Some(name)).await;
-            hold_refusal(&got, 409, SENTENCE);
+            hold_other(&got, at.1, SENTENCE);
             assert!(got.body.contains("urn:tehas:industry:conflict"), "{got:?}");
             // Under the relay it is the relay's own word, or the framed view
             // would take it for its annex's answer.
@@ -137,12 +162,13 @@ async fn a_press_for_another_account_of_the_same_login_does_nothing() {
                 let asked = run.fake().requests().len();
                 let got = ask(run.port, at, method, path, &with).await;
                 if refused {
-                    hold_refusal(&got, 409, OTHER_ACCOUNT);
+                    hold_other(&got, method, OTHER_ACCOUNT);
                     let relays = path.starts_with("/relay/").then_some("refused");
                     assert_eq!(got.header("x-industry-relay"), relays, "{path}");
                     assert_eq!(run.fake().requests().len(), asked, "{path}");
                 } else {
                     assert!(!got.body.contains("You are signed in"), "{path}: {got:?}");
+                    assert_eq!(got.header(OTHER_PERSON_HEADER), None, "{path}");
                 }
             }
             // Another login is told by its name, whatever the number.
@@ -153,7 +179,7 @@ async fn a_press_for_another_account_of_the_same_login_does_nothing() {
                     (ACCOUNT_HEADER, account),
                 ];
                 let got = ask(run.port, at, method, path, &with).await;
-                hold_refusal(&got, 409, &SENTENCE.replace("person-2", "person-1"));
+                hold_other(&got, method, &SENTENCE.replace("person-2", "person-1"));
             }
         }
         for call in run.fake().requests().into_iter().skip(before) {
@@ -219,7 +245,7 @@ async fn a_stream_for_another_person_is_not_opened() {
             let got = ask(run.port, at, "GET", path, &with).await;
             match refusal {
                 Some(words) => {
-                    hold_refusal(&got, 409, words);
+                    hold_other(&got, "GET", words);
                     assert!(got.body.contains("urn:tehas:industry:conflict"), "{got:?}");
                     assert_eq!(run.fake().requests().len(), asked, "{path}");
                 }
@@ -267,6 +293,23 @@ async fn the_named_person_is_passed_on_to_nobody() {
         let said = format!("{call:?}");
         assert!(!said.contains("PERSON-2"), "{said}");
     }
+    seated.stop().await;
+}
+
+/// Only the program says that somebody else is signed in: an answer that it passes on
+/// says so to no page.
+#[tokio::test]
+async fn an_answer_that_is_passed_on_is_of_nobody_else() {
+    let seated = Seated::start().await;
+    let answer = Answer::problem(409, "conflict", "Taken.").header(OTHER_PERSON_HEADER, "true");
+    let answer = answer.header("x-of-industry", "1");
+    seated.fake.record_prefix("GET /v1/public", answer);
+    let cookie = seated.sign_in(LANDING, "again").await;
+    let at = ("acme.example", "GET", "/host/thing");
+    let got = press(&seated, at, &cookie, Some("person-2")).await;
+    hold_refusal(&got, 409, "Taken.");
+    assert_eq!(got.header("x-of-industry"), Some("1"), "{got:?}");
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None, "{got:?}");
     seated.stop().await;
 }
 
@@ -326,7 +369,7 @@ fn the_named_person_is_read_in_one_place() {
     assert_eq!(
         found,
         [
-            "inside/src/lib.rs: ACCOUNT_HEADER, LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse,",
+            "inside/src/lib.rs: ACCOUNT_HEADER, CALLER_HEADER, CALLER_WORD, LOGIN_HEADER, OTHER_PERSON_HEADER, PRESS_HEADER,",
             "inside/src/public.rs: ACCOUNT_HEADER,",
             "inside/src/public.rs: LOGIN_HEADER,",
             "inside/src/public.rs: pub const ACCOUNT_HEADER: &str = \"x-industry-account\";",

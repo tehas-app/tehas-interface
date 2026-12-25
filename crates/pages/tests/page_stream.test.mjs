@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ends, isAnothers, offWords, passes, pause, spread } from "../assets/page-stream.model.js";
+import { ends, mayBeAnothers, offWords, passes, pause, spread } from "../assets/page-stream.model.js";
 
 const EVENTS = "text/event-stream";
 const HEAD = "This page is not up to date.";
@@ -27,9 +27,9 @@ test("a refusal ends a stream, and a server that cannot tell does not", () => {
   assert.equal(ends(200, "text/html", false), true);
 });
 
-test("only the refusal for somebody else's page is one", () => {
-  assert.equal(isAnothers({ status: 409 }), true);
-  for (const error of [null, undefined, new TypeError("x"), {}, { status: 401 }, { status: 403 }]) assert.equal(isAnothers(error), false);
+test("only a 409 may be the refusal for somebody else's page", () => {
+  assert.equal(mayBeAnothers({ status: 409 }), true);
+  for (const error of [null, undefined, new TypeError("x"), {}, { status: 401 }, { status: 403 }]) assert.equal(mayBeAnothers(error), false);
 });
 
 test("a stream that is asked for again says why, and that the page does it", () => {

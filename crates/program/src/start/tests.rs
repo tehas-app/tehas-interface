@@ -299,14 +299,149 @@ async fn industry(api: u32) -> (FakeIndustry, TcpSocket) {
 
 /// The `hello` of `fake` from here on.
 fn says_hello(fake: &FakeIndustry, api: u32, listen: SocketAddr) {
-    let hello: Value = json!({
+    fake.record("GET", "/v1/hello", Answer::json(&hello(api, listen)));
+}
+
+fn hello(api: u32, listen: SocketAddr) -> Value {
+    json!({
         "industry": "x", "interface": crate::INTERFACE_TAG, "api": api,
         "listen": listen.to_string(), "factories": [], "milestones": [],
         "origins": [{"host": "industry.example", "origin": "http://industry.example",
             "site": "landing"}],
         "adapter": {"label": "Example Forge", "web_host": "forge.example.org"},
-    });
+    })
+}
+
+/// The word of the people's proxy in these tests.
+const WORD: &str = "5ec2e75ec2e75ec2e7";
+
+/// The program's log over its whole life, once `hello` is as `change` makes it
+/// and each of `asks`, the head of a request, was answered.
+async fn log_of(change: impl Fn(&mut Value), asks: &[String]) -> Vec<String> {
+    let (fake, port) = industry(crate::API_VERSION).await;
+    let at = port.local_addr().expect("its address");
+    let mut hello = hello(crate::API_VERSION, at);
+    change(&mut hello);
     fake.record("GET", "/v1/hello", Answer::json(&hello));
+    let running = Running::on(&fake);
+    running.says("industry-interface: industry x, ").await;
+    for ask in asks {
+        let mut stream = TcpStream::connect(at).await.expect("no listener");
+        let ask = format!("{ask}Connection: close\r\n\r\n");
+        stream.write_all(ask.as_bytes()).await.expect("no request");
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.expect("no answer");
+        assert!(answer.starts_with("HTTP/1.1 "), "{answer}");
+        assert!(!answer.contains(WORD), "{answer}");
+    }
+    running.stop();
+    let (log, code) = running.ends().await;
+    assert_eq!(code, ended(0), "{log:?}");
+    log
+}
+
+fn head_of(host: &str, words: &[&str]) -> String {
+    let words = words
+        .iter()
+        .map(|w| format!("X-Industry-Caller-Word: {w}\r\n"));
+    let words: String = words.collect();
+    format!("GET / HTTP/1.1\r\nHost: {host}\r\nX-Industry-Caller: 192.0.2.77\r\n{words}")
+}
+
+/// A whole life says neither the word nor a visitor's address. What came past
+/// the proxy is said: once that it did, and each strange name once and few of
+/// them, in the same words whether there was no word, another or two.
+#[tokio::test]
+async fn the_log_says_what_came_past_the_proxy_and_no_word() {
+    let named = |hello: &mut Value| hello["proxy"] = json!({"address": "127.0.0.1", "word": WORD});
+    let good = [
+        head_of("industry.example", &[WORD]),
+        head_of("industry.proxys", &[WORD]),
+        head_of("other.proxys", &[WORD]),
+    ];
+    let quiet = log_of(named, &good).await;
+    let past = |log: &[String]| -> Vec<String> {
+        let ours = log.iter().filter(|l| l.contains(" a request "));
+        ours.cloned().collect()
+    };
+    assert_eq!(past(&quiet), Vec::<String>::new());
+    let mut said = Vec::new();
+    for words in [&[][..], &["another"], &[WORD, WORD]] {
+        let mut strange: Vec<_> = (0..40)
+            .map(|n| head_of(&format!("industry.n{n}.proxys"), words))
+            .collect();
+        strange.push(head_of("industry.n0.proxys", words));
+        strange.push(head_of("somebody.proxys", words));
+        let log = log_of(named, &strange).await;
+        said.push(past(&log));
+        for line in log.iter().chain(&quiet) {
+            assert!(
+                !line.contains(WORD) && !line.contains("192.0.2.77"),
+                "{line}"
+            );
+        }
+    }
+    // Where the proxy is another machine, one here went to the program itself,
+    // which is of no matter, unless it has the header of the proxy's word.
+    let far = |hello: &mut Value| hello["proxy"] = json!({"address": "192.0.2.1", "word": WORD});
+    let log = past(&log_of(far, &[head_of("industry.example", &[])]).await);
+    assert_eq!(log, Vec::<String>::new());
+    let mut misnamed = Vec::new();
+    for words in [&[WORD][..], &["another"], &[WORD, WORD]] {
+        let log = log_of(far, &vec![head_of("industry.example", words); 3]).await;
+        for not in [WORD, "192.0.2.77", "192.0.2.1"] {
+            assert!(log.iter().all(|line| !line.contains(not)), "{log:?}");
+        }
+        misnamed.push(past(&log));
+    }
+    assert!(
+        misnamed.iter().all(|log| *log == misnamed[0]),
+        "{misnamed:#?}"
+    );
+    let [line] = &misnamed[0][..] else {
+        panic!("{misnamed:#?}");
+    };
+    assert!(
+        line.contains("does not connect from the address that hello names"),
+        "{line}"
+    );
+    assert!(said.iter().all(|log| *log == said[0]), "{said:#?}");
+    assert_eq!(said[0].len(), 17, "{said:#?}");
+    assert!(said[0][0].contains("not with its word"), "{said:#?}");
+    let first = "a request asked for \"industry.n0.proxys\", which is not industry.example";
+    assert!(said[0][1].contains(first), "{said:#?}");
+    // industry's doctor looks for these words.
+    let words = "and did not come through a proxy this program knows";
+    assert!(said[0][1].contains(words), "{said:#?}");
+}
+
+/// A proxy that `hello` names in any other way than whole starts the program
+/// all the same, and its log says so loudly. A `hello` that does not read is an
+/// error that shows no word.
+#[tokio::test]
+async fn an_odd_proxy_is_said_and_people_are_answered() {
+    for odd in [
+        json!(WORD),
+        json!({"address": "127.0.0.1"}),
+        json!({"address": WORD, "word": [WORD]}),
+    ] {
+        let named = |hello: &mut Value| hello["proxy"] = odd.clone();
+        let log = log_of(named, &[head_of("industry.example", &[WORD])]).await;
+        let said = |word: &str| log.iter().filter(|l| l.contains(word)).count();
+        assert_eq!(said("no proxy is believed"), 1, "{log:?}");
+        assert_eq!(said("industry doctor"), 1, "{log:?}");
+        assert_eq!(said(WORD), 0, "{log:?}");
+    }
+    let (fake, port) = industry(crate::API_VERSION).await;
+    let mut hello = hello(crate::API_VERSION, port.local_addr().expect("its address"));
+    hello["proxy"] = json!({"address": "127.0.0.1", "word": WORD});
+    hello["factories"] = json!("none");
+    fake.record("GET", "/v1/hello", Answer::json(&hello));
+    let running = Running::on(&fake);
+    let log = running.says("hello did not read").await;
+    assert!(log.iter().all(|line| !line.contains(WORD)), "{log:?}");
+    running.stop();
+    running.ends().await;
 }
 
 /// A port in use is said, and that the start went well only once the port is
@@ -482,14 +617,14 @@ async fn a_stop_lets_a_request_under_way_have_its_answer() {
 }
 
 /// The cap on connections holds on a listener handed over: the next one waits in
-/// its queue, and is served when one ends. A program that may open 940 files
+/// its queue, and is served when one ends. A program that may open 428 files
 /// serves sixteen.
 #[tokio::test]
 async fn a_listener_handed_over_has_the_same_cap() {
     let (people, at) = a_listener();
     let (fake, _other) = industry(crate::API_VERSION).await;
     says_hello(&fake, crate::API_VERSION, at);
-    let few = format!("ulimit -n 940; {ONE}");
+    let few = format!("ulimit -n 428; {ONE}");
     let running = Running::handed(&fake, copy_of(&people), &few, crate::PEOPLE_SOCKET);
     let first = asks_health(at).await.await.expect("no answer");
     assert!(first.starts_with("HTTP/1.1 200 "), "{first}");
@@ -509,6 +644,56 @@ async fn a_listener_handed_over_has_the_same_cap() {
     running.stop();
     let (log, code) = running.ends().await;
     assert_eq!((said(&log), code), (2, ended(0)), "{log:?}");
+}
+
+/// The program tells the door how many files it may open itself. With 1024 it serves
+/// 303 connections, and one address has 160 files of views on their way and 53 that
+/// wait: the rest is refused at once, and a visitor at another address is served.
+#[tokio::test]
+async fn one_address_never_has_all_connections_of_a_program_with_few_files() {
+    let (fake, port) = industry(crate::API_VERSION).await;
+    let at = port.local_addr().expect("its address");
+    let mut hello = hello(crate::API_VERSION, at);
+    hello["proxy"] = json!({"address": "127.0.0.1", "word": WORD});
+    let view = json!({"host": "green-view.example", "origin": "http://green-view.example",
+        "site": "annex-view", "annex": "green"});
+    let origins = hello["origins"].as_array_mut().expect("the origins");
+    origins.push(view);
+    fake.record("GET", "/v1/hello", Answer::json(&hello));
+    fake.record("GET", "/v1/annexes", Answer::never());
+    let mut few = Command::new("sh");
+    few.args(["-c", "ulimit -n 1024; exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe().expect("this binary"));
+    let running = Running::of(few, &fake);
+    running.says("serves 303 connections at once").await;
+    running.says("industry-interface: industry x, ").await;
+    let refused = Arc::new(Mutex::new(0));
+    let mut asked = tokio::task::JoinSet::new();
+    for _ in 0..400 {
+        let refused = Arc::clone(&refused);
+        asked.spawn(async move {
+            let mut stream = TcpStream::connect(at).await.expect("no listener");
+            let head = head_of("green-view.example", &[WORD]).replace("GET / ", "GET /x.js ");
+            let ask = format!("{head}\r\n");
+            stream.write_all(ask.as_bytes()).await.expect("no request");
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).await.expect("no answer");
+            assert!(answer.starts_with("HTTP/1.1 429 "), "{answer}");
+            *refused.lock().expect("the number") += 1;
+        });
+    }
+    let count = || *refused.lock().expect("the number");
+    until("the refusals", || count() >= 187).await;
+    // A visitor of another address, while the files wait for industry.
+    let head = head_of("industry.example", &[WORD]).replace("192.0.2.77", "192.0.2.78");
+    let mut stream = TcpStream::connect(at).await.expect("no listener");
+    let ask = format!("{head}\r\n");
+    stream.write_all(ask.as_bytes()).await.expect("no request");
+    let mut answer = String::new();
+    let read = tokio::time::timeout(Duration::from_secs(2), stream.read_to_string(&mut answer));
+    read.await.expect("it waits").expect("no answer");
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+    assert_eq!(count(), 400 - 160 - 53);
 }
 
 /// Anything but one listener called `people` ends the program with 78, before it

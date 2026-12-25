@@ -346,9 +346,17 @@ impl Inside {
     /// read the repository of `factory`. For nobody it asks whether the
     /// repository is open to all. Nothing is kept here.
     pub async fn reads(&self, factory: &str, call: &Call) -> Reads {
+        self.reads_said(factory, call)
+            .await
+            .unwrap_or(Reads::Unsure)
+    }
+
+    /// The same, with None where industry did not answer, which is another doubt
+    /// than the [`Reads::Unsure`] that it says itself.
+    pub async fn reads_said(&self, factory: &str, call: &Call) -> Option<Reads> {
         // Industry is not asked about what no factory can be called.
         if !is_name(factory) {
-            return Reads::NoFactory;
+            return Some(Reads::NoFactory);
         }
         let path = format!("reads/{factory}");
         let who = call.person.as_ref();
@@ -359,14 +367,14 @@ impl Inside {
             .await;
         let answer = answer.and_then(|answer| READS.read::<ReadsAnswer>(&answer));
         match answer {
-            Ok(ReadsAnswer { reads }) => match reads {
+            Ok(ReadsAnswer { reads }) => Some(match reads {
                 ReadsWord::Yes => Reads::Yes,
                 ReadsWord::No => Reads::No,
                 ReadsWord::NoFactory => Reads::NoFactory,
                 ReadsWord::Unsure => Reads::Unsure,
-            },
-            Err(PeopleError::SignedOut { .. }) => Reads::SignedOut,
-            Err(_) => Reads::Unsure,
+            }),
+            Err(PeopleError::SignedOut { .. }) => Some(Reads::SignedOut),
+            Err(_) => None,
         }
     }
 

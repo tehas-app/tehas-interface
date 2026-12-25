@@ -11,7 +11,7 @@
 //! is not known.
 //!
 //! An id is held to the sign-in, the address and the body it came with first.
-//! It is kept for [`KEPT`] after its answer, at the most [`OF_LOGIN`] of a login
+//! It is kept for [`KEPT`] after its answer, at the most [`OF_ONE`] of a person
 //! and [`IN_ALL`]; a new one then takes the place of the one answered longest
 //! ago. The answers have [`BYTES`] together. An id whose answer went is still an
 //! id that was sent: it is answered that it is not known.
@@ -32,7 +32,7 @@ use tehas_interface_auth::Person;
 use tehas_interface_inside::PRESS_HEADER;
 
 const KEPT: Duration = Duration::from_secs(5 * 60);
-const OF_LOGIN: usize = 64;
+const OF_ONE: usize = 64;
 const IN_ALL: usize = 4096;
 const BYTES: usize = 32 << 20;
 
@@ -44,7 +44,8 @@ pub(crate) struct Presses {
 
 /// One id that was sent.
 struct Sent {
-    login: String,
+    /// Whose it is, as their share is counted.
+    whose: String,
     sign_in: [u8; 32],
     what: [u8; 32],
     /// The answer once it is there, and none when it is not kept any more.
@@ -197,13 +198,14 @@ impl Presses {
                 Begun::Again(Again(sent.answer.clone()))
             };
         }
-        let own = |s: &Sent| s.login == person.login;
-        if !room(&mut kept, OF_LOGIN, own) || !room(&mut kept, IN_ALL, |_| true) {
+        let whose = person.counted_as();
+        let own = |s: &Sent| s.whose == whose;
+        if !room(&mut kept, OF_ONE, own) || !room(&mut kept, IN_ALL, |_| true) {
             return Begun::Full;
         }
         let (tell, answer) = watch::channel(None);
         let sent = Sent {
-            login: person.login.clone(),
+            whose,
             sign_in,
             what,
             answer: Some(answer),

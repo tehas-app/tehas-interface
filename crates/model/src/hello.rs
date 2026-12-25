@@ -2,12 +2,14 @@
 //! `ui.sock`, and all the program reads before it binds anything (the
 //! design's 2.4 endpoint 1, 2.6 and 4.1). Industry fills it from the
 //! workshop's own knowledge; the program reads it once, at its start, and
-//! no setting or secret of its own beside that (decision 1, the E6
-//! condition).
+//! no setting of its own beside that, and the one secret in it is the word of
+//! the people's proxy (decision 1, the E6 condition).
 
+use std::fmt;
 use std::net::IpAddr;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 
 /// What `hello` answers: the versions, the origins, the factories and the
 /// code host (the design's 2.4 endpoint 1). Both sides come from one industry
@@ -48,13 +50,106 @@ pub struct Hello {
     pub milestones: Vec<String>,
     /// The code host, as the pages name it and link to it.
     pub adapter: Adapter,
-    /// The addresses the people's proxy connects from, each a plain IPv4 or
-    /// IPv6 address with no port. The program believes what such an address says
-    /// of where a visitor comes from, and nobody else, to share its places out
-    /// among them. Optional: left out is the same as an empty list, that none
-    /// is named. Never null.
-    #[serde(default)]
-    pub proxies: Vec<IpAddr>,
+    /// The people's proxy, by its address and its word. The program believes
+    /// what a request says of where a visitor comes from, and by which name of
+    /// the proxy's, only from that address and with that word. Optional: left
+    /// out, there is none.
+    #[serde(default, skip_serializing_if = "Proxied::is_unnamed")]
+    pub proxy: Proxied,
+}
+
+/// What `hello` says of the people's proxy.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Proxied {
+    /// Nothing.
+    #[default]
+    Unnamed,
+    /// Something that is no address with a word. It is read as this and is no
+    /// error, so that people are answered all the same, and it is told apart
+    /// from [`Proxied::Unnamed`] so that the log can say so.
+    Odd,
+    /// The proxy.
+    By(Proxy),
+}
+
+impl Proxied {
+    /// The proxy, where one is named whole.
+    pub fn proxy(&self) -> Option<&Proxy> {
+        match self {
+            Proxied::By(proxy) => Some(proxy),
+            Proxied::Unnamed | Proxied::Odd => None,
+        }
+    }
+
+    fn is_unnamed(&self) -> bool {
+        *self == Proxied::Unnamed
+    }
+}
+
+/// [`Proxied::Odd`] is written as `null`, which reads as itself again.
+impl Serialize for Proxied {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.proxy().serialize(to)
+    }
+}
+
+impl<'de> Deserialize<'de> for Proxied {
+    /// Whatever stands there reads, and no error quotes it.
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Proxied, D::Error> {
+        let said = Value::deserialize(from)?;
+        let address = said["address"].as_str().and_then(|a| a.parse().ok());
+        let word = said["word"].as_str().and_then(Word::new);
+        Ok(match (address, word) {
+            (Some(address), Some(word)) => Proxied::By(Proxy { address, word }),
+            _ => Proxied::Odd,
+        })
+    }
+}
+
+/// The people's proxy: where its connections come from, and the word it sends
+/// with each request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Proxy {
+    /// A plain IPv4 or IPv6 address, with no port.
+    pub address: IpAddr,
+    /// The word.
+    pub word: Word,
+}
+
+/// The word a proxy is known by. It is a secret: `Debug` shows `Word(..)`,
+/// there is no `Display`, and it is written in a `hello` alone.
+#[derive(Clone, Serialize)]
+#[serde(transparent)]
+pub struct Word(String);
+
+impl Word {
+    /// `word`, where it is one as industry makes them: hex digits.
+    pub fn new(word: &str) -> Option<Word> {
+        let hex = !word.is_empty() && word.bytes().all(|b| b.is_ascii_hexdigit());
+        hex.then(|| Word(word.to_owned()))
+    }
+
+    /// The word, for the one place that compares it.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Every byte is compared. What a request brings is not compared by this,
+/// which says whether the lengths differ.
+impl PartialEq for Word {
+    fn eq(&self, other: &Word) -> bool {
+        let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
+        a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+    }
+}
+
+impl Eq for Word {}
+
+impl fmt::Debug for Word {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Word(..)")
+    }
 }
 
 /// The code host industry's release is built for: the label and the web

@@ -38,8 +38,8 @@ export function ends(status, type, visitor) {
   return status !== 200 || type !== "text/event-stream";
 }
 
-/** Whether a stream was refused since somebody else than the page's person is signed in now. @param {unknown} error */
-export function isAnothers(error) {
+/** Whether a stream may be refused since somebody else than the page's person is signed in now. @param {unknown} error */
+export function mayBeAnothers(error) {
   return /** @type {{ status?: number } | null | undefined} */ (error)?.status === 409;
 }
 

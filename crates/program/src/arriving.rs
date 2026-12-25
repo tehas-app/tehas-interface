@@ -1,6 +1,7 @@
-//! The time the body of a request has to arrive, whatever it is for: a press
-//! or a call of a framed view. A slow line has minutes,
-//! as long as something comes, and one that has stopped is given up soon.
+//! The time the body of a request has to arrive. A framed view's call may bring
+//! megabytes, so a slow line has minutes for it, as long as something comes, and
+//! one that has stopped is given up soon. A press is small and says itself how
+//! long it has in all ([`press`](crate::web::press)).
 
 use std::pin::pin;
 use std::time::Duration;
@@ -16,7 +17,7 @@ use tokio::time::{Instant, timeout_at};
 
 /// How long a body may rest between two pieces.
 const REST: Duration = Duration::from_secs(30);
-/// How long it may take in all.
+/// How long that of a framed view's call may take in all.
 pub(crate) const WHOLE: Duration = Duration::from_secs(10 * 60);
 
 /// Why a body is not there whole.
@@ -32,8 +33,9 @@ pub(crate) enum Unread {
 pub(crate) struct Clock(Instant);
 
 impl Clock {
-    pub(crate) fn begin() -> Clock {
-        Clock(Instant::now() + WHOLE)
+    /// A body that has `time` from now on.
+    pub(crate) fn begin(time: Duration) -> Clock {
+        Clock(Instant::now() + time)
     }
 
     /// The `next` piece, or None when it is late.
@@ -43,18 +45,23 @@ impl Clock {
     }
 }
 
-/// The whole `body` of a request with `headers`, of `max` bytes at the most. One
-/// that names more is not waited for.
+/// The whole `body` of a request with `headers`, of `max` bytes at the most, which
+/// has `time` to be here. One that names more bytes is not waited for.
 ///
 /// Its pieces are put together as they come, so many small ones take no more than
 /// a few large ones: twice `max` for a moment, and `max` once it is there.
-pub(crate) async fn whole(headers: &HeaderMap, body: Body, max: usize) -> Result<Bytes, Unread> {
+pub(crate) async fn whole(
+    headers: &HeaderMap,
+    body: Body,
+    max: usize,
+    time: Duration,
+) -> Result<Bytes, Unread> {
     let named = headers.get(CONTENT_LENGTH).and_then(|v| v.to_str().ok());
     let named = named.and_then(|v| v.parse::<u64>().ok());
     if named.is_some_and(|n| n > max as u64) {
         return Err(Unread::TooLong);
     }
-    let clock = Clock::begin();
+    let clock = Clock::begin(time);
     let mut body = pin!(Limited::new(body, max));
     let mut read = Vec::new();
     loop {
@@ -131,7 +138,7 @@ mod tests {
         };
         let headers = HeaderMap::new();
         let read = async {
-            let got = whole(&headers, Body::new(Pieces(told)), 1000).await;
+            let got = whole(&headers, Body::new(Pieces(told)), 1000, WHOLE).await;
             (got.map(|b| b.len()), begun.elapsed().as_secs())
         };
         tokio::join!(read, sends).0
@@ -153,7 +160,7 @@ mod tests {
                 tell.try_send(Bytes::from_static(b"x")).expect("room");
             }
             drop(tell);
-            let got = whole(&HeaderMap::new(), Body::new(Pieces(told)), max).await;
+            let got = whole(&HeaderMap::new(), Body::new(Pieces(told)), max, WHOLE).await;
             match got {
                 Ok(body) => {
                     assert_eq!(body.len(), long);

@@ -1,9 +1,10 @@
 //! Endpoint 32, the public family: a public route of industry's carried to
 //! `ui.sock` and back byte for byte (the design's 2.5). `/host/*` keeps its
 //! address on a factory's own site, so the words that leave must be the words
-//! that came: the method, the `Host`, the path and the headers go as they
-//! stand, with no body, of which only the program's own four headers are stripped (the
-//! design's 2.3), and the answer comes back as it stands too.
+//! that came: the method, the path and the headers go as they
+//! stand, with no body, of which only the headers of [`PublicRequest::is_stripped`] are
+//! left out (the design's 2.3), and the answer comes back as it stands too. The
+//! `Host` is the site's own name, under whichever name the people asked for it.
 
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -27,22 +28,39 @@ pub const LOGIN_HEADER: &str = "x-industry-login";
 /// [`LOGIN_HEADER`], and passes it on to nobody.
 pub const ACCOUNT_HEADER: &str = "x-industry-account";
 
+/// The header, `true`, by which the program says to a page that its 409 is for
+/// somebody else being signed in than the page's person. It is the program's to say
+/// alone, so no answer that it passes on has it.
+pub const OTHER_PERSON_HEADER: &str = "x-industry-other-person";
+
 /// The header in which a page gives each of its presses an id, so that one which
 /// the browser sends again is known. It is said to the program alone.
 pub const PRESS_HEADER: &str = "x-industry-press";
 
+/// The header in which the people's proxy names the address a request came from.
+/// It says it to the program alone.
+pub const CALLER_HEADER: &str = "x-industry-caller";
+
+/// The header beside it with the proxy's word, which is a secret of the two.
+pub const CALLER_WORD: &str = "x-industry-caller-word";
+
 /// The headers of endpoint 32's request that never pass: the person and
 /// the window are the program's to say, and a caller cannot send them
 /// through a public route (the design's 2.3); [`LOGIN_HEADER`],
-/// [`ACCOUNT_HEADER`], [`FACTORY_HEADER`] and [`PRESS_HEADER`] are said to the program alone. Every other
+/// [`ACCOUNT_HEADER`], [`FACTORY_HEADER`] and [`PRESS_HEADER`] are said to the program alone, and
+/// [`CALLER_HEADER`] and [`CALLER_WORD`] too. A visitor's address goes no further,
+/// so neither does the one a proxy writes by itself. Every other
 /// `x-industry-*` belongs to the caller and goes on.
-const STRIPPED: [&str; 6] = [
+const STRIPPED: [&str; 9] = [
     "x-industry-person",
     "x-industry-viewer",
     LOGIN_HEADER,
     ACCOUNT_HEADER,
     FACTORY_HEADER,
     PRESS_HEADER,
+    CALLER_HEADER,
+    CALLER_WORD,
+    "x-forwarded-for",
 ];
 
 /// The headers of endpoint 32's request that the transport owns, and
@@ -81,20 +99,21 @@ pub fn is_host(host: &str) -> bool {
 const PROXY_STATUS: HeaderName = HeaderName::from_static("proxy-status");
 
 /// Takes out of `headers`, an answer's own or those after its body, what is
-/// not the answer's to say to the people: [`PROXY_STATUS`], as often as it is
-/// there.
+/// not the answer's to say to the people: [`PROXY_STATUS`] and
+/// [`OTHER_PERSON_HEADER`], as often as they are there.
 pub(crate) fn clear(headers: &mut HeaderMap) {
     headers.remove(PROXY_STATUS);
+    headers.remove(OTHER_PERSON_HEADER);
 }
 
 /// One public call, as the people's listener received it.
 pub struct PublicRequest {
     /// The method, as it came: this family is `ANY` (the design's 2.4).
     pub method: Method,
-    /// The people's `Host`: the origin the request came in on. It leaves
-    /// as the request's authority, so industry reads the same `Host` the
-    /// browser wrote (the design's 2.5), and the socket itself is the
-    /// same wherever it is.
+    /// The site's own name, as `hello` has it, also where a browser asked for
+    /// another name of the people's proxy's. It leaves as the request's
+    /// authority (the design's 2.5), and the socket itself is the same
+    /// wherever it is.
     pub host: String,
     /// The industry route, its path with its leading `/` and its query:
     /// `/host/ticket/5`, `/host/bridge.json?v=1`. It leaves under the
@@ -102,7 +121,7 @@ pub struct PublicRequest {
     pub path: String,
     /// The headers as they came, their values the bytes of the wire: a
     /// header value is bytes, not text, and one that is no UTF-8 goes on
-    /// whole like every other (the design's 2.5). The four the program owns are stripped
+    /// whole like every other (the design's 2.5). What is the program's alone is stripped
     /// by the client; the rest go as they stand, and the `x-request-id`
     /// is made when none came (the design's 2.3).
     pub headers: Vec<(String, Vec<u8>)>,
@@ -120,7 +139,7 @@ impl PublicRequest {
     }
 
     /// The headers of the call, as the people's listener received them.
-    /// The four the program owns are stripped on the way, whatever the
+    /// What is the program's alone is stripped on the way, whatever the
     /// caller brings, and so are the framing and connection headers —
     /// those belong to the transport between this client and industry,
     /// which remakes them from what it actually sends (the design's
@@ -147,8 +166,8 @@ impl PublicRequest {
 }
 
 /// The answer of the public family: as it stands, but for `proxy-status`,
-/// which is industry's proxy's own word and is in no answer, neither before
-/// the body nor after it. The statuses the pages
+/// which is industry's proxy's own word, and [`OTHER_PERSON_HEADER`], which is the
+/// program's. Neither is in an answer, before the body or after it. The statuses the pages
 /// read pass — 403, 404, 409, 423, 429 (the design's 2.6) — and so does a
 /// 5xx with its words. No answer at all is the quiet one, which the caller
 /// draws plain.

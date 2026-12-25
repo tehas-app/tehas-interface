@@ -17,7 +17,7 @@ use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
-use super::press::{Takes, press};
+use super::press::{PRESS_TIME, Takes, press};
 use super::{
     Asked, InsideError, POLICY, bar, known_beside, not_found_of, ok, page_under, person_of,
     plugin_views, shell_policy, ticket_links,
@@ -51,6 +51,7 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
 async fn press_milestone(asked: Asked<'_>, factory: String) -> Response {
     let takes = Takes {
         body: PRESS_BODY_MAX,
+        time: PRESS_TIME,
         window: false,
     };
     press(asked, takes, |inside, body, call| async move {

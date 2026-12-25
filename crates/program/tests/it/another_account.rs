@@ -4,9 +4,16 @@
 //! back. It shows nothing of the first, neither what they
 //! wrote nor what was read for them. And no box is one that a browser may fill in.
 //!
-//! The gate's browser (`chrome-headless-shell`) holds no page and restores no tab.
-//! With it those two are not run, and it is said on the standard error and in the
-//! job's summary; a whole Chromium in `INDUSTRY_TEST_BROWSER` runs them.
+//! A headless shell holds no page and restores no tab. With one in
+//! `INDUSTRY_TEST_BROWSER` those two are not run, and it is said on the standard error
+//! and in the job's summary; a whole Chrome, as the gate has, runs them. With no browser
+//! none runs, and `in_a_browser.rs` says so for all.
+//!
+//! A browser drops what it loads when the network of the computer changes, as when a
+//! container starts beside the test. A page that lost a script then says nothing. Where
+//! the browser's own log says that of a load of this very page, a new page is looked at,
+//! [`TRIES`] at most, and it is said on the standard error. A page that says nothing
+//! without it fails, and so does one that says something wrong.
 
 use std::io::Write;
 use std::os::unix::process::CommandExt;
@@ -47,6 +54,8 @@ enum Way {
     Always,
     /// 4711, 4712, 4711 and 4712 again sign in while one page stays open.
     Twice,
+    /// The page stays open, and the focus goes from it into a frame of its own.
+    Framed,
     /// The page stays open while nobody is signed in, and gets the focus once the
     /// other account is; and then the other way round.
     Later,
@@ -77,6 +86,7 @@ const LOOK: &str = r#"<script>
     if (WAY === "Back" || WAY === "Held") location.href = "/law/away";
     else send("left").then(() => {
       if (WAY === "Anew") location.reload();
+      if (WAY === "Framed") document.body.appendChild(document.createElement("iframe")).focus();
       if (WAY !== "Later") return;
       dispatchEvent(new Event("focus"));
       fill("typed too late");
@@ -231,11 +241,13 @@ async fn carry(proxy: &Proxy, stream: TcpStream) -> std::io::Result<()> {
 struct Browser(Child);
 
 impl Browser {
-    fn opens(browser: &Path, profile: &Path, what: &str) -> Browser {
+    /// With its log of the network in the new file `log`.
+    fn opens(browser: &Path, profile: &Path, log: &Path, what: &str) -> Browser {
         let child = bound(browser)
             .args(["--headless", "--no-sandbox", "--disable-gpu"])
             .arg("--no-first-run")
             .arg(format!("--user-data-dir={}", profile.display()))
+            .arg(format!("--log-net-log={}", log.display()))
             .arg(what)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -274,7 +286,7 @@ impl Drop for Folder {
 fn not_run(way: Way) {
     let line = format!(
         "SKIPPED a page of the account before, {way:?}: this browser holds no page and \
-         restores no tab. Name a whole Chromium in INDUSTRY_TEST_BROWSER.\n"
+         restores no tab. Name a whole Chrome in INDUSTRY_TEST_BROWSER.\n"
     );
     let _ = std::io::stderr().write_all(line.as_bytes());
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY").filter(|v| !v.is_empty()) {
@@ -287,12 +299,61 @@ async fn next(told: &mut UnboundedReceiver<(String, Value)>, at: &str) -> (Strin
     let one = tokio::time::timeout(Duration::from_secs(40), told.recv()).await;
     one.ok()
         .flatten()
-        .unwrap_or_else(|| panic!("{at}: the page says nothing"))
+        .unwrap_or_else(|| panic!("{at}{NOTHING}"))
+}
+
+/// What is said of a page that says nothing.
+const NOTHING: &str = ": the page says nothing";
+
+/// The most pages that are looked at, where the network changed under each of them.
+const TRIES: usize = 4;
+
+/// What a change of the network ended of the page at `address`, by the browser's logs in
+/// `logs`: the page itself, its scripts, and what it tells the test. A log has a line for
+/// each event. The last few lines may be missing, and then this says less than there was.
+fn lost(logs: &Path, address: &str) -> Vec<String> {
+    let mut lost = Vec::new();
+    for log in std::fs::read_dir(logs).expect("the logs") {
+        let log = std::fs::read(log.expect("a log").path()).expect("a log");
+        let log = String::from_utf8_lossy(&log);
+        let mut lines = log.lines();
+        let head = lines.next().unwrap_or("").trim_end_matches(',');
+        let Ok(head) = serde_json::from_str::<Value>(&format!("{head}}}")) else {
+            continue;
+        };
+        let known = &head["constants"];
+        let changed = &known["netError"]["ERR_NETWORK_CHANGED"];
+        let load = &known["logEventTypes"]["REQUEST_ALIVE"];
+        let end = &known["logEventPhase"]["PHASE_END"];
+        assert!(changed.is_i64() && load.is_i64() && end.is_i64(), "the log");
+        let mut loads = std::collections::HashMap::new();
+        for line in lines {
+            let Ok(event) = serde_json::from_str::<Value>(line.trim_end_matches(',')) else {
+                continue;
+            };
+            let of = event["source"]["id"].as_i64();
+            if let Some(url) = event["params"]["url"].as_str() {
+                loads.entry(of).or_insert_with(|| url.to_owned());
+            }
+            let ended = event["type"] == *load && event["phase"] == *end;
+            if !ended || event["params"]["net_error"] != *changed {
+                continue;
+            }
+            let path = loads.get(&of).and_then(|url| url.strip_prefix(address));
+            if let Some(path) = path {
+                let page = !path.contains('.') && !path.contains("/events");
+                if page || path.ends_with(".js") {
+                    lost.push(path.to_owned());
+                }
+            }
+        }
+    }
+    lost
 }
 
 /// The parts of a ticket's page with a box each: the logbook's, the reply's and the
 /// reason's, as they are recorded for the page's own tests.
-fn parts() -> Vec<Frame> {
+pub(super) fn parts() -> Vec<Frame> {
     let recorded = include_str!("../../../pages/assets/ticket.parts.test.js");
     let of = |name: &str, with: &[&str]| {
         let start = format!("\"{name}\": ");
@@ -381,8 +442,15 @@ const PAGES: [Page; 5] = [
 /// Where the pages with a stream stand in [`PAGES`].
 const FOLLOW: [usize; 3] = [0, 1, 3];
 
-/// Looks at the page as 4711, then by `way` as 4712.
-async fn look(browser: &Path, (site, path, ready, boxes): Page, way: Way) {
+/// Looks at the page as 4711, then by `way` as 4712. The browser's logs go to `logs`, and
+/// the address of the page's site to `here`.
+async fn look(
+    browser: &Path,
+    (site, path, ready, boxes): Page,
+    way: Way,
+    logs: &Path,
+    here: &Mutex<String>,
+) {
     let at = format!("{site}{path}, {way:?}");
     let follows = FOLLOW
         .iter()
@@ -417,8 +485,11 @@ async fn look(browser: &Path, (site, path, ready, boxes): Page, way: Way) {
     });
     let name = format!("another-account-{}-{port}", std::process::id());
     let profile = Folder(std::env::temp_dir().join(name));
-    let address = format!("http://127.0.0.1:{port}{path}");
-    let mut open = Some(Browser::opens(browser, &profile.0, &address));
+    let site_here = format!("http://127.0.0.1:{port}");
+    let address = format!("{site_here}{path}");
+    *here.lock().expect("the address") = site_here;
+    let first = logs.join("first");
+    let mut open = Some(Browser::opens(browser, &profile.0, &first, &address));
     if way == Way::Always {
         // It is loaded anew once, shows the sentence alone, and rests.
         let (what, end) = next(&mut told, &at).await;
@@ -476,7 +547,8 @@ async fn look(browser: &Path, (site, path, ready, boxes): Page, way: Way) {
     proxy.changed.notify_one();
     if way == Way::Restored {
         let again = "--restore-last-session";
-        open = Some(Browser::opens(browser, &profile.0, again));
+        let second = logs.join("second");
+        open = Some(Browser::opens(browser, &profile.0, &second, again));
     }
     // A browser may hold a page that says `no-store` too.
     let mut again = next(&mut told, &at).await;
@@ -554,10 +626,55 @@ fn since_then(proxy: &Proxy) {
     proxy.breaks.notify_waiters();
 }
 
+/// Looks at the page until the network of the computer let it be, and gives what was wrong.
+async fn hold(browser: &Path, page: Page, way: Way) -> Result<(), String> {
+    let mut tries = 1;
+    loop {
+        let name = format!("another-account-log-{}-{way:?}-{tries}", std::process::id());
+        let logs = Folder(std::env::temp_dir().join(name));
+        let _ = std::fs::remove_dir_all(&logs.0);
+        std::fs::create_dir(&logs.0).expect("a folder for the logs");
+        let here = Arc::new(Mutex::default());
+        let one = {
+            let (browser, logs) = (browser.to_owned(), logs.0.clone());
+            let here = Arc::clone(&here);
+            tokio::spawn(async move { look(&browser, page, way, &logs, &here).await })
+        };
+        let Err(e) = one.await else {
+            return Ok(());
+        };
+        let why = e.into_panic();
+        let words = why.downcast_ref::<String>().cloned();
+        let words = words.unwrap_or_else(|| "no words".to_owned());
+        let here = here.lock().expect("the address").clone();
+        // The browser has ended with the look.
+        if !words.ends_with(NOTHING) || here.is_empty() {
+            return Err(words);
+        }
+        let lost = lost(&logs.0, &here);
+        if lost.is_empty() {
+            return Err(words);
+        }
+        if tries == TRIES {
+            return Err(format!(
+                "{words}, on each of {TRIES} pages under which the network changed"
+            ));
+        }
+        let line = format!(
+            "AGAIN {words}: page {tries} of {TRIES} at most, the network of this computer \
+             changed and the browser dropped {} of its loads, {lost:?}\n",
+            lost.len()
+        );
+        // Past the harness, which keeps the words of a test that passes.
+        let _ = std::io::stderr().write_all(line.as_bytes());
+        tries += 1;
+    }
+}
+
 async fn in_each_page(way: Way) {
     let browser = std::env::var_os("INDUSTRY_TEST_BROWSER").filter(|b| !b.is_empty());
     let Some(browser) = browser.map(PathBuf::from) else {
-        return not_run(way);
+        return;
     };
     let whole = !browser.to_string_lossy().contains("headless");
     if !whole && matches!(way, Way::Held | Way::Restored) {
@@ -568,12 +685,8 @@ async fn in_each_page(way: Way) {
         if way == Way::Open && !FOLLOW.contains(&n) {
             continue;
         }
-        let browser = browser.clone();
-        let one = tokio::spawn(async move { look(&browser, page, way).await });
-        if let Err(e) = one.await {
-            let why = e.into_panic();
-            let words = why.downcast_ref::<String>().cloned();
-            wrong.push(words.unwrap_or_else(|| "no words".to_owned()));
+        if let Err(why) = hold(&browser, page, way).await {
+            wrong.push(why);
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -612,6 +725,11 @@ async fn an_open_page_is_loaded_anew_for_each_change_of_the_account() {
 #[tokio::test]
 async fn an_open_page_that_is_looked_at_shows_nothing_of_the_account_before() {
     in_each_page(Way::Later).await;
+}
+
+#[tokio::test]
+async fn an_open_page_shows_nothing_of_the_account_before_once_its_frame_has_the_focus() {
+    in_each_page(Way::Framed).await;
 }
 
 #[tokio::test]

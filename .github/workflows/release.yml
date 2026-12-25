@@ -16,9 +16,9 @@
 # rc or the final, the property tests also run at their larger numbers.
 # The release body is the tag's section of CHANGELOG.md.
 #
-# Two jobs: `gate` runs the checks of the code with read rights, and
-# `publish` checks the tag and publishes the release on a machine of its own
-# once the gate passed. crates/pages/tests/it/workflows.rs holds their form.
+# Two jobs: `gate` checks the tag and then the code with read rights, and
+# `publish` checks the tag again and publishes the release on a machine of its
+# own once the gate passed. crates/pages/tests/it/workflows.rs holds their form.
 #
 # Written by a person: CI files are protected (gate files, AGENTS.md).
 name: release
@@ -50,6 +50,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - name: the tag is the workspace version
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          # The workspace version is the one thing every crate inherits:
+          # the version line of [workspace.package] in the root manifest.
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
+          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
+          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
       - name: the tehas-industry checkout for the sync check
         run: |
           # cargo xtask sync check (A9) reads tehas-industry at the tag

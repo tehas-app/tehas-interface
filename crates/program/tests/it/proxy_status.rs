@@ -42,12 +42,13 @@ const OF_ANOTHER: &str = "HTTP/1.1 403 Forbidden\r\n\
 const TRAILERS: &str = "HTTP/1.1 200 OK\r\n\
     Proxy-Status: industry\r\n\
     content-type: text/event-stream\r\n\
-    trailer: x-of-the-annex, Proxy-Status\r\n\
+    trailer: x-of-the-annex, Proxy-Status, X-Industry-Other-Person\r\n\
     transfer-encoding: chunked\r\n\
     connection: close\r\n\r\n\
     9\r\ndata: 1\n\n\r\n9\r\ndata: 2\n\n\r\n0\r\n\
     Proxy-Status: industry\r\n\
     x-of-the-annex: the end\r\n\
+    X-Industry-Other-Person: true\r\n\
     PROXY-STATUS: another\r\n\r\n";
 
 /// The same with nothing beside it there.
@@ -119,7 +120,8 @@ async fn an_answer_that_is_passed_on_has_it_in_no_header() {
 }
 
 /// After the body, of a stream as of any answer in pieces. What else stands
-/// there goes on, and the body ends as it should when nothing does.
+/// there goes on, but for `x-industry-other-person`, and the body ends as it should
+/// when nothing does.
 #[tokio::test]
 async fn an_answer_that_is_passed_on_has_it_not_after_its_body() {
     for (written, body, after) in [

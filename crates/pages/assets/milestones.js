@@ -324,7 +324,8 @@ const READ_MS = 30000;
     repo = view.repo;
     if (view.pending) {
       const waits = "Release " + view.pending.version + " waits on pull request #" + view.pending.pull +
-        ", pressed by " + view.pending.pressed_by + ". Industry tags it once it is merged.";
+        (view.pending.pressed_by ? ", pressed by " + view.pending.pressed_by : "") +
+        ". Industry tags it once it is merged.";
       // Beside a press that may have been done it is what to look for.
       if (!held) say(waits, false);
       else if (unsure) say(held + " " + waits, true);

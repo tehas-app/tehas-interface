@@ -18,12 +18,26 @@ pub struct Call {
     pub request_id: Option<String>,
     /// Who the call is for, sent as `x-industry-person`. None, nobody is
     /// signed in: a read goes with no such header, since the pages of a
-    /// public repository are open to all.
+    /// public repository, all but its chat, are open to all.
     pub person: Option<PersonHandle>,
     /// The window that asks, sent as `x-industry-viewer`: the id a page
     /// makes for itself. It names a window, never a person, and industry
     /// checks its shape.
     pub window: Option<String>,
+    /// Whose share of the places a read of this call takes. It is not sent.
+    pub share: Share,
+}
+
+/// Whose share of the places of the reads a call is counted against.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Share {
+    /// That of all together who are not signed in.
+    #[default]
+    Visitors,
+    /// That of a person: one text for all their sign-ins.
+    Person(String),
+    /// None: the program asks for itself, for whoever comes.
+    Program,
 }
 
 impl Call {
@@ -46,9 +60,23 @@ impl Call {
         self
     }
 
+    /// `answer`, or for a call with no person what `nobodys` leaves of it.
+    pub(crate) fn kept<T>(&self, answer: T, nobodys: impl FnOnce(T) -> T) -> T {
+        match self.person {
+            Some(_) => answer,
+            None => nobodys(answer),
+        }
+    }
+
     /// The same call, from `window`.
     pub fn window(mut self, window: impl Into<String>) -> Call {
         self.window = Some(window.into());
+        self
+    }
+
+    /// The same call, counted against `share`.
+    pub fn share(mut self, share: Share) -> Call {
+        self.share = share;
         self
     }
 }

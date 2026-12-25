@@ -108,7 +108,8 @@ impl Rig {
             request: &mut request,
         };
         let (_, _, body, window) = kind;
-        let takes = Takes { body, window };
+        let time = if kind == ACT { LOG_TIME } else { PRESS_TIME };
+        let takes = Takes { body, time, window };
         match kind {
             MILESTONE => {
                 let send = |to: Arc<Inside>, body, call| async move {
@@ -434,7 +435,10 @@ async fn a_body_has_its_most_bytes() {
     assert_eq!(refusal(rig.press(CONTROL, full).await).await.0, 413);
 }
 
-/// A body that does not come ends the press after 30 seconds, and not before.
+const TOO_LATE: &str =
+    "This did not arrive whole in time, and nothing was done with it. Send it again.";
+
+/// A body that does not come ends the press after ten seconds, and not before.
 #[tokio::test]
 async fn a_body_that_does_not_come_is_not_waited_for() {
     let rig = Rig::new().await;
@@ -445,10 +449,9 @@ async fn a_body_that_does_not_come_is_not_waited_for() {
     open.send(half).await.expect("it is read");
     let request = from_page(SAY, axum::body::Body::new(Sse(body)));
     let got = refusal(rig.press(SAY, request).await).await;
-    let why = "The press did not arrive in time. Nothing was done.";
-    assert_eq!(got, (400, why.to_owned()));
+    assert_eq!(got, (400, TOO_LATE.to_owned()));
     let waited = begun.elapsed();
-    assert!((30..32).contains(&waited.as_secs()), "{waited:?}");
+    assert!((10..12).contains(&waited.as_secs()), "{waited:?}");
     assert_eq!(rig.sent(), 0);
 }
 
@@ -616,6 +619,7 @@ async fn a_call_that_breaks_is_not_known() {
     };
     let takes = Takes {
         body: PRESS_BODY_MAX,
+        time: PRESS_TIME,
         window: true,
     };
     let send = |_, _, _| async move { panic!("made up") };
@@ -722,6 +726,7 @@ async fn an_id_is_held_to_its_sign_in_its_address_and_its_body() {
     };
     let takes = Takes {
         body: PRESS_BODY_MAX,
+        time: PRESS_TIME,
         window: true,
     };
     let send = |_, _, _| async move { panic!("a second call") };

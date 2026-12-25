@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tehas_interface_fake_industry::{ANNEXES, Answer, Seen};
+use tehas_interface_inside::OTHER_PERSON_HEADER;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -128,7 +129,11 @@ fn kept_apart(got: &Got) {
         "connection",
         "date",
         "x-industry-relay",
+        OTHER_PERSON_HEADER,
     ];
+    // For somebody else's page alone, whose sentence says who is signed in.
+    let others = got.body.contains("You are signed in ").then_some("true");
+    assert_eq!(got.header(OTHER_PERSON_HEADER), others, "{got:?}");
     for (i, (name, _)) in got.headers.iter().enumerate() {
         assert!(known.contains(&name.as_str()), "{name}: {got:?}");
         let again = got.headers[..i].iter().any(|(n, _)| n == name);
@@ -411,10 +416,17 @@ async fn the_relay_opens_where_the_view_would() {
     record(true, Some("v1.1.0"), json!(["acme", "gamma"]));
     run.fake().record("GET", "/v1/people/reads/gamma", yes());
     said(&of("green", Some("gamma")).await, "refused", 404, NOTHING);
-    reads(Answer::json(&json!({"reads": "no"})));
-    said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
+    // They may not read it, or industry has every word and none of it.
+    let whole = super::through_industry::known(&["beta"]);
+    run.fake().record("GET", "/v1/known", whole.clone());
+    for word in ["no", "unsure"] {
+        reads(Answer::json(&json!({ "reads": word })));
+        said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
+    }
     // A doubt is no refusal: the view may ask again. The annexes do not name a
     // factory in doubt, so it is one whatever they say.
+    run.fake()
+        .record("GET", "/v1/known", whole.seen("waiting 00000000000000aa"));
     for unsure in [
         Answer::json(&json!({"reads": "unsure"})),
         Answer::problem(500, "internal", "No."),
@@ -447,6 +459,41 @@ async fn the_relay_opens_where_the_view_would() {
         run.fake().record("GET", "/v1/annexes", all);
         said(&of("green", Some("acme")).await, word, status, title);
     }
+    // While words are still to come about the person, a factory in doubt and a name
+    // that is none have the one answer, after the same questions, and so has a no.
+    record(true, Some("v1.1.0"), json!(["acme"]));
+    let open = super::through_industry::known(&["beta"]).seen("waiting 00000000000000aa");
+    run.fake().record("GET", "/v1/known", open);
+    let none = Answer::json(&json!({"reads": "none"}));
+    run.fake()
+        .record("GET", "/v1/people/reads/ghost", none.clone());
+    let mut told = Vec::new();
+    for (name, answer) in [
+        ("acme", Answer::json(&json!({"reads": "unsure"}))),
+        ("acme", Answer::json(&json!({"reads": "no"}))),
+        ("acme", Answer::never()),
+        ("ghost", none),
+    ] {
+        run.fake()
+            .record("GET", &format!("/v1/people/reads/{name}"), answer);
+        let before = run.fake().requests().len();
+        let got = of("green", Some(name)).await;
+        said(&got, "down", 503, "industry is not answering");
+        let calls = run.fake().requests().into_iter().skip(before);
+        let mut calls: Vec<_> = calls.map(|c| c.path.replace(name, "~")).collect();
+        calls.sort();
+        told.push((got.body, calls));
+    }
+    assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    run.fake().record(
+        "GET",
+        "/v1/known",
+        Answer::json(&json!({
+            "factories": ["acme"], "repos": {}, "endpoints": [],
+        })),
+    );
+    said(&of("green", Some("ghost")).await, "refused", 404, NOTHING);
+    reads(yes());
     // No answer about the annexes is no answer about the view.
     run.fake().record(
         "GET",
@@ -844,29 +891,41 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
     run.stop().await;
 }
 
-/// A read or a stream that industry refuses with a 409 goes to the page as a 403, and
-/// a press keeps its 409. The word is `refused` for all.
+/// What industry or an annex refuses with a 409 says to no page that somebody else is
+/// signed in, whatever its headers are: neither a read, nor a stream, nor a press.
 #[tokio::test]
-async fn a_read_that_is_refused_with_a_409_is_a_403() {
+async fn a_409_of_industry_or_an_annex_is_of_nobody_else() {
     let (run, cookie) = started().await;
-    let answer = Answer::relay_word("refused", 409);
+    let claims = |answer: Answer| answer.header(OTHER_PERSON_HEADER, "true");
+    let industrys = claims(Answer::relay_word("refused", 409));
+    let annexs = claims(Answer::of_annex(409, JSON, "{}"));
     for method in ["GET", "POST"] {
         run.fake()
-            .record(method, "/v1/relay/green/x", answer.clone());
+            .record(method, "/v1/relay/green/x", industrys.clone());
+        run.fake()
+            .record(method, "/v1/relay/green/own", annexs.clone());
     }
     let read = own(&cookie);
     let mut stream = own(&cookie);
     stream.push(("accept", EVENTS));
     for with in [read, stream] {
         let got = get(&run, "/relay/green/x", &with).await;
-        said(&got, "refused", 403, "the call was refused");
+        said(&got, "refused", 409, "the call was refused");
+        assert_eq!(got.header(OTHER_PERSON_HEADER), None);
     }
+    let got = get(&run, "/relay/green/own", &own(&cookie)).await;
+    assert_eq!(got.status, 409);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None);
     let mut press = own(&cookie);
     press.push(("x-industry-method", "POST"));
     let got = ask(run.port, LANDING, "POST", "/relay/green/x", &press).await;
     let why = "The press was refused, so nothing was posted.";
     said(&got, "refused", 409, why);
-    assert_eq!(relayed(&run).len(), 3);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None);
+    let got = ask(run.port, LANDING, "POST", "/relay/green/own", &press).await;
+    assert_eq!(got.status, 409);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None);
+    assert_eq!(relayed(&run).len(), 5);
     run.stop().await;
 }
 
@@ -1013,10 +1072,19 @@ async fn a_write_with_a_body_asks_once_more() {
         let of_acme = |c: &&Seen| c.path == "/v1/people/reads/acme";
         seen.iter().filter(of_acme).count()
     };
-    let no_more: [&dyn Fn(); 2] = [&|| reads("no"), &|| run.fake().record_annexes("beta")];
+    let known = |all: &[&str]| {
+        let all = super::through_industry::known(all);
+        run.fake().record("GET", "/v1/known", all);
+    };
+    let no_right = || {
+        reads("no");
+        known(&["beta"]);
+    };
+    let no_more: [&dyn Fn(); 2] = [&no_right, &|| run.fake().record_annexes("beta")];
     for change in no_more {
         run.fake().record_annexes("acme");
         reads("yes");
+        known(&["acme", "beta"]);
         let (before, asked) = (looks(), asks());
         let mut s = begin(&run, &cookie, "POST", "{\"a\":", 8).await;
         // A call that was seen gets the answer that was recorded then.
@@ -1255,7 +1323,12 @@ async fn an_open_stream_ends_with_the_session_and_the_right() {
     assert!(ended(&mut of_acme).await);
     // Industry cannot say it just now. The view hears that the stream is lost,
     // and may ask again.
-    let doubts: [&dyn Fn(); 2] = [&|| reads("unsure"), &|| {
+    let known = |all: Answer| run.fake().record("GET", "/v1/known", all);
+    let doubt = || {
+        reads("unsure");
+        known(super::through_industry::known(&["beta"]).seen("waiting 00000000000000aa"));
+    };
+    let doubts: [&dyn Fn(); 2] = [&doubt, &|| {
         let quiet = Answer::problem(500, "internal", "No.");
         run.fake().record("GET", "/v1/annexes", quiet);
     }];
@@ -1439,7 +1512,9 @@ async fn a_login_has_a_number_of_reads_and_of_streams() {
         open.push(s);
     }
     let with = but(&cookie, "", &[("accept", EVENTS)]);
-    let got = get(&run, "/relay/green/live", &with).await;
+    let got = get(&run, "/relay/green/live", &with);
+    let got = tokio::time::timeout(Duration::from_secs(5), got).await;
+    let got = got.expect("one more was opened");
     said(&got, "down", 429, "too many of your live streams are open");
     drop(under);
     open.pop();

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use tehas_interface_pages::pages::{self, MenuEntry, PluginFrame, Shell, TicketHome};
 
-fn frame() -> PluginFrame {
+pub(super) fn frame() -> PluginFrame {
     PluginFrame {
         name: "room".to_owned(),
         origin: "http://green-view.example".to_owned(),
@@ -18,7 +18,7 @@ fn frame() -> PluginFrame {
 }
 
 /// A bar for `login` that frames a view of an annex.
-fn bar(login: Option<&str>) -> Shell {
+pub(super) fn bar(login: Option<&str>) -> Shell {
     let framed = MenuEntry {
         label: "Room".to_owned(),
         href: String::new(),
@@ -133,12 +133,18 @@ fn the_login_in_the_page_is_escaped() {
 
 /// What can send a request, in a script, a template or the markup that the
 /// Rust of this crate writes.
-const SENDS: [&str; 12] = [
+const SENDS: [&str; 18] = [
     "fetch",
     "kit/press.js",
     "XMLHttpRequest",
     "sendBeacon",
     "WebSocket",
+    "EventSource",
+    "import(",
+    "new Image",
+    "\"img\"",
+    ".src =",
+    "srcset",
     "<form",
     "\"form\"",
     "'form'",
@@ -173,6 +179,8 @@ fn sends(line: &str) -> bool {
     let method = line.match_indices("method").any(|(at, word)| {
         !line[..at].ends_with(inside) && !line[at + word.len()..].starts_with(inside)
     });
+    // The type of another module, in a comment that a line of code has.
+    let line = line.replace("{import(", "");
     method || SENDS.iter().any(|s| line.contains(s))
 }
 
@@ -232,8 +240,15 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "industry-chat-talk.render.js: compose.requestSubmit();",
         // The milestones' press, through `send`.
         "milestones.js: method: \"POST\",",
-        // The relay: its `fetch` is `named`, which goes by `send`, and `install` hands it.
-        "shell-relay.wire.js: install(document, { fetch: named, say: sayOnPage, stale: staleOnPage });",
+        // The logo, the same for everybody.
+        "chat.js: el(\"img\", { src: \"/favicon.svg\", alt: \"\", width: 26, height: 26 }),",
+        "chat.js: el(\"img\", { class: \"wordmark\", src: \"/tehas-logotype.svg\", alt: \"tehas\", width: 92, height: 26 }),",
+        // The code of an island: a file of the program's own, the same for everybody.
+        "industry-chat-bar.js: load: () => import(\"./industry-chat-bar.render.js\"),",
+        "industry-chat-queue.js: load: () => import(\"./industry-chat-queue.render.js\"),",
+        "industry-chat-talk.js: load: () => import(\"./industry-chat-talk.render.js\"),",
+        // The relay: its `fetch` is `send`, and `install` hands it.
+        "shell-relay.wire.js: install(document, { fetch: send, say: sayOnPage, stale: staleOnPage });",
         "shell-relay.wire.js: const res = await fetch(base + path, {",
         "shell-relay.wire.js: export function relayOf(annex, fetch, say = () => {}, factory = null, stale = () => {}) {",
         "shell-relay.wire.js: if (typeof annex === \"string\" && ANNEX.test(annex)) el.relay = relayOf(annex, with_.fetch, with_.say, el.getAttribute(\"part\"), with_.stale);",
@@ -252,4 +267,50 @@ fn no_script_posts_past_the_place_that_names_the_person() {
     let mut want: Vec<String> = want.map(str::to_owned).to_vec();
     want.sort();
     assert_eq!(found, want);
+}
+
+/// What a form or a button needs to send anything of its own, without a script.
+const ADDRESSES: [&str; 3] = [" action=", " formaction=", " method="];
+
+/// No page has a form with an address but the sign-out. Every other press goes out by a
+/// script alone, which names the person.
+#[test]
+fn no_form_has_an_address_but_the_sign_out() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (mut signs_out, mut wrong) = (0, Vec::new());
+    let mut hold = |at: &str, text: &str| {
+        for tag in ["<form", "<button", "<input"] {
+            for one in text.split(tag).skip(1) {
+                let one = one
+                    .split('>')
+                    .next()
+                    .unwrap_or("")
+                    .replace(['\\', '\n'], " ");
+                if !ADDRESSES.iter().any(|a| one.contains(a)) {
+                    continue;
+                }
+                if one == r#" class="signout" method="post" action="/auth/signout""# {
+                    signs_out += 1;
+                } else {
+                    wrong.push(format!("{at}: {tag}{one}"));
+                }
+            }
+        }
+    };
+    for (page, html) in every_page(Some("person-1")) {
+        hold(page, &html);
+    }
+    for dir in ["assets", "src"] {
+        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            if name.contains(".test.") || ![".js", ".html", ".rs"].iter().any(|e| name.ends_with(e))
+            {
+                continue;
+            }
+            hold(&name, &std::fs::read_to_string(&path).unwrap());
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(signs_out >= 3, "{signs_out}");
 }

@@ -1,20 +1,27 @@
 //! Who may read a factory's pages: they follow its repository
 //! (tehas-app/tehas-interface#142). The rule is industry's read gate, the
 //! `page_gate` of its `crates/workshop/src/web/reader.rs`. A public
-//! repository's pages answer anyone, a private one's its readers, and
-//! whatever cannot be found out answers no page.
+//! repository's pages answer anyone, all but the chat and a ticket's data,
+//! which want somebody signed in (`Route::wants_person`). A private one's
+//! answer its readers, and whatever cannot be found out answers no page.
 //!
 //! Which routes follow a repository is the route table's to say
 //! (`Tables::follows`). The question goes to industry, call 27, each time it
 //! comes up: industry keeps the answers, the program none.
 
+use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 
-use axum::http::StatusCode;
+use axum::extract::Request;
+use axum::http::header::{ACCEPT, VARY};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::Response;
-use tehas_interface_auth::{Reads, Session};
+use tehas_interface_auth::{Reads, Session, wants_data};
+use tehas_interface_inside::Error as InsideError;
+use tehas_interface_pages::pages;
 use tehas_interface_server::Refusal;
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep_until, timeout_at};
 
 use crate::looks;
 use crate::serve::State;
@@ -33,7 +40,24 @@ pub(crate) enum May {
     NotReader,
     /// It could not be found out whether the signed-in person may.
     Unsure,
+    /// Industry is still finding out what the signed-in person may read. It is
+    /// said of every name that they are not known to read or not to read, so it
+    /// tells nobody whether there is such a factory.
+    Awaited,
 }
+
+/// How long the answer of 27 is waited for before industry is asked what the person
+/// may read. No name is asked about sooner, also when 27 said at once that it is none.
+const SOON: Duration = Duration::from_millis(300);
+/// How long a name waits for the words that are still to come. Industry waits eight
+/// seconds for one of them (27).
+const BOUND: Duration = Duration::from_millis(8500);
+/// An answer of 5 that took so long waited for a word that is still to come, and a
+/// quicker one that lacks words says that none is on its way. Where industry is so
+/// busy that such a one takes longer, it is asked again up to [`BOUND`]: every name
+/// waits longer then, and none has another answer. After a 5 that failed the next one
+/// is asked no sooner than this.
+const ROUND: Duration = Duration::from_secs(1);
 
 /// Whether the person of `session`, or anybody where it is `None`, may read
 /// what is `factory`'s, and only [`May::Read`] is a yes. Every page, file and
@@ -51,9 +75,123 @@ pub(crate) enum May {
 /// the provider no longer takes the person's credential, their sessions up to
 /// this sign-in have ended by the time this returns, or those of this one alone
 /// when its end was near.
+///
+/// A signed-in person has a yes also where 5 names the factory. While industry says
+/// that it is still finding out what they may read, the answer is [`May::Awaited`] for
+/// every name, after the same time ([`settled`]).
 pub(crate) async fn may_read(state: &State, session: Option<&Session>, factory: &str) -> May {
-    let reads = sessions::may_read(&state.inside, session.map(|s| &s.person), factory).await;
-    judged(state, session, reads)
+    let reads = match session {
+        Some(session) => settled(state, session, factory, NoIs::Told).await,
+        None => Some(sessions::may_read(&state.inside, None, factory).await),
+    };
+    reads.map_or(May::Awaited, |reads| judged(state, session, reads))
+}
+
+/// Whether a page tells a person that they may not read a factory, or answers it as
+/// a name that is none.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoIs {
+    Told,
+    LikeNone,
+}
+
+/// What the person of `session` may do with `factory`, or None while industry is
+/// still finding out what they may read.
+///
+/// 27 answers at once for a name that is none, and takes its time over a factory. So
+/// it ends the wait with a yes alone, and with a no where that `is` told. All else is
+/// for 5 to say, what the person may read, which is asked after the same time for
+/// every name and is the same whatever the name:
+///
+/// - It names the factory: a yes, unless 27 has said since this one was asked that it
+///   is none. That is the newer word, and the name counts as not there.
+/// - It has every word and does not name it: the name is none where a no is not told,
+///   and else what 27 says.
+/// - It lacks words and waited for them: it is asked again, up to [`BOUND`].
+/// - It lacks words and waited for none: industry failed to get them, and that is the
+///   answer at once.
+/// - It fails: it is asked again, unless 27 got no answer either. Then industry is
+///   not there, for any name.
+pub(crate) async fn settled(
+    state: &State,
+    session: &Session,
+    factory: &str,
+    is: NoIs,
+) -> Option<Reads> {
+    let from = Instant::now();
+    // What 27 said, or None where it did not answer.
+    let ends = |said: &Option<Reads>| match said {
+        Some(Reads::Yes | Reads::SignedOut) => true,
+        Some(Reads::No) => is == NoIs::Told,
+        Some(Reads::NoFactory | Reads::Unsure) | None => false,
+    };
+    let ask = || sessions::reads_said(&state.inside, Some(&session.person), factory);
+    let call = sessions::call_of(Some(session));
+    // 5, asked at the moment `at`, and when that was.
+    let five = async |at: Instant| {
+        sleep_until(at).await;
+        (Instant::now(), state.inside.known(&call).await)
+    };
+    let mut reads = pin!(ask());
+    let mut said = None;
+    // When it said that the person may not read it, or that it is none.
+    let mut shut = None;
+    // Whether industry said last that it is still finding out.
+    let mut open = false;
+    let settled = async {
+        let mut next = from + SOON;
+        loop {
+            // 27 may come at any moment, before 5 is asked and while it is.
+            let mut five = pin!(five(next));
+            let (asked, known) = loop {
+                tokio::select! {
+                    biased;
+                    answer = &mut reads, if said.is_none() => {
+                        if ends(&answer) {
+                            return answer;
+                        }
+                        if matches!(answer, Some(Reads::No | Reads::NoFactory)) {
+                            shut = Some(Instant::now());
+                        }
+                        said = Some(answer);
+                    }
+                    answer = &mut five => break answer,
+                }
+            };
+            let newer = shut.is_none_or(|at| at <= asked);
+            match known {
+                Ok((known, _)) if newer && known.factories.contains(factory) => {
+                    return Some(Reads::Yes);
+                }
+                Ok((_, seen)) if seen.waiting => {
+                    if asked.elapsed() < ROUND {
+                        return None;
+                    }
+                    open = true;
+                    next = Instant::now();
+                }
+                Ok(_) if is == NoIs::LikeNone => return Some(Reads::NoFactory),
+                Ok(_) => {
+                    // What was said before the last word came may not be so any more.
+                    let again = std::mem::take(&mut open);
+                    let word = match said {
+                        Some(_) if again => ask().await,
+                        Some(said) => said,
+                        None => reads.await,
+                    };
+                    return Some(word.unwrap_or(Reads::Unsure));
+                }
+                Err(InsideError::SignedOut { .. }) => return Some(Reads::SignedOut),
+                Err(_) if said == Some(None) => return Some(Reads::Unsure),
+                Err(_) => {
+                    open = false;
+                    next = asked + ROUND;
+                }
+            }
+        }
+    };
+    let settled = timeout_at(from + BOUND, settled).await;
+    settled.unwrap_or(if open { None } else { Some(Reads::Unsure) })
 }
 
 /// [`may_read`] for an open stream's look of `at`, with one question for all the
@@ -95,6 +233,45 @@ pub(crate) fn not_a_reader() -> Response {
 
 /// The 502 of a question that nobody could answer. The status is industry's.
 pub(crate) fn unsure() -> Response {
-    let title = Refusal::Unsure.title();
+    let title = "What your account may do could not be checked. Try again; if it stays so, \
+                 whoever runs this industry can say why.";
     web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", title)
+}
+
+const AWAITED: &str = "What your account may do is still being checked. Try again.";
+
+/// The mark of [`awaited`], by which a browser gets a page in its place.
+#[derive(Clone)]
+struct IsAwaited;
+
+/// The same while industry is still finding out what the person may read
+/// ([`May::Awaited`]).
+pub(crate) fn awaited() -> Response {
+    let mut answer = web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", AWAITED);
+    answer.extensions_mut().insert(IsAwaited);
+    answer
+}
+
+/// Whether `request` is a browser's for a page: no data, no stream and no press, and
+/// not for a frame, which shows a problem but no page of the program.
+pub(crate) fn wants_page(request: &Request) -> bool {
+    let accept = request.headers().get(ACCEPT).and_then(|a| a.to_str().ok());
+    let goes_into = request.headers().get("sec-fetch-dest");
+    request.method() == Method::GET
+        && goes_into.is_none_or(|d| d == "document")
+        && !wants_data(request.uri().path())
+        && accept.is_some_and(|a| a.contains("text/html"))
+}
+
+/// `answer` for a browser that asked for a page: where it is [`awaited`], the page
+/// that says so and loads itself again. It has the same status, and is the same
+/// whatever was asked for.
+pub(crate) fn checked_again(state: &State, answer: Response) -> Response {
+    if answer.extensions().get::<IsAwaited>().is_none() {
+        return answer;
+    }
+    let mut page = web::in_place_of_page(state, answer.status(), pages::checking(AWAITED));
+    let by = HeaderValue::from_static("accept, sec-fetch-dest");
+    page.headers_mut().insert(VARY, by);
+    page
 }

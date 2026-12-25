@@ -9,7 +9,7 @@
 //!    session's cookie comes with a form on a sibling site too, and a page of
 //!    another site can send no JSON here.
 //! 4. The page's window, where the call names one: 400.
-//! 5. A place: four presses of a login are under way at once, and the next is a
+//! 5. A place: four presses of a person are under way at once, and the next is a
 //!    429. It is free again when industry has answered.
 //! 6. The body, in its time ([`arriving`]), 400, and up to its size, 413.
 //! 7. The session once more, since the body took its time.
@@ -28,6 +28,7 @@
 pub(crate) mod once;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -50,7 +51,9 @@ use crate::sites::{Site, address_of};
 /// The header in which a page names its window.
 const WINDOW: HeaderName = HeaderName::from_static("x-viewer");
 
-const LATE: &str = "The press did not arrive in time. Nothing was done.";
+/// Industry's own words for it.
+const LATE: &str =
+    "This did not arrive whole in time, and nothing was done with it. Send it again.";
 const NOT_REACHED: &str = "Industry could not be reached. Nothing was done.";
 const NOT_SENT: &str = "This press cannot be sent. Nothing was done.";
 const REFUSED: &str = "Industry refused this. Nothing was done.";
@@ -63,10 +66,18 @@ const NO_ID: &str = "The id of this press does not read. Nothing was done.";
 const OTHER_PRESS: &str = "This id belongs to another press. Nothing was done.";
 const TOO_MANY: &str = "Too many presses are under way. Nothing was done.";
 
+/// How long the body of a press may take in all, as at industry: a page has it
+/// whole before it sends it.
+pub(super) const PRESS_TIME: Duration = Duration::from_secs(10);
+/// That of a press on a ticket, which may hold a long text for its logbook.
+pub(super) const LOG_TIME: Duration = Duration::from_secs(30);
+
 /// What a call takes of the press.
 pub(super) struct Takes {
     /// The most bytes of its body, and 0 for a call that has none.
     pub(super) body: usize,
+    /// How long that body may take in all.
+    pub(super) time: Duration,
     /// Whether it names the page's window.
     pub(super) window: bool,
 }
@@ -90,11 +101,11 @@ where
         Ok(window) => call.window = window,
         Err(refusal) => return *refusal,
     }
-    let place = match asked.state.door.press(&session.person.login) {
+    let place = match asked.state.door.press(&session.person) {
         Ok(place) => place,
         Err(full) => return no_press(full),
     };
-    let body = match whole(asked.request, takes.body).await {
+    let body = match whole(asked.request, &takes).await {
         Ok(body) => body,
         Err(refusal) => return *refusal,
     };
@@ -235,11 +246,11 @@ fn is_window(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.bytes().all(plain)
 }
 
-/// The whole body, of `max` bytes at the most.
-async fn whole(request: &mut Request, max: usize) -> Result<Bytes, Box<Response>> {
+/// The whole body, as the call `takes` it.
+async fn whole(request: &mut Request, takes: &Takes) -> Result<Bytes, Box<Response>> {
     let body = std::mem::take(request.body_mut());
     let bad = StatusCode::BAD_REQUEST;
-    let why = match arriving::whole(request.headers(), body, max).await {
+    let why = match arriving::whole(request.headers(), body, takes.body, takes.time).await {
         Ok(body) => return Ok(body),
         Err(why) => why,
     };

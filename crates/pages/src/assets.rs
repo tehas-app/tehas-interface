@@ -42,7 +42,7 @@ pub const INDUSTRY_CHAT_TALK_MODEL_JS: &str = "/industry-chat-talk.model.af48847
 /// `industry-chat-talk.render.js` as the pages name it.
 pub const INDUSTRY_CHAT_TALK_RENDER_JS: &str = "/industry-chat-talk.render.78f0d075.js";
 /// `industry-chat.state.js` as the pages name it.
-pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.0d5cdbfe.js";
+pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.1b57c7a3.js";
 /// `industry-chat.wire.js` as the pages name it.
 pub const INDUSTRY_CHAT_WIRE_JS: &str = "/industry-chat.wire.46ec0188.js";
 /// `industry-ticket.model.js` as the pages name it.
@@ -62,21 +62,23 @@ pub const LANDING_JS: &str = "/landing.5750d2a4.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.8032b217.js";
 /// `milestones.js` as the pages name it.
-pub const MILESTONES_JS: &str = "/milestones.0f7cf765.js";
+pub const MILESTONES_JS: &str = "/milestones.e5738bce.js";
+/// `page-again.js` as the pages name it.
+pub const PAGE_AGAIN_JS: &str = "/page-again.32ebc803.js";
 /// `page-cover.render.js` as the pages name it.
 pub const PAGE_COVER_RENDER_JS: &str = "/page-cover.render.161cd06b.js";
 /// `page-held.js` as the pages name it.
-pub const PAGE_HELD_JS: &str = "/page-held.9d0b43b4.js";
+pub const PAGE_HELD_JS: &str = "/page-held.7b559de3.js";
 /// `page-press.wire.js` as the pages name it.
-pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.0c41ae63.js";
+pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.717e6458.js";
 /// `page-seen.js` as the pages name it.
 pub const PAGE_SEEN_JS: &str = "/page-seen.30b75a2f.js";
 /// `page-seen.render.js` as the pages name it.
 pub const PAGE_SEEN_RENDER_JS: &str = "/page-seen.render.626417b2.js";
 /// `page-stream.model.js` as the pages name it.
-pub const PAGE_STREAM_MODEL_JS: &str = "/page-stream.model.db7830e0.js";
+pub const PAGE_STREAM_MODEL_JS: &str = "/page-stream.model.77fff040.js";
 /// `page-stream.render.js` as the pages name it.
-pub const PAGE_STREAM_RENDER_JS: &str = "/page-stream.render.b7255576.js";
+pub const PAGE_STREAM_RENDER_JS: &str = "/page-stream.render.fc1fb725.js";
 /// `pages.css` as the pages name it.
 pub const PAGES_CSS: &str = "/pages.f1aa6cca.css";
 /// `parts.js` as the pages name it.
@@ -88,7 +90,7 @@ pub const PRESS_JS: &str = "/press.aa2bb391.js";
 /// `request.js` as the pages name it.
 pub const REQUEST_JS: &str = "/request.1b7f4ba3.js";
 /// `shell-relay.wire.js` as the pages name it.
-pub const SHELL_RELAY_WIRE_JS: &str = "/shell-relay.wire.cd530c29.js";
+pub const SHELL_RELAY_WIRE_JS: &str = "/shell-relay.wire.c73dd184.js";
 /// `solid.js` as the pages name it.
 pub const SOLID_JS: &str = "/solid.02fbb263.js";
 /// `state.js` as the pages name it.
@@ -107,7 +109,7 @@ pub const TICKET_CSS: &str = "/ticket.0c39da2a.css";
 pub const TICKET_JS: &str = "/ticket.1cb4a386.js";
 
 /// Every file above, for the server.
-pub const FILES: [Asset; 46] = [
+pub const FILES: [Asset; 47] = [
     Asset {
         path: CHAT_CSS,
         kind: CSS,
@@ -232,6 +234,11 @@ pub const FILES: [Asset; 46] = [
         path: MILESTONES_JS,
         kind: JS,
         bytes: include_bytes!("../assets/milestones.js"),
+    },
+    Asset {
+        path: PAGE_AGAIN_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/page-again.js"),
     },
     Asset {
         path: PAGE_COVER_RENDER_JS,

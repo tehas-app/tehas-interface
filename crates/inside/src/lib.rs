@@ -32,6 +32,7 @@ mod client;
 mod connect;
 mod error;
 mod live;
+mod nobody;
 mod people;
 mod presses;
 mod public;
@@ -84,9 +85,9 @@ impl hyper::body::Body for CallBody {
     }
 }
 
-pub use crate::call::{Call, PersonHandle};
+pub use crate::call::{Call, PersonHandle, Share};
 pub use crate::calls::{CALLS, Endpoint};
-pub use crate::client::{Inside, READ_FAILED, Start, UsageRead};
+pub use crate::client::{Inside, READ_CONNECTIONS, READ_FAILED, Start, UsageRead};
 pub use crate::connect::UiConnector;
 pub use crate::error::Error;
 pub use crate::live::{Event, Events, Live};
@@ -94,7 +95,8 @@ pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
 pub use crate::public::is_host;
 pub use crate::public::{
-    ACCOUNT_HEADER, LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse,
+    ACCOUNT_HEADER, CALLER_HEADER, CALLER_WORD, LOGIN_HEADER, OTHER_PERSON_HEADER, PRESS_HEADER,
+    PublicBody, PublicRequest, PublicResponse,
 };
 pub use crate::relay::{
     Ask, FACTORY_HEADER, FRAMED_HEADER, RELAY_CALL_MAX, RELAY_HEADER, RELAY_LIMIT, Relay,

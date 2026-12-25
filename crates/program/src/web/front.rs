@@ -15,6 +15,7 @@ use super::{
 };
 use crate::serve::State;
 use crate::sites::{Site, address_of};
+use crate::view_page::dock_links;
 
 pub(super) async fn answer(asked: Asked<'_>) -> Result<Response, InsideError> {
     match asked.handler {
@@ -41,12 +42,18 @@ async fn signin(asked: Asked<'_>) -> Result<Response, InsideError> {
 /// On to the same path and query of the chat's site, or 404 where there is
 /// none.
 fn to_the_chat(asked: &Asked<'_>) -> Response {
-    let Some(chat) = address_of(&asked.state.origins, &Site::Chat) else {
+    let at = asked.request.uri().path_and_query();
+    let at = at.map_or("/chat", |at| at.as_str());
+    sent_on(asked.state, &Site::Chat, at)
+}
+
+/// On to `at`, a path with its query, of the own address of `site`, or 404 where
+/// the site has none.
+pub(crate) fn sent_on(state: &State, site: &Site, at: &str) -> Response {
+    let Some(own) = address_of(&state.origins, site) else {
         return not_found();
     };
-    let at = asked.request.uri().path_and_query();
-    let to = format!("{chat}{}", at.map_or("/chat", |at| at.as_str()));
-    let Ok(to) = HeaderValue::from_str(&to) else {
+    let Ok(to) = HeaderValue::from_str(&format!("{own}{at}")) else {
         return not_found();
     };
     let mut answer = answered(
@@ -58,9 +65,10 @@ fn to_the_chat(asked: &Asked<'_>) -> Response {
     answer
 }
 
-/// The bar of a page of `site` ([`bar`]). What it links is on the landing site,
-/// so on another site each link has that site's origin in front. A framed
-/// view's address is whole as it is.
+/// The bar of a page of `site` ([`bar`]). The landing site's alone frames views.
+/// On another site each stands as a link to its page ([`dock_links`]). What the
+/// bar links is on the landing site, so there each link has that site's origin in
+/// front.
 pub(super) fn bar_on(
     state: &State,
     site: &Site,
@@ -71,7 +79,9 @@ pub(super) fn bar_on(
     let mut shell = bar(state, path, person, plugins);
     if *site != Site::Landing {
         let landing = state.landing.as_deref().unwrap_or_default();
-        let links = shell.entries.iter_mut().filter(|e| e.view.is_none());
+        shell.entries = dock_links(shell.entries, plugins);
+        shell.framed = false;
+        let links = shell.entries.iter_mut();
         links.for_each(|e| e.href.insert_str(0, landing));
     }
     shell
@@ -102,6 +112,22 @@ mod tests {
 
     /// The links of the bar at `path` of `site`, and which one is marked.
     async fn links(site: &Site, path: &str, login: Option<&str>) -> Vec<(String, bool)> {
+        links_of(
+            vec![view("wall", false), view("desk", true)],
+            site,
+            path,
+            login,
+        )
+        .await
+    }
+
+    /// The same where the annex has `views`.
+    async fn links_of(
+        views: Vec<PluginView>,
+        site: &Site,
+        path: &str,
+        login: Option<&str>,
+    ) -> Vec<(String, bool)> {
         let hello = serde_json::json!({
             "industry": "2.3.0",
             "interface": crate::INTERFACE_TAG,
@@ -125,7 +151,7 @@ mod tests {
         let none = plugin_views(&state, None, None).await;
         let mut plugins = none.expect("nobody's views");
         plugins.read = crate::views::Read::new(serde_json::from_value(annexes).expect("annexes"));
-        plugins.views = vec![view("wall", false), view("desk", true)];
+        plugins.views = views;
         plugins.readable.known = Some(Known {
             factories: ["acme".to_owned()].into(),
             ..Known::default()
@@ -140,7 +166,7 @@ mod tests {
     }
 
     /// Off the landing site each link leads back to it, those to an annex's
-    /// page among them, and the mark and the framed view stay as they are.
+    /// page among them, and the mark stays as it is. A framed view is a link there.
     #[tokio::test]
     async fn the_bar_of_another_site_leads_back_to_the_landing_site() {
         let host = Site::Host {
@@ -151,12 +177,12 @@ mod tests {
                 let here = links(&Site::Landing, path, login).await;
                 assert_eq!(here.iter().any(|(_, marked)| *marked), path == "/chat");
                 let there = here.into_iter().map(|(href, marked)| {
-                    let front = if href.starts_with('/') {
-                        "http://industry.example"
+                    let own = if href.starts_with('/') {
+                        &href
                     } else {
-                        ""
+                        "/v/green/wall"
                     };
-                    (format!("{front}{href}"), marked)
+                    (format!("http://industry.example{own}"), marked)
                 });
                 assert_eq!(links(&site, path, login).await, there.collect::<Vec<_>>());
             }
@@ -172,9 +198,41 @@ mod tests {
             "{all:?}"
         );
         assert!(
-            all.iter()
-                .any(|a| a.starts_with("http://green-view.example/")),
+            all.contains(&"http://industry.example/v/green/wall"),
             "{all:?}"
+        );
+    }
+
+    /// A link opens the very view it stands for: where another plugin of the annex
+    /// names one of its views alike there is none, and the other links stay.
+    #[tokio::test]
+    async fn no_link_leads_to_another_plugin_s_view() {
+        let pin = |id: &str| PluginView {
+            plugin: "pin".to_owned(),
+            ..view(id, false)
+        };
+        let views = vec![
+            view("wall", false),
+            view("desk", true),
+            pin("desk"),
+            view("shelf", false),
+            pin("shelf"),
+        ];
+        let framed = |all: &[(String, bool)]| {
+            let to_view = all.iter().filter(|(href, _)| !href.starts_with('/'));
+            to_view.count()
+        };
+        let here = links_of(views.clone(), &Site::Landing, "/room", Some("person-1")).await;
+        assert_eq!(framed(&here), 4, "{here:?}");
+        let there = links_of(views, &Site::Chat, "/chat", Some("person-1")).await;
+        let to_view = there.iter().filter(|(href, _)| href.contains("/v/"));
+        let to_view: Vec<&str> = to_view.map(|(href, _)| href.as_str()).collect();
+        assert_eq!(
+            to_view,
+            [
+                "http://industry.example/v/green/desk?factory=acme",
+                "http://industry.example/v/green/wall"
+            ]
         );
     }
 }

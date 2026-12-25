@@ -81,8 +81,8 @@ const OWN_END: i64 = 5 * 60;
 /// The most codes kept at once, and the most used states.
 pub const STATES_MAX: usize = 1024;
 
-/// The most sign-ins of one login at once. One more ends the one that was used
-/// longest ago.
+/// The most sign-ins of one person at once, as their shares are counted
+/// ([`Person::counted_as`]). One more ends the one that was used longest ago.
 pub const SIGN_INS_MAX: usize = 16;
 
 /// A signed-in person: their login, the random handle industry knows them by,
@@ -147,6 +147,16 @@ impl Person {
     /// Their account at the provider, when the sign-in named one.
     pub fn account(&self) -> Option<&str> {
         self.account.as_deref()
+    }
+
+    /// The text by which shares of what there is are counted for this person: one for
+    /// all the sign-ins of their account, by its number, which a change of the login
+    /// leaves as it is, and by the login, in lower case, where the number is not known.
+    pub fn counted_as(&self) -> String {
+        self.account.as_ref().map_or_else(
+            || format!("login {}", self.login.to_ascii_lowercase()),
+            |account| format!("account {account}"),
+        )
     }
 
     /// The handle, for a call to industry made for this person.
@@ -215,12 +225,13 @@ impl Sessions {
         (now - at <= STATE_TTL).then(|| family.clone())
     }
 
-    /// Of the sign-ins of `login`, those over [`SIGN_INS_MAX`] that were used
+    /// Of the sign-ins of `person`, those over [`SIGN_INS_MAX`] that were used
     /// longest ago, and never `newest`.
-    fn over_the_most(&self, login: &str, newest: &str) -> Vec<String> {
+    fn over_the_most(&self, person: &Person, newest: &str) -> Vec<String> {
+        let whose = person.counted_as();
         let mut of: HashMap<&str, (i64, u64)> = HashMap::new();
         for k in self.kept.values() {
-            if k.person.login.eq_ignore_ascii_case(login) && k.family != newest {
+            if k.family != newest && k.person.counted_as() == whose {
                 of.insert(&k.family, (k.last, k.person.sign_in));
             }
         }
@@ -687,7 +698,7 @@ impl Auth {
     /// header: the new session's cookie takes the place of the one there, so
     /// what that one names ends as with [`Auth::sign_out_at`]. Where another
     /// sign-in of that browser took its place while this one was under way, that
-    /// one ends too. Of more than [`SIGN_INS_MAX`] sign-ins of the login the one
+    /// one ends too. Of more than [`SIGN_INS_MAX`] sign-ins of the person the one
     /// used longest ago ends. All is done under one hold of the lock, and only
     /// once nothing can go wrong.
     pub(crate) fn open(
@@ -705,7 +716,7 @@ impl Auth {
             sessions.replace(old, &id, now);
         }
         sessions.count(&mut person);
-        for family in sessions.over_the_most(&person.login, &id) {
+        for family in sessions.over_the_most(&person, &id) {
             self.end_family(&mut sessions, &family);
         }
         let kept = Kept {

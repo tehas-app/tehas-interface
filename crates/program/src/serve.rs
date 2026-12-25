@@ -24,7 +24,6 @@
 //! from industry: the program adds none.
 
 use std::collections::BTreeSet;
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -32,22 +31,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::Request;
+use axum::extract::{self, Request};
 use axum::http::Method;
 use axum::http::header::{
     ALLOW, CACHE_CONTROL, CONTENT_TYPE, HOST, HeaderName, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
 };
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderValue, StatusCode, Uri};
+use axum::middleware::map_request_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
+use hyper::body::Body as _;
 use tower_service::Service;
 
 use tehas_interface_auth::Session;
 use tehas_interface_auth::places::{Full, Places, Who};
+use tehas_interface_auth::wants_data;
 use tehas_interface_inside::{
     Error as InsideError, Inside, PublicRequest, PublicResponse, is_host,
 };
-use tehas_interface_model::hello::{Hello, OriginSite};
+use tehas_interface_model::hello::{Hello, OriginSite, Proxy};
 use tehas_interface_model::usage::Book;
 use tehas_interface_pages::pages;
 use tehas_interface_server::{Clock, h_asset, h_ticket_asset};
@@ -56,6 +58,7 @@ use tehas_interface_auth::Person;
 
 use crate::door::{self, Door};
 use crate::leaving::{self, Stays, Until};
+use crate::log::{Lines, Names};
 use crate::looks::Looks;
 use crate::named;
 use crate::passed::{self, Held};
@@ -63,8 +66,8 @@ use crate::reader::{self, May, may_read};
 use crate::relay;
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
-use crate::views::{OneCopy, OneRead, Read};
-use crate::visitor;
+use crate::views::{OneCopy, OneRead};
+use crate::visitor::{self, Way};
 use crate::web::{self, Tables};
 
 /// What the listener knows while it runs: the origins from `hello`, and
@@ -119,16 +122,17 @@ pub struct State {
     pub(crate) annexes_said: crate::views::Said,
     /// What the log last said of the relay's calls.
     pub(crate) relay_said: crate::views::Said,
-    /// Each factory with a site of its own, and its origin, from `hello` alone
-    /// (the design's 1).
-    factory_sites: Vec<(String, String)>,
     /// The factories with a chat, in `hello`'s order: the ones the menu and
     /// the chat links name.
     pub(crate) factories: Vec<String>,
     /// The factories with a Milestones view.
     pub(crate) milestones: BTreeSet<String>,
-    /// The addresses the people's proxy connects from.
-    proxies: Vec<IpAddr>,
+    /// The people's proxy, as `hello` names it.
+    proxy: Option<Proxy>,
+    /// What the log says of the requests as they come in.
+    arrivals: Lines,
+    /// The names under another suffix that the log has named.
+    strange: Names,
     /// The places of the calls that are passed on.
     passing: Places,
     /// The places of the pages and of the live streams.
@@ -191,10 +195,6 @@ impl State {
             .iter()
             .find(|origin| origin.site == OriginSite::Landing)
             .map(|origin| origin.origin.clone());
-        let factory_sites = hello.origins.iter().filter_map(|o| match &o.site {
-            OriginSite::Factory { factory } => Some((factory.clone(), o.origin.clone())),
-            _ => None,
-        });
         Arc::new(State {
             origins,
             hello_answered: AtomicBool::new(true),
@@ -208,12 +208,13 @@ impl State {
             views: tehas_interface_views::view_lists::Kept::default(),
             annexes_said: crate::views::Said::of_annexes(),
             relay_said: crate::views::Said::of_relay(),
-            factory_sites: factory_sites.collect(),
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),
-            proxies: hello.proxies.clone(),
+            proxy: hello.proxy.proxy().cloned(),
+            arrivals: Lines::default(),
+            strange: Names::default(),
             passing: Places::new(passed::PLACES),
-            door: Door::default(),
+            door: Door::of(crate::listen::most()),
             one_copy: OneCopy::default(),
             looks: Looks::default(),
             one_read: OneRead::default(),
@@ -238,18 +239,6 @@ impl State {
         state
     }
 
-    /// The origins that may frame the views of `annex` (N5, the views crate's
-    /// `ancestors`): the landing site, and the sites of the factories that
-    /// `read` says it is on for. No other factory is named to whoever asks.
-    pub(crate) fn view_ancestors(&self, read: &Read, annex: &str) -> Vec<String> {
-        let on = self
-            .factory_sites
-            .iter()
-            .filter(|(f, _)| read.on_for(annex, f));
-        let on = on.map(|(_, origin)| origin.clone());
-        self.landing.iter().cloned().chain(on).collect()
-    }
-
     /// Whether `/health` answers `ok`: has `hello` answered.
     fn healthy(&self) -> bool {
         self.hello_answered.load(Ordering::Relaxed)
@@ -261,6 +250,7 @@ impl State {
 pub fn router(state: Arc<State>) -> Router {
     let health_state = Arc::clone(&state);
     let fallback_state = Arc::clone(&state);
+    let arrives = map_request_with_state(Arc::clone(&state), arrives);
     Router::new()
         .route(
             "/health",
@@ -309,6 +299,91 @@ pub fn router(state: Arc<State>) -> Router {
                 answer
             }
         })
+        // Before all of them, so none sees what the proxy says of a request.
+        .layer(arrives)
+}
+
+/// On a request that asked for its site by another name than the site's own, and
+/// was not sent on for it yet.
+#[derive(Clone, Copy)]
+struct OtherName;
+
+/// The last of the query of an address that a request by another name is sent on
+/// to ([`to_its_own_name`]). A proxy in front of the people's one may write another
+/// name into each request, also where the browser stands on the own one. Such a
+/// request comes back with the mark under the other name, and is answered where it
+/// is and not sent on for ever. It says nothing else, whoever writes it.
+const SENT_ON: &str = "industry-sent-on=1";
+
+/// `uri` without the mark, where it has it.
+fn unmarked(uri: &Uri) -> Option<Uri> {
+    let rest = uri.query()?.strip_suffix(SENT_ON)?;
+    let at = match rest.strip_suffix('&') {
+        Some(rest) => format!("{}?{rest}", uri.path()),
+        None if rest.is_empty() => uri.path().to_owned(),
+        None => return None,
+    };
+    let mut parts = uri.clone().into_parts();
+    parts.path_and_query = Some(at.parse().ok()?);
+    Uri::from_parts(parts).ok()
+}
+
+/// `request`, sent on to the same path and query of the own address of `site`, with
+/// the mark.
+fn to_its_own_name(state: &State, site: &Site, request: &Request) -> Response {
+    let uri = request.uri();
+    let at = match uri.query() {
+        Some(query) if !query.is_empty() => format!("{}?{query}&{SENT_ON}", uri.path()),
+        _ => format!("{}?{SENT_ON}", uri.path()),
+    };
+    let mut answer = web::front::sent_on(state, site, &at);
+    let headers = answer.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    answer
+}
+
+/// A request before anything reads it. What the people's proxy says of it is
+/// taken off, whoever wrote it ([`visitor::of`]). What is left of that is whom
+/// its places are counted against and, where it came through the proxy, the
+/// site: the proxy serves whole names of its own list alone, under a suffix the
+/// program does not know, so the first label says the site, and the `Host`
+/// is the site's own name from here on. [`OtherName`] says that it was another.
+async fn arrives(
+    extract::State(state): extract::State<Arc<State>>,
+    mut request: Request,
+) -> Request {
+    let peer = request.extensions().get().copied();
+    let (who, way) = visitor::of(peer, request.headers_mut(), state.proxy.as_ref());
+    request.extensions_mut().insert(who);
+    if let Some(line) = way.line() {
+        state.arrivals.say(line);
+    }
+    let Some(host) = host_of(&request) else {
+        return request;
+    };
+    let Some(own) = sites::by_first_label(&state.origins, &host) else {
+        return request;
+    };
+    let is_own = sites::pick(&state.origins, &host).is_some();
+    let unmarked = unmarked(request.uri());
+    let is_marked = unmarked.is_some();
+    if let Some(uri) = unmarked {
+        *request.uri_mut() = uri;
+    }
+    if way == Way::Proxy {
+        if !is_own && !is_marked {
+            request.extensions_mut().insert(OtherName);
+        }
+        if let Ok(own) = HeaderValue::from_str(own) {
+            request.headers_mut().insert(HOST, own);
+        }
+    } else if !is_own && let Some(name) = state.strange.new_one(&host) {
+        state.arrivals.say(&format!(
+            "a request asked for {name}, which is not {own}, and did not come through a proxy \
+             this program knows: its pages are answered 404"
+        ));
+    }
+    request
 }
 
 /// Whether `request` brings a live session of the site it is for.
@@ -353,10 +428,7 @@ async fn answer(state: &Arc<State>, request: Request) -> Response {
 /// what is under `/host/` of a factory's site is carried to endpoint 32; a
 /// file the site serves answers from U1a's arms; and the rest of the site's
 /// paths wait for its pages.
-async fn answer_of(state: &Arc<State>, mut request: Request) -> Response {
-    // Whom its places are counted against, wherever it takes one.
-    let who = visitor::of(&request, &state.proxies);
-    request.extensions_mut().insert(who);
+async fn answer_of(state: &Arc<State>, request: Request) -> Response {
     let Some(host) = host_of(&request) else {
         return problem(
             StatusCode::BAD_REQUEST,
@@ -408,7 +480,16 @@ async fn answer_of(state: &Arc<State>, mut request: Request) -> Response {
             // Each of its files is a read of industry's for nobody.
             if let Site::AnnexView { annex } = site {
                 let who = visitor::noted(&request);
-                let until = match state.door.file(&who) {
+                // One that waits is let go when its browser goes, which is seen on a
+                // plain `GET` alone: of a request with a body the connection is not
+                // read on. The site answers no other than `GET`.
+                let plain = *request.method() == Method::GET && request.body().is_end_stream();
+                let place = if plain {
+                    state.door.file(&who).await
+                } else {
+                    state.door.file_now(&who)
+                };
+                let until = match place {
                     Ok(place) => Until::new(place, request.extensions()),
                     Err(full) => return door::no_file(full),
                 };
@@ -417,8 +498,8 @@ async fn answer_of(state: &Arc<State>, mut request: Request) -> Response {
             }
             // A call that a program makes with a key of its own is not for
             // this address, whoever sends it and whatever it names.
-            if programs_call(request.uri().path()) {
-                return not_for_programs();
+            if let Some(by) = programs_call(request.uri().path()) {
+                return not_for_programs(&by);
             }
             // A press that names another person than the one signed in now
             // does nothing, whatever route it is for ([`named`]).
@@ -481,6 +562,11 @@ async fn answer_of(state: &Arc<State>, mut request: Request) -> Response {
 /// whoever finds none meets one answer, whatever the page
 /// is and whether there is such a factory. A press waits for none: it has a place of
 /// its own, or is refused, where its body is read ([`web`]).
+///
+/// A sign-in goes by the site's own name from its first step: a browser keeps the
+/// cookie it begins with for the name it asked, and comes back to the own one. So
+/// one that is asked for by another name is sent on to the same address there,
+/// before anything is kept or asked for it.
 async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     // Asked only of a start that mounted the sessions; were it ever
     // asked without them, the answer is what a seatless start gives
@@ -489,16 +575,20 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         return pages_not_served();
     };
     let here = auth_site(site);
+    let begins = request.method() == Method::GET && request.uri().path() == "/auth/signin";
+    if begins && request.extensions().get::<OtherName>().is_some() {
+        return to_its_own_name(state, site, &request);
+    }
     if request.uri().path() == "/auth" || request.uri().path().starts_with("/auth/") {
         let session = seats.session(&here, request.headers());
-        let login = web::login_of(session.as_ref());
+        let person = web::person_of(session.as_ref());
         let _place = match request.uri().path() {
             // A signed-in person's code for an annex is asked of industry.
-            "/auth/frame" if login.is_some() => {
-                match state.door.page(login, &visitor::noted(&request)).await {
+            "/auth/frame" if person.is_some() => {
+                match state.door.page(person, &visitor::noted(&request)).await {
                     Ok(place) => Some(place),
                     Err(full) => {
-                        return door::no_page(state, full, login.is_some(), request.uri().path());
+                        return door::no_page(state, full, person.is_some(), request.uri().path());
                     }
                 }
             }
@@ -517,19 +607,23 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         // For nobody signed in the gate answers all the rest by itself.
         let asks = session.is_some() || follows.as_ref().is_some_and(|p| !p.wants_person);
         let who = visitor::noted(&request);
-        let login = web::login_of(session.as_ref());
+        let person = web::person_of(session.as_ref());
         if asks {
-            match state.door.page(login, &who).await {
+            match state.door.page(person, &who).await {
                 Ok(place) => {
-                    until = Some((login.is_some(), Until::new(place, request.extensions())))
+                    until = Some((person.is_some(), Until::new(place, request.extensions())))
                 }
                 Err(full) => {
-                    return door::no_page(state, full, login.is_some(), request.uri().path());
+                    return door::no_page(state, full, person.is_some(), request.uri().path());
                 }
             }
         }
     }
-    let answer = gate_and_page(state, site, seats, follows, request).await;
+    let page = reader::wants_page(&request);
+    let mut answer = gate_and_page(state, site, seats, follows, request).await;
+    if page {
+        answer = reader::checked_again(state, answer);
+    }
     match until {
         // A stream has a place of its own, and a visitor who reads slowly keeps
         // no page from the next one.
@@ -540,6 +634,25 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         }
         None => answer,
     }
+}
+
+/// What the gate says of `request`, and none where the person may go on. The gate
+/// of the chat's and of a host's site hands a page's visitor off to the landing site
+/// and takes them back with a cookie, which a browser keeps for the name it asked.
+/// So by another name than the site's own they are first sent on to the same page
+/// there ([`to_its_own_name`]). Only a `GET` is, and never a press.
+fn gate(state: &State, site: &Site, seats: &Arc<dyn Seats>, request: &Request) -> Option<Response> {
+    let here = auth_site(site);
+    let path = request.uri().path();
+    let is_page = request.method() == Method::GET && path.starts_with('/') && !wants_data(path);
+    let hands_off = is_page && matches!(site, Site::Chat | Site::Host { .. });
+    if hands_off
+        && request.extensions().get::<OtherName>().is_some()
+        && seats.session(&here, request.headers()).is_none()
+    {
+        return Some(to_its_own_name(state, site, request));
+    }
+    seats.gate(&here, path, request.headers())
 }
 
 /// [`gated`], past the places: the gate, or what the page's repository asks for
@@ -568,14 +681,13 @@ async fn gate_and_page(
         }
         return match may {
             May::Read => past(state, site, session, request).await,
-            May::SignIn => seats
-                .gate(&here, request.uri().path(), request.headers())
-                .unwrap_or_else(quiet_line),
+            May::SignIn => gate(state, site, seats, &request).unwrap_or_else(quiet_line),
             May::NotReader => reader::not_a_reader(),
             May::Unsure => reader::unsure(),
+            May::Awaited => reader::awaited(),
         };
     }
-    match seats.gate(&here, request.uri().path(), request.headers()) {
+    match gate(state, site, seats, &request) {
         // A page's script reads this, whatever the path: nothing was done.
         Some(_) if state.tables.takes_press(site, &request) => web::press::sign_in_first(),
         // Nobody, and the gate answers: the sign-in card, the hand-off,
@@ -587,9 +699,7 @@ async fn gate_and_page(
             Some(session) => past(state, site, Some(session), request).await,
             // It ended between the two looks: they are nobody now.
             None if state.tables.takes_press(site, &request) => web::press::sign_in_first(),
-            None => seats
-                .gate(&here, request.uri().path(), request.headers())
-                .unwrap_or_else(quiet_line),
+            None => gate(state, site, seats, &request).unwrap_or_else(quiet_line),
         },
     }
 }
@@ -621,9 +731,7 @@ pub(crate) fn ended(
     if let Some(person) = person {
         seats.end_login(person);
     }
-    seats
-        .gate(&auth_site(site), request.uri().path(), request.headers())
-        .unwrap_or_else(quiet_line)
+    gate(state, site, seats, request).unwrap_or_else(quiet_line)
 }
 
 /// What nobody signed in gets for this read, when the session that `request`
@@ -643,7 +751,7 @@ pub(crate) fn signed_out_since(
         return None;
     }
     let seats = state.seats.as_ref()?;
-    seats.gate(&auth_site(site), request.uri().path(), request.headers())
+    gate(state, site, seats, request)
 }
 
 /// The site as the auth crate names it. A factory's own site is answered
@@ -709,30 +817,44 @@ enum Hand {
     Ticket,
 }
 
-/// Whether `path` is one that a program asks with a key of its own: what is
-/// under `/annex/`, and the senders' `/api/<factory>/messages` and what is
-/// under it. It is known in any case of letters, with empty parts anywhere,
-/// and for any method, since the key has come with it either way.
-fn programs_call(path: &str) -> bool {
+/// A program that asks with a key of its own.
+enum Program {
+    Annex,
+    Sender,
+}
+
+/// The program that asks `path`, if it is one's: what is under `/annex/`, and the
+/// senders' `/api/<factory>/messages` and what is under it. It is known in any
+/// case of letters, with empty parts anywhere, and for any method, since the key
+/// has come with it either way.
+fn programs_call(path: &str) -> Option<Program> {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     let is = |part: &str, word: &str| part.eq_ignore_ascii_case(word);
     match parts.as_slice() {
-        [first, ..] if is(first, "annex") => true,
-        [api, _, messages, ..] => is(api, "api") && is(messages, "messages"),
-        _ => false,
+        [first, ..] if is(first, "annex") => Some(Program::Annex),
+        [api, _, messages, ..] if is(api, "api") && is(messages, "messages") => {
+            Some(Program::Sender)
+        }
+        _ => None,
     }
 }
 
 /// The answer to a [`programs_call`]: 404, as nothing is here, with a sentence
 /// for whoever has set up such a program by hand. It is the same for every name,
-/// factory and key, industry is not asked, and the body stays unread.
-fn not_for_programs() -> Response {
-    problem(
-        StatusCode::NOT_FOUND,
-        "not-for-programs",
-        "Annexes and senders are not answered here. \
-         The proxy in front has to send their calls to industry itself. Nothing was done.",
-    )
+/// factory and key, industry is not asked, and the body stays unread. It names no
+/// address, as it is said to anybody.
+fn not_for_programs(by: &Program) -> Response {
+    let sentence = match by {
+        Program::Annex => {
+            "Annexes are not answered here. \
+             The proxy in front has to send their calls to industry itself. Nothing was done."
+        }
+        Program::Sender => {
+            "This address takes no messages from programs. \
+             Who runs this industry can say which one does. Nothing was done."
+        }
+    };
+    problem(StatusCode::NOT_FOUND, "not-for-programs", sentence)
 }
 
 /// Whether `path` is one under `/host/`.
@@ -757,7 +879,8 @@ fn plain_path(path: &str) -> bool {
             .any(|segment| segment == "." || segment == "..")
 }
 
-/// One `GET` under `/host/`, to endpoint 32 and back: the `Host`, the path
+/// One `GET` under `/host/`, to endpoint 32 and back. The `Host` is the
+/// site's own name ([`arrives`]). The path
 /// with its query and the headers go as they came, and of the headers only
 /// those the program owns are stripped — that is the client's rule, with the
 /// framing ones (the design's 2.3). The headers travel as their bytes, and a
@@ -879,9 +1002,8 @@ fn problem(status: StatusCode, kind: &str, title: &str) -> Response {
 mod tests {
     use super::*;
 
-    /// The sites that may frame a view, those of the factories its annex is on
-    /// for, and the one tickets link to, are
-    /// written as `hello` writes their origins: scheme, port and all.
+    /// The landing site, which alone may frame a view and which tickets link
+    /// to, is written as `hello` writes its origin: scheme, port and all.
     #[test]
     fn framing_and_ticket_links_go_by_the_whole_origin() {
         for (scheme, port) in [("http", ":8490"), ("https", "")] {
@@ -905,25 +1027,6 @@ mod tests {
             }))
             .expect("a hello");
             let state = State::started(&hello, Path::new("/nowhere/ui.sock"));
-            for (on, wanted) in [
-                (&["acme"][..], vec![at("industry"), at("acme")]),
-                (
-                    &["acme", "beta"],
-                    vec![at("industry"), at("acme"), at("beta")],
-                ),
-                (&[], vec![at("industry")]),
-            ] {
-                let read =
-                    Read::new(tehas_interface_model::annexes::Annexes {
-                        annexes: vec![serde_json::from_value(serde_json::json!({
-                        "name": "green", "origin": at("green"), "view_origin": at("green-view"),
-                        "served": true, "pinned": "v1.0.0", "factories": on,
-                    }))
-                    .expect("an annex")],
-                    });
-                assert_eq!(state.view_ancestors(&read, "green"), wanted);
-                assert_eq!(state.view_ancestors(&read, "blue"), [at("industry")]);
-            }
             assert_eq!(state.landing, Some(at("industry")));
         }
     }

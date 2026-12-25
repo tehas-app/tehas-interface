@@ -5,7 +5,7 @@
 //! is read from its source, by file and line.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tehas_interface_auth::NONCE;
@@ -35,7 +35,10 @@ const NOT_A_READER: &str = "{\"type\":\"urn:tehas:industry:not-a-reader\",\
 const SIGN_IN_FIRST: &str =
     "{\"type\":\"urn:tehas:industry:sign-in\",\"title\":\"sign in first\",\"status\":401}";
 /// The program's own sentence, since call 27 brings none of industry's.
-const UNSURE: &str = "What your account may do could not be checked. Try again.";
+const UNSURE: &str = "What your account may do could not be checked. Try again; if it stays so, \
+    whoever runs this industry can say why.";
+/// The same while industry is still finding out what the person may read.
+const AWAITED: &str = "What your account may do is still being checked. Try again.";
 
 /// A route that follows a repository, on its site.
 struct Followed {
@@ -53,10 +56,19 @@ impl Followed {
             .then(|| self.path.replace("acme", other))
     }
 
-    /// Whether a signed-in person alone gets it, public or not: `asker` in
-    /// crates/workshop/src/web.rs lines 4533 to 4538.
+    /// Whether a signed-in person alone gets it, public or not: a ticket's
+    /// data, and the chat.
     fn wants_person(&self) -> bool {
-        matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+        self.of_the_chat() || matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+    }
+
+    /// Whether it is the factory's chat or a part of it, by its address: all of
+    /// the chat's site but the tickets, and the landing site's way there.
+    fn of_the_chat(&self) -> bool {
+        match self.host {
+            CHAT => !self.path.contains("/ticket/"),
+            _ => self.path.starts_with("/chat/"),
+        }
     }
 }
 
@@ -180,12 +192,15 @@ fn hold_refusal_headers(got: &Got) {
     assert_eq!(got.header("x-content-type-options"), Some("nosniff"));
 }
 
-/// Nobody signed in: a public repository's page, and else the ordinary
-/// sign-in, which is one and the same whatever the reason. Industry is asked
+/// Nobody signed in: a public repository's page, but for its chat and a
+/// ticket's data, and else the ordinary sign-in, which is one and the same whatever the reason. Industry is asked
 /// once, for nobody, and before the answer nothing else is.
 #[tokio::test]
 async fn nobody_signed_in_reads_what_is_public_and_learns_nothing_else() {
     let (run, _) = signed_in().await;
+    let chat = followed().iter().filter(|p| p.of_the_chat()).count();
+    let shut = followed().iter().filter(|p| p.wants_person()).count();
+    assert_eq!((chat, shut), (6, 12), "the other ten are open");
     for page in followed() {
         let at = format!("{}{}", page.host, page.path);
         says(&run, "acme", "no");
@@ -242,7 +257,7 @@ async fn nobody_signed_in_reads_what_is_public_and_learns_nothing_else() {
 /// A signed-in person: a reader gets the page, another a 403, and who cannot
 /// be told a 502. Nothing is kept, so each answer follows the last word, and
 /// each request asks once, for that person, and reads nothing for a page it
-/// does not give.
+/// does not give, but in doubt whether industry is still finding out.
 #[tokio::test]
 async fn a_signed_in_person_reads_what_they_may() {
     let (mut run, cookies) = signed_in().await;
@@ -253,6 +268,12 @@ async fn a_signed_in_person_reads_what_they_may() {
         let cookie = Some(on(&cookies, page.host));
         for word in ["yes", "no", "unsure", "yes"] {
             says(&run, "acme", word);
+            let all: &[&str] = if word == "yes" {
+                &["acme", "beta"]
+            } else {
+                &["beta"]
+            };
+            run.fake().record("GET", "/v1/known", known(all));
             let before = run.fake().requests().len();
             let got = run.get(page.host, &page.path, cookie).await;
             let asked = calls(&run, before);
@@ -272,7 +293,8 @@ async fn a_signed_in_person_reads_what_they_may() {
                     // line 342.
                     hold_refusal(&got, 502, UNSURE);
                     hold_refusal_headers(&got);
-                    assert_eq!(asked, std::slice::from_ref(&reads), "{at}");
+                    let known = ("/v1/known".to_owned(), Some(handle('a')));
+                    assert_eq!(asked, [reads.clone(), known], "{at}");
                 }
             }
         }
@@ -333,6 +355,7 @@ async fn only_a_name_that_is_no_factory_is_the_page_s_to_answer() {
     }
 
     says(&run, "acme", "unsure");
+    run.fake().record("GET", "/v1/known", known(&["beta"]));
     for page in followed() {
         let person = Some(on(&cookies, page.host));
         let got = run.get(page.host, &page.path, person).await;
@@ -341,7 +364,6 @@ async fn only_a_name_that_is_no_factory_is_the_page_s_to_answer() {
         hold_sign_in(&got, &page.path);
     }
     // The bar of a page that follows no repository has no link to it.
-    run.fake().record("GET", "/v1/known", known(&["beta"]));
     let got = run.get(LANDING, "/room", person).await;
     assert_eq!(got.status, 200);
     assert!(!bar(&got).contains("acme"), "{}", bar(&got));
@@ -404,7 +426,7 @@ async fn a_factory_that_may_be_missing_is_not_said_to_be_none() {
     let person = Some(on(&cookies, LANDING));
     says(&run, "new", "yes");
     for (seen, status) in [
-        ("waiting 00000000000000aa", 503),
+        ("waiting 00000000000000aa", 502),
         ("whole 00000000000000aa", 404),
     ] {
         let known = super::through_industry::known(&["acme"]).seen(seen);
@@ -412,7 +434,264 @@ async fn a_factory_that_may_be_missing_is_not_said_to_be_none() {
         for path in ["/factory/new", "/factory/new/usage.json"] {
             let got = run.get(LANDING, path, person).await;
             assert_eq!(got.status, status, "{seen} {path}: {}", got.body);
+            assert_eq!(got.body.contains(AWAITED), status == 502, "{seen} {path}");
         }
+    }
+    run.stop().await;
+}
+
+/// While industry is still finding out what a person may read, a factory that it
+/// has no word of yet and a name that is none have one answer, on every route that
+/// follows a repository: its status, its headers and its words, after the same
+/// questions. A yes and a no are the answer at once all the same.
+#[tokio::test]
+async fn a_name_tells_nobody_whether_it_is_a_factory_s_while_a_right_is_awaited() {
+    const OPEN: &str = "waiting 00000000000000aa";
+    let (run, cookies) = signed_in().await;
+    says(&run, "ghost", "none");
+    let doubts = [
+        Answer::json(&json!({ "reads": "unsure" })),
+        Answer::problem(503, "not-now", "not now"),
+    ];
+    let mut routes = 0;
+    for (n, doubt) in doubts.into_iter().enumerate() {
+        run.fake()
+            .record("GET", "/v1/known", known(&["beta"]).seen(OPEN));
+        run.fake().record("GET", "/v1/people/reads/acme", doubt);
+        for page in followed() {
+            let Some(ghost) = page.of("ghost") else {
+                continue;
+            };
+            routes += 1;
+            let mut told = Vec::new();
+            for (name, path) in [("acme", &page.path), ("ghost", &ghost)] {
+                let before = run.fake().requests().len();
+                let got = run
+                    .get(page.host, path, Some(on(&cookies, page.host)))
+                    .await;
+                hold_refusal(&got, 502, AWAITED);
+                let asked: Vec<_> = calls(&run, before)
+                    .into_iter()
+                    .map(|(at, who)| (at.replace(name, "~"), who))
+                    .collect();
+                assert_eq!(asked.len(), 2, "{n} {path}: {asked:?}");
+                told.push((seen(&got), asked));
+            }
+            assert_eq!(told[0], told[1], "{n} {}", page.path);
+        }
+    }
+    assert!(routes >= 20, "{routes} were asked");
+    let person = Some(on(&cookies, LANDING));
+    for (word, status) in [("no", 403), ("yes", 200)] {
+        says(&run, "acme", word);
+        let got = run.get(LANDING, "/factory/acme/releases", person).await;
+        assert_eq!(got.status, status, "{word}: {}", got.body);
+    }
+    // Nothing is awaited any more, or industry does not say it: a name that is
+    // none is told so only where industry says that it knows all.
+    run.fake().record("GET", "/v1/known", known(&["beta"]));
+    let got = run.get(LANDING, "/factory/ghost", person).await;
+    assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
+    let gone = Answer::problem(503, "not-now", "not now");
+    run.fake().record("GET", "/v1/known", gone);
+    let got = run.get(LANDING, "/factory/ghost", person).await;
+    hold_refusal(&got, 502, UNSURE);
+    run.stop().await;
+}
+
+/// Industry waits `long` for the words that are to come, and has not got them all.
+fn waits_for_words(run: &Run, long: Duration) {
+    let open = known(&[]).seen("waiting 00000000000000aa");
+    run.fake().record("GET", "/v1/known", open.after(long));
+}
+
+/// Nor does the time tell it, nor how often industry is asked. While words are to
+/// come, a name that nobody has a word of, one that industry could not find out about,
+/// and one that is none wait equally long: to the bound, or until industry says that
+/// it waits for no word any more and still lacks some, in the middle of a wait too.
+#[tokio::test]
+async fn both_names_have_the_same_answer_after_the_same_time() {
+    let (run, cookies) = signed_in().await;
+    let person = Some(on(&cookies, LANDING));
+    says(&run, "ghost", "none");
+    says(&run, "beta", "unsure");
+    run.fake()
+        .record("GET", "/v1/people/reads/acme", Answer::never());
+    // When the words stop coming, how long that takes at the least, and how often
+    // industry is asked about them.
+    for (stops, least, asked) in [(None, 8500, 6), (Some(2300), 3000, 3)] {
+        let mut told = Vec::new();
+        for name in ["acme", "ghost", "beta"] {
+            waits_for_words(&run, Duration::from_millis(1500));
+            let before = run.fake().requests().len();
+            let from = Instant::now();
+            let path = format!("/factory/{name}");
+            let stop = async {
+                if let Some(stops) = stops {
+                    tokio::time::sleep(Duration::from_millis(stops)).await;
+                    waits_for_words(&run, Duration::ZERO);
+                }
+            };
+            let (got, ()) = tokio::join!(run.get(LANDING, &path, person), stop);
+            let took = from.elapsed();
+            hold_refusal(&got, 502, AWAITED);
+            let least = Duration::from_millis(least);
+            let most = least + Duration::from_millis(900);
+            assert!(took >= least && took < most, "{name}: {took:?}");
+            let mut calls: Vec<_> = calls(&run, before)
+                .into_iter()
+                .map(|(at, who)| (at.replace(name, "~"), who))
+                .collect();
+            calls.sort();
+            let known = calls.iter().filter(|(at, _)| at == "/v1/known").count();
+            assert_eq!(known, asked, "{name}: {calls:?}");
+            told.push((seen(&got), calls));
+        }
+        assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    }
+    run.stop().await;
+}
+
+/// Nobody loses a page by it: who may read the factory gets it as soon as industry
+/// says so, and a name that is none is told as soon as no word is to come.
+#[tokio::test]
+async fn a_word_that_comes_late_is_waited_for() {
+    let (run, cookies) = signed_in().await;
+    let person = Some(on(&cookies, LANDING));
+    waits_for_words(&run, Duration::from_millis(1200));
+    for late in [3, 7].map(Duration::from_secs) {
+        let yes = Answer::json(&json!({ "reads": "yes" })).after(late);
+        run.fake().record("GET", "/v1/people/reads/acme", yes);
+        let from = Instant::now();
+        let got = run.get(LANDING, "/factory/acme/releases", person).await;
+        assert_eq!(got.status, 200, "{late:?}: {}", got.body);
+        assert!(from.elapsed() < late + Duration::from_secs(3), "{late:?}");
+    }
+
+    // The words come while the names wait: a yes, a no and none.
+    for (name, word) in [("acme", "unsure"), ("beta", "unsure"), ("ghost", "none")] {
+        says(&run, name, word);
+    }
+    let from = Instant::now();
+    let get = async |name: &str| {
+        let path = format!("/factory/{name}/releases");
+        run.get(LANDING, &path, person).await
+    };
+    let words = async {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        run.fake().record("GET", "/v1/known", known(&["acme"]));
+        says(&run, "acme", "yes");
+        says(&run, "beta", "no");
+    };
+    let (yes, no, none, ()) = tokio::join!(get("acme"), get("beta"), get("ghost"), words);
+    assert_eq!((yes.status, no.status, none.status), (200, 403, 404));
+    assert!(from.elapsed() < Duration::from_secs(4));
+    run.stop().await;
+}
+
+/// 5 says that the provider no longer takes the person's credential, while 27 has not
+/// answered: that is the sign-in for every name, and the session is over.
+#[tokio::test]
+async fn a_sign_in_that_is_over_ends_the_wait() {
+    for name in ["acme", "ghost"] {
+        let (run, cookies) = signed_in().await;
+        let person = Some(on(&cookies, LANDING));
+        let reads = format!("/v1/people/reads/{name}");
+        run.fake().record("GET", &reads, Answer::never());
+        run.fake().record("GET", "/v1/known", signed_out());
+        let path = format!("/factory/{name}/releases.json");
+        let from = Instant::now();
+        let got = run.get(LANDING, &path, person).await;
+        assert_eq!((got.status, got.body.as_str()), (401, SIGN_IN_FIRST));
+        assert!(from.elapsed() < Duration::from_secs(2), "{name}");
+        assert!(!run.is_in(LANDING, on(&cookies, LANDING)).await, "{name}");
+        run.stop().await;
+    }
+}
+
+/// Whoever asks for made-up names while words are to come waits in places of their
+/// own, as with any page, and takes none of another person's.
+#[tokio::test]
+async fn made_up_names_hold_no_place_of_another_person() {
+    let (run, cookies) = signed_in().await;
+    let first = on(&cookies, LANDING);
+    run.signs_in("person-2", &handle('b'));
+    let second = run.sign_in(LANDING).await;
+    waits_for_words(&run, Duration::from_millis(1500));
+    says(&run, "ghost", "none");
+    says(&run, "acme", "yes");
+    let before = run.fake().arrived("GET", "/v1/people/reads/ghost");
+    let ghosts = (0..30).map(|_| run.get(LANDING, "/factory/ghost", Some(first)));
+    let all = futures_util::future::join_all(ghosts);
+    let other = async {
+        until("the places are taken", || {
+            run.fake().arrived("GET", "/v1/people/reads/ghost") >= before + 8
+        })
+        .await;
+        let from = Instant::now();
+        let path = "/factory/acme/releases";
+        let got = run.get(LANDING, path, Some(&second)).await;
+        assert_eq!(got.status, 200, "{}", got.body);
+        // Its bar asks what the person may read, and waits for that alone.
+        assert!(from.elapsed() < Duration::from_secs(5));
+        run.fake().arrived("GET", "/v1/people/reads/ghost") - before
+    };
+    let (all, asked) = tokio::join!(all, other);
+    assert_eq!(asked, 8, "each person has eight places");
+    assert!(all.iter().all(|got| got.status != 200));
+    run.stop().await;
+}
+
+/// For nobody signed in all this changes nothing: the sign-in, as before, after
+/// the one question of 27 or none.
+#[tokio::test]
+async fn a_visitor_is_told_nothing_of_a_right_that_is_awaited() {
+    let (run, _) = signed_in().await;
+    let open = known(&["beta"]).seen("waiting 00000000000000aa");
+    run.fake().record("GET", "/v1/known", open);
+    says(&run, "acme", "no");
+    says(&run, "ghost", "no");
+    for page in followed() {
+        let Some(ghost) = page.of("ghost") else {
+            continue;
+        };
+        for path in [&page.path, &ghost] {
+            let before = run.fake().requests().len();
+            hold_sign_in(&run.get(page.host, path, None).await, path);
+            let asked = calls(&run, before);
+            assert_eq!(asked.len(), usize::from(!page.wants_person()), "{path}");
+            assert!(asked.iter().all(|(at, _)| at.contains("/reads/")), "{path}");
+        }
+    }
+    run.stop().await;
+}
+
+/// Nor for a program with a key, which is no person: it meets what a visitor does,
+/// and its own address says as before that it is not for the people's sites.
+#[tokio::test]
+async fn a_program_with_a_key_is_told_nothing_of_it_either() {
+    let (run, _) = signed_in().await;
+    let open = known(&["beta"]).seen("waiting 00000000000000aa");
+    run.fake().record("GET", "/v1/known", open);
+    says(&run, "acme", "no");
+    says(&run, "ghost", "no");
+    let key = [("authorization", "Bearer made-up")];
+    for name in ["acme", "ghost"] {
+        for page in followed() {
+            let Some(path) = page.of(name) else {
+                continue;
+            };
+            let got = ask(run.port, page.host, "GET", &path, &key).await;
+            hold_sign_in(&got, &path);
+        }
+        let path = format!("/api/{name}/messages");
+        let got = ask(run.port, CHAT, "POST", &path, &key).await;
+        assert_eq!(got.status, 404, "{path}: {}", got.body);
+        assert!(
+            got.body.contains("not-for-programs"),
+            "{path}: {}",
+            got.body
+        );
     }
     run.stop().await;
 }
@@ -790,15 +1069,15 @@ fn heard(run: &Run, path: &str) -> usize {
 }
 
 /// The gate's question waits for no place: it goes out while the reads of
-/// open pages have every one. Those are of four logins, since one may have
-/// eight pages at once.
+/// open pages have every one. Those are of eight logins, since one may have
+/// sixteen reads at once.
 #[tokio::test]
 async fn the_gate_asks_while_no_read_has_a_place() {
     const PLACES: usize = 128;
     let run = Run::start().await;
     run.is_quiet();
     let mut cookies = Vec::new();
-    for (n, digit) in ('a'..='e').enumerate() {
+    for (n, digit) in ('1'..='9').enumerate() {
         run.signs_in(&format!("person-{n}"), &handle(digit));
         cookies.push(run.sign_in(LANDING).await);
     }
@@ -815,8 +1094,8 @@ async fn the_gate_asks_while_no_read_has_a_place() {
         })
     };
     let before = out();
-    // Five reads for each page, so these want more places than there are.
-    let mut open: Vec<_> = (0..=PLACES / 5).map(|n| get("/", n / 8)).collect();
+    // Five reads for each page, so each login wants more places than it may have.
+    let mut open: Vec<_> = (0..32).map(|n| get("/", n / 4)).collect();
     // Well within the ten seconds of a read, after which places are free.
     let limit = Duration::from_secs(5);
     let full = async {
@@ -829,7 +1108,7 @@ async fn the_gate_asks_while_no_read_has_a_place() {
         .expect("every place is taken");
     let gate = "/v1/people/reads/acme";
     let before = heard(&run, gate);
-    open.push(get("/factory/acme", 4));
+    open.push(get("/factory/acme", 8));
     let asked = async {
         while heard(&run, gate) == before {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -871,10 +1150,11 @@ async fn a_factory_s_stream_ends_with_its_session_while_industry_is_silent() {
 
 /// A visitor on a public factory's page where all places of visitors are taken: a
 /// 503 with a sentence that is true of a page that asks again by itself, and the
-/// stream when one is free.
+/// stream when one is free. A person who is signed in has a place meanwhile.
 #[tokio::test]
 async fn a_visitor_s_numbers_wait_for_a_place() {
-    let run = Run::with(&["acme"]).await;
+    super::many_files();
+    let run = Run::by(serde_json::Value::Null).await;
     let repos = json!({"acme": "example/acme"});
     let known = json!({"factories": ["acme"], "repos": repos, "endpoints": []});
     run.fake().record("GET", "/v1/known", Answer::json(&known));
@@ -890,13 +1170,16 @@ async fn a_visitor_s_numbers_wait_for_a_place() {
     let got = tokio::time::timeout(Duration::from_secs(5), more()).await;
     let got = got.expect("one more was opened");
     assert_eq!(got.status, 503, "{}", got.body);
-    let why = "\"Too many live pages are open just now.\"";
+    let why = "\"All live places for visitors are taken just now. Who signs in has places of their own.\"";
     assert!(got.body.contains(why), "{}", got.body);
+    run.signs_in("person-1", &handle('a'));
+    let person = run.sign_in(LANDING).await;
+    let of_theirs = open_stream(run.port, path, Some(&person)).await;
     open.pop();
     for _ in 0..200 {
         let got = tokio::time::timeout(Duration::from_millis(100), more()).await;
         if got.is_err() {
-            drop(open);
+            drop((open, of_theirs));
             return run.stop().await;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;

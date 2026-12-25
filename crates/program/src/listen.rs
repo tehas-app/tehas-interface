@@ -32,9 +32,8 @@ use crate::visitor::Peer;
 /// How many connections of people are served at once.
 pub(crate) const CONNECTIONS: usize = 1536;
 /// The files the program may have open beside the people's connections and one
-/// call for each of them: the reads that are kept or under way, the calls that
-/// go on alone, the streams' questions and the bars'.
-pub(crate) const BESIDE: usize = 908;
+/// call for each of them.
+pub(crate) const BESIDE: usize = crate::door::UNPLACED;
 /// The fewest connections the program takes, however few files it may open.
 const FEWEST: usize = 16;
 /// What the system keeps of an answer for each connection. Small, so that a slow
@@ -62,18 +61,26 @@ const LAST: Duration = Duration::from_secs(8);
 /// How many connections to serve at once, by the files the program may open.
 /// The log says when that is fewer than [`CONNECTIONS`].
 pub(crate) fn connections() -> usize {
-    let limits = std::fs::read_to_string("/proc/self/limits").unwrap_or_default();
-    let Some(files) = files(&limits) else {
-        return CONNECTIONS;
-    };
-    let most = for_files(files);
-    if most < CONNECTIONS {
+    let most = most();
+    if let Some(files) = may_open()
+        && most < CONNECTIONS
+    {
         eprintln!(
             "industry-interface: the program may open {files} files, \
              so it serves {most} connections at once and not {CONNECTIONS}"
         );
     }
     most
+}
+
+/// How many files the program may open. None where there is no limit.
+fn may_open() -> Option<usize> {
+    files(&std::fs::read_to_string("/proc/self/limits").unwrap_or_default())
+}
+
+/// [`connections`], with no word in the log.
+pub(crate) fn most() -> usize {
+    may_open().map_or(CONNECTIONS, for_files)
 }
 
 /// The soft limit on open files in the text of `/proc/self/limits`. None where
@@ -85,7 +92,7 @@ fn files(limits: &str) -> Option<usize> {
     line?.split_whitespace().next()?.parse().ok()
 }
 
-fn for_files(files: usize) -> usize {
+pub(crate) fn for_files(files: usize) -> usize {
     (files.saturating_sub(BESIDE) / 2).clamp(FEWEST, CONNECTIONS)
 }
 
@@ -231,9 +238,9 @@ mod tests {
         assert_eq!(files(""), None);
         for (files, most) in [
             (100, 16),
-            (1024, 58),
-            (2955, 1023),
-            (3980, 1536),
+            (1024, 303),
+            (2464, 1023),
+            (3489, 1536),
             (65536, 1536),
         ] {
             assert_eq!(for_files(files), most, "{files}");

@@ -14,7 +14,7 @@ use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
 use super::front::bar_on;
-use super::press::{Takes, press};
+use super::press::{LOG_TIME, Takes, press};
 use super::stream::{Rules, handed_on};
 use super::{
     Asked, InsideError, login_of, not_found_of, page_under, person_of, plugin_views, refused,
@@ -93,6 +93,7 @@ async fn events(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response
 async fn act(asked: Asked<'_>, factory: String, number: u64) -> Response {
     let takes = Takes {
         body: ACT_BODY_MAX,
+        time: LOG_TIME,
         window: false,
     };
     press(asked, takes, |inside, body, call| async move {

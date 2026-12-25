@@ -12,10 +12,15 @@
 //! industry says of all factories comes with a [`Seen`], which the client demands:
 //! an answer that does not say for whose rights it was made is no answer.
 //!
+//! What a read of a person's work or words answers for nobody goes through
+//! `nobody` first, which keeps of it what anybody may read.
+//!
 //! The people's calls, 25 to 29, are in `people`, and the presses, 18 and 20 to
 //! 24, in `presses`. 7, 19 and 31 stay unused.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -34,13 +39,15 @@ use tehas_interface_model::seen::Seen;
 use tehas_interface_model::status;
 use tehas_interface_model::usage;
 use tokio::sync::Semaphore;
+use tokio::time::{Instant, timeout_at};
 
 use crate::CallBody;
-use crate::call::{self, Call, PersonHandle};
+use crate::call::{self, Call, PersonHandle, Share};
 use crate::calls::listed;
 use crate::connect::UiConnector;
 use crate::error::{self, Error};
 use crate::live::{Events, Live};
+use crate::nobody;
 use crate::people::Once;
 use crate::public::{self, PublicBody, PublicRequest, PublicResponse, is_host};
 
@@ -96,9 +103,23 @@ const READ_LIMIT: Duration = Duration::from_secs(10);
 /// once, so this is the first round of 21 of them.
 const READS_AT_ONCE: usize = 128;
 
-/// How long a read waits for its place, before its own [`READ_LIMIT`] begins.
-/// One that gets none counts as not answered.
+/// How many of them one person has at the most, however many sign-ins and pages.
+/// The page that reads most has nine at once.
+const READS_OF_ONE: usize = 16;
+
+/// How many of them all who are not signed in have together at the most.
+const READS_OF_VISITORS: usize = 64;
+
+/// How long a read waits for its place among all, before its own [`READ_LIMIT`] begins.
+/// One that gets none counts as not answered. For a visitor's read the share of the
+/// visitors is within it, so that a crowd of them does not pile up here.
 const PLACE_WAIT: Duration = Duration::from_secs(2);
+
+/// How long a read waits before that for a place in its person's share, which costs
+/// nobody else one. A person's eight landing pages ask for 48 reads at once, so for
+/// three rounds of [`READS_OF_ONE`]. Industry may hold each for two seconds, so the
+/// last round begins after four: twice that is enough on a busy machine too.
+const SHARE_WAIT: Duration = Duration::from_secs(8);
 
 /// The most bytes of one read's answer, which is held whole. A page's script
 /// may ask for a long chat in one, so it is far more than a page needs.
@@ -106,6 +127,9 @@ const READ_MAX: usize = 64 << 20;
 
 /// How many connections of ended reads stay open for the next ones.
 const IDLE_MAX: usize = 32;
+
+/// The most connections of the reads: those under way and those kept.
+pub const READ_CONNECTIONS: usize = READS_AT_ONCE + IDLE_MAX;
 
 /// How long one of them stays with nothing to do. The client looks once in
 /// each such span, so it is closed within twice of it.
@@ -120,6 +144,10 @@ pub struct Inside {
     client: Client<UiConnector, CallBody>,
     /// The places of the reads.
     places: Semaphore,
+    /// The places of each person with a read under way or waiting.
+    shares: Mutex<HashMap<String, Weak<Semaphore>>>,
+    /// The places of all who are not signed in.
+    visitors: Arc<Semaphore>,
     /// The way of the public family (32), with a connection for each call:
     /// one kept would be kept for its `Host` alone.
     passing: Client<UiConnector, CallBody>,
@@ -140,6 +168,8 @@ impl Inside {
                 .pool_max_idle_per_host(IDLE_MAX)
                 .build(UiConnector::new(&path)),
             places: Semaphore::new(READS_AT_ONCE),
+            shares: Mutex::default(),
+            visitors: Arc::new(Semaphore::new(READS_OF_VISITORS)),
             passing: Client::builder(TokioExecutor::new())
                 .pool_max_idle_per_host(0)
                 .build(UiConnector::new(&path)),
@@ -159,7 +189,7 @@ impl Inside {
     /// nothing of what it reads.
     pub async fn hello(&self, call: &Call) -> Result<Hello, Error> {
         const ENDPOINT: &str = "1 hello";
-        let answer = self.in_place(ENDPOINT, async {
+        let answer = self.in_place(ENDPOINT, call, async {
             let answer = self
                 .get(ENDPOINT, "/v1/hello", HeaderMap::new(), call)
                 .await?;
@@ -172,7 +202,8 @@ impl Inside {
     /// Endpoint 2, `GET status`: industry's public status document as it
     /// is (the design's 2.2), the `"api": 2` reader of `crates/model`.
     pub async fn status(&self, call: &Call) -> Result<(status::View, Seen), Error> {
-        self.ask("2 status", "/v1/status", call).await
+        let (view, seen) = self.ask("2 status", "/v1/status", call).await?;
+        Ok((call.kept(view, nobody::status), seen))
     }
 
     /// Endpoint 3, `GET usage`: the gateway's `usage --json` as it is,
@@ -184,7 +215,14 @@ impl Inside {
         self.reading(ENDPOINT, "/v1/usage", call, |body| {
             let live = usage::sent_line(&body);
             let usage = read(ENDPOINT, body)?;
-            Ok(UsageRead { usage, live })
+            let read = UsageRead { usage, live };
+            if call.person.is_some() {
+                return Ok(read);
+            }
+            nobody::usage(read).map_err(|why| Error::Answer {
+                endpoint: ENDPOINT,
+                why,
+            })
         })
         .await
     }
@@ -220,7 +258,7 @@ impl Inside {
         if factory.is_none() {
             seen(ENDPOINT, answer.headers())?;
         }
-        Ok(Live::new(answer.into_body()))
+        Ok(Live::seconds(answer.into_body(), call.person.is_none()))
     }
 
     /// Endpoint 5, `GET known`: the factories, the repositories, the pools
@@ -234,8 +272,10 @@ impl Inside {
     /// with what [`Reading`] says of it.
     pub async fn activity(&self, call: &Call) -> Result<ReadingSeen<Vec<activity::Act>>, Error> {
         const ENDPOINT: &str = "6 activity";
-        self.reading(ENDPOINT, "/v1/activity", call, |body| read(ENDPOINT, body))
-            .await
+        self.reading(ENDPOINT, "/v1/activity", call, |body| {
+            Ok(call.kept(read(ENDPOINT, body)?, nobody::acts))
+        })
+        .await
     }
 
     /// Endpoint 8, `GET line`: the landing's line panel, computed by
@@ -248,7 +288,7 @@ impl Inside {
     pub async fn factories(&self, call: &Call) -> Result<(Bytes, Seen), Error> {
         const ENDPOINT: &str = "9 factories";
         let who = carried(ENDPOINT, person_of(call))?;
-        let answer = self.in_place(ENDPOINT, async {
+        let answer = self.in_place(ENDPOINT, call, async {
             let answer = self.get(ENDPOINT, "/v1/factories", who, call).await?;
             let answer = unless_refused(ENDPOINT, answer, Passes::AsWritten).await?;
             let seen = seen(ENDPOINT, answer.headers())?;
@@ -260,14 +300,12 @@ impl Inside {
 
     /// Endpoint 10, `GET f/{f}/milestones`: a factory's Milestones view.
     pub async fn milestones(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory(
-            "10 milestones",
-            factory,
-            "milestones",
-            person_of(call),
-            call,
-        )
-        .await
+        const ENDPOINT: &str = "10 milestones";
+        let who = person_of(call);
+        let read = self
+            .of_factory(ENDPOINT, factory, "milestones", who, call)
+            .await?;
+        Ok(call.kept(read, nobody::milestones))
     }
 
     /// Endpoint 11, `GET f/{f}/releases`: a factory's Releases view. A
@@ -395,11 +433,13 @@ impl Inside {
     /// byte (the design's 2.5). The method, the `Host`, the path and the
     /// headers go as they came, with no body, of which only
     /// `x-industry-person`, `x-industry-viewer`, `x-industry-login`,
-    /// `x-industry-account`, `x-industry-factory` and `x-industry-press` are stripped — the other `x-industry-*` headers belong to the callers (the design's
+    /// `x-industry-account`, `x-industry-factory`, `x-industry-press`,
+    /// `x-industry-caller`, `x-industry-caller-word` and `x-forwarded-for` are
+    /// stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
-    /// back as it stands, but for `proxy-status`: 4xx pass to the page as
-    /// they do everywhere; a 5xx goes on with its words, and no answer at all
-    /// is the quiet one (the design's 2.6).
+    /// back as it stands, but for `proxy-status` and `x-industry-other-person`:
+    /// 4xx pass to the page as they do everywhere; a 5xx goes on with its words,
+    /// and no answer at all is the quiet one (the design's 2.6).
     pub async fn public(&self, request: PublicRequest) -> Result<PublicResponse, Error> {
         const ENDPOINT: &str = "32 public";
         if !is_host(&request.host)
@@ -418,7 +458,7 @@ impl Inside {
         let mut builder = hyper::Request::builder().method(request.method).uri(uri);
         let mut has_request_id = false;
         for (name, value) in &request.headers {
-            // The three the program owns never pass (the design's 2.3),
+            // What is the program's alone never passes (the design's 2.3),
             // and neither do the framing headers: no body leaves,
             // and the `Host` rides as the authority of the URI just
             // built — a brought one could only conflict with both.
@@ -485,7 +525,7 @@ impl Inside {
         path: &str,
         call: &Call,
     ) -> Result<(T, Seen), Error> {
-        self.in_place(endpoint, self.document(endpoint, path, call))
+        self.in_place(endpoint, call, self.document(endpoint, path, call))
             .await
     }
 
@@ -504,19 +544,58 @@ impl Inside {
         Ok((read(endpoint, body)?, seen))
     }
 
+    /// The places of `share`, the same for all its reads, where it is counted. A
+    /// person of whom nothing is under way is forgotten.
+    fn share_of(&self, share: &Share) -> Option<Arc<Semaphore>> {
+        let whose = match share {
+            Share::Visitors => return Some(Arc::clone(&self.visitors)),
+            Share::Program => return None,
+            Share::Person(whose) => whose,
+        };
+        let mut shares = self.shares.lock().unwrap_or_else(PoisonError::into_inner);
+        shares.retain(|_, share| share.strong_count() > 0);
+        if let Some(share) = shares.get(whose).and_then(Weak::upgrade) {
+            return Some(share);
+        }
+        let share = Arc::new(Semaphore::new(READS_OF_ONE));
+        shares.insert(whose.clone(), Arc::downgrade(&share));
+        Some(share)
+    }
+
     /// `answered` [`within`] its limit, once one of the [`READS_AT_ONCE`]
-    /// places is free. The place is free again when this future ends or is
+    /// places is free, and one of the [`Share`] of `call`. Who waits for that one holds
+    /// none of all the places. The place is free again when this future ends or is
     /// dropped; a stream gives it back when it has begun.
     async fn in_place<T>(
         &self,
         endpoint: &'static str,
+        call: &Call,
         answered: impl Future<Output = Result<T, Error>>,
     ) -> Result<T, Error> {
-        let place = tokio::time::timeout(PLACE_WAIT, self.places.acquire()).await;
-        let Ok(Ok(_place)) = place else {
-            let wait = PLACE_WAIT.as_secs();
+        let share = self.share_of(&call.share);
+        let none = |wait: Duration| {
+            let wait = wait.as_secs();
             let why = format!("{endpoint} found no place among the reads in {wait} seconds");
-            return Err(Error::Quiet(why));
+            Error::Quiet(why)
+        };
+        let mut until = Instant::now() + PLACE_WAIT;
+        let _own = match &share {
+            Some(share) => {
+                let person = matches!(call.share, Share::Person(_));
+                let wait = if person { SHARE_WAIT } else { PLACE_WAIT };
+                let own = timeout_at(Instant::now() + wait, share.acquire()).await;
+                let Ok(Ok(own)) = own else {
+                    return Err(none(wait));
+                };
+                if person {
+                    until = Instant::now() + PLACE_WAIT;
+                }
+                Some(own)
+            }
+            None => None,
+        };
+        let Ok(Ok(_place)) = timeout_at(until, self.places.acquire()).await else {
+            return Err(none(PLACE_WAIT));
         };
         within(endpoint, answered).await
     }
@@ -532,7 +611,7 @@ impl Inside {
         model: impl FnOnce(Bytes) -> Result<T, Error>,
     ) -> Result<ReadingSeen<T>, Error> {
         let who = carried(endpoint, person_of(call))?;
-        self.in_place(endpoint, async {
+        self.in_place(endpoint, call, async {
             let answer = self.get(endpoint, path, who, call).await?;
             let headers = answer.headers();
             let age = headers.get(AGE).and_then(whole_seconds);
@@ -589,7 +668,7 @@ impl Inside {
     ) -> Result<Bytes, Error> {
         let with = carried(endpoint, who)?;
         let body = self
-            .in_place(endpoint, async {
+            .in_place(endpoint, call, async {
                 let answer = self.get(endpoint, path, with, call).await?;
                 let answer = unless_refused(endpoint, answer, Passes::AsWritten).await?;
                 collect(endpoint, answer.into_body()).await
@@ -615,7 +694,7 @@ impl Inside {
         let mut with = carried(endpoint, who.into_iter().chain(last))?;
         with.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
         let answer = self
-            .in_place(endpoint, async {
+            .in_place(endpoint, call, async {
                 let answer = self.get(endpoint, path, with, call).await?;
                 unless_refused(endpoint, answer, passes).await
             })

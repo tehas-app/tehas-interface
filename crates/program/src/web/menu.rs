@@ -360,6 +360,20 @@ fn as_sent(path: &str) -> String {
     sent.collect()
 }
 
+/// Whether the bar may draw `view` for its person.
+pub(crate) fn may_frame(state: &State, plugins: &Plugins, view: &PluginView) -> bool {
+    framable(&Taken::of(state), plugins, view)
+}
+
+/// Whether the label of `view` is one that no annex's entry has.
+pub(crate) fn is_taken(state: &State, view: &PluginView) -> bool {
+    Taken::of(state).has(&view.annex, &view.label)
+}
+
+fn framable(taken: &Taken, plugins: &Plugins, p: &PluginView) -> bool {
+    plugins.read.on_for_some(&p.annex) && !taken.has(&p.annex, &p.label)
+}
+
 /// The views of the annexes' embedded plugins, each with its plugin's name before
 /// its own id in the order, so that two plugins of one annex that name a view
 /// alike keep one order and are both drawn. One whose label is [`Taken`] is not, nor
@@ -367,8 +381,7 @@ fn as_sent(path: &str) -> String {
 fn framed<'a>(state: &State, plugins: &'a Plugins) -> impl Iterator<Item = Item<'a>> {
     let taken = Taken::of(state);
     let views = plugins.views.iter();
-    let views =
-        views.filter(move |p| plugins.read.on_for_some(&p.annex) && !taken.has(&p.annex, &p.label));
+    let views = views.filter(move |p| framable(&taken, plugins, p));
     views.map(|p| {
         let twin = |q: &PluginView| q.annex == p.annex && q.plugin == p.plugin && q.id != p.id;
         let label = if plugins.views.iter().any(twin) {

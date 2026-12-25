@@ -9,7 +9,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::support::bound::bound;
-use crate::support::browser::{Verdict, find_browser, launch, open_page, run_page, workspace_root};
+use crate::support::browser::{
+    Verdict, find_browser, launch, open_page, run_page, stop, workspace_root,
+};
 
 #[test]
 fn a_passing_page_passes_at_its_window_width() {
@@ -45,6 +47,32 @@ fn a_failing_page_fails_the_test() {
         message.contains("a_check_that_fails: 1 is not 2"),
         "{message}"
     );
+}
+
+/// A test that gets no verdict says what the browser wrote and whether it
+/// still ran. The shell stands in for the browser: it ends at once over the
+/// browser's options. The other writes more than is kept, and stays.
+#[test]
+fn what_a_browser_wrote_and_whether_it_runs_is_told() {
+    let stays = workspace_root().join("crates/pages/tests/fixtures/stays.sh");
+    for (browser, state, words) in [
+        (Path::new("/bin/sh"), "the browser had ended (", "option"),
+        (&stays, "the browser still ran; ", "the last word"),
+    ] {
+        let mut started = launch(browser, "http://127.0.0.1/", 800, 600);
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut told = started.told();
+        while !(told.starts_with(state) && told.contains(words)) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+            told = started.told();
+        }
+        stop(&mut started);
+        assert!(told.starts_with(state) && told.contains(words), "{told}");
+        assert!(
+            told.len() < 4200 && !told.contains("the first word"),
+            "{told}"
+        );
+    }
 }
 
 /// A new page that no test opens would be another page the gate never runs.
@@ -191,7 +219,9 @@ fn a_killed_test_takes_its_browser_with_it() {
     const INNER: &str = "TEHAS_INTERFACE_TEST_KILLED";
     if let Some(browser) = std::env::var_os(INNER) {
         let mut child = launch(Path::new(&browser), "about:blank", 800, 600);
-        let _ = child.wait();
+        while child.ended().is_none() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         return;
     }
     if !Path::new("/proc/self/stat").exists()

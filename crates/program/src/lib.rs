@@ -8,7 +8,7 @@
 //! stopped, on the listener systemd hands it; a binary calls it and does nothing
 //! else.
 //!
-//! The program reads no setting and no secret (decision 1, the E6
+//! The program reads no setting and no secret of a file (decision 1, the E6
 //! condition, the design's 4.1): the socket path is compiled in, and
 //! everything else — the listener's address, the origins, the factories, the
 //! code host — comes from `hello` (the design's 2.4 endpoint 1). Industry owns
@@ -51,13 +51,14 @@ use http_body_util::{BodyExt, Empty, LengthLimitError, Limited};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use tehas_interface_auth::{Exchange, SignIn};
-use tehas_interface_model::hello::{Adapter, Hello};
+use tehas_interface_model::hello::{Adapter, Hello, Proxied};
 use tehas_interface_pages::pages;
 use tokio::sync::watch;
 
 use crate::sessions::{Mount, Mounted, auth_from};
 use crate::unix::UiConnector;
 
+pub use crate::door::{CALLS_AT_ONCE, RELAYED_AT_ONCE};
 pub use crate::handed::{Listener, PEOPLE_SOCKET};
 pub use crate::start::run;
 
@@ -191,7 +192,7 @@ pub async fn run_from(
 /// [`Mount`]: who signs people in, the bar and the clock. The sessions
 /// themselves are made of `hello`, which names the landing origin and the
 /// factories, so nothing but the socket and the mount's parts is known before
-/// `hello` answers (the design's 4.1: no setting, no secret). The binary and
+/// `hello` answers (the design's 4.1: no setting, no secret of a file). The binary and
 /// the tests of the sessions share this one start; the binary brings
 /// [`sessions::through_industry`]. `listener` says where the people's listener
 /// comes from; one handed over stays open after this life.
@@ -318,11 +319,8 @@ async fn life(
     let listener = listener.at(&hello.listen).await?;
     let router = router(&hello, ui_sock)?;
     // Said once the port is bound, so that no try before that repeats it.
-    if hello.proxies.is_empty() {
-        eprintln!(
-            "industry-interface: hello names no address of the people's proxy, \
-             so the limits do not tell one visitor from another"
-        );
+    if let Some(line) = no_proxy(&hello.proxy) {
+        eprintln!("industry-interface: {line}");
     }
     // The line of a life well begun: what industry said it is, once
     // the listener is there (the design's 4.3).
@@ -332,6 +330,23 @@ async fn life(
     );
     listen::serve(listener, router, listen::connections(), stop_word(stopping)).await;
     Ok(())
+}
+
+/// What the log says at the start where there is no proxy to believe.
+fn no_proxy(named: &Proxied) -> Option<&'static str> {
+    match named {
+        Proxied::By(_) => None,
+        Proxied::Unnamed => Some(
+            "hello names no address of the people's proxy, \
+             so the limits do not tell one visitor from another",
+        ),
+        Proxied::Odd => Some(
+            "hello names the people's proxy, but not as an address and a word, so no proxy is \
+             believed: all visitors count as one and share one part of the places, and a site \
+             answers by its own name alone. sudo industry workshop create gives the proxy its \
+             word, and sudo industry doctor says whether it has one",
+        ),
+    }
 }
 
 /// `GET /v1/hello` once, over the socket, with an end to the waiting

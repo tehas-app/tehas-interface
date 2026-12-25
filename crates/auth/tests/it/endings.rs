@@ -1262,10 +1262,10 @@ async fn a_sign_out_with_a_replaced_cookie_ends_nothing() {
     assert!(!is_in(&s, "industry", &new).await);
 }
 
-/// Sixteen browsers of one login are signed in. The next sign-in ends the one
+/// Sixteen browsers of one person are signed in. The next sign-in ends the one
 /// that was used longest ago, on each site, and industry hears of that handle.
 #[tokio::test]
-async fn a_login_has_sixteen_sign_ins() {
+async fn a_person_has_sixteen_sign_ins() {
     let s = rig();
     let mate = s.landing_as("mate", "h-mate");
     let mut all = Vec::new();
@@ -1291,6 +1291,43 @@ async fn a_login_has_sixteen_sign_ins() {
     for cookie in [&all[0], &all[2], &all[15], &new, &mate] {
         assert!(is_in(&s, "industry", cookie).await);
     }
+}
+
+/// The sixteen are of an account, whatever its login was at each sign-in. The
+/// next one ends the oldest of them.
+#[tokio::test]
+async fn a_new_login_gives_an_account_no_more_sign_ins() {
+    let s = rig();
+    let mut all = Vec::new();
+    for n in 0..16 {
+        let login = if n % 2 == 0 { "person-1" } else { "person-one" };
+        all.push(landing_of(&s, login, Some("101"), &format!("h-{n}")));
+        s.pass_time(1);
+    }
+    let new = landing_of(&s, "person-one", Some("101"), "h-16");
+    s.sign_in.sweep();
+    assert_eq!(s.told().await, ["h-0"]);
+    assert!(!is_in(&s, "industry", &all[0]).await);
+    for cookie in all[1..].iter().chain([&new]) {
+        assert!(is_in(&s, "industry", cookie).await);
+    }
+}
+
+/// An account that took another one's old login ends its own sign-ins alone.
+#[tokio::test]
+async fn an_account_ends_no_sign_in_of_the_one_that_had_its_login() {
+    let s = rig();
+    let first = landing_of(&s, "person-1", Some("101"), "h-first");
+    s.pass_time(1);
+    let mut all = Vec::new();
+    for n in 0..17 {
+        all.push(landing_of(&s, "person-1", Some("102"), &format!("h-{n}")));
+        s.pass_time(1);
+    }
+    s.sign_in.sweep();
+    assert_eq!(s.told().await, ["h-0"]);
+    assert!(is_in(&s, "industry", &first).await);
+    assert!(is_in(&s, "industry", &all[1]).await);
 }
 
 /// The last sign-in of a browser is the one that stays, on every site.
