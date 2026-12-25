@@ -207,6 +207,12 @@ async fn the_start_round_trips_over_the_fake() {
     assert_eq!(seen[0].path, "/v1/hello");
 }
 
+/// A call for a person, who is told all that industry says.
+fn for_someone() -> tehas_interface_inside::Call {
+    let who = tehas_interface_inside::PersonHandle::new("made-up-handle");
+    tehas_interface_inside::Call::none().person(who)
+}
+
 #[tokio::test]
 async fn the_status_document_round_trips_as_the_public_one() {
     let fake = FakeIndustry::start().await.expect("the fake binds");
@@ -217,9 +223,7 @@ async fn the_status_document_round_trips_as_the_public_one() {
             .expect("the sample reads");
     let wanted: status::View = serde_json::from_value(sample.clone()).expect("the view reads");
     fake.record("GET", "/v1/status", Answer::json(&sample));
-    let got = caller(&fake)
-        .status(&tehas_interface_inside::Call::none())
-        .await;
+    let got = caller(&fake).status(&for_someone()).await;
     assert_eq!(got.expect("the status reads").0, wanted);
 }
 
@@ -339,9 +343,7 @@ async fn the_activity_round_trips() {
         },
     ];
     fake.record("GET", "/v1/activity", Answer::json(&on_the_wire(&wanted)));
-    let got = caller(&fake)
-        .activity(&tehas_interface_inside::Call::none())
-        .await;
+    let got = caller(&fake).activity(&for_someone()).await;
     let (got, _) = got.expect("the acts read");
     let before = Reading {
         last: Some(wanted),

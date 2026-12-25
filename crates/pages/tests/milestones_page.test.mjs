@@ -383,6 +383,15 @@ test("a press that may have been done says so, and to look first", async () => {
   }
 });
 
+test("a release that waits is told without a name where the page has none", async () => {
+  const p = await pressing([]);
+  for (const [pressed_by, by] of [["person-1", ", pressed by person-1"], ["", ""]]) {
+    p.page.shown = { ...p.page.shown, pending: { version: "0.11.0", pull: 7, pressed_by } };
+    await p.read();
+    assert.equal(p.note.textContent, "Release 0.11.0 waits on pull request #7" + by + ". Industry tags it once it is merged.");
+  }
+});
+
 test("a press that did nothing says why and no more", async () => {
   for (const [status, title] of [[400, "Load the page again."], [403, "Not yours."], [429, "Nothing was done."], [501, "the site's pages are not served yet"], [503, "Industry could not be reached. Nothing was done."]]) {
     const p = await pressing([problem(status, title)]);

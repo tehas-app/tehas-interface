@@ -230,7 +230,11 @@ async fn an_answer_for_somebody_else_goes_out() {
     let out = run.sign_out(LANDING, &two);
     let (got, ()) = while_asked(&run, page, &[], MILESTONES, out).await;
     assert_eq!(got.status, 200, "{}", got.body);
-    assert!(got.body.contains(WORD));
+    assert!(
+        got.body.contains("no milestones to show now"),
+        "{}",
+        got.body
+    );
     run.stop().await;
 }
 

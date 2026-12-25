@@ -12,6 +12,9 @@
 //! industry says of all factories comes with a [`Seen`], which the client demands:
 //! an answer that does not say for whose rights it was made is no answer.
 //!
+//! What a read of a person's work or words answers for nobody goes through
+//! `nobody` first, which keeps of it what anybody may read.
+//!
 //! The people's calls, 25 to 29, are in `people`, and the presses, 18 and 20 to
 //! 24, in `presses`. 7, 19 and 31 stay unused.
 
@@ -41,6 +44,7 @@ use crate::calls::listed;
 use crate::connect::UiConnector;
 use crate::error::{self, Error};
 use crate::live::{Events, Live};
+use crate::nobody;
 use crate::people::Once;
 use crate::public::{self, PublicBody, PublicRequest, PublicResponse, is_host};
 
@@ -175,7 +179,8 @@ impl Inside {
     /// Endpoint 2, `GET status`: industry's public status document as it
     /// is (the design's 2.2), the `"api": 2` reader of `crates/model`.
     pub async fn status(&self, call: &Call) -> Result<(status::View, Seen), Error> {
-        self.ask("2 status", "/v1/status", call).await
+        let (view, seen) = self.ask("2 status", "/v1/status", call).await?;
+        Ok((call.kept(view, nobody::status), seen))
     }
 
     /// Endpoint 3, `GET usage`: the gateway's `usage --json` as it is,
@@ -187,7 +192,14 @@ impl Inside {
         self.reading(ENDPOINT, "/v1/usage", call, |body| {
             let live = usage::sent_line(&body);
             let usage = read(ENDPOINT, body)?;
-            Ok(UsageRead { usage, live })
+            let read = UsageRead { usage, live };
+            if call.person.is_some() {
+                return Ok(read);
+            }
+            nobody::usage(read).map_err(|why| Error::Answer {
+                endpoint: ENDPOINT,
+                why,
+            })
         })
         .await
     }
@@ -223,7 +235,7 @@ impl Inside {
         if factory.is_none() {
             seen(ENDPOINT, answer.headers())?;
         }
-        Ok(Live::new(answer.into_body()))
+        Ok(Live::seconds(answer.into_body(), call.person.is_none()))
     }
 
     /// Endpoint 5, `GET known`: the factories, the repositories, the pools
@@ -237,8 +249,10 @@ impl Inside {
     /// with what [`Reading`] says of it.
     pub async fn activity(&self, call: &Call) -> Result<ReadingSeen<Vec<activity::Act>>, Error> {
         const ENDPOINT: &str = "6 activity";
-        self.reading(ENDPOINT, "/v1/activity", call, |body| read(ENDPOINT, body))
-            .await
+        self.reading(ENDPOINT, "/v1/activity", call, |body| {
+            Ok(call.kept(read(ENDPOINT, body)?, nobody::acts))
+        })
+        .await
     }
 
     /// Endpoint 8, `GET line`: the landing's line panel, computed by
@@ -263,14 +277,12 @@ impl Inside {
 
     /// Endpoint 10, `GET f/{f}/milestones`: a factory's Milestones view.
     pub async fn milestones(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
-        self.of_factory(
-            "10 milestones",
-            factory,
-            "milestones",
-            person_of(call),
-            call,
-        )
-        .await
+        const ENDPOINT: &str = "10 milestones";
+        let who = person_of(call);
+        let read = self
+            .of_factory(ENDPOINT, factory, "milestones", who, call)
+            .await?;
+        Ok(call.kept(read, nobody::milestones))
     }
 
     /// Endpoint 11, `GET f/{f}/releases`: a factory's Releases view. A

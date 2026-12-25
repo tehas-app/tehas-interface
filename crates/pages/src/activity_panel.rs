@@ -49,13 +49,16 @@ fn row(a: &Act, links: &pages::TicketLinks, now: i64) -> String {
     } else {
         String::new()
     };
+    let why = match why.as_str() {
+        "" => String::new(),
+        why => format!("<p class=\"act-why\"{title}>{}</p>", escape(why)),
+    };
     format!(
         "<li>{}<span class=\"act-factory\">{}</span>{ticket}<b class=\"act-verb\">{}</b>\
-         <p class=\"act-why\"{title}>{}</p></li>\n",
+         {why}</li>\n",
         when(a.at, now),
         escape(&a.factory),
         escape(&a.verb),
-        escape(&why),
     )
 }
 
@@ -95,10 +98,16 @@ pub fn section(
     links: &pages::TicketLinks,
     now: i64,
 ) -> String {
-    let mut out = String::from(
+    // Somebody who is not signed in gets no reason of any of them.
+    let acts = kept.acts.as_deref().unwrap_or_default();
+    let and_why = match !acts.is_empty() && acts.iter().all(|a| a.detail.is_empty()) {
+        true => "",
+        false => ", and why",
+    };
+    let mut out = format!(
         "<section class=\"panel activity\" id=\"activity\"><div class=\"panel-head\">\
-         <h2>Millwright activity</h2><span>What it did to the factories' tickets, \
-         and why</span></div>\n",
+         <h2>Millwright activity</h2><span>What it did to the factories' \
+         tickets{and_why}</span></div>\n",
     );
     if let Some(e) = &kept.failed {
         let _ = writeln!(

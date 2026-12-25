@@ -154,7 +154,11 @@ async fn the_data_is_what_industry_wrote() {
             let path = format!("/factory/acme/{view}.json");
             let got = run.get(LANDING, &path, cookie).await;
             hold_as_recorded(&got, name);
-            assert_eq!(got.body, body, "{path}");
+            // Of the milestones somebody who is not signed in gets the fields that
+            // are named for them.
+            let whole = cookie.is_some() || view == "releases";
+            assert_eq!(got.body == body, whole, "{path}: {}", got.body);
+            assert_eq!(got.body.contains("unknown"), whole, "{path}");
             let reads = ("/v1/people/reads/acme".to_owned(), person.clone());
             assert_eq!(
                 asked(&run, before),

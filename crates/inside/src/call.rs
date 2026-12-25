@@ -46,6 +46,14 @@ impl Call {
         self
     }
 
+    /// `answer`, or for a call with no person what `nobodys` leaves of it.
+    pub(crate) fn kept<T>(&self, answer: T, nobodys: impl FnOnce(T) -> T) -> T {
+        match self.person {
+            Some(_) => answer,
+            None => nobodys(answer),
+        }
+    }
+
     /// The same call, from `window`.
     pub fn window(mut self, window: impl Into<String>) -> Call {
         self.window = Some(window.into());

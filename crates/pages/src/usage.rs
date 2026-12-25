@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 
 use chrono::{DateTime, Duration, Timelike, Utc};
 use interface_model::usage::{
-    Book, Flow, Group, LIVE_SECONDS, LiveLine, NO_PERSON, SLOTS, Seconds as LiveSeconds,
+    Book, Flow, Group, LIVE_SECONDS, LiveLine, NO_PERSON, SLOTS, SOMEBODY, Seconds as LiveSeconds,
     USAGE_DAYS, Usage,
 };
 use interface_site::numbers::{ago, compact, full, plural};
@@ -335,12 +335,12 @@ impl Bar {
             );
         }
         for (person, tokens) in &self.people {
-            let _ = write!(
-                out,
-                "\nof which local work, {}: {} tokens",
-                escape(person),
-                full(*tokens)
-            );
+            let whose = match person.as_str() {
+                SOMEBODY => String::new(),
+                person => format!(", {}", escape(person)),
+            };
+            let tokens = full(*tokens);
+            let _ = write!(out, "\nof which local work{whose}: {tokens} tokens");
         }
         out
     }

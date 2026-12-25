@@ -20,6 +20,7 @@ mod lost_scripts;
 mod named;
 #[path = "../../../pages/tests/it/support/named_files.rs"]
 mod named_files;
+mod no_names;
 mod pages;
 mod pass_through;
 mod plans;

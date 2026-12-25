@@ -115,6 +115,16 @@ fn a_ticket_links_to_its_ticket_page_when_its_factory_has_one() {
 }
 
 #[test]
+fn an_action_with_no_why_has_no_line_for_it() {
+    let html = drawn(vec![a(1, 1, "web", 1, "changed", "")]);
+    assert!(html.contains(">changed</b></li>"), "{html}");
+    assert!(html.contains("factories' tickets</span>"), "{html}");
+    let html = drawn(vec![a(1, 1, "web", 1, "label", "a reason")]);
+    assert!(html.contains("tickets, and why</span>"), "{html}");
+    assert!(html.contains("<p class=\"act-why\">a reason</p>"), "{html}");
+}
+
+#[test]
 fn what_millwright_wrote_is_escaped() {
     let html = drawn(vec![a(1, 1, "web", 1, "<b>", "<script>alert(1)</script>")]);
     assert!(!html.contains("<script>"), "{html}");

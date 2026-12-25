@@ -18,6 +18,10 @@ use serde::{Deserialize, Serialize};
 /// The `person` of a row that is a factory's own, or millwright's.
 pub const NO_PERSON: &str = "-";
 
+/// The `person` of the rows that are people's local work in one sum, in an
+/// answer for somebody who is not signed in. No person can be called so.
+pub const SOMEBODY: &str = "*";
+
 /// The requests and tokens of one factory, pool and model in one span: a
 /// projection of the gateway's `Key` and `Total`, which do not derive
 /// `Serialize`, so a counter the gateway adds has to be added here too.

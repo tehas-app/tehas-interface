@@ -799,6 +799,16 @@ fn local_work_is_said_apart_and_names_its_person_only_in_the_detail() {
 }
 
 #[test]
+fn the_local_work_of_all_people_is_said_without_a_name() {
+    let mut v = fixture();
+    let mut theirs = row("2026-11-01T11", "m", 70);
+    theirs["person"] = json!(interface_model::usage::SOMEBODY);
+    v["hours"].as_array_mut().unwrap().push(theirs);
+    let html = draw(&v, 3, false);
+    assert!(html.contains("of which local work: 70 tokens"), "{html}");
+}
+
+#[test]
 fn a_factorys_own_work_says_nothing_of_local_work() {
     let html = draw(&fixture(), 3, false);
     assert!(!html.contains("local work"), "{html}");

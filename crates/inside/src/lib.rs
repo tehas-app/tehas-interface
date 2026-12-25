@@ -32,6 +32,7 @@ mod client;
 mod connect;
 mod error;
 mod live;
+mod nobody;
 mod people;
 mod presses;
 mod public;
