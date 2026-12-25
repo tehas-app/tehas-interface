@@ -67,7 +67,12 @@ impl Readable {
 
     /// Whether a factory that is not among them may be one of them.
     pub(crate) fn may_miss(&self) -> bool {
-        self.known.is_none() || self.seen.as_ref().is_some_and(|seen| seen.waiting)
+        self.known.is_none() || self.waiting()
+    }
+
+    /// Whether industry is still finding out what the person may read.
+    pub(crate) fn waiting(&self) -> bool {
+        self.seen.as_ref().is_some_and(|seen| seen.waiting)
     }
 }
 

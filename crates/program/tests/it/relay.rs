@@ -416,10 +416,17 @@ async fn the_relay_opens_where_the_view_would() {
     record(true, Some("v1.1.0"), json!(["acme", "gamma"]));
     run.fake().record("GET", "/v1/people/reads/gamma", yes());
     said(&of("green", Some("gamma")).await, "refused", 404, NOTHING);
-    reads(Answer::json(&json!({"reads": "no"})));
-    said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
+    // They may not read it, or industry has every word and none of it.
+    let whole = super::through_industry::known(&["beta"]);
+    run.fake().record("GET", "/v1/known", whole.clone());
+    for word in ["no", "unsure"] {
+        reads(Answer::json(&json!({ "reads": word })));
+        said(&of("green", Some("acme")).await, "refused", 404, NOTHING);
+    }
     // A doubt is no refusal: the view may ask again. The annexes do not name a
     // factory in doubt, so it is one whatever they say.
+    run.fake()
+        .record("GET", "/v1/known", whole.seen("waiting 00000000000000aa"));
     for unsure in [
         Answer::json(&json!({"reads": "unsure"})),
         Answer::problem(500, "internal", "No."),
@@ -452,6 +459,41 @@ async fn the_relay_opens_where_the_view_would() {
         run.fake().record("GET", "/v1/annexes", all);
         said(&of("green", Some("acme")).await, word, status, title);
     }
+    // While words are still to come about the person, a factory in doubt and a name
+    // that is none have the one answer, after the same questions, and so has a no.
+    record(true, Some("v1.1.0"), json!(["acme"]));
+    let open = super::through_industry::known(&["beta"]).seen("waiting 00000000000000aa");
+    run.fake().record("GET", "/v1/known", open);
+    let none = Answer::json(&json!({"reads": "none"}));
+    run.fake()
+        .record("GET", "/v1/people/reads/ghost", none.clone());
+    let mut told = Vec::new();
+    for (name, answer) in [
+        ("acme", Answer::json(&json!({"reads": "unsure"}))),
+        ("acme", Answer::json(&json!({"reads": "no"}))),
+        ("acme", Answer::never()),
+        ("ghost", none),
+    ] {
+        run.fake()
+            .record("GET", &format!("/v1/people/reads/{name}"), answer);
+        let before = run.fake().requests().len();
+        let got = of("green", Some(name)).await;
+        said(&got, "down", 503, "industry is not answering");
+        let calls = run.fake().requests().into_iter().skip(before);
+        let mut calls: Vec<_> = calls.map(|c| c.path.replace(name, "~")).collect();
+        calls.sort();
+        told.push((got.body, calls));
+    }
+    assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    run.fake().record(
+        "GET",
+        "/v1/known",
+        Answer::json(&json!({
+            "factories": ["acme"], "repos": {}, "endpoints": [],
+        })),
+    );
+    said(&of("green", Some("ghost")).await, "refused", 404, NOTHING);
+    reads(yes());
     // No answer about the annexes is no answer about the view.
     run.fake().record(
         "GET",
@@ -1030,10 +1072,19 @@ async fn a_write_with_a_body_asks_once_more() {
         let of_acme = |c: &&Seen| c.path == "/v1/people/reads/acme";
         seen.iter().filter(of_acme).count()
     };
-    let no_more: [&dyn Fn(); 2] = [&|| reads("no"), &|| run.fake().record_annexes("beta")];
+    let known = |all: &[&str]| {
+        let all = super::through_industry::known(all);
+        run.fake().record("GET", "/v1/known", all);
+    };
+    let no_right = || {
+        reads("no");
+        known(&["beta"]);
+    };
+    let no_more: [&dyn Fn(); 2] = [&no_right, &|| run.fake().record_annexes("beta")];
     for change in no_more {
         run.fake().record_annexes("acme");
         reads("yes");
+        known(&["acme", "beta"]);
         let (before, asked) = (looks(), asks());
         let mut s = begin(&run, &cookie, "POST", "{\"a\":", 8).await;
         // A call that was seen gets the answer that was recorded then.
@@ -1272,7 +1323,12 @@ async fn an_open_stream_ends_with_the_session_and_the_right() {
     assert!(ended(&mut of_acme).await);
     // Industry cannot say it just now. The view hears that the stream is lost,
     // and may ask again.
-    let doubts: [&dyn Fn(); 2] = [&|| reads("unsure"), &|| {
+    let known = |all: Answer| run.fake().record("GET", "/v1/known", all);
+    let doubt = || {
+        reads("unsure");
+        known(super::through_industry::known(&["beta"]).seen("waiting 00000000000000aa"));
+    };
+    let doubts: [&dyn Fn(); 2] = [&doubt, &|| {
         let quiet = Answer::problem(500, "internal", "No.");
         run.fake().record("GET", "/v1/annexes", quiet);
     }];

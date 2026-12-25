@@ -441,9 +441,9 @@ test("a read has a minute, and a write as long as its body may take", async (t) 
   const silent = (_, init) => new Promise((_ok, no) => init.signal.addEventListener("abort", () => no(new Error("aborted"))));
   const { a, line, wait } = await page(t, silent);
   for (const [call, ms] of [
-    [{ method: "GET", path: "x", framed: null }, 62000],
-    [{ method: "POST", path: "x", framed: null }, 62000],
-    [{ method: "POST", path: "x", body: { a: 1 }, framed: null }, 674000],
+    [{ method: "GET", path: "x", framed: null }, 70000],
+    [{ method: "POST", path: "x", framed: null }, 70000],
+    [{ method: "POST", path: "x", body: { a: 1 }, framed: null }, 690000],
   ]) {
     let reply = null;
     void a.request(call).then((r) => (reply = r));

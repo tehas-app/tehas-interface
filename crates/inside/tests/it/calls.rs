@@ -69,6 +69,7 @@ fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, A
             exchange("https://a.example.org", &Secret::new("c"), call)
         ),
         row!(27, reads("acme", call)),
+        row!(27, reads_said("acme", call)),
         row!(28, sign_out(call)),
         row!(
             29,

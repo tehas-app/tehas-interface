@@ -562,7 +562,7 @@ people).
 
 | What | Limit | At the limit |
 | --- | --- | --- |
-| Reads under way at once (1 to 17, and 30) | 128 | the next one waits for a place, 2 seconds at most, and then counts as not answered |
+| Reads under way at once (1 to 17, and 30) | 128; 16 for one person, by the number of their account, or by their login where it is not known; 64 for all who are not signed in | the next one waits for a place, 8 seconds at most in the share of a person and 2 among all, and then counts as not answered |
 | Connections of ended reads kept for the next | 32, for 30 seconds | closed; the program looks every 30 seconds, so within a minute |
 | The answer of a read | 64 MiB | it counts as an answer that does not read |
 | One event of a stream (its id, its name and its data together), and one line of it | 8 MiB | the events before it are handed on, and the stream ends as an answer that does not read, since the same event would come again |
@@ -595,9 +595,14 @@ people).
 | A request's `Host` | one, a name with a port in digits or none | 400, before a site is looked for; `/health` answers all the same |
 | The code host's label | 40 characters | a page shows it cut, with `…` |
 
-- **What waits, and how long.** A read waits 2 seconds at most for its place
-  and then has its own 10, so 12 at the longest. A stream has its place until
-  it begins. These take no place and never wait for one: 25 to 29 and 32. So a press
+- **What waits, and how long.** A read waits 2 seconds at most for its place among
+  all and then has its own 10, so 12 at the longest. A person whose share is under way
+  waits for a read of their own to end before that, up to 8 seconds more, and holds
+  nothing of the 128 meanwhile. Eight landing pages of one person are 48 reads, so three
+  rounds, and industry may hold each for 2 seconds. Visitors wait for their share
+  within the 2 seconds: a longer wait there would only pile up their pages. A stream
+  has its place until it begins. The one question for all the views' sites (30) is of no
+  share. These take no place and never wait for one: 25 to 29 and 32. So a press
   or a passed-on call never waits for a read. They have places of their own.
 - **Why 128.** The landing page makes six reads at once, so 21 such pages go
   out in the first round. Measured in four runs, with a stand-in at the other
@@ -894,16 +899,17 @@ industry keeps each answer up to five minutes per person and factory. The
 program keeps none. Nobody is an admin yet (`Readers::admin`).
 
 **A factory's pages follow its repository**, by industry's read gate
-(tehas-app/tehas-industry#2943). The program asks 27 once for each `GET` that the
+(tehas-app/tehas-industry#2943). The program asks 27 for each `GET` that the
 route table says follows a repository, for the person or for nobody, before it
-reads anything for the page:
+reads anything for the page. For a person it may ask twice, and 5 beside it, as
+said below:
 
 | 27 | Nobody signed in | A signed-in person |
 | --- | --- | --- |
 | `yes` | the page | the page |
 | `no` | the sign-in, as on any other page | 403, `not-a-reader`, in the same words for a factory without a repository |
-| `none`: no factory has this name | not said to a call for nobody | the page itself answers: 404 |
-| `unsure`, or no answer | the sign-in | 502, `bad-gateway` |
+| `none`: no factory has this name | not said to a call for nobody | the page itself answers: 404; the 502 below while 5 is `waiting` or does not answer |
+| `unsure`, or no answer | the sign-in | 502, `bad-gateway`: that it could not be checked, or while 5 is `waiting` that it is still being checked |
 | `signed-out` | | the person's sessions up to this sign-in end, or its own alone (2.6), then the sign-in |
 
 - A ticket's data and its events want a signed-in person of a public
@@ -920,6 +926,28 @@ reads anything for the page:
   502 and an open stream ends. A factory whose repository industry does not know
   answers the people on its own list, `yes`, and everybody else `no`.
   A word the program does not know is `unsure`.
+- Where 27 has not said `yes` within 0.3 seconds, and on a factory's own pages not
+  `no` either, the program asks 5 what the person may read. From then on a `yes` of
+  27 opens the page as soon as it comes, and so does a 5 that names the factory. But a
+  5 that was asked before 27 said `no` or `none` opens nothing after it: its name counts
+  as not there, so the answer is the one that a name that is none has. A 5 asked later
+  opens it again. Else 5 decides:
+
+  | 5 | A factory's pages, data and chat | A view's page, and a framed view's calls (33) |
+  | --- | --- | --- |
+  | has every word, and does not name it | what 27 says, as above; asked once more where 5 had to be asked again | 404 |
+  | is `waiting`, and took a second or more | 5 is asked again. After 8.5 seconds the 502 that says that it is still being checked | the same; a framed view hears `down` |
+  | is `waiting`, and took less | that 502 at once: industry waits for no word any more and still lacks some | the same |
+  | fails | 5 is asked again, a second after the last time. After 8.5 seconds the 502 that says that it could not be checked. Where 27 had no answer either, at once | the same |
+  | does not answer | after 8.5 seconds that 502 | the same |
+  | was `waiting`, and then does not answer | after 8.5 seconds the 502 that says that it is still being checked | the same |
+  | was `waiting`, and then fails | asked again as one that fails, and that it could not be checked | the same |
+  | says `signed-out` | the sign-in | the same |
+
+- What this does not do. Industry waits eight seconds for a word, so a `yes` that
+  takes nine is not seen; the next try has it. A sign-out in the wait is met when the
+  wait is over, after 8.5 seconds at the most. The page of a view reads its bar after
+  the wait, so it can take 10.5 seconds, and longer where 5 does not answer at all.
 - An open stream of a factory ends at its next check when the answer is no
   longer `yes`. The checks are five seconds apart, and a call that is not
   answered in ten seconds counts as `unsure`. So the stream ends 15 seconds at the
@@ -1016,9 +1044,10 @@ reads anything for the page:
 - When the value changes on the landing page's stream, the numbers it had go, and
   it draws the next second from numbers that were read after that.
 - The page of a view asks about its own factory first and by itself. It is the 404 only where the answer is known: no,
-  or no such factory or view. When it could not be found out the answer says so,
-  and can be asked for again. It asks 27 alone, for whatever name the
-  address has, known or not. So a factory the person may not read and a name that
+  or no such factory or view, or industry has every word and does not name the factory.
+  When it could not be found out the answer says so, whatever view is named, and can be
+  asked for again. It asks 27, for whatever name the address has, known or not, and 5
+  where that is no yes. So a factory the person may not read and a name that
   is none have the same answer after the same calls.
 
 ### 3.4 Frame sessions stay industry's
@@ -1076,7 +1105,7 @@ their order, with the word and the status of each refusal:
 | nobody signed in | `refused` 401 |
 | too many calls or streams of that person, or of everybody, are under way (2.7) | a write `refused` 429, a read or a stream `down` 429 |
 | an annex that is not served or not pinned; or a factory the view's own page (`/v/<annex>/<view>?factory=`) would not open for | `refused` 404, one answer for all |
-| no answer to 30; or 27 is `unsure` or does not answer, where the annex is served; or 27 says `yes` and 30 is `waiting` and does not name the factory | `down` 503: a doubt is no refusal, and the view may ask again |
+| no answer to 30; or 27 is no `yes` while 5 is `waiting` or does not answer (3.3), where the annex is served; or 27 says `yes` and 30 is `waiting` and does not name the factory | `down` 503: a doubt is no refusal, and the view may ask again |
 | the write's method (`x-industry-method`), the path, or the framed version | `refused` 400 |
 | a body over 16 MiB, one that does not arrive in time (2.7), or no JSON | `refused` 413, 400 |
 | with a body, 27 and 30 once more before the call goes on | `refused` 404 or `down` 503, as above |
@@ -1090,9 +1119,9 @@ their order, with the word and the status of each refusal:
 - 33 has 45 seconds for the whole answer, or for the head of a stream. The annex
   has 30 of them for its part alone, and industry's own checks come before it. A
   call goes out once.
-- The page waits 62 seconds for a call with no body: 12 for 27 and 30, which has 10
-  and waits up to 2 for its place, the 45 of 33, and 5 more. For one with a body it
-  waits 674: the ten minutes of the body more, and 12 to ask again. A body that is
+- The page waits 70 seconds for a call with no body: 20 for 27 and 30, which has 10
+  and waits up to 10 for its places, the 45 of 33, and 5 more. For one with a body it
+  waits 690: the ten minutes of the body more, and 20 to ask again. A body that is
   too large it does not send.
 - Of a write with no place nothing was done. It is `refused`, as every write that
   surely did not go out, but for `down` with 503. The page says so and says nothing

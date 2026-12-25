@@ -29,7 +29,7 @@ const NO_NAME: &str = "{\"type\":\"urn:tehas:industry:not-found\",\
 const ORIGIN: &str = "http://green-view.example";
 
 /// Endpoint 30's answer, the annex on for `factories`.
-fn on_for(factories: &[&str]) -> Answer {
+pub(super) fn on_for(factories: &[&str]) -> Answer {
     let mut answer: Value = fixture("annexes.json");
     answer["annexes"][0]["factories"] = json!(factories);
     Answer::json(&answer)
@@ -466,7 +466,7 @@ async fn the_page_of_a_view_names_no_factory_the_person_may_not_read() {
 
 /// `?factory=` answers for a factory the person may not read as for a name
 /// nobody knows, to the byte, in both forms of the 404 and after the same calls
-/// (tehas-app/tehas-interface#142). Where nobody can say, that is the answer.
+/// (tehas-app/tehas-interface#142). Where industry does not answer, that is the answer.
 #[tokio::test]
 async fn a_factory_the_person_may_not_read_is_none_at_all() {
     let d = TestDir::new("s2-query");
@@ -497,27 +497,83 @@ async fn a_factory_the_person_may_not_read_is_none_at_all() {
         }
         assert_eq!(told[0], told[1]);
     }
-    // Industry does not say what the names are: the same for both again.
-    for path in [SECOND, ghost] {
+    // Nor is a doubt about it told, once industry has every word that it waits for.
+    for answer in [unsure, refused, never] {
+        seated.fake.record("GET", SECOND, answer);
+        not_found(&seated.get(LANDING, api, &with).await, api);
+    }
+    // Where it does not answer at all, that is the answer, whatever view is named.
+    // Of a factory that they may read it is known that there is no such view.
+    for path in [SECOND, ghost, "/v1/known"] {
         let gone = Answer::problem(503, "not-now", "not now");
         seated.fake.record("GET", path, gone);
     }
-    for factory in ["acme-api", "ghost"] {
-        let path = format!("/v/green/main?factory={factory}");
+    for (view, factory) in [
+        ("main", "acme-api"),
+        ("main", "ghost"),
+        ("none", "acme-api"),
+    ] {
+        let path = format!("/v/green/{view}?factory={factory}");
         assert_eq!(
             seated.get(LANDING, &path, &with).await.status,
             502,
             "{path}"
         );
     }
-    for answer in [unsure, refused, never] {
+    let none = "/v/green/none?factory=acme-web";
+    not_found(&seated.get(LANDING, none, &with).await, none);
+    seated.stop().await;
+}
+
+/// While industry is still finding out what the person may read, the page of a view
+/// has one answer for a factory that nobody has a word of or that they may not read,
+/// for a name that is none, and for a view that is none: after the same questions and
+/// the same time.
+#[tokio::test]
+async fn a_view_s_page_tells_of_no_name_while_a_right_is_awaited() {
+    const OPEN: &str = "waiting 00000000000000bb";
+    const KNOWN: Duration = Duration::from_millis(500);
+    let d = TestDir::new("y3-awaited");
+    let (seated, cookie, shut) = one_of_two(&d).await;
+    let with = [("cookie", cookie.as_str())];
+    let open = super::through_industry::known(&["acme-web"]).seen(OPEN);
+    seated.fake.record("GET", "/v1/known", open.after(KNOWN));
+    let none = Answer::json(&json!({ "reads": "none" }));
+    seated.fake.record("GET", "/v1/people/reads/ghost", none);
+    let mut told = Vec::new();
+    for answer in shut {
         seated.fake.record("GET", SECOND, answer);
-        let got = seated.get(LANDING, api, &with).await;
-        assert_eq!(got.status, 502, "{}", got.text());
-        // Of a view that is none it is known that it is none.
-        let none = seated.get(LANDING, "/v/green/none?factory=acme-web", &with);
-        assert_eq!(none.await.status, 404);
+        for (view, factory) in [
+            ("main", "acme-api"),
+            ("ghost", "acme-api"),
+            ("main", "ghost"),
+        ] {
+            let before = seated.fake.requests().len();
+            let from = std::time::Instant::now();
+            let path = format!("/v/green/{view}?factory={factory}");
+            let got = seated.get(LANDING, &path, &with).await;
+            let took = from.elapsed();
+            // The question what they may read, and then the bar's own.
+            let least = 2 * KNOWN;
+            assert!(took >= least && took < 4 * least, "{path}: {took:?}");
+            let text = got.text();
+            assert!(
+                text.contains("is still being checked. Try again."),
+                "{text}"
+            );
+            let mut headers = got.headers.clone();
+            headers.retain(|(name, _)| name != "date");
+            let calls = seated.fake.requests().into_iter().skip(before);
+            let mut calls: Vec<_> = calls.map(|c| c.path.replace(factory, "~")).collect();
+            calls.sort();
+            told.push((got.status, headers, text, calls));
+        }
     }
+    assert_eq!(told[0].0, 502);
+    assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    // A yes opens the page.
+    let web = "/v/green/main?factory=acme-web";
+    assert_eq!(seated.get(LANDING, web, &with).await.status, 200);
     seated.stop().await;
 }
 
@@ -656,6 +712,7 @@ async fn an_address_typed_by_hand_opens_for_who_may_read_a_factory_of_the_annex(
     let with = [("cookie", cookie.as_str())];
     let one = &all[..1];
     let gone = || Answer::problem(503, "not-now", "not now");
+    let mut opened = Vec::new();
     for (why, annexes, may, status) in [
         ("one of the two", on_for(one), known(one), 200),
         ("both", on_for(&all), known(&all), 200),
@@ -715,9 +772,18 @@ async fn an_address_typed_by_hand_opens_for_who_may_read_a_factory_of_the_annex(
         } else {
             assert_eq!(told[0], told[1], "{why}");
         }
-        // With a factory in the address a name that is no view is always none.
-        let ghost = seated.get(LANDING, "/v/green/ghost?factory=acme-web", &with);
-        not_found(&ghost.await, why);
+        // With a factory in the address a name that is no view is none, or has the
+        // answer that the view has while it cannot be opened yet.
+        let [there, ghost] = ["main", "ghost"].map(|v| format!("/v/green/{v}?factory=acme-web"));
+        let there = seated.get(LANDING, &there, &with).await;
+        let ghost = seated.get(LANDING, &ghost, &with).await;
+        if there.status == 200 {
+            opened.push(why);
+            not_found(&ghost, why);
+        } else {
+            let told = [&there, &ghost].map(|got| (got.status, got.text()));
+            assert_eq!(told[0], told[1], "{why}");
+        }
         // The landing page shows the way to it, or there is none.
         let landing = seated.get(LANDING, "/room", &with).await;
         let shown = !links(&landing.text()).is_empty();
@@ -733,6 +799,15 @@ async fn an_address_typed_by_hand_opens_for_who_may_read_a_factory_of_the_annex(
         );
         assert!(!bare.text().contains("tehas-plugin-view"), "{why}");
     }
+    let named = [
+        "one of the two",
+        "both",
+        "one, and more are asked",
+        "none, whatever the annex says",
+        "the factories still asked",
+        "the factories not said",
+    ];
+    assert_eq!(opened, named);
     seated.stop().await;
 }
 
@@ -831,7 +906,13 @@ async fn no_page_of_the_chat_s_or_a_host_site_frames_a_view() {
         let paths = core_routes(site).into_iter().map(|r| r.registration);
         let paths = paths.filter(|r| one(&r.methods) && !r.stream);
         let paths = paths.map(|r| r.prefix.to_string());
-        let paths = paths.map(|p| p.replace("{factory}", "acme").replace("{n}", "7"));
+        let paths = paths.map(|p| {
+            p.replace("{factory}", "acme")
+                .replace("{n}", "7")
+                .replace("{id}", "1")
+        });
+        // A name that is not filled in leads to no page, which frames nothing.
+        let paths = paths.inspect(|p| assert!(!p.contains('{'), "no value for a name in {p}"));
         let views = ["/v/green/main?factory=acme", "/v/green/second"];
         for path in paths.chain(views.map(str::to_owned)) {
             for with in [&[("cookie", cookie.as_str())][..], &[]] {

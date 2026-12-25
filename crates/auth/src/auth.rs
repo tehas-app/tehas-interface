@@ -149,6 +149,16 @@ impl Person {
         self.account.as_deref()
     }
 
+    /// The text by which shares of what there is are counted for this person: one for
+    /// all the sign-ins of their account, by its number, which a change of the login
+    /// leaves as it is, and by the login, in lower case, where the number is not known.
+    pub fn counted_as(&self) -> String {
+        self.account.as_ref().map_or_else(
+            || format!("login {}", self.login.to_ascii_lowercase()),
+            |account| format!("account {account}"),
+        )
+    }
+
     /// The handle, for a call to industry made for this person.
     pub fn handle(&self) -> &Secret {
         &self.handle

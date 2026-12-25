@@ -24,6 +24,20 @@ pub struct Call {
     /// makes for itself. It names a window, never a person, and industry
     /// checks its shape.
     pub window: Option<String>,
+    /// Whose share of the places a read of this call takes. It is not sent.
+    pub share: Share,
+}
+
+/// Whose share of the places of the reads a call is counted against.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Share {
+    /// That of all together who are not signed in.
+    #[default]
+    Visitors,
+    /// That of a person: one text for all their sign-ins.
+    Person(String),
+    /// None: the program asks for itself, for whoever comes.
+    Program,
 }
 
 impl Call {
@@ -57,6 +71,12 @@ impl Call {
     /// The same call, from `window`.
     pub fn window(mut self, window: impl Into<String>) -> Call {
         self.window = Some(window.into());
+        self
+    }
+
+    /// The same call, counted against `share`.
+    pub fn share(mut self, share: Share) -> Call {
+        self.share = share;
         self
     }
 }

@@ -245,6 +245,7 @@ async fn nobody_reads_a_chat_without_the_right_to_it() {
     }
     for (answer, status) in [(says("no"), 403), (Answer::problem(503, "x", "x"), 502)] {
         reads(&run, answer);
+        run.fake().record("GET", "/v1/known", known(&[]));
         for path in ["/chat/acme", DATA[1].0, DATA[2].0, DATA[3].0] {
             let before = run.fake().requests().len();
             let got = run.get(CHAT, path, Some(&cookie)).await;
@@ -542,6 +543,7 @@ async fn an_old_event_number_opens_nothing() {
     assert!(got.body.contains("\"seq\":41"), "{}", got.body);
     for (answer, status) in [(says("no"), 403), (Answer::problem(503, "x", "x"), 502)] {
         reads(&run, answer);
+        run.fake().record("GET", "/v1/known", known(&[]));
         let before = run.fake().requests().len();
         for with in [&with[..], &with[1..]] {
             let got = ask(run.port, CHAT, "GET", WINDOW, with).await;

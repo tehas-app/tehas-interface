@@ -580,6 +580,8 @@ mod tests {
             ("auth/sign_in.rs STARTS", SIGN_INS, ""),
             ("auth/sign_in.rs TRADES", 0, "in the number of the starts"),
             ("inside/client.rs READS_AT_ONCE", 0, calls),
+            ("inside/client.rs READS_OF_ONE", 0, calls),
+            ("inside/client.rs READS_OF_VISITORS", 0, calls),
             ("program/door.rs LARGE_WRITES", 0, signed_in),
             ("program/door.rs LINES", 0, signed_in),
             ("program/door.rs PEOPLE", 0, signed_in),

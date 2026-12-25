@@ -56,7 +56,7 @@ use futures_util::future::{BoxFuture, Shared};
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
-use tehas_interface_inside::{Call, Error, Inside};
+use tehas_interface_inside::{Call, Error, Inside, Share};
 use tehas_interface_model::AnnexPage;
 use tehas_interface_model::annexes::{Annex, Annexes, MenuView};
 use tehas_interface_model::seen::Seen;
@@ -413,7 +413,10 @@ async fn for_sites(state: &State) -> Option<Read> {
 }
 
 async fn read_over(inside: &Inside, said: &Said, now: i64) -> Option<Read> {
-    of(inside.annexes(&Call::none()).await, said, now)
+    // One answer for whoever opens a view, signed in or not. In the share of those who
+    // are not, it would find no place while they fill it, and nobody's views had files.
+    let call = Call::none().share(Share::Program);
+    of(inside.annexes(&call).await, said, now)
 }
 
 /// What `answer` of the annexes says, and None where there is none, with its line

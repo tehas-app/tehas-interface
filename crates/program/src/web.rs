@@ -78,7 +78,7 @@ use tehas_interface_views::view_lists::PluginView;
 
 use crate::door::no_stream;
 use crate::looks::{self, Asker};
-use crate::reader::{May, may_read_on};
+use crate::reader::{May, awaited, may_read_on};
 use crate::rights::{Readable, Rights, apart};
 use crate::serve::State;
 use crate::sessions::call_of;
@@ -495,8 +495,10 @@ async fn factory_page(
     // is none.
     let plugins = plugin_views(state, session, Some(&name)).await?;
     let known = known_beside(state, session, &plugins).await?;
-    if !is_factory(known, plugins.readable.may_miss(), session, &name)? {
-        return Ok(not_found());
+    match is_factory(known, plugins.readable.may_miss(), session, &name)? {
+        Named::One => {}
+        Named::None => return Ok(not_found()),
+        Named::Awaited => return Ok(awaited()),
     }
     let read = apart(state.inside.usage(&call_of(session)).await).0;
     let section = factory_draw(state, &name, read, usage::section)?;
@@ -524,8 +526,10 @@ async fn factory_usage(
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found_problem());
     };
-    if !asks_of_factory(state, session, &name).await? {
-        return Ok(not_found_problem());
+    match asks_of_factory(state, session, &name).await? {
+        Named::One => {}
+        Named::None => return Ok(not_found_problem()),
+        Named::Awaited => return Ok(awaited()),
     }
     let read = apart(state.inside.usage(&call_of(session)).await).0;
     let body = factory_draw(state, &name, read, usage::body)?;
@@ -586,8 +590,10 @@ async fn factory_live(
     let Some(name) = binds.into_iter().next() else {
         return Ok(not_found());
     };
-    if !asks_of_factory(state, session.as_ref(), &name).await? {
-        return Ok(not_found());
+    match asks_of_factory(state, session.as_ref(), &name).await? {
+        Named::One => {}
+        Named::None => return Ok(not_found()),
+        Named::Awaited => return Ok(awaited()),
     }
     live_stream(state, Some(name), last_event_id, session, who).await
 }
@@ -1036,6 +1042,15 @@ pub(crate) fn bar(
     }
 }
 
+/// What is known of a name that a page has in its path.
+enum Named {
+    /// A factory that the person may read.
+    One,
+    None,
+    /// One of theirs may still be missing, so nobody can say that it is none.
+    Awaited,
+}
+
 /// A factory the page cannot tell known from unknown because industry
 /// did not answer is not a factory there is no page for: the quiet line,
 /// the one word that says who is missing, rather than the 404 of a name
@@ -1044,7 +1059,7 @@ async fn asks_of_factory(
     state: &Arc<State>,
     session: Option<&Session>,
     name: &str,
-) -> Result<bool, InsideError> {
+) -> Result<Named, InsideError> {
     let (known, seen) = apart(state.inside.known(&call_of(session)).await);
     let readable = Readable {
         known: ok(known)?,
@@ -1062,13 +1077,12 @@ fn is_factory(
     may_miss: bool,
     session: Option<&Session>,
     name: &str,
-) -> Result<bool, InsideError> {
-    let quiet = || Err(InsideError::Quiet("5 known".to_owned()));
+) -> Result<Named, InsideError> {
     match known {
-        Some(known) if known.factories.contains(name) => Ok(true),
-        Some(_) if session.is_some() && may_miss => quiet(),
-        Some(_) => Ok(false),
-        None => quiet(),
+        Some(known) if known.factories.contains(name) => Ok(Named::One),
+        Some(_) if session.is_some() && may_miss => Ok(Named::Awaited),
+        Some(_) => Ok(Named::None),
+        None => Err(InsideError::Quiet("5 known".to_owned())),
     }
 }
 

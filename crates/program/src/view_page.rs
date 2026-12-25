@@ -25,9 +25,8 @@ use tehas_interface_model::AnnexPage;
 use tehas_interface_pages::pages;
 use tehas_interface_views::view_lists::PluginView;
 
-use crate::reader::{May, unsure};
+use crate::reader::{self, May, NoIs, awaited, unsure};
 use crate::serve::State;
-use crate::sessions;
 use crate::views::Read;
 use crate::web::{
     Plugins, bar, framing_policy, is_taken, may_frame, not_found_of, page_under, person_of,
@@ -59,8 +58,9 @@ fn page_view<'v>(views: &'v [PluginView], part: &str, view: &str) -> Option<&'v 
 /// read, with one answer for them all. Where
 /// industry does not say which views there are, the answer is that it is not
 /// answering, and where it does not say whether the person may read the
-/// factory, that this could not be found out. The factory is asked about by
-/// itself: the bar's list, which is short when industry is slow, decides nothing.
+/// factory, that this could not be found out, whatever view is named. The factory
+/// is asked about by itself: the bar's list, which is short when industry is slow,
+/// decides nothing.
 pub(crate) async fn view_page(
     state: &Arc<State>,
     part: &str,
@@ -81,6 +81,7 @@ pub(crate) async fn view_page(
     if plugins.unread {
         return Err(InsideError::Quiet("30 annexes".to_owned()));
     }
+    let named = |f: &str| opens_for(state, &plugins.read, part, f);
     let opens = |v: &&PluginView| match factory {
         Some(_) => v.page && is_linked(state, v),
         None => is_shown(state, &plugins, v),
@@ -88,17 +89,21 @@ pub(crate) async fn view_page(
     let Some(v) = page_view(&plugins.views, part, view).filter(opens) else {
         // One that the person may see may be missing for now, and the answer is
         // the same for a name that is none.
-        let few = plugins.read.waiting() || plugins.readable.may_miss();
-        if factory.is_none() && few {
-            return Ok(unsure());
-        }
-        return Ok(not_found_of(&path));
+        let waiting = plugins.read.waiting() || plugins.readable.waiting();
+        return Ok(match (factory, may) {
+            (None, _) if waiting => awaited(),
+            (None, _) if plugins.readable.may_miss() => unsure(),
+            (Some(f), May::Read) if plugins.read.waiting() && !named(f) => awaited(),
+            (Some(_), May::Awaited) => awaited(),
+            (Some(_), May::Unsure) => unsure(),
+            _ => not_found_of(&path),
+        });
     };
-    let named = |f: &str| opens_for(state, &plugins.read, part, f);
     match factory {
+        Some(_) if may == May::Awaited => return Ok(awaited()),
         Some(_) if may == May::Unsure => return Ok(unsure()),
         // They may read it, and the annexes do not name it to them yet.
-        Some(f) if may == May::Read && plugins.read.waiting() && !named(f) => return Ok(unsure()),
+        Some(f) if may == May::Read && plugins.read.waiting() && !named(f) => return Ok(awaited()),
         Some(f) if may != May::Read || !named(f) => {
             return Ok(not_found_of(&path));
         }
@@ -149,7 +154,9 @@ fn is_linked(state: &State, v: &PluginView) -> bool {
 /// ([`crate::reader::may_read`]).
 async fn may_open(state: &State, session: &Session, f: &str) -> Result<May, InsideError> {
     let ours = state.factories.iter().any(|k| k == f);
-    let reads = sessions::may_read(&state.inside, Some(&session.person), f).await;
+    let Some(reads) = reader::settled(state, session, f, NoIs::LikeNone).await else {
+        return Ok(May::Awaited);
+    };
     Ok(match reads {
         Reads::SignedOut => {
             let body = Bytes::new();

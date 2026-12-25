@@ -47,6 +47,7 @@ use crate::arriving::{self, Unread, closing};
 use crate::door::StreamPlace;
 use crate::leaving::{self, Until};
 use crate::looks::{self, Asker};
+use crate::reader::{self, NoIs};
 use crate::serve::State;
 use crate::sessions::{self, call_for};
 use crate::web::{self, Sse, watched};
@@ -413,7 +414,10 @@ async fn opens(
     let reads = async {
         match (factory, look) {
             (None, _) => Reads::Yes,
-            (Some(factory), None) => sessions::may_read(&state.inside, person, factory).await,
+            // Still awaited is a doubt like any other here.
+            (Some(factory), None) => reader::settled(state, session, factory, NoIs::LikeNone)
+                .await
+                .unwrap_or(Reads::Unsure),
             (Some(factory), Some(at)) => looks::reads(state, person, factory, at).await,
         }
     };
@@ -439,7 +443,15 @@ async fn opens(
         return Opens::Doubt;
     };
     let known = |f: &str| state.factories.iter().any(|known| known == f);
-    if !annexes.serves(annex) || !factory.is_none_or(known) {
+    if !annexes.serves(annex) {
+        return Opens::No;
+    }
+    // Before it is looked at whether there is such a factory: a doubt has one answer
+    // for every name.
+    if reads == Reads::Unsure {
+        return Opens::Doubt;
+    }
+    if !factory.is_none_or(known) {
         return Opens::No;
     }
     // The annexes name to this person the factories that they may read. One in
@@ -447,7 +459,6 @@ async fn opens(
     match reads {
         Reads::Yes if factory.is_none_or(|f| annexes.on_for(annex, f)) => Opens::Yes,
         Reads::Yes if annexes.waiting() => Opens::Doubt,
-        Reads::Unsure => Opens::Doubt,
         _ => Opens::No,
     }
 }
@@ -680,9 +691,10 @@ mod tests {
             Duration::from_millis(number.parse().unwrap())
         };
         // The annexes and the right to read (30 and 27), side by side, before
-        // the body and after it: ten seconds, and two more for the place of 30.
+        // the body and after it: ten seconds, and for the place of 30 eight more in the
+        // share of the person and two among all.
         // The client's own tests hold both.
-        let opens = Duration::from_secs(12);
+        let opens = Duration::from_secs(20);
         let more = Duration::from_secs(5);
         assert_eq!(page("TIMEOUT_MS"), opens + RELAY_LIMIT + more);
         let brings = opens + arriving::WHOLE + opens + RELAY_LIMIT + more;

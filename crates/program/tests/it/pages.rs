@@ -84,7 +84,7 @@ impl Exchange for Provider {
 /// gateway's `usage --json`, the line's record. The frozen readings of
 /// this file are made of the same bytes the pages crate's own tests are
 /// drawn from.
-fn fixture(name: &str) -> Value {
+pub(super) fn fixture(name: &str) -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../pages/tests/fixtures/");
     let text = std::fs::read_to_string(format!("{path}{name}"))
         .unwrap_or_else(|e| panic!("no fixture {name}: {e}"));

@@ -258,7 +258,7 @@ impl Exchange for Provider {
 /// fixture and the reads the bar's page asks, and over a temp folder
 /// holding the annex's copy with its set beside it.
 pub(super) struct Seated {
-    port: u16,
+    pub(super) port: u16,
     _held: TcpSocket,
     pub(super) fake: FakeIndustry,
     stop: Option<oneshot::Sender<()>>,

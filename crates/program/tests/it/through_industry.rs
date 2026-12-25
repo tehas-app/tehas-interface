@@ -572,6 +572,8 @@ async fn a_slow_answer_ends_no_later_sign_in_than_the_one_that_asked() {
             _ => run.session_on(host, &one).await,
         };
         run.signs_in("person-1", &handle('c'));
+        // It names no factory, or a yes would come first.
+        run.fake().record("GET", "/v1/known", known(&[]));
         let late = signed_out().after(Duration::from_millis(400));
         run.fake().record("GET", call, late);
         let new = async {

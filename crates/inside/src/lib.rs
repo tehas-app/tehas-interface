@@ -85,7 +85,7 @@ impl hyper::body::Body for CallBody {
     }
 }
 
-pub use crate::call::{Call, PersonHandle};
+pub use crate::call::{Call, PersonHandle, Share};
 pub use crate::calls::{CALLS, Endpoint};
 pub use crate::client::{Inside, READ_CONNECTIONS, READ_FAILED, Start, UsageRead};
 pub use crate::connect::UiConnector;

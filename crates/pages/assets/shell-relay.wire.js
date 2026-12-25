@@ -62,13 +62,13 @@ const PATH_MAX = 2048;
 // not sent.
 const CALL_MAX = 16 * 1024 * 1024;
 // The relay's own time limit on a call, so a call is always settled. It is past
-// the server's together: 12 seconds to look at the annexes and the right to
+// the server's together: 20 seconds to look at the annexes and the right to
 // read, 45 for industry and the annex to answer, and 5 more. A test of the
 // program (relay.rs of crates/program) holds both to them.
-export const TIMEOUT_MS = 62000;
+export const TIMEOUT_MS = 70000;
 // The limit on a call with a body: ten minutes for it to arrive over a slow line,
-// and 12 seconds to look again after it.
-export const BODY_TIMEOUT_MS = 674000;
+// and 20 seconds to look again after it.
+export const BODY_TIMEOUT_MS = 690000;
 // How long a view has to open a stream again that was lost, before the page says
 // that its updates are over.
 const AGAIN_MS = 5000;
