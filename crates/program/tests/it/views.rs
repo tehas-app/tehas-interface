@@ -459,6 +459,19 @@ impl Seated {
         assert_eq!(got.status, 303, "the sign-in opens: {}", got.text());
         got.cookie(COOKIE)
     }
+
+    /// The session of `host` that the one of the landing hands over.
+    pub(super) async fn session_on(&self, host: &str, landing: &str) -> String {
+        let asked = self.get(host, "/x", &[]).await;
+        let to = asked.header("location").expect("the landing").to_owned();
+        let pass = to.split_once(LANDING).expect("the landing").1;
+        let got = self.get(LANDING, pass, &[("cookie", landing)]).await;
+        let to = got.header("location").expect("a take").to_owned();
+        let take = to.split_once(host).expect("the site that asked").1;
+        let nonce = asked.cookie(NONCE);
+        let got = self.get(host, take, &[("cookie", &nonce)]).await;
+        got.cookie(COOKIE)
+    }
 }
 
 /// Undo the chunked framing of an answer: size, bytes, and on to the

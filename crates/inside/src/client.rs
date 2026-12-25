@@ -397,9 +397,9 @@ impl Inside {
     /// `x-industry-person`, `x-industry-viewer`, `x-industry-login`,
     /// `x-industry-account`, `x-industry-factory` and `x-industry-press` are stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
-    /// back as it stands, but for `proxy-status`: 4xx pass to the page as
-    /// they do everywhere; a 5xx goes on with its words, and no answer at all
-    /// is the quiet one (the design's 2.6).
+    /// back as it stands, but for `proxy-status` and `x-industry-other-person`:
+    /// 4xx pass to the page as they do everywhere; a 5xx goes on with its words,
+    /// and no answer at all is the quiet one (the design's 2.6).
     pub async fn public(&self, request: PublicRequest) -> Result<PublicResponse, Error> {
         const ENDPOINT: &str = "32 public";
         if !is_host(&request.host)

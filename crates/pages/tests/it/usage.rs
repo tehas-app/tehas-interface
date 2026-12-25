@@ -235,17 +235,23 @@ fn being_behind_marks_the_numbers_incomplete() {
 }
 
 #[test]
-fn lines_that_did_not_read_make_the_totals_incomplete_and_no_more_is_said() {
+fn lines_that_did_not_read_show_the_count_and_not_the_error_text() {
     let mut v = fixture();
-    v["unreadable"] = json!(3);
-    v["first_error"] = json!("line 7: <img src=x onerror=alert(1)>");
-    let html = draw(&v, 3, false);
-    assert!(html.contains("These totals are incomplete."), "{html}");
-    // They may be lines of any factory, so neither their text (#1133) nor how
-    // many there are is on the page.
-    assert!(!html.contains("3 lines"), "{html}");
-    assert!(!html.contains("onerror"), "{html}");
-    assert!(!html.contains("<img"), "{html}");
+    let plain = draw(&v, 3, false);
+    assert!(!plain.contains("did not read"), "{plain}");
+    v["first_error"] = json!("/srv/usage.jsonl line 7 of acme-api: <img src=x onerror=alert(1)>");
+    for (lines, says) in [
+        (1, "1 line did not read and is not counted."),
+        (3, "3 lines did not read and are not counted."),
+    ] {
+        v["unreadable"] = json!(lines);
+        let html = draw(&v, 3, false);
+        // The text can come from any line of the records, so the page has none of
+        // it (#1133): the number is all that is new there.
+        let note = format!("<p class=\"usage-note\">{says}</p>\n");
+        assert_eq!(html.matches(&note).count(), 1, "{html}");
+        assert_eq!(html.replace(&note, ""), plain);
+    }
 }
 
 #[test]
@@ -722,13 +728,13 @@ fn narrowing_to_a_factory_with_no_rows_reads_as_empty_not_unknown() {
 }
 
 #[test]
-fn a_narrowed_answer_is_incomplete_too_and_draws_no_first_error() {
+fn a_narrowed_answer_draws_the_count_but_not_the_first_error() {
     let mut v = fixture();
     v["first_error"] = json!("the text of a line of acme-api");
     v["unreadable"] = json!(2);
     let html = draw(&narrow(&v, "acme-web"), 5, false);
     assert!(!html.contains("the text of a line"), "{html}");
-    assert!(html.contains("These totals are incomplete."), "{html}");
+    assert!(html.contains("2 lines did not read"), "{html}");
 }
 
 #[test]

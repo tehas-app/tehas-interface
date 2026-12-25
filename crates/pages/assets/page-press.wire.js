@@ -23,6 +23,9 @@ export { PressError };
 export const LOGIN_HEADER = "x-industry-login";
 export const ACCOUNT_HEADER = "x-industry-account";
 export const PRESS_HEADER = "x-industry-press";
+// The server's own word, `true`, on each 409 by which it says that somebody else than
+// the page's person is signed in now. No other 409 has it.
+export const OTHER_PERSON_HEADER = "x-industry-other-person";
 
 // How long a page waits for the answer to a press, its body included. The
 // program gives a body more time to arrive, so on a slow line it is the page that
@@ -97,7 +100,7 @@ let covered = null;
  * not help: it shows one sentence, with nothing else of the page, and rests.
  * @param {string} url @param {() => void} [load]
  */
-export function toAnother(url, load = () => location.reload()) {
+function toAnother(url, load = () => location.reload()) {
   const who = JSON.stringify(named());
   if (covered || who === "{}") return;
   try {
@@ -113,24 +116,35 @@ export function toAnother(url, load = () => location.reload()) {
 }
 
 /** `url` was answered for the page's own person. @param {string} url */
-export function toItsOwn(url) {
+function toItsOwn(url) {
   if (before?.by === byOf(url)) before = null;
 }
 
+// The event of the window that has the page ask whose it is (page-held.js).
+export const WHOSE = "industry-page:whose";
+
+/** Whether that was so before the page could hear it. */
+export let whoseAsked = false;
+
+/** Has the page ask whose it is now, for one that cannot tell by an answer of its own. */
+export function askWhose() {
+  whoseAsked = true;
+  window.dispatchEvent(new Event(WHOSE));
+}
+
 /**
- * The one way a page's script reads, in the name of the page's person. A 409 says
- * that somebody else is signed in now, where `own` says that the answer is the
- * server's own.
+ * The one way a page's script reads, in the name of the page's person. A 409 with
+ * OTHER_PERSON_HEADER says that somebody else is signed in now.
  * @param {string} url
  * @param {RequestInit & { headers?: Record<string, string> }} [init]
- * @param {{ fetch?: typeof globalThis.fetch, own?: (answer: Response) => boolean, load?: () => void }} [how]
+ * @param {{ fetch?: typeof globalThis.fetch, load?: () => void }} [how]
  * @returns {Promise<Response>}
  */
-export async function ask(url, init = {}, { fetch = globalThis.fetch, own = () => true, load } = {}) {
+export async function ask(url, init = {}, { fetch = globalThis.fetch, load } = {}) {
   // The page rests.
   if (covered) return new Promise(() => {});
   const answer = await fetch(url, { ...init, headers: { ...init.headers, ...named() } });
-  if (answer.status === 409 && own(answer)) toAnother(url, load);
+  if (answer.status === 409 && answer.headers.get(OTHER_PERSON_HEADER) === "true") toAnother(url, load);
   else if (answer.ok) toItsOwn(url);
   return answer;
 }
@@ -146,14 +160,13 @@ export function press(src, options = {}) {
 }
 
 /**
- * A fetch, in the name of the page's person. A read goes by [`ask`], with `own`.
+ * A fetch, in the name of the page's person. A read goes by [`ask`].
  * @param {string} url
  * @param {RequestInit & { headers?: Record<string, string> }} [init]
- * @param {(answer: Response) => boolean} [own]
  * @returns {Promise<Response>}
  */
-export function send(url, init = {}, own) {
+export function send(url, init = {}) {
   const read = ["GET", "HEAD"].includes((init.method ?? "GET").toUpperCase());
-  if (read) return ask(url, init, { own });
+  if (read) return ask(url, init);
   return globalThis.fetch(url, { ...init, headers: { ...init.headers, ...named(), ...numbered() } });
 }

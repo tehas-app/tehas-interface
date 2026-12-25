@@ -36,6 +36,8 @@ pub(crate) mod press;
 mod stream;
 mod tickets;
 
+pub(crate) use menu::{is_taken, may_frame};
+
 use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -463,10 +465,7 @@ async fn usage_json(
         out.insert("at".to_owned(), serde_json::json!(a.at));
         out.insert("live_at".to_owned(), serde_json::json!(a.live_at));
         out.insert("behind_bytes".to_owned(), serde_json::json!(a.behind_bytes));
-        // That some lines did not read, and not how many: they may be any
-        // factory's.
-        let incomplete = a.unreadable > 0;
-        out.insert("incomplete".to_owned(), serde_json::json!(incomplete));
+        out.insert("unreadable".to_owned(), serde_json::json!(a.unreadable));
     }
     // The age of the read the file answers with, and nothing at all where
     // there is no read, as industry's file gives it (`kept.map(|(_, age)| age)`), not a zero that claims one.

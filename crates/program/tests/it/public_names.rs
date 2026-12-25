@@ -6,11 +6,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use tehas_interface_fake_industry::{Answer, people};
+use tehas_interface_fake_industry::people;
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 
 use super::through_industry::{LANDING, Run};
-use super::views::{PLUGIN, Seated, TestDir, copy_in_manifest, fixture};
+use super::views::{PLUGIN, Seated, TestDir, copy_in_manifest};
 use super::{relay, sessions, view_page};
 
 const FILE: &str = include_str!("../../../../api/public-names.txt");
@@ -220,6 +220,7 @@ fn a_header_the_program_names_has_its_place() {
         ("inside/relay.rs", "x-industry-factory"),
         ("inside/public.rs", "x-industry-account"),
         ("inside/public.rs", "x-industry-login"),
+        ("inside/public.rs", "x-industry-other-person"),
         ("inside/public.rs", "x-industry-press"),
         // What a door says to a plant behind it.
         ("server/headers.rs", "x-industry-annex"),
@@ -348,8 +349,7 @@ async fn relayed(run: &Run, cookie: &str, method: &str) -> bool {
 async fn the_page_of_a_view_is_answered_as_the_file_names_it() {
     let d = TestDir::new("public-names");
     copy_in_manifest(d.path(), view_page::PAGE_VIEW);
-    let annexes = Answer::json(&fixture("annexes.json"));
-    let seated = Seated::with(d.path(), &["acme-web"], annexes).await;
+    let seated = Seated::start(d.path()).await;
     let cookie = seated.sign_in("good").await;
     let with = [("cookie", cookie.as_str())];
     let mut answered = BTreeSet::new();

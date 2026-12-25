@@ -142,14 +142,6 @@ function outcome(res) {
 }
 
 /**
- * A call of a view, in the name of the page's person. A read that the relay itself
- * refuses with a 409 is one of somebody else. The annex's own 409 is the view's, and
- * so is the relay's word that the annex has another version now.
- * @type {Fetch}
- */
-const named = (url, init) => send(url, init, (res) => outcome(res) === "refused");
-
-/**
  * A text/event-stream reader: fed the stream's text in pieces of every size, it
  * calls `emit` with each event's name and data, by the stream's rules
  * (data lines joined by a newline, a blank line ends an event, one with no
@@ -515,5 +507,5 @@ export async function install(doc, with_) {
 }
 
 if (typeof document !== "undefined" && typeof customElements !== "undefined") {
-  install(document, { fetch: named, say: sayOnPage, stale: staleOnPage });
+  install(document, { fetch: send, say: sayOnPage, stale: staleOnPage });
 }

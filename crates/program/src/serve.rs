@@ -417,8 +417,8 @@ async fn answer_of(state: &Arc<State>, mut request: Request) -> Response {
             }
             // A call that a program makes with a key of its own is not for
             // this address, whoever sends it and whatever it names.
-            if programs_call(request.uri().path()) {
-                return not_for_programs();
+            if let Some(by) = programs_call(request.uri().path()) {
+                return not_for_programs(&by);
             }
             // A press that names another person than the one signed in now
             // does nothing, whatever route it is for ([`named`]).
@@ -709,30 +709,44 @@ enum Hand {
     Ticket,
 }
 
-/// Whether `path` is one that a program asks with a key of its own: what is
-/// under `/annex/`, and the senders' `/api/<factory>/messages` and what is
-/// under it. It is known in any case of letters, with empty parts anywhere,
-/// and for any method, since the key has come with it either way.
-fn programs_call(path: &str) -> bool {
+/// A program that asks with a key of its own.
+enum Program {
+    Annex,
+    Sender,
+}
+
+/// The program that asks `path`, if it is one's: what is under `/annex/`, and the
+/// senders' `/api/<factory>/messages` and what is under it. It is known in any
+/// case of letters, with empty parts anywhere, and for any method, since the key
+/// has come with it either way.
+fn programs_call(path: &str) -> Option<Program> {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     let is = |part: &str, word: &str| part.eq_ignore_ascii_case(word);
     match parts.as_slice() {
-        [first, ..] if is(first, "annex") => true,
-        [api, _, messages, ..] => is(api, "api") && is(messages, "messages"),
-        _ => false,
+        [first, ..] if is(first, "annex") => Some(Program::Annex),
+        [api, _, messages, ..] if is(api, "api") && is(messages, "messages") => {
+            Some(Program::Sender)
+        }
+        _ => None,
     }
 }
 
 /// The answer to a [`programs_call`]: 404, as nothing is here, with a sentence
 /// for whoever has set up such a program by hand. It is the same for every name,
-/// factory and key, industry is not asked, and the body stays unread.
-fn not_for_programs() -> Response {
-    problem(
-        StatusCode::NOT_FOUND,
-        "not-for-programs",
-        "Annexes and senders are not answered here. \
-         The proxy in front has to send their calls to industry itself. Nothing was done.",
-    )
+/// factory and key, industry is not asked, and the body stays unread. It names no
+/// address, as it is said to anybody.
+fn not_for_programs(by: &Program) -> Response {
+    let sentence = match by {
+        Program::Annex => {
+            "Annexes are not answered here. \
+             The proxy in front has to send their calls to industry itself. Nothing was done."
+        }
+        Program::Sender => {
+            "This address takes no messages from programs. \
+             Who runs this industry can say which one does. Nothing was done."
+        }
+    };
+    problem(StatusCode::NOT_FOUND, "not-for-programs", sentence)
 }
 
 /// Whether `path` is one under `/host/`.

@@ -401,17 +401,29 @@ pub fn hashed(path: &str) -> bool {
 }
 
 /// The files the ticket page loads, the only ones a host site serves: the
-/// chat site's, at the same paths. Its scripts are the ones `ticket.js`
-/// imports ([`crate::assets::TICKET_JS_IMPORTS`]).
-const TICKET_ASSETS: [&str; 8] = [
+/// chat site's, at the same paths. What its scripts import is in
+/// [`TICKET_IMPORTS`].
+const TICKET_ASSETS: [&str; 11] = [
     crate::assets::PAGES_CSS,
     crate::assets::THEME_INDUSTRY_CSS,
     crate::assets::CHAT_CSS,
     crate::assets::TICKET_CSS,
     crate::assets::TICKET_JS,
     crate::assets::PAGE_HELD_JS,
+    // The bar's: of one that may miss something, and of one that frames a view.
+    "/page-seen.js",
+    crate::assets::PLUGIN_VIEW_JS,
+    crate::assets::SHELL_RELAY_WIRE_JS,
     "/favicon.svg",
     "/tehas-logotype.svg",
+];
+
+/// What the scripts of [`TICKET_ASSETS`] import, by themselves or through another.
+const TICKET_IMPORTS: [&[&str]; 4] = [
+    &crate::assets::TICKET_JS_IMPORTS,
+    &crate::assets::PAGE_HELD_JS_IMPORTS,
+    &crate::assets::PAGE_SEEN_JS_IMPORTS,
+    &crate::assets::SHELL_RELAY_WIRE_JS_IMPORTS,
 ];
 
 /// The ticket page's files as a host site serves them: [`TICKET_ASSETS`],
@@ -419,7 +431,7 @@ const TICKET_ASSETS: [&str; 8] = [
 /// chat site.
 pub fn ticket_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let shown = TICKET_ASSETS.contains(&path)
-        || crate::assets::TICKET_JS_IMPORTS.contains(&path)
+        || TICKET_IMPORTS.iter().any(|of| of.contains(&path))
         || path == crate::assets::THEME_BEESKNEES26_CSS
         || path.starts_with("/fonts/");
     if !shown {

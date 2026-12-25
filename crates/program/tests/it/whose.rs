@@ -290,9 +290,26 @@ async fn the_landing_page_says_by_which_rights_it_was_drawn() {
     let numbers = run.get(LANDING, "/usage.json", Some(&cookie)).await;
     let numbers: Value = serde_json::from_str(&numbers.body).expect("JSON");
     assert_eq!(numbers["seen"], OPEN);
-    // Whether some lines did not read, and not how many of whatever factory.
-    assert_eq!(numbers["incomplete"], true);
-    assert_eq!(numbers["unreadable"], Value::Null);
+    // How many lines did not read is a number of all factories' and names none:
+    // nothing beside it says which line, of which file or of whom.
+    assert_eq!(numbers["unreadable"], 2);
+    let words: Vec<&String> = numbers.as_object().expect("an object").keys().collect();
+    assert_eq!(
+        words,
+        [
+            "at",
+            "live_at",
+            "behind_bytes",
+            "unreadable",
+            "age_seconds",
+            "panel",
+            "seen"
+        ]
+    );
+    let panel = numbers["panel"].as_str().expect("a panel");
+    let note = "<p class=\"usage-note\">2 lines did not read and are not counted.</p>";
+    assert_eq!(panel.matches("did not read").count(), 1, "{panel}");
+    assert!(panel.contains(note), "{panel}");
     run.stop().await;
 }
 

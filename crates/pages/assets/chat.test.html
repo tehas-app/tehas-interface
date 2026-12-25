@@ -335,7 +335,7 @@ function kept(account, words) {
 // What it says once the sign-in has ended.
 const OUT = "Sign in again to go on.";
 // The answer to a page's stream once another account is signed in.
-const ANOTHERS = [409, { type: "urn:tehas:industry:conflict", status: 409, title: "You are signed in to another account now, so nothing was posted. Load the page again to go on." }];
+const ANOTHERS = [409, { type: "urn:tehas:industry:conflict", status: 409, title: "You are signed in to another account now, and this page was drawn for a different one. Load the page again to go on." }];
 const ASKING = "Industry is still finding out which factories you may read. What is missing comes by itself.";
 
 const tests = {
@@ -1999,6 +1999,9 @@ const tests = {
       const list = [[200, [first]]];
       let reads = 0;
       let loads = 0;
+      let asks = 0;
+      const hears = () => (asks += 1);
+      addEventListener("industry-page:whose", hears);
       let refuse = () => {};
       let refused = null;
       const clock = fastClock();
@@ -2046,18 +2049,20 @@ const tests = {
         for (const fn of every) fn();
         await settle();
         check(reads === 2 && tabs() === 1, how + ": read " + reads + " times");
-        check(loads === (others ? 1 : 0), how + ": loaded " + loads + " times");
+        check(loads === 0, how + ": loaded " + loads + " times");
+        check(asks === (others ? 1 : 0), how + ": the page asks " + asks + " times whose it is");
       } finally {
+        removeEventListener("industry-page:whose", hears);
         clock.restore();
       }
     }
   },
 
   // Each time the chat's stream is asked for it names the page's person. For a page of
-  // somebody else there is none: the page is loaded anew and draws nothing more, with a
-  // stream that comes back and with one of another tab. A page whose very first
-  // answer that is was loaded just now, and says it.
-  async a_stream_of_somebody_else_loads_the_page_anew() {
+  // somebody else there is none: the page asks once whose it is (page-held.js), loads
+  // nothing by itself and draws nothing more, with a stream that comes back, with one of
+  // another tab and with its very first one.
+  async a_stream_of_somebody_else_has_the_page_ask_whose_it_is() {
     const [, second] = FACTORIES;
     const ways = {
       first: null,
@@ -2067,6 +2072,9 @@ const tests = {
     for (const [how, comes] of Object.entries(ways)) {
       const asked = [];
       let loads = 0;
+      let asks = 0;
+      const hears = () => (asks += 1);
+      addEventListener("industry-page:whose", hears);
       let others = comes === null;
       const clock = fastClock();
       try {
@@ -2082,10 +2090,11 @@ const tests = {
         const title = ANOTHERS[1].title;
         check(await eventually(() => lost(p).includes(title)), how + ": says " + lost(p));
         await clock.real(200);
-        check(loads === 1, how + ": loaded " + loads + " times");
+        check(loads === 0 && asks === 1, how + ": loaded " + loads + " times, asks " + asks);
         check(asked.length === (comes ? 2 : 1) && p.streams.open().length === 0, how + ": asked " + asked.length + " times");
         for (const h of asked) check(h["x-industry-login"] === "person-1" && h["x-industry-account"] === "4711", how + ": " + JSON.stringify(h));
       } finally {
+        removeEventListener("industry-page:whose", hears);
         clock.restore();
       }
     }

@@ -253,7 +253,7 @@ async fn an_annex_and_a_sender_are_refused_unread() {
         "/API/acme/Messages",
         "//api//acme/messages",
     ];
-    let mut first = None;
+    let mut first = [None, None];
     for site in SITES {
         for method in methods {
             for path in paths {
@@ -283,23 +283,96 @@ async fn an_annex_and_a_sender_are_refused_unread() {
                     assert_eq!(body, "", "{at}");
                     continue;
                 }
+                let sender = path.to_lowercase().contains("messages");
+                let first = &mut first[usize::from(sender)];
                 assert_eq!(body, first.get_or_insert_with(|| body.to_owned()), "{at}");
             }
         }
     }
-    let said: Value = serde_json::from_str(&first.expect("an answer")).expect("a problem");
-    assert_eq!(
-        said,
-        json!({
-            "type": "https://interface.tehas/problems/not-for-programs",
-            "title": "Annexes and senders are not answered here. The proxy in front has to \
-                      send their calls to industry itself. Nothing was done.",
-            "status": 404,
-        })
-    );
+    let annexes = "Annexes are not answered here. The proxy in front has to send their calls \
+                   to industry itself. Nothing was done.";
+    for (said, title) in first.into_iter().zip([annexes, NO_MESSAGES]) {
+        let said: Value = serde_json::from_str(&said.expect("an answer")).expect("a problem");
+        let kind = "https://interface.tehas/problems/not-for-programs";
+        assert_eq!(said, json!({"type": kind, "title": title, "status": 404}));
+    }
     let asked = running.fake.requests();
     let asked: Vec<&str> = asked.iter().map(|call| call.path.as_str()).collect();
     assert_eq!(asked, ["/v1/hello"], "industry heard of a refused call");
+    running.stop().await;
+}
+
+/// What a sender is told at the people's address: no host and no port of any
+/// other, as anybody may ask.
+const NO_MESSAGES: &str = "This address takes no messages from programs. \
+    Who runs this industry can say which one does. Nothing was done.";
+
+/// A sender is told the same with a key of industry's, with another and with none,
+/// headers and all. No key is looked up: industry hears of nothing, though it would
+/// answer. The body is not read, and the program's log has no word of the call. This
+/// test runs itself once more, to read what the program writes.
+#[tokio::test]
+async fn a_sender_s_key_changes_no_answer_and_is_in_no_log() {
+    const INNER: &str = "TEHAS_INTERFACE_TEST_SENDER_LOG";
+    const KEYS: [Option<&str>; 3] = [Some("a-good-key"), Some("another-key"), None];
+    if std::env::var_os(INNER).is_none() {
+        let me = std::env::current_exe().expect("this test's program");
+        let name = "pass_through::a_sender_s_key_changes_no_answer_and_is_in_no_log";
+        let mut again = std::process::Command::new(me);
+        again.args(["--exact", name, "--nocapture"]).env(INNER, "1");
+        let out = again.output().expect("it does not run");
+        let log = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{log}");
+        assert!(log.contains("industry-interface: "), "{log}");
+        for hush in ["a-good-key", "another-key", "messages", "a-factory", "hush"] {
+            assert!(!log.contains(hush), "{hush}: {log}");
+        }
+        return;
+    }
+    let running = Running::start().await;
+    for method in ["GET", "POST"] {
+        let any = format!("{method} /v1/");
+        running
+            .fake
+            .record_prefix(&any, Answer::json(&json!({"id": 7})));
+    }
+    let before = running.fake.requests().len();
+    for (method, path) in [
+        ("POST", "/api/a-factory/messages"),
+        ("GET", "/api/a-factory/messages/7"),
+    ] {
+        let mut told = Vec::new();
+        for key in KEYS {
+            let key = key.map(|key| format!("authorization: Bearer {key}\r\n"));
+            let head = format!(
+                "{method} {path} HTTP/1.1\r\nHost: chat.example\r\n{}\
+                 content-type: application/json\r\ncontent-length: 5000\r\n\r\n\
+                 {{\"text\": \"hush",
+                key.unwrap_or_default()
+            );
+            let mut stream = TcpStream::connect(("127.0.0.1", running.port))
+                .await
+                .expect("up");
+            stream.write_all(head.as_bytes()).await.expect("the head");
+            let mut got = Vec::new();
+            let end = stream.read_to_end(&mut got);
+            // The rest of the body never comes, and nobody waits for it.
+            let end = tokio::time::timeout(std::time::Duration::from_secs(5), end);
+            let _ = end.await.expect("at once");
+            let got = String::from_utf8_lossy(&got).into_owned();
+            assert!(got.starts_with("HTTP/1.1 404 "), "{got}");
+            assert!(got.contains(NO_MESSAGES), "{got}");
+            let but_date = |line: &&str| !line.to_lowercase().starts_with("date:");
+            told.push(got.lines().filter(but_date).collect::<Vec<_>>().join("\n"));
+        }
+        assert_eq!(told[0], told[1], "{method}");
+        assert_eq!(told[0], told[2], "{method}");
+    }
+    assert_eq!(
+        running.fake.requests().len(),
+        before,
+        "a key was asked about"
+    );
     running.stop().await;
 }
 

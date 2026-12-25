@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tehas_interface_fake_industry::{ANNEXES, Answer, Seen};
+use tehas_interface_inside::OTHER_PERSON_HEADER;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -128,7 +129,11 @@ fn kept_apart(got: &Got) {
         "connection",
         "date",
         "x-industry-relay",
+        OTHER_PERSON_HEADER,
     ];
+    // For somebody else's page alone, whose sentence says who is signed in.
+    let others = got.body.contains("You are signed in ").then_some("true");
+    assert_eq!(got.header(OTHER_PERSON_HEADER), others, "{got:?}");
     for (i, (name, _)) in got.headers.iter().enumerate() {
         assert!(known.contains(&name.as_str()), "{name}: {got:?}");
         let again = got.headers[..i].iter().any(|(n, _)| n == name);
@@ -844,29 +849,41 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
     run.stop().await;
 }
 
-/// A read or a stream that industry refuses with a 409 goes to the page as a 403, and
-/// a press keeps its 409. The word is `refused` for all.
+/// What industry or an annex refuses with a 409 says to no page that somebody else is
+/// signed in, whatever its headers are: neither a read, nor a stream, nor a press.
 #[tokio::test]
-async fn a_read_that_is_refused_with_a_409_is_a_403() {
+async fn a_409_of_industry_or_an_annex_is_of_nobody_else() {
     let (run, cookie) = started().await;
-    let answer = Answer::relay_word("refused", 409);
+    let claims = |answer: Answer| answer.header(OTHER_PERSON_HEADER, "true");
+    let industrys = claims(Answer::relay_word("refused", 409));
+    let annexs = claims(Answer::of_annex(409, JSON, "{}"));
     for method in ["GET", "POST"] {
         run.fake()
-            .record(method, "/v1/relay/green/x", answer.clone());
+            .record(method, "/v1/relay/green/x", industrys.clone());
+        run.fake()
+            .record(method, "/v1/relay/green/own", annexs.clone());
     }
     let read = own(&cookie);
     let mut stream = own(&cookie);
     stream.push(("accept", EVENTS));
     for with in [read, stream] {
         let got = get(&run, "/relay/green/x", &with).await;
-        said(&got, "refused", 403, "the call was refused");
+        said(&got, "refused", 409, "the call was refused");
+        assert_eq!(got.header(OTHER_PERSON_HEADER), None);
     }
+    let got = get(&run, "/relay/green/own", &own(&cookie)).await;
+    assert_eq!(got.status, 409);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None);
     let mut press = own(&cookie);
     press.push(("x-industry-method", "POST"));
     let got = ask(run.port, LANDING, "POST", "/relay/green/x", &press).await;
     let why = "The press was refused, so nothing was posted.";
     said(&got, "refused", 409, why);
-    assert_eq!(relayed(&run).len(), 3);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None);
+    let got = ask(run.port, LANDING, "POST", "/relay/green/own", &press).await;
+    assert_eq!(got.status, 409);
+    assert_eq!(got.header(OTHER_PERSON_HEADER), None);
+    assert_eq!(relayed(&run).len(), 5);
     run.stop().await;
 }
 

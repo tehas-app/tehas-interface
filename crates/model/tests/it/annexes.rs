@@ -28,7 +28,7 @@ fn the_annexes_round_trip_through_their_json() {
         annexes: vec![
             annex(),
             Annex {
-                name: "grizzly".to_owned(),
+                name: "green".to_owned(),
                 origin: "http://127.0.0.1:8321".to_owned(),
                 view_origin: None,
                 served: false,

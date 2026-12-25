@@ -7,12 +7,13 @@
 //
 // Each time it asks, it names the page's person, as a press does: the session is
 // the browser's of that moment, which is another person's after a change in another
-// tab. The server opens no stream for a page of somebody else, and the page is
-// loaded anew.
+// tab. The server opens no stream for a page of somebody else. The kit tells the
+// status and the words of a refusal, and no header, so a 409 has the page ask whose
+// it is, and that answer says whether it is loaded anew.
 import { createEffect, createRoot, getOwner, onCleanup } from "../../../vendor/tehas/host/fun/kit/vendor/solid.js";
 import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
-import { AGAIN, FIRST, HIDDEN, HIDDEN_AFTER, LONGEST, SOON, ends, isAnothers, spread } from "./page-stream.model.js";
-import { named, pageLogin, toAnother, toItsOwn } from "./page-press.wire.js";
+import { AGAIN, FIRST, HIDDEN, HIDDEN_AFTER, LONGEST, SOON, ends, mayBeAnothers, spread } from "./page-stream.model.js";
+import { askWhose, named, pageLogin } from "./page-press.wire.js";
 
 /**
  * What a page hears of its stream: "open"; "late", a try that takes long;
@@ -30,12 +31,12 @@ const EVENTS = { Accept: "text/event-stream", "Cache-Control": "no-cache" };
 /**
  * Follows the stream at `src` until `stop`, or until the root it is called in
  * goes. `on` gets each event, `heard` what the stream does. `later` is the
- * page's timer for what takes long, and `anew` loads the page.
+ * page's timer for what takes long.
  * @param {string} src
- * @param {{ on: (e: StreamEvent) => void, heard: (now: Heard, why: unknown) => void, later?: (fn: () => void, ms: number) => unknown, anew?: () => void }} page
+ * @param {{ on: (e: StreamEvent) => void, heard: (now: Heard, why: unknown) => void, later?: (fn: () => void, ms: number) => unknown }} page
  * @returns {{ stop: () => void }}
  */
-export function follow(src, { on, heard, later = (fn, ms) => setTimeout(fn, ms), anew = () => location.reload() }) {
+export function follow(src, { on, heard, later = (fn, ms) => setTimeout(fn, ms) }) {
   const share = spread(Math.random());
   const wait = Math.round(FIRST * share);
   // The connection now: its stream, and the disposer of its root.
@@ -96,10 +97,9 @@ export function follow(src, { on, heard, later = (fn, ms) => setTimeout(fn, ms),
   /** @param {ReturnType<ReturnType<typeof stream>["state"]>} now @param {unknown} error */
   function is(now, error) {
     if (now === "connecting") return lateIn(AGAIN);
-    if (now === "open") toItsOwn(src);
     if (now === "closed") {
       stop();
-      if (isAnothers(error)) toAnother(src, anew);
+      if (mayBeAnothers(error)) askWhose();
       return heard("ended", error);
     }
     failures = now === "open" ? 0 : failures + 1;

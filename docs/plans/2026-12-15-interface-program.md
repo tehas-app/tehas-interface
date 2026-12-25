@@ -178,8 +178,12 @@ program compares them with the session's login, whatever the letters' case, and
 its account, once, for every request that names them, before anything is done for
 it:
 
-- When they differ it answers 409, in the words of industry's own check, which
-  the page shows. Nothing is asked of industry.
+- When they differ it answers 409, in the words of industry's own check. Nothing is
+  asked of industry. A press is told that nothing was posted, and the page shows that;
+  a read is told that the page was drawn for somebody else.
+- Each such 409 has `x-industry-other-person: true`, and the pages go by it. The word
+  is the program's alone: no answer of industry or of an annex that it passes on has it,
+  and no other 409 is taken for this one.
 - Another account of the same login is refused in the same way, with a sentence
   that names no login. Where the page has no number, or an empty one, the
   login alone decides. A page with a number is refused where the sign-in has none.
@@ -190,18 +194,19 @@ it:
   framed view hears that its press was refused and no more; the page around it
   shows the sentence.
 - Every read of a page names the same two, its live stream among them, so nothing of
-  somebody else is drawn into it. At the 409 the page loads itself anew. A framed
-  view's read does so too, where the 409 is the relay's `refused`: the annex's own 409
-  is the view's.
+  somebody else is drawn into it. At that 409 the page loads itself anew. A framed
+  view's read does so too; the annex's own 409 is the view's. A page sees no header of a
+  stream that is refused, so a 409 there has it ask the question of the last point below.
 - A load that brings the same person again does not help. So the page tells the next
   one, in the tab's storage, what it had asked and whom it named. The next one takes
   that out as it begins. Where it names the same person and is refused again before
   that question was answered well, it shows one sentence, with nothing else of the
   page, and rests.
 - A page asks the same each time it is shown or gets the focus, by a small file
-  that needs no call of industry and no place. So one that stood open while somebody
-  else signed in is loaded anew once it is looked at, also after its stream has
-  ended.
+  that needs no call of industry and no place. It asks too when the focus goes from it
+  into the frame of a view. The focus alone has it ask once in five seconds at most, and
+  a question that comes sooner is put off. So one that stood open while somebody else
+  signed in is loaded anew once it is looked at, also after its stream has ended.
 - It is passed on to nobody: not with a call, not on a public route, to no
   annex, and it is in no log.
 
@@ -424,10 +429,11 @@ never has such a key. One that comes all the same is refused: whatever is under
 chat and host sites, by any method, in any case of letters and with empty parts
 anywhere. The answer is a 404 of the type `not-for-programs`. It comes before the
 body is read and before a session is looked for, asks industry nothing, and is the
-same whatever name, factory or key was sent. Its sentence
-says that these calls are not answered here and that the proxy in front has to send
-them to industry. So whoever has set up a program by hand finds out what is wrong,
-and a stranger learns nothing of this installation. A 404 of the plain kind would
+same whatever name, factory or key was sent. An annex is told that the proxy in
+front has to send its calls to industry. A sender is told that this address takes
+no messages from programs, and that who runs this industry can say which one does:
+the sentence names no host and no port. So whoever has set up a program by hand
+finds out what is wrong, and a stranger learns nothing of this installation. A 404 of the plain kind would
 hide a wrong setting, and for nobody it would be the sign-in.
 
 A framed view's calls are a person's: they go by `/relay/`, with the session (3.5).
@@ -901,6 +907,14 @@ reads anything for the page:
   where that page opens for the person and the factory, and else nothing of
   Obeya's: a `page` that 30 has for it is not linked. Another annex's `page` is
   linked as 30 gives it.
+- A view that its manifest does not open as a page is framed in the bar of the
+  landing site alone. The bars of the chat's and the host sites link to its page,
+  `/v/<annex>/<view>` on the landing site, which takes no factory for it. A view's
+  page opens with no factory in its address for whom the landing page shows the
+  view, by its frame or by a link. For anybody else there is nothing by that name,
+  and while industry is still finding out, that is the answer. Where two plugins
+  of an annex name such a view alike, the address opens neither and no bar links
+  it.
 - While industry is still finding out what the person may read, or has given no
   answer to 5, each page with a bar says: "Industry is still finding out which
   factories you may read. What is missing comes by itself." No page says meanwhile

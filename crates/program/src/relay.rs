@@ -513,8 +513,6 @@ fn industrys(word: Word, status: StatusCode, writes: bool) -> Response {
         (Word::Refused, 404) => (status, NOTHING_HERE),
         // The page shows the person the sentence of these two (its `sentence`).
         (Word::Refused, 409 | 429) if writes => (status, REFUSED),
-        // A read's 409 with this word is the program's own: somebody else is signed in.
-        (Word::Refused, 409) => (StatusCode::FORBIDDEN, "the call was refused"),
         (Word::Refused, 400..=499) => (status, "the call was refused"),
         (Word::Refused, _) => (StatusCode::FORBIDDEN, "the call was refused"),
         (Word::Reload, _) => (

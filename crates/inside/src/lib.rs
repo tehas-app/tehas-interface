@@ -94,7 +94,8 @@ pub use crate::people::{PeopleError, Reads, Refusal, SignedIn};
 pub use crate::presses::{ACT_BODY_MAX, PRESS_BODY_MAX, PressAnswer, PressError};
 pub use crate::public::is_host;
 pub use crate::public::{
-    ACCOUNT_HEADER, LOGIN_HEADER, PRESS_HEADER, PublicBody, PublicRequest, PublicResponse,
+    ACCOUNT_HEADER, LOGIN_HEADER, OTHER_PERSON_HEADER, PRESS_HEADER, PublicBody, PublicRequest,
+    PublicResponse,
 };
 pub use crate::relay::{
     Ask, FACTORY_HEADER, FRAMED_HEADER, RELAY_CALL_MAX, RELAY_HEADER, RELAY_LIMIT, Relay,

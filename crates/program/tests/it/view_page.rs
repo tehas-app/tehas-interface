@@ -11,6 +11,7 @@ use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::{assets, pages};
 use tehas_interface_views::annex_view::scope;
 
+use super::through_industry::{CHAT, HOST};
 use super::views::{
     ANNEX, Got, LANDING, PINNED, PLUGIN, Seated, TestDir, copy_in_manifest, fixture, version,
 };
@@ -229,6 +230,8 @@ async fn a_factorys_row_links_obeyas_room_where_it_opens() {
         br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"page"}]}"#;
     const DOCK: &[u8] =
         br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"dock"}]}"#;
+    const LABEL: &[u8] =
+        br#"{"label":"Chat","views":[{"id":"room","entry":"dist/view/index.html","open":"page"}]}"#;
     let known = ["acme-web", "acme-api"];
     let first = &known[..1];
     for (why, view, annex, pin, on, may, linked) in [
@@ -258,6 +261,15 @@ async fn a_factorys_row_links_obeyas_room_where_it_opens() {
             first,
             &known[1..],
             false,
+        ),
+        (
+            "a label of the core's",
+            Some(LABEL),
+            "obeya",
+            PINNED,
+            first,
+            &known,
+            true,
         ),
         ("not given", None, "obeya", PINNED, first, &known, false),
         (
@@ -555,10 +567,11 @@ async fn an_answer_that_does_not_come_opens_nothing() {
     seated.stop().await;
 }
 
-/// A view its manifest does not open as a page is framed in the bar and has
-/// no page.
+/// A view its manifest does not open as a page is framed in the bar of the landing
+/// site, and its page has that one frame, told no factory. A factory in the
+/// address finds nothing. It opens for whom the bar draws the view.
 #[tokio::test]
-async fn a_view_that_is_not_a_page_has_no_route() {
+async fn a_view_of_the_dock_opens_for_whom_the_bar_draws_it() {
     let d = TestDir::new("y3-dock");
     copy_in_manifest(d.path(), MIXED);
     let seated = Seated::start(d.path()).await;
@@ -567,14 +580,228 @@ async fn a_view_that_is_not_a_page_has_no_route() {
     let got = seated.get(LANDING, "/", &with).await;
     assert_eq!(got.text().matches("shell-nav-view").count(), 1);
     assert!(got.text().contains("view=\"second\""), "{}", got.text());
-    for path in ["/v/green/second", "/v/green/second?factory=acme"] {
-        not_found(&seated.get(LANDING, path, &with).await, path);
+    let at = "/v/green/second";
+    let got = seated.get(LANDING, at, &with).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    let html = got.text();
+    let own = html
+        .split("<tehas-plugin-view class=\"plugin-page-view\"")
+        .collect::<Vec<_>>();
+    assert_eq!(own.len(), 2, "{html}");
+    let element = own[1].split_once('>').expect("its end").0;
+    assert!(element.contains(" view=\"second\""), "{element}");
+    assert!(!element.contains(" part="), "{element}");
+    let policy = got.header("content-security-policy").expect("a policy");
+    let v = version(MIXED);
+    let framing = format!("; frame-src {ORIGIN}/_v/{v}/plugin/{PLUGIN}/");
+    assert!(policy.ends_with(&framing), "{policy}");
+    assert_eq!(policy.matches("frame-src").count(), 1, "{policy}");
+    for factory in ["acme", "ghost", ""] {
+        let path = format!("{at}?factory={factory}");
+        not_found(&seated.get(LANDING, &path, &with).await, &path);
+    }
+    for host in [CHAT, HOST] {
+        let got = seated.get(host, at, &with).await;
+        assert_ne!(got.status, 200, "{host}");
+        assert!(!got.text().contains("tehas-plugin-view"), "{host}");
     }
     // Who may read none of the factories its annex is on for does not meet it.
     seated.fake.record("GET", "/v1/annexes", on_for(&[]));
     let got = seated.get(LANDING, "/", &with).await.text();
     for word in ["shell-nav-view", "green"] {
         assert!(!got.contains(word), "{word}: {got}");
+    }
+    let none = seated.get(LANDING, "/v/green/ghost", &with).await;
+    let shut = seated.get(LANDING, at, &with).await;
+    not_found(&shut, at);
+    let but_date = |got: &Got| {
+        let mut headers = got.headers.clone();
+        headers.retain(|(name, _)| name != "date");
+        headers
+    };
+    assert_eq!(but_date(&shut), but_date(&none));
+    // Nor where industry is still finding out which factories those are: that is
+    // the answer then, and the same for a name that is none.
+    let open = on_for(&[]).seen("waiting 00000000000000bb");
+    seated.fake.record("GET", "/v1/annexes", open);
+    let mut told = Vec::new();
+    for path in [at, "/v/green/ghost"] {
+        let got = seated.get(LANDING, path, &with).await;
+        assert_eq!(got.status, 502, "{path}: {}", got.text());
+        assert!(!got.text().contains("green"), "{path}: {}", got.text());
+        told.push((but_date(&got), got.text()));
+    }
+    assert_eq!(told[0], told[1]);
+    seated.stop().await;
+}
+
+/// The address of a view's page typed by hand, with no factory in it: it opens for
+/// who may read a factory that the annex is on for. For who may read none there is
+/// nothing, as at a name that is none, and while industry is still finding out what
+/// they may read the answer is that, at both alike.
+#[tokio::test]
+async fn an_address_typed_by_hand_opens_for_who_may_read_a_factory_of_the_annex() {
+    use super::through_industry::known;
+    const OPEN: &str = "waiting 00000000000000bb";
+    let d = TestDir::new("y3-typed");
+    copy_in_manifest(d.path(), PAGE_VIEW);
+    let all = ["acme-web", "acme-api"];
+    let seated = Seated::with(d.path(), &all, on_for(&all)).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let one = &all[..1];
+    let gone = || Answer::problem(503, "not-now", "not now");
+    for (why, annexes, may, status) in [
+        ("one of the two", on_for(one), known(one), 200),
+        ("both", on_for(&all), known(&all), 200),
+        (
+            "one, and more are asked",
+            on_for(one).seen(OPEN),
+            known(one).seen(OPEN),
+            200,
+        ),
+        ("none", on_for(&[]), known(&[]), 404),
+        ("another", on_for(&[]), known(one), 404),
+        (
+            "none, whatever the annex says",
+            on_for(one),
+            known(&[]),
+            404,
+        ),
+        (
+            "a factory with no chat",
+            on_for(&["elsewhere"]),
+            known(&["elsewhere"]),
+            404,
+        ),
+        (
+            "still asked",
+            on_for(&[]).seen(OPEN),
+            known(&[]).seen(OPEN),
+            502,
+        ),
+        (
+            "the annexes still asked",
+            on_for(&[]).seen(OPEN),
+            known(one),
+            502,
+        ),
+        (
+            "the factories still asked",
+            on_for(one),
+            known(&[]).seen(OPEN),
+            502,
+        ),
+        ("the factories not said", on_for(one), gone(), 502),
+    ] {
+        seated.fake.record("GET", "/v1/annexes", annexes);
+        seated.fake.record("GET", "/v1/known", may);
+        let mut told = Vec::new();
+        for path in ["/v/green/main", "/v/green/ghost", "/v/ghost/main"] {
+            let got = seated.get(LANDING, path, &with).await;
+            let mut headers = got.headers.clone();
+            headers.retain(|(name, _)| name != "date");
+            told.push((got.status, headers, got.text()));
+        }
+        assert_eq!(told[0].0, status, "{why}: {}", told[0].2);
+        assert_eq!(told[1], told[2], "{why}");
+        if status == 200 {
+            assert_ne!(told[1].0, 200, "{why}");
+        } else {
+            assert_eq!(told[0], told[1], "{why}");
+        }
+        // With a factory in the address a name that is no view is always none.
+        let ghost = seated.get(LANDING, "/v/green/ghost?factory=acme-web", &with);
+        not_found(&ghost.await, why);
+        // The landing page shows the way to it, or there is none.
+        let landing = seated.get(LANDING, "/room", &with).await;
+        let shown = !links(&landing.text()).is_empty();
+        assert_eq!(shown, status == 200, "{why}: {}", landing.text());
+        // A visitor is asked to sign in, whichever it is.
+        let bare = seated.get(LANDING, "/v/green/main", &[]).await;
+        let ghost = seated.get(LANDING, "/v/green/ghost", &[]).await;
+        assert_eq!(bare.status, ghost.status, "{why}");
+        assert_eq!(
+            bare.text().replace("green%2Fmain", "green%2Fghost"),
+            ghost.text(),
+            "{why}"
+        );
+        assert!(!bare.text().contains("tehas-plugin-view"), "{why}");
+    }
+    seated.stop().await;
+}
+
+/// A view whose label is a word of the core's own pages stands in no bar and has
+/// no page.
+#[tokio::test]
+async fn a_view_the_bar_leaves_out_has_no_page() {
+    const TAKEN: &[u8] = br#"{"label":"Releases","views":[{"id":"main","entry":"dist/view/index.html","open":"page"},{"id":"second","entry":"dist/view/second.html","open":"dock"}]}"#;
+    let d = TestDir::new("y3-taken");
+    copy_in_manifest(d.path(), TAKEN);
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let got = seated.get(LANDING, "/", &with).await;
+    assert!(!got.text().contains("shell-nav-view"), "{}", got.text());
+    assert_eq!(links(&got.text()), [], "{}", got.text());
+    let at = "/v/green/second";
+    for path in [at, "/v/green/main", "/v/green/main?factory=acme"] {
+        not_found(&seated.get(LANDING, path, &with).await, path);
+    }
+    let chat = seated.session_on(CHAT, &cookie).await;
+    let got = seated.get(CHAT, "/chat/acme", &[("cookie", &chat)]).await;
+    assert!(!got.text().contains(at), "{}", got.text());
+    seated.stop().await;
+}
+
+/// The chat's page and a ticket's page link a view of the dock where the landing
+/// site frames it: they frame nothing and load no script for it. Who the bar draws
+/// no view for has no link.
+#[tokio::test]
+async fn the_bar_of_the_chat_and_of_a_ticket_links_a_view_of_the_dock() {
+    let d = TestDir::new("y3-linked");
+    copy_in_manifest(d.path(), MIXED);
+    let seated = Seated::with(d.path(), &["acme"], on_for(&["acme"])).await;
+    seated.fake.record_people("acme");
+    let landing = seated.sign_in("good").await;
+    let pages = [(CHAT, "/chat/acme"), (HOST, "/ticket/7")];
+    let marks = [
+        "tehas-plugin-view",
+        "shell-said",
+        assets::PLUGIN_VIEW_JS,
+        assets::SHELL_RELAY_WIRE_JS,
+    ];
+    let to = format!("http://{LANDING}/v/green/second");
+    let entry = format!(
+        "<a class=\"shell-nav-btn\" href=\"{to}\">Room · second \
+         <small class=\"shell-nav-of\">from green</small></a>"
+    );
+    for (host, path) in pages {
+        let cookie = seated.session_on(host, &landing).await;
+        let with = [("cookie", cookie.as_str())];
+        seated.fake.record("GET", "/v1/annexes", on_for(&["acme"]));
+        let got = seated.get(host, path, &with).await;
+        assert_eq!(got.status, 200, "{host}: {}", got.text());
+        let html = got.text();
+        assert_eq!(html.matches(&entry).count(), 1, "{host}: {html}");
+        let page = format!("href=\"http://{LANDING}/v/green/main?factory=acme\"");
+        assert_eq!(html.matches(&page).count(), 1, "{host}: {html}");
+        for mark in marks {
+            assert!(!html.contains(mark), "{host} {mark}: {html}");
+        }
+        let policy = got.header("content-security-policy").expect("a policy");
+        assert_eq!(policy, industrys_policy(), "{host}");
+        // A visitor, and who may read none of the annex's factories.
+        let bare = seated.get(host, path, &[]).await;
+        assert_eq!(bare.status, 200, "{host}: {}", bare.text());
+        seated.fake.record("GET", "/v1/annexes", on_for(&[]));
+        let none = seated.get(host, path, &with).await;
+        assert_eq!(none.status, 200, "{host}: {}", none.text());
+        for got in [bare, none] {
+            let html = got.text();
+            assert!(!html.contains("/v/green"), "{host}: {html}");
+            assert!(!html.contains("from green"), "{host}: {html}");
+        }
     }
     seated.stop().await;
 }

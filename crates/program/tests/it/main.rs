@@ -15,6 +15,8 @@ mod frame;
 mod how_old;
 mod in_a_browser;
 mod named;
+#[path = "../../../pages/tests/it/support/named_files.rs"]
+mod named_files;
 mod pages;
 mod pass_through;
 mod plans;
@@ -24,6 +26,7 @@ mod proxy_status;
 mod public_names;
 mod reader;
 mod relay;
+mod served;
 mod sessions;
 mod signed_out_since;
 mod sites;

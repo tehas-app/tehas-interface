@@ -667,7 +667,7 @@ test("the words on a stream and those on writes stand beside each other, and non
   assert.equal(line.textContent, "down " + STALE);
 });
 
-test("a view's read names the person, and only the relay's own refusal is of somebody else", async (t) => {
+test("a view's read names the person, and only the server's own word is of somebody else", async (t) => {
   let answer;
   const asked = [];
   const { a } = await page(t, async (_, init) => (asked.push(init.headers), answer));
@@ -678,21 +678,22 @@ test("a view's read names the person, and only the relay's own refusal is of som
   let loaded = 0;
   globalThis.location = { reload: () => (loaded += 1) };
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-  const said = (word) => new Response(JSON.stringify({ title: "Taken." }), { status: 409, headers: word ? { "x-industry-relay": word } : {} });
-  for (const [word, reply, end, loads] of [
+  const said = (word, other) => new Response(JSON.stringify({ title: "Taken." }), { status: 409, headers: { ...(word && { "x-industry-relay": word }), ...(other && { "x-industry-other-person": "true" }) } });
+  for (const [word, reply, end, loads, other = false] of [
     [null, { status: 409, body: { title: "Taken." } }, "refused", 0],
     ["reload", { why: "reload" }, "reload", 0],
-    ["refused", { why: "refused" }, "refused", 2],
+    ["refused", { why: "refused" }, "refused", 0],
+    ["refused", { why: "refused" }, "refused", 2, true],
   ]) {
     loaded = 0;
-    answer = said(word);
+    answer = said(word, other);
     assert.deepEqual(await a.request({ method: "GET", path: "x", framed: null }), reply);
-    answer = said(word);
+    answer = said(word, other);
     const ends = [];
     a.subscribe({ path: "x", framed: null }, { event() {}, end: (why) => ends.push(why) });
     await settle();
     assert.deepEqual(ends, [end]);
     assert.equal(loaded, loads, String(word));
   }
-  assert.ok(asked.length === 6 && asked.every((h) => h["x-industry-login"] === "person-1"));
+  assert.ok(asked.length === 8 && asked.every((h) => h["x-industry-login"] === "person-1"));
 });

@@ -4,9 +4,10 @@
 //! back. It shows nothing of the first, neither what they
 //! wrote nor what was read for them. And no box is one that a browser may fill in.
 //!
-//! The gate's browser (`chrome-headless-shell`) holds no page and restores no tab.
-//! With it those two are not run, and it is said on the standard error and in the
-//! job's summary; a whole Chromium in `INDUSTRY_TEST_BROWSER` runs them.
+//! A headless shell holds no page and restores no tab. With one in
+//! `INDUSTRY_TEST_BROWSER` those two are not run, and it is said on the standard error
+//! and in the job's summary; a whole Chrome, as the gate has, runs them. With no browser
+//! none runs, and `in_a_browser.rs` says so for all.
 
 use std::io::Write;
 use std::os::unix::process::CommandExt;
@@ -47,6 +48,8 @@ enum Way {
     Always,
     /// 4711, 4712, 4711 and 4712 again sign in while one page stays open.
     Twice,
+    /// The page stays open, and the focus goes from it into a frame of its own.
+    Framed,
     /// The page stays open while nobody is signed in, and gets the focus once the
     /// other account is; and then the other way round.
     Later,
@@ -77,6 +80,7 @@ const LOOK: &str = r#"<script>
     if (WAY === "Back" || WAY === "Held") location.href = "/law/away";
     else send("left").then(() => {
       if (WAY === "Anew") location.reload();
+      if (WAY === "Framed") document.body.appendChild(document.createElement("iframe")).focus();
       if (WAY !== "Later") return;
       dispatchEvent(new Event("focus"));
       fill("typed too late");
@@ -274,7 +278,7 @@ impl Drop for Folder {
 fn not_run(way: Way) {
     let line = format!(
         "SKIPPED a page of the account before, {way:?}: this browser holds no page and \
-         restores no tab. Name a whole Chromium in INDUSTRY_TEST_BROWSER.\n"
+         restores no tab. Name a whole Chrome in INDUSTRY_TEST_BROWSER.\n"
     );
     let _ = std::io::stderr().write_all(line.as_bytes());
     if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY").filter(|v| !v.is_empty()) {
@@ -557,7 +561,7 @@ fn since_then(proxy: &Proxy) {
 async fn in_each_page(way: Way) {
     let browser = std::env::var_os("INDUSTRY_TEST_BROWSER").filter(|b| !b.is_empty());
     let Some(browser) = browser.map(PathBuf::from) else {
-        return not_run(way);
+        return;
     };
     let whole = !browser.to_string_lossy().contains("headless");
     if !whole && matches!(way, Way::Held | Way::Restored) {
@@ -612,6 +616,11 @@ async fn an_open_page_is_loaded_anew_for_each_change_of_the_account() {
 #[tokio::test]
 async fn an_open_page_that_is_looked_at_shows_nothing_of_the_account_before() {
     in_each_page(Way::Later).await;
+}
+
+#[tokio::test]
+async fn an_open_page_shows_nothing_of_the_account_before_once_its_frame_has_the_focus() {
+    in_each_page(Way::Framed).await;
 }
 
 #[tokio::test]

@@ -1049,11 +1049,14 @@ fn notes(u: &Usage, age: i64, failed: bool) -> String {
     }
     // The panel is drawn for the landing page too, where nobody is signed
     // in, and the text in `first_error` can come from any line of the
-    // records, so it is not shown (#1133). Neither is how many did not read:
-    // they may be of a factory that the page is not about. The gate's journal
-    // keeps both.
+    // records, so it is not shown (#1133). The gate's journal keeps it.
     if u.unreadable > 0 {
-        out.push_str("<p class=\"usage-note\">These totals are incomplete.</p>\n");
+        let _ = writeln!(
+            out,
+            "<p class=\"usage-note\">{} did not read and {} not counted.</p>",
+            plural(u.unreadable, "line"),
+            if u.unreadable == 1 { "is" } else { "are" }
+        );
     }
     out
 }

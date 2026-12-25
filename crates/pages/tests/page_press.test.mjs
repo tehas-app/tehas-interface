@@ -32,6 +32,7 @@ function server(who) {
     named.push(login);
     if ((init.method ?? "GET") !== "GET" && login !== null && login.toLowerCase() !== who.toLowerCase()) {
       const relay = url.startsWith("/relay/") ? { "x-industry-relay": "refused" } : {};
+      relay["x-industry-other-person"] = "true";
       return new Response(JSON.stringify({ title: SENTENCE(who), status: 409 }), { status: 409, headers: relay });
     }
     done.push((init.method ?? "GET") + " " + url);

@@ -441,6 +441,8 @@ async fn a_host_site_serves_the_ticket_page_s_files_alone() {
         "/vendor/tehas/host/fun/kit/stream.js",
         "/vendor/tehas/host/fun/kit/press.js",
         "/industry-ticket.render.js",
+        "/page-seen.js",
+        "/page-seen.render.js",
         "/vendor/tehas/host/fun/kit/vendor/solid.js",
         THEME_BEESKNEES26_CSS,
         THEME_INDUSTRY_CSS,

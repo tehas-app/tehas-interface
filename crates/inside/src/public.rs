@@ -27,6 +27,11 @@ pub const LOGIN_HEADER: &str = "x-industry-login";
 /// [`LOGIN_HEADER`], and passes it on to nobody.
 pub const ACCOUNT_HEADER: &str = "x-industry-account";
 
+/// The header, `true`, by which the program says to a page that its 409 is for
+/// somebody else being signed in than the page's person. It is the program's to say
+/// alone, so no answer that it passes on has it.
+pub const OTHER_PERSON_HEADER: &str = "x-industry-other-person";
+
 /// The header in which a page gives each of its presses an id, so that one which
 /// the browser sends again is known. It is said to the program alone.
 pub const PRESS_HEADER: &str = "x-industry-press";
@@ -81,10 +86,11 @@ pub fn is_host(host: &str) -> bool {
 const PROXY_STATUS: HeaderName = HeaderName::from_static("proxy-status");
 
 /// Takes out of `headers`, an answer's own or those after its body, what is
-/// not the answer's to say to the people: [`PROXY_STATUS`], as often as it is
-/// there.
+/// not the answer's to say to the people: [`PROXY_STATUS`] and
+/// [`OTHER_PERSON_HEADER`], as often as they are there.
 pub(crate) fn clear(headers: &mut HeaderMap) {
     headers.remove(PROXY_STATUS);
+    headers.remove(OTHER_PERSON_HEADER);
 }
 
 /// One public call, as the people's listener received it.
@@ -147,8 +153,8 @@ impl PublicRequest {
 }
 
 /// The answer of the public family: as it stands, but for `proxy-status`,
-/// which is industry's proxy's own word and is in no answer, neither before
-/// the body nor after it. The statuses the pages
+/// which is industry's proxy's own word, and [`OTHER_PERSON_HEADER`], which is the
+/// program's. Neither is in an answer, before the body or after it. The statuses the pages
 /// read pass — 403, 404, 409, 423, 429 (the design's 2.6) — and so does a
 /// 5xx with its words. No answer at all is the quiet one, which the caller
 /// draws plain.

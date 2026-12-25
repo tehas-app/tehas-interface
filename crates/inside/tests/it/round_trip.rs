@@ -457,7 +457,7 @@ async fn the_annexes_round_trip() {
                 page: Some("/f/{factory}/".to_owned()),
             },
             Annex {
-                name: "grizzly".to_owned(),
+                name: "green".to_owned(),
                 origin: "http://127.0.0.1:8321".to_owned(),
                 view_origin: None,
                 served: false,

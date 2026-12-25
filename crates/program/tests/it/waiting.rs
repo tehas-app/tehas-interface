@@ -29,7 +29,7 @@ async fn signed_in() -> (Run, [(&'static str, String); 3]) {
     (run, [(LANDING, landing), (CHAT, chat), (HOST, host)])
 }
 
-fn at(path: &str) -> String {
+pub(super) fn at(path: &str) -> String {
     let path = path.replace("{factory}", "acme").replace("{n}", "7");
     let path = path.replace("{part}", "green").replace("{view}", "main");
     path.replace("{id}", "1")
