@@ -12,6 +12,7 @@ use std::time::Duration;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 
+use tehas_interface_auth::Session;
 use tehas_interface_inside::{Call, Start};
 use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
@@ -26,6 +27,7 @@ use super::{
 };
 use crate::door::no_lines;
 use crate::leaving::{self, Until};
+use crate::reader;
 use crate::rights::apart;
 use crate::serve::{State, pages_not_served};
 use crate::sessions::call_of;
@@ -91,6 +93,45 @@ async fn factories(state: &State, call: &Call) -> Result<Response, InsideError> 
     Ok(answer)
 }
 
+/// What the person of `session` is told in place of the page of `factory`'s chat, or
+/// of the way to it, or None where that is theirs to open.
+///
+/// The gate's yes may be of what anybody reads of a public repository, which a chat
+/// is not: it asks for the person's own right to read. So one of the chat's own reads
+/// is made first, and what it says of the person decides. Any other failure of that
+/// read is for the page to tell, which makes it again. Nobody signed in is for the gate.
+pub(super) async fn kept_out(
+    state: &State,
+    session: Option<&Session>,
+    factory: Option<&str>,
+) -> Result<Option<Response>, InsideError> {
+    let (Some(session), Some(factory)) = (session, factory) else {
+        return Ok(None);
+    };
+    let read = state.inside.waits(factory, &call_of(Some(session))).await;
+    let (status, kind, title) = match read {
+        Err(out @ InsideError::SignedOut { .. }) => return Err(out),
+        Err(InsideError::Problem {
+            status,
+            kind,
+            title,
+            ..
+        }) => (status, kind, title),
+        _ => return Ok(None),
+    };
+    Ok(match (status, kind.as_deref()) {
+        (StatusCode::FORBIDDEN, Some("forbidden")) => {
+            Some(title.map_or_else(reader::not_a_reader, |own| {
+                reader::shut(Some((status, own)))
+            }))
+        }
+        (StatusCode::FORBIDDEN, _) => Some(reader::not_a_reader()),
+        (_, Some("unsure")) => Some(reader::awaited()),
+        (_, Some("no-way-to-tell")) => Some(reader::shut(None)),
+        _ => None,
+    })
+}
+
 /// The chat's page, which reads everything itself. The one of `factory` opens
 /// with its tab; the page of the site's root has the address of the chat.
 async fn page(asked: Asked<'_>, factory: Option<&str>) -> Result<Response, InsideError> {
@@ -99,8 +140,15 @@ async fn page(asked: Asked<'_>, factory: Option<&str>) -> Result<Response, Insid
         "/" => "/chat",
         path => path,
     };
-    // The gate found out just now that this person may read this one.
-    let plugins = plugin_views(state, session, factory).await?;
+    // The gate found out just now that this person may read this one's pages.
+    let (kept_out, plugins) = tokio::join!(
+        kept_out(state, session, factory),
+        plugin_views(state, session, factory),
+    );
+    if let Some(refused) = kept_out? {
+        return Ok(refused);
+    }
+    let plugins = plugins?;
     let login = login_of(session);
     let shell = bar_on(state, asked.site, path, person_of(session), &plugins);
     let body = pages::chat(login, Some(&shell));

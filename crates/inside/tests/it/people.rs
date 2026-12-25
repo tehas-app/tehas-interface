@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tehas_interface_fake_industry::{Answer, FakeIndustry, Seen, people as made_up};
-use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads};
+use tehas_interface_inside::{Call, Inside, PeopleError, PersonHandle, Reads, ReadsSaid};
 use tehas_interface_model::people::Secret;
 
 use crate::{caller, has_a_call};
@@ -534,6 +534,45 @@ async fn whatever_else_27_answers_is_unsure() {
 
     industry.stop();
     assert_eq!(inside.reads("acme", &call).await, Reads::Unsure);
+}
+
+/// A refusal of 27 says why there is no word on a person, with a sentence that is
+/// fit to show, where industry marks it so. Any other is a doubt that may pass, and
+/// for nobody each is.
+#[tokio::test]
+async fn a_refusal_of_27_says_why_there_is_no_word() {
+    let industry = fake().await;
+    let inside = caller(&industry);
+    let call = signed_in();
+    let named = format!("It is {}.", made_up::HANDLE);
+    let long = "a".repeat(201);
+    for (status, kind, title, said) in [
+        (403, "forbidden", "You may not.", Some(Some(403))),
+        (503, "unavailable", "Not reached.", Some(Some(503))),
+        (503, "no-way-to-tell", "Not found.", Some(None)),
+        (403, "forbidden", "Two\nlines.", Some(None)),
+        (403, "forbidden", named.as_str(), Some(None)),
+        (403, "forbidden", long.as_str(), Some(None)),
+        (403, "not-a-reader", "You may not.", None),
+        (404, "forbidden", "You may not.", None),
+        (502, "unavailable", "Not reached.", None),
+        (503, "unsure", "Try again.", None),
+        (429, "too-many", "Later.", None),
+    ] {
+        industry.record(READS.1, READS.2, Answer::problem(status, kind, title));
+        let got = match inside.reads_said("acme", &call).await {
+            None => None,
+            Some(ReadsSaid::Shut(own)) => Some(own.map(|own| {
+                assert_eq!(own.title(), Some(title));
+                own.status().as_u16()
+            })),
+            Some(ReadsSaid::Word(word)) => panic!("{status} {kind}: {word:?}"),
+        };
+        assert_eq!(got, said, "{status} {kind} {title:?}");
+        assert_eq!(inside.reads("acme", &call).await, Reads::Unsure, "{kind}");
+        let nobodys = inside.reads_said("acme", &Call::none()).await;
+        assert!(nobodys.is_none(), "{status} {kind}: {nobodys:?}");
+    }
 }
 
 /// Every way a call fails says which call it was, nothing secret, and is not

@@ -48,7 +48,7 @@ export function mayBeAnothers(error) {
  * sentence, then why, then what becomes of it. `now` is "late" for a try that
  * takes long, "waits" for one that failed and is made again, and "ended" for a
  * refusal, after which the page asks for it no more. Then the page says to load it
- * again, where that can help; `begun` is what to do before that, in words that
+ * again, where that can help, as after a 403, which may pass; `begun` is what to do before that, in words that
  * another sentence can follow, or null where the caller says it all itself.
  * `error` is the kit's: a refused answer has a status and the server's words.
  * @param {string} head
@@ -69,8 +69,10 @@ export function offWords(head, now, error, begun = "") {
   if (!/[.!?]$/.test(why)) why += ".";
   // The page tries again itself, so nobody is told to.
   if (now === "waits") return head + " " + why.replace(/ (?:please )?try again\.$/i, "") + " The page keeps trying.";
-  // Loading the page again gives nobody a right they do not have, nor what is gone.
-  if (begun === null || status === 403 || status === 404) return head + " " + why;
+  // Loading the page again does not bring back what is gone.
+  if (begun === null || status === 404) return head + " " + why;
+  // It gives nobody a right they do not have either, but a refusal may pass.
+  if (status === 403) return head + " " + why + " Load the page again to ask once more." + (begun ? " " + begun + " before that." : "");
   // The server may have asked for it itself.
   if (/\breload\b|\bload the page again\b/i.test(why)) return head + " " + why + (begun ? " " + begun + " before that." : "");
   return head + " " + why + (begun ? " " + begun + ". Then load the page again." : " Load the page again.");

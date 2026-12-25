@@ -684,6 +684,7 @@ async fn gate_and_page(
             May::SignIn => gate(state, site, seats, &request).unwrap_or_else(quiet_line),
             May::NotReader => reader::not_a_reader(),
             May::Unsure => reader::unsure(),
+            May::Shut(own) => reader::shut(own),
             May::Awaited => reader::awaited(),
         };
     }

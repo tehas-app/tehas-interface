@@ -259,6 +259,97 @@ async fn nobody_reads_a_chat_without_the_right_to_it() {
     run.stop().await;
 }
 
+/// A yes of 27 may be of what anybody reads of a public repository. The chat's page,
+/// and the way to it, open to a signed-in person by their own right: what industry
+/// says of them at a read of the chat decides, and nothing else that it answers there
+/// shuts them. Every other page of the factory goes by the yes.
+#[tokio::test]
+async fn the_chat_s_page_opens_by_the_person_s_own_right() {
+    const WHY: &str = "GitHub does not let you read the repository";
+    let (run, chat) = start().await;
+    let landing = run.sign_in(LANDING).await;
+    reads(&run, says("yes"));
+    let call = DATA[3].1;
+    let problem = Answer::problem;
+    for (answer, status, said) in [
+        (problem(403, "forbidden", WHY), Some(403), WHY),
+        (
+            problem(403, "not-a-reader", "Of nobody."),
+            Some(403),
+            "This factory's pages are for those",
+        ),
+        (
+            problem(503, "unsure", "Of nobody."),
+            Some(502),
+            "is still being checked",
+        ),
+        (
+            problem(503, "no-way-to-tell", "Of nobody."),
+            Some(502),
+            "Whoever runs this industry can say why.",
+        ),
+        (problem(503, "not-read-yet", "Of nobody."), None, ""),
+        (problem(503, "unavailable", "Of nobody."), None, ""),
+        (problem(429, "busy", "Of nobody."), None, ""),
+        (problem(404, "not-found", "Of nobody."), None, ""),
+        (problem(500, "broken", "Of nobody."), None, ""),
+        (Answer::json(&json!({})), None, ""),
+        (Answer::never(), None, ""),
+    ] {
+        run.fake().record("GET", call, answer.clone());
+        for (host, cookie, path, opens) in [
+            (CHAT, &chat, "/chat/acme", 200),
+            (LANDING, &landing, "/chat/acme", 303),
+            (LANDING, &landing, "/factory/acme", 200),
+            (CHAT, &chat, "/acme/ticket/42", 200),
+        ] {
+            let why = format!("{host}{path}: {answer:?}");
+            let of_the_chat = path == "/chat/acme";
+            let before = run.fake().arrived("GET", call);
+            let got = run.get(host, path, Some(cookie)).await;
+            let want = status.filter(|_| of_the_chat).unwrap_or(opens);
+            assert_eq!(got.status, want, "{why}: {}", got.body);
+            if want != opens {
+                assert!(got.body.contains(said), "{why}: {}", got.body);
+            }
+            assert!(!got.body.contains("Of nobody."), "{why}");
+            let asked = run.fake().arrived("GET", call) - before;
+            assert_eq!(asked, usize::from(of_the_chat), "{why}");
+            assert!(run.is_in(host, cookie).await, "{why}");
+        }
+    }
+    // A browser has the page that asks again by itself, and a frame the problem.
+    let unsure = problem(503, "unsure", "Of nobody.");
+    run.fake().record("GET", call, unsure);
+    for (host, cookie) in [(CHAT, &chat), (LANDING, &landing)] {
+        for (dest, asks_again) in [("document", true), ("iframe", false)] {
+            let with = [
+                ("cookie", cookie.as_str()),
+                ("accept", "text/html,*/*;q=0.8"),
+                ("sec-fetch-dest", dest),
+            ];
+            let got = ask(run.port, host, "GET", "/chat/acme", &with).await;
+            assert_eq!(got.status, 502, "{host} {dest}: {}", got.body);
+            let is = got.body.contains("/page-again.");
+            assert_eq!(is, asks_again, "{host} {dest}: {}", got.body);
+        }
+    }
+    // Nobody signed in is asked about by the gate alone.
+    let before = run.fake().arrived("GET", call);
+    for host in [CHAT, LANDING] {
+        run.get(host, "/chat/acme", None).await;
+    }
+    assert_eq!(run.fake().arrived("GET", call), before);
+    // A sign-in that is over leads to a new one.
+    run.fake().record("GET", call, signed_out());
+    hold_sign_in(
+        &run.get(CHAT, "/chat/acme", Some(&chat)).await,
+        "/chat/acme",
+    );
+    assert!(!run.is_in(CHAT, &chat).await);
+    run.stop().await;
+}
+
 /// An industry that does not answer is never an empty chat: the data is a 503,
 /// and a refusal goes on with its status and its words.
 #[tokio::test]

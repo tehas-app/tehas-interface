@@ -336,6 +336,8 @@ function kept(account, words) {
 const OUT = "Sign in again to go on.";
 // The answer to a page's stream once another account is signed in.
 const ANOTHERS = [409, { type: "urn:tehas:industry:conflict", status: 409, title: "You are signed in to another account now, and this page was drawn for a different one. Load the page again to go on." }];
+// How the sentence of a refusal ends.
+const ONCE_MORE = " Load the page again to ask once more. If you have begun a message, copy it before that.";
 const ASKING = "Industry is still finding out which factories you may read. What is missing comes by itself.";
 
 const tests = {
@@ -1306,7 +1308,7 @@ const tests = {
     const title = "<img src=x onerror=boom><b class=evil>no</b>";
     const events = () => new Response(JSON.stringify({ title }), { status: 403, headers: { "Content-Type": "application/problem+json" } });
     const p = await page({ login: "person-1", events });
-    check(await eventually(() => lost(p) === "This chat cannot be read now. " + title + "."), lost(p));
+    check(await eventually(() => lost(p) === "This chat cannot be read now. " + title + "." + ONCE_MORE), lost(p));
     const said = p.root.querySelector(".lost");
     check(said.children.length === 0, "markup in the sentence");
     check(said.getAttribute("role") === "status", "nobody is told of it");
@@ -1367,7 +1369,7 @@ const tests = {
     const calls = [];
     const no = (call) => (calls.push(call), [403, { title: "You may not read this chat." }]);
     const p = await page({ login: "person-1", later: t.later, routes: { "GET /api/factories": no } });
-    const said = "This chat cannot be read now. You may not read this chat.";
+    const said = "This chat cannot be read now. You may not read this chat." + ONCE_MORE;
     check(lost(p) === said, lost(p));
     await t.go(2000);
     check(lost(p) === said, "written over: " + lost(p));
@@ -3267,6 +3269,7 @@ const following = streamChecks({
   // The next page stops it.
   stop: () => {},
   stale: "This chat is not up to date.",
+  refused: ONCE_MORE,
   out: OUT,
   view: "event: presence\ndata: " + JSON.stringify({ here: 1, holder: null, you: "Viewer 1" }) + "\n\n",
 });

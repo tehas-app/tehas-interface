@@ -8,7 +8,7 @@ use serde_json::json;
 use tehas_interface_fake_industry::Answer;
 
 use super::sessions::ask_with;
-use super::through_industry::{CHAT, known};
+use super::through_industry::{CHAT, known, signed_out};
 use super::view_page::{PAGE_VIEW, on_for};
 use super::views::{LANDING, Seated, TestDir, copy_in_manifest};
 
@@ -31,8 +31,20 @@ enum Is {
     Checking,
     /// It could not be checked.
     Unknown,
+    /// The code host refuses the person the question, in industry's words.
+    Refused,
+    /// Industry does not reach the code host for the factory, in its words.
+    Apart,
+    /// It cannot be checked, however often it is asked.
+    NoWay,
+    /// Their sign-in is over: what nobody signed in meets.
+    SignIn,
 }
-use Is::{Checking, Nothing, Opens, Shut, Unknown};
+use Is::{Apart, Checking, NoWay, Nothing, Opens, Refused, Shut, SignIn, Unknown};
+
+/// The sentences of industry's own page.
+const REFUSED: &str = "GitHub does not let you read the repository";
+const APART: &str = "the workshop does not reach GitHub for this factory";
 
 /// What industry says of the factory (27). Of a name that is none it says so at
 /// once, but where it answers nobody.
@@ -41,6 +53,14 @@ enum Of {
     /// After so many milliseconds.
     Yes(u64),
     No(u64),
+    /// It is none any more.
+    Gone(u64),
+    /// It refuses the question, as its own page does.
+    Refuses(u64),
+    Apart,
+    NoWay,
+    /// The person's sign-in is over.
+    Over(u64),
     Unsure,
     Silent,
     Fails,
@@ -61,6 +81,8 @@ enum All {
     NamesWhole(u64),
     /// The one, and what is asked a second or more after the page was, the other.
     Then(&'static All, &'static All),
+    /// The person's sign-in is over.
+    Over,
     Fails,
     Silent,
 }
@@ -95,6 +117,9 @@ const SILENT: End = (Unknown, BOUND, 1);
 const NOTHING: End = (Nothing, SOON, 1);
 const UNKNOWN: End = (Unknown, SOON, 1);
 const SHUT: End = (Shut, 0, 0);
+/// 27 says at once that the sign-in is over, and then 5 does.
+const OVER: End = (SignIn, 0, 0);
+const ENDED: End = (SignIn, SOON, 1);
 
 /// Every case. A yes of either answer is a yes, whenever it comes in time. Else the
 /// two names differ on a factory's own pages alone, and there only by a no that is
@@ -142,6 +167,14 @@ const TABLE: &[Row] = &[
         [(Shut, 1000, 1), (Nothing, 1800, 2)],
         [(Nothing, 1800, 2); 2],
     ),
+    // So is a word that the name is none. A factory's own page is then for industry to
+    // answer, which has the ticket here.
+    row(
+        Of::Gone(1000),
+        All::NamesWhole(1500),
+        [(Opens, 1800, 1), (Nothing, 1800, 1)],
+        [(Nothing, 1800, 1); 2],
+    ),
     // A 5 that is asked after the no is newer than it, and one that comes before it
     // has opened the page already.
     row(
@@ -180,6 +213,71 @@ const TABLE: &[Row] = &[
         [(Opens, 800, 1), (Checking, 800, 1)],
         [(Opens, 800, 1), (Checking, 800, 1)],
     ),
+    // Why there is no word is said on the factory's own pages alone, once industry
+    // waits for none, and a 5 that is asked after it may open.
+    row(
+        Of::Refuses(0),
+        All::Whole(0),
+        [(Refused, SOON, 1), NOTHING],
+        [NOTHING; 2],
+    ),
+    row(
+        Of::Apart,
+        All::Whole(0),
+        [(Apart, SOON, 1), NOTHING],
+        [NOTHING; 2],
+    ),
+    row(
+        Of::NoWay,
+        All::Whole(0),
+        [(NoWay, SOON, 1), NOTHING],
+        [NOTHING; 2],
+    ),
+    row(Of::Refuses(0), All::Held, [CHECKING; 2], [CHECKING; 2]),
+    row(Of::Refuses(0), All::Lacks, [LACKING; 2], [LACKING; 2]),
+    row(Of::Refuses(0), All::Fails, [FAILING; 2], [FAILING; 2]),
+    row(Of::Refuses(0), All::Silent, [SILENT; 2], [SILENT; 2]),
+    row(
+        Of::Refuses(0),
+        All::Then(&All::Held, &All::Whole(0)),
+        [(Refused, 1800, 2), (Nothing, 1800, 2)],
+        [(Nothing, 1800, 2); 2],
+    ),
+    row(
+        Of::Refuses(1000),
+        All::NamesWhole(1500),
+        [(Refused, 1800, 1), (Nothing, 1800, 1)],
+        [(Nothing, 1800, 1); 2],
+    ),
+    row(
+        Of::Apart,
+        All::NamesWhole(0),
+        [(Opens, SOON, 1), NOTHING],
+        [(Opens, SOON, 1), NOTHING],
+    ),
+    row(
+        Of::Refuses(1000),
+        All::Then(&All::Held, &All::NamesWhole(0)),
+        [(Opens, 1800, 2), (Nothing, 1800, 2)],
+        [(Opens, 1800, 2), (Nothing, 1800, 2)],
+    ),
+    // A sign-in that is over is no doubt: whichever of the two says it, the person
+    // meets what nobody does. Neither a no nor a refusal that came before it stays.
+    row(
+        Of::Over(0),
+        All::NamesWhole(0),
+        [OVER, NOTHING],
+        [OVER, NOTHING],
+    ),
+    row(
+        Of::Over(1000),
+        All::Held,
+        [(SignIn, 1000, 1), CHECKING],
+        [(SignIn, 1000, 1), CHECKING],
+    ),
+    row(Of::Unsure, All::Over, [ENDED; 2], [ENDED; 2]),
+    row(Of::No(0), All::Over, [SHUT, ENDED], [ENDED; 2]),
+    row(Of::Refuses(0), All::Over, [ENDED; 2], [ENDED; 2]),
     row(Of::Silent, All::Whole(0), [SILENT, NOTHING], [NOTHING; 2]),
     row(Of::Silent, All::Held, [CHECKING; 2], [CHECKING; 2]),
     row(Of::Silent, All::Lacks, [LACKING; 2], [LACKING; 2]),
@@ -236,6 +334,11 @@ fn says(seated: &Seated, row: &Row) {
     let of = match row.of {
         Of::Yes(late) => word("yes").after(millis(late)),
         Of::No(late) => word("no").after(millis(late)),
+        Of::Gone(late) => word("none").after(millis(late)),
+        Of::Refuses(late) => Answer::problem(403, "forbidden", REFUSED).after(millis(late)),
+        Of::Apart => Answer::problem(503, "unavailable", APART),
+        Of::NoWay => Answer::problem(503, "no-way-to-tell", "GitHub cannot find it"),
+        Of::Over(late) => signed_out().after(millis(late)),
         Of::Unsure => word("unsure"),
         Of::Silent => Answer::never(),
         Of::Fails => fails(),
@@ -266,20 +369,40 @@ fn said(all: All) -> Answer {
         All::Names(late) => known(&[REAL]).seen(OPEN).after(millis(late)),
         All::NamesWhole(late) => known(&[REAL]).after(millis(late)),
         All::Then(first, _) => said(*first),
+        All::Over => signed_out(),
         All::Fails => fails(),
         All::Silent => Answer::never(),
     }
 }
 
+/// What an answer is, by its status, its sentence and the kind of its problem.
 fn is(door: Door, status: u16, text: &str) -> Is {
-    match status {
-        200 => Opens,
-        403 => Shut,
-        404 => Nothing,
-        502 if text.contains("is still being checked. Try again.") => Checking,
-        502 if text.contains("could not be checked. Try again; if it stays so") => Unknown,
+    let problem: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let kind = problem["type"].as_str().unwrap_or_default();
+    let kind = kind.strip_prefix("urn:tehas:industry:").unwrap_or(kind);
+    match (status, kind) {
+        (200, _) if text.contains("href=\"/auth/signin?back=") => SignIn,
+        (200, _) => Opens,
+        (401, "sign-in") => SignIn,
+        (403, "forbidden") if text.contains(REFUSED) => Refused,
+        (403, "not-a-reader") if !text.contains(REFUSED) => Shut,
+        (503, "unavailable") if text.contains(APART) => Apart,
+        (404, "not-found") => Nothing,
+        // A page's, which is no problem.
+        (404, "") if door == Door::View => Nothing,
+        (502, "bad-gateway")
+            if text.contains("could not be checked. Whoever runs this industry") =>
+        {
+            NoWay
+        }
+        (502, "bad-gateway") if text.contains("is still being checked. Try again.") => Checking,
+        (502, "bad-gateway")
+            if text.contains("could not be checked. Try again; if it stays so") =>
+        {
+            Unknown
+        }
         // The view hears one word for both.
-        503 if door.framed() && text.contains("industry is not answering") => Unknown,
+        (503, _) if door.framed() && text.contains("industry is not answering") => Unknown,
         _ => panic!("{door:?}: {status} {text}"),
     }
 }
@@ -297,7 +420,7 @@ async fn walked(door: Door, row: &Row) {
     }
     let ticket = format!("/v1/f/{REAL}/ticket/7");
     seated.fake.record("GET", &ticket, Answer::json(&json!({})));
-    let cookie = seated.sign_in("good").await;
+    let mut cookie = seated.sign_in("good").await;
     let ends = if door == Door::Page {
         row.pages
     } else {
@@ -311,7 +434,8 @@ async fn walked(door: Door, row: &Row) {
             Door::View => format!("/v/green/main?factory={name}"),
             Door::Relay | Door::Write => "/relay/green/x".to_owned(),
         };
-        let mut with = vec![("cookie", cookie.as_str())];
+        let own = cookie.clone();
+        let mut with = vec![("cookie", own.as_str())];
         if door.framed() {
             with.extend([
                 ("x-industry-relay", "call"),
@@ -370,6 +494,9 @@ async fn walked(door: Door, row: &Row) {
         let mut headers = got.headers.clone();
         headers.retain(|(name, _)| name != "date");
         told.push((what, took, (got.status, headers, text, calls)));
+        if what == SignIn {
+            cookie = seated.sign_in("good").await;
+        }
     }
     let [(real, long, a), (made_up, short, b)] = &told[..] else {
         panic!("two names");
