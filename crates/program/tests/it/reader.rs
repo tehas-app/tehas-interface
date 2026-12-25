@@ -874,7 +874,8 @@ async fn a_factory_s_stream_ends_with_its_session_while_industry_is_silent() {
 /// stream when one is free.
 #[tokio::test]
 async fn a_visitor_s_numbers_wait_for_a_place() {
-    let run = Run::with(&["acme"]).await;
+    super::many_files();
+    let run = Run::by(serde_json::Value::Null).await;
     let repos = json!({"acme": "example/acme"});
     let known = json!({"factories": ["acme"], "repos": repos, "endpoints": []});
     run.fake().record("GET", "/v1/known", Answer::json(&known));

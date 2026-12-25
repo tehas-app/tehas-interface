@@ -29,7 +29,7 @@
 mod chat;
 mod chat_presses;
 mod data;
-mod front;
+pub(crate) mod front;
 mod menu;
 mod plans;
 pub(crate) mod press;

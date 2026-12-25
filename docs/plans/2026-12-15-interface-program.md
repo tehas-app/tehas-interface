@@ -3,7 +3,7 @@
 Status: draft
 Date: 2026-12-15. Issue #62.
 Changed 2026-12-23 (#106), in 2.4 and 2.6: what `hello` and `usage` carry, the person on 11, the query of 15, and how `signed-out` and a 503 are read. Also the bodies of 25 to 29, in 2.4 and 3.2; the end of a session and the sign-in under way, in 3.1 and 3.2; and what `hello`'s origins are held to, in 2.6. The same day, in 2.4, 2.6, 3.1 and 3.2: the limits of 25 to 29, the address 25 answers, what the answer of 28 does, the end of a handle in industry, and the browser's cookies. And in 2.2, 2.4 and 2.6 (#151): how old the answers of 3 and 6 are, what failed since, and the line of seconds beside 3. In 2.1, 2.3, 2.4, 2.6 and 3.5 (#141): the relay of a framed view's calls, 33.
-Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has `proxies` in `hello`. In 2.7, 3.2, 3.3 and 3.5: the places of a framed view's calls, and what an open page asks.
+Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has the people's proxy in `hello`. In 2.7, 3.2, 3.3 and 3.5: the places of a framed view's calls, and what an open page asks.
 Changed 2026-12-24, in 1, 2.3, 2.5, 2.7 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
 Changed 2026-12-24, in 2.4, 2.6, 2.7, 3.2, 3.3 and 3.5: whom the answers of all factories are for, and the word by which a page knows that they changed.
 Changed 2026-12-24, in 2.1, 2.4, 2.6 and 3.2: the table has the calls there are and no other, 14 says where it stops, what a 403 and what `unsure` say, and that the status document has a number of its own.
@@ -97,7 +97,7 @@ facing).
 
 Two Unix sockets in the workshop container, both served by
 `industry-workshop`. Each checks the peer's uid on accept (`SO_PEERCRED`).
-No port, no setting, no secret: the paths are compiled in.
+No port, no setting, no secret of a file: the paths are compiled in.
 
 **systemd makes the sockets and passes them in** (socket activation): a
 `.socket` unit for each, written by `workshop create`, which sets owner,
@@ -167,7 +167,8 @@ new secret, and a port).
 The program strips every `x-industry-*` header a browser sends before it
 adds its own. On industry's public routes (2.5) it strips only
 `x-industry-person`, `x-industry-viewer`, `x-industry-login`,
-`x-industry-account`, `x-industry-factory` and `x-industry-press`; the rest belong to the callers.
+`x-industry-account`, `x-industry-factory`, `x-industry-press`, `x-industry-caller`
+and `x-industry-caller-word`; the rest belong to the callers.
 
 **The page's person** goes no further than the program. A press goes with the
 session the browser has at that moment, which is another person's after a
@@ -222,7 +223,7 @@ window as well.
 
 | # | Endpoint | Carries | For | New? |
 | --- | --- | --- | --- | --- |
-| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host; optional, as `proxies`: the addresses the people's proxy connects from, never null (2.7) | new |
+| 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host; optional, as `proxy`: the people's proxy, `{"address","word"}`, the address it connects from and the word it sends, 1 or more hexadecimal digits; anything else there is read as no proxy, and the log says so (2.7) | new |
 | 2 | `GET status` | P | landing, factory page, panels; with what is missing, as below | new |
 | 3 | `GET usage` | P | landing, `usage.json`; how old it is and what failed since, as below; the last line of 4 in `live_line` | new |
 | 4 | `GET live` (stream, `?factory=`) | P | `/live`, `factory/{f}/live` | new |
@@ -572,7 +573,7 @@ people).
 | An answer that waits to be read | 64 KiB have to be taken in every 120 seconds | the connection is closed |
 | Pages drawn at once for visitors who are not signed in | 64; one address up to 32, and 8 when more are taken | the next one waits in a line of 256, one address 64 of them and those of no known address 192, for 2 seconds at most, and then meets a page and `Retry-After: 2`: 429 when it is the address's share, else 503 |
 | Pages drawn at once for the signed in | 128; 8 for one login | the same, in a line of 512, one login 64 of them |
-| Files of the views' sites on their way at once, and with them the visitors who wait for a page | 864; 160 for one address; 648 for all those of no known address | nobody waits; a word in plain text, with the same statuses and `Retry-After: 2` |
+| Files of the views' sites on their way at once, and with them the visitors who wait for a page | 864; 160 for one address; 648 for all those of no known address | a file over the share of its address waits for one of the same address to leave, 30 seconds at most, in a line of 432, one address 272 of them. Then, or where the line has no room, a word in plain text, with the same statuses and `Retry-After: 2` |
 | An answer after which its connection goes on | 32 KiB, to somebody signed in | a larger one is the last on its connection, and so are a stream and each answer to a request with no live session |
 | Live streams open at once | 256; 24 for one login; 64 for all visitors, or 48 where no address is known | 429 when it is one's share, else 503; the page says so and asks again by itself. A view hears `down`, 429, and may ask again |
 | Answers with the lines of a chat (14) on their way at once | 8; 2 for one login; 4 for all visitors, 1 for one address, or 3 for all where no address is known | 429 when it is one's share, else 503; `Retry-After: 2` |
@@ -582,7 +583,8 @@ people).
 | Sign-ins that begin (25), at once | 32; one address up to 16, and 4 when more are taken | a page and `Retry-After: 5`: 429 when it is the address's share, else 503 |
 | Sign-ins that come back (26), at once | 64; one address up to 32, and 8 when more are taken | the same. The state and its cookie stay good, so a reload finishes the sign-in |
 | Passed-on calls (32) under way at once | 64; one address up to 32, and 16 when more are taken | 429 when it is the address's share, else 503; `Retry-After: 2` |
-| The time a body has to arrive, of a press or a framed view's call | 30 seconds of rest between two pieces, and ten minutes in all | 400, `Connection: close`; nothing was done. The page of a press gives up 160 seconds after it was sent, before the ten minutes are over, and says that it is not known whether it was done |
+| The time the body of a press has to arrive | ten seconds in all, and 30 for a press on a ticket, which may hold a long text for its logbook; the same as at industry | 400, `Connection: close`, in industry's words; nothing was done |
+| The time the body of a framed view's call has to arrive | 30 seconds of rest between two pieces, and ten minutes in all | 400, `Connection: close`; nothing was done |
 | The head of the answer of a passed-on call | 45 seconds | 504 |
 | An answer of a passed-on call that says nothing | 60 seconds | it breaks off |
 | A passed-on call whose connection breaks before the answer | | 502 |
@@ -616,10 +618,10 @@ people).
   factory's go on with the numbers they read every half minute.
 - **People's connections.** One takes at most one call of its own beside the
   reads, and all such calls have places, 992 together, also those of a press whose
-  browser has gone. So the program looks up how many files it may open, takes 908 off for
+  browser has gone. So the program looks up how many files it may open, takes 417 off for
   everything else, and serves half of the rest as connections, 1536 at most and
   16 at least. It says in its log when that is fewer than 1536. With 1536 it opens
-  3980 files at the most.
+  3489 files at the most.
 - **What visitors hold.** All that visitors who are not signed in can hold at once is
   1156 connections: 64 pages, 864 files of views and visitors who wait, 64 live
   streams, 4 answers with the lines of a chat, 64 passed-on calls and 96 sign-ins. So
@@ -627,6 +629,25 @@ people).
   connections, not with fewer.
   A test names every table of places and what visitors hold
   of it, so a new one is counted too.
+- **An office behind one address.** A browser has six requests to a view's site under
+  way, and does not ask again for a script it was refused. So 160 files on their way and
+  272 that wait are 72 people. One that waits holds its connection, so it counts within
+  the 864. It costs nobody a place: where all 864 are taken or waited for, whoever may
+  have a place gets it, and the last one who came of the address with the most in the line leaves
+  it. In the same way an address with fewer in the line comes in for one with more, so
+  that a few who ask for much share the line with an office and do not keep it out.
+  An IPv6 /48 counts there as one. It still takes six addresses to fill all the
+  places, as without a line. Measured with a slow line in front: files of 100 KB hardly
+  wait, since the system's buffers take them whole, and with six of 400 KB at once for
+  each of 70 people the longest wait was 6 seconds at 100 Mbit/s and 25 at 25. Only a
+  `GET` without a body waits, since of any other the program does not see that its
+  client has gone. A client that sends a second request behind the first and goes is not
+  seen to go either, and keeps its place in the line for the 30 seconds. That costs the
+  line of its own address alone, and no browser does it. With fewer connections than
+  1536 the line is as much shorter: with 303, 85 wait and 53 of one address. At a stop
+  who waits has the same eight seconds as every request. More than 72
+  people at one moment, or a proxy that asks for all files of a page at once, still
+  meet the limit.
 - **An answer that nobody reads.** The time begins when a write has to wait,
   and nothing is counted once all is written. So a stream that has nothing to
   say stays open. The system keeps 64 KiB for each connection, and not its own
@@ -639,15 +660,49 @@ people).
   proxy takes whole. An answer of 16 MiB may take eight and a half hours at the
   slowest.
 - **Who a visitor is.** The limits on sign-ins, pages and passed-on calls give
-  each visitor a share, by address. The program is behind the people's proxy,
-  so it believes the last entry of `X-Forwarded-For`, and only on a connection
-  from one of the addresses `hello` names as `proxies`. It reads no other
-  header. An IPv6 address counts as its /64, and with it the /48 above, which
+  each visitor a share, by address. The program is behind the people's proxy, and
+  so are other programs of the proxy's host, which connect from the same address.
+  So `hello` names the proxy by its address and by a word that industry makes and
+  gives to the proxy alone. The proxy writes the address a request came from into
+  `x-industry-caller` and the word into `x-industry-caller-word`, over whatever a
+  visitor sent. The program believes the first only on a connection from the
+  proxy's address and with that word, once, compared in constant time. Else the
+  address of the connection itself counts, and so it does where the proxy names no
+  one address. The proxy's own address in the header names nobody: another program
+  of its host passed the visitor on. The program reads no other header for this.
+  Both are taken off every request before anything reads it, also `/health`, and
+  whether they are believed or not. No call to industry has them, and a passed-on
+  call has no `X-Forwarded-For` either. The word is in no log, no error and no
+  answer. A request from the proxy's address without the word is said in the log,
+  with no word on what was wrong with it, and so is one from another address than the
+  proxy's. One from the program's own machine is said only where it has the header for the
+  word: then `hello` may name the wrong address for the proxy. The address is for the counting alone: no
+  right and no line of the log takes it. An IPv6 address counts as its /64, and with it the /48 above, which
   has two shares; an IPv4 address, also behind the translator's `64:ff9b::/96`, and a device of a tailnet count by
   themselves. Where no address is known, all
   such visitors are told apart by nothing: together they may have three
   quarters of the places. The log says once, at the start, that `hello` names
-  no proxy.
+  no proxy, or names one that is no address with a word.
+- **By which name a site is asked for.** The proxy serves whole names of its own list
+  alone, also under a suffix that `hello` does not name. So a request that came through
+  the proxy is for the site whose name begins with the same first label, where
+  there is one such site and no other. From there on its `Host` is that site's own
+  name, for the pages, the sign-in, the checks of the origin and a passed-on call. Only a
+  sign-in does not begin there: a browser keeps the cookie it begins with for the name in
+  its address bar, and the code host sends it back to the own name. So a `GET` of
+  `/auth/signin` by another name is answered 303, `no-store`, with the same path and query
+  on the site's own origin, before a cookie is set, a place taken or industry asked. The
+  query then ends with `industry-sent-on=1`. A proxy in front of the people's one may
+  write another name into every request, also while the browser stands on the own one:
+  a request that brings the mark is not sent on again, and the sign-in begins where it
+  is. The mark is taken off before anything reads the request, and gives nothing. The
+  same goes for a page of the chat's or of a host's site whose visitor the gate would
+  hand off to the landing site: they go to the same page by the site's own name first.
+  Data, a press and any other method are answered where they are. The
+  word gives no right: whoever asks for a site by its own name has the same
+  answer. A request that did not come through the proxy is answered by the sites' own
+  names alone. Where its first label is a site's, the log names what it asked for, 16
+  such names in an hour, each cut at 100 characters and in quotes.
 - **Places.** Where a share is spoken of, the first part of the places goes to
   anybody, the next to whoever has less than a share, and the last quarter to
   whoever has none. A place is free again when its work ends, when the browser
@@ -676,8 +731,9 @@ people).
   that a browser sends again. The body of an act on a ticket may have 785,536 bytes,
   so 256 of them are 192 MiB at the most, and it is let go once industry has
   answered.
-- **A slow body.** A line that is slow has ten minutes for what it sends, so 16 MiB
-  come at 28 KB a second. It is never a 408, after which a browser may send the
+- **A slow body.** A slow line has ten minutes for a framed view's call, so 16 MiB
+  come at 28 KB a second. A press has ten seconds, and one on a ticket 30: the
+  longest text of a logbook comes in 29 at 50 kbit a second. It is never a 408, after which a browser may send the
   same press again by itself. It keeps its place meanwhile. For the signed in those
   places are shares of a login: six logins with two large writes each hold 12 of
   the 16, and each other login one of the last four.
@@ -1156,7 +1212,8 @@ far from the state).
   another address than the socket's, it serves neither, says both, and asks again
   after its pause. `industry-workshop` takes its two sockets from systemd as well
   (2.1). The port is the same, so Caddy and `names.rs` do not change.
-- **Files it reads:** none of the settings and no secret. The annex view
+- **Files it reads:** none of the settings and no secret. The one secret it has beside
+  the people's handles is the word of the people's proxy, which comes in `hello` (2.7). The annex view
   copies are root's, in a folder of mode 0755, with the copies and their sets
   read only (`workshop.rs` lines 64 to 75). Any user reads them, as
   `Vouched` asks (`crates/views/src/seams.rs` lines 32 to 55).
@@ -1165,7 +1222,7 @@ far from the state).
 - **Health:** systemd restarts it; `/health` as in 2.5; `workshop create`
   checks that the unit is active.
 
-No new setting and no new secret: the E6 condition (the implementation plan,
+No new setting, and no secret that a person sets: the E6 condition (the implementation plan,
 line 633). It adds a unit and a user, which industry makes itself
 (decision 1).
 

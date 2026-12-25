@@ -463,7 +463,7 @@ fn is_json(body: &[u8]) -> bool {
 /// The JSON a write brings, byte for byte, or None where it brings nothing.
 async fn json_of(headers: &HeaderMap, body: Body) -> Result<Option<Bytes>, Box<Response>> {
     let no = |status, why| Err(Box::new(refused(status, why)));
-    let body = match arriving::whole(headers, body, RELAY_CALL_MAX).await {
+    let body = match arriving::whole(headers, body, RELAY_CALL_MAX, arriving::WHOLE).await {
         Ok(body) => body,
         Err(Unread::TooLong) => return no(StatusCode::PAYLOAD_TOO_LARGE, "the call is too big"),
         Err(Unread::Broken) => return no(StatusCode::BAD_REQUEST, "the call did not read"),

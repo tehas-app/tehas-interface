@@ -79,7 +79,17 @@ impl Run {
         Run::of(&["acme"], &["acme"], web_host).await
     }
 
+    /// With `proxy` for the people's proxy in `hello`, and none where it is null.
+    pub(super) async fn by(proxy: Value) -> Run {
+        Run::whole(&["acme"], &["acme"], super::ADAPTER_HOST, proxy).await
+    }
+
+    /// The tests stand where the people's proxy does.
     async fn of(factories: &[&str], milestones: &[&str], web_host: &str) -> Run {
+        Run::whole(factories, milestones, web_host, super::proxy()).await
+    }
+
+    async fn whole(factories: &[&str], milestones: &[&str], web_host: &str, proxy: Value) -> Run {
         for _ in 0..3 {
             let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
@@ -94,8 +104,9 @@ impl Run {
             }
             hello["milestones"] = json!(milestones);
             hello["adapter"]["web_host"] = json!(web_host);
-            // The tests stand where the people's proxy does.
-            hello["proxies"] = json!(["127.0.0.1"]);
+            if !proxy.is_null() {
+                hello["proxy"] = proxy.clone();
+            }
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");
             fake.record("GET", "/v1/known", known(factories));

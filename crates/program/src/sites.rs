@@ -76,6 +76,18 @@ pub fn pick<'a>(origins: &'a [Origin], host: &str) -> Option<&'a Site> {
         .map(|origin| &origin.site)
 }
 
+/// The host's name of the one site whose name begins with the first label of
+/// `host`. None where no site has it, or more than one.
+pub(crate) fn by_first_label<'a>(origins: &'a [Origin], host: &str) -> Option<&'a str> {
+    let first = |name: &str| name.split('.').next().unwrap_or(name).to_owned();
+    let want = first(&bare(host));
+    let mut found = origins.iter().filter(|o| first(&o.host) == want);
+    match (found.next(), found.next()) {
+        (Some(one), None) => Some(&one.host),
+        _ => None,
+    }
+}
+
 /// What is wrong with the hosts of `hello`, if anything: one with an empty
 /// part, one that two sites have, or a web host that is no name. A length is
 /// no reason not to start, and neither is a web host left empty.
@@ -179,5 +191,40 @@ fn site_of(site: &OriginSite) -> Site {
         OriginSite::AnnexView { annex } => Site::AnnexView {
             annex: annex.clone(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(hosts: &[&str]) -> Vec<Origin> {
+        let origin = |host: &&str| Origin {
+            host: (*host).to_owned(),
+            site: Site::Landing,
+            address: String::new(),
+        };
+        hosts.iter().map(origin).collect()
+    }
+
+    /// The whole first label says one site, and where two begin with it none.
+    #[test]
+    fn a_first_label_says_one_site_or_none() {
+        let origins = named(&["industry.example", "acme.example", "acme-host.example"]);
+        for (host, own) in [
+            ("industry.tail.proxys", Some("industry.example")),
+            ("ACME.proxys:8443", Some("acme.example")),
+            ("acme-host", Some("acme-host.example")),
+            ("industr.proxys", None),
+            ("x.acme.proxys", None),
+            (".example", None),
+            ("", None),
+        ] {
+            assert_eq!(by_first_label(&origins, host), own, "{host}");
+        }
+        let two = named(&["acme.example", "acme.other"]);
+        for host in ["acme.proxys", "acme.example"] {
+            assert_eq!(by_first_label(&two, host), None, "{host}");
+        }
     }
 }

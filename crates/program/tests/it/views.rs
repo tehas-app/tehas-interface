@@ -279,7 +279,7 @@ impl Seated {
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello_at(port);
             hello["factories"] = json!(factories);
-            hello["proxies"] = json!(["127.0.0.1"]);
+            hello["proxy"] = super::proxy();
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record("GET", "/v1/annexes", annexes.clone());
             let none = Answer::json(&json!({"reads": "none"}));
@@ -1685,7 +1685,8 @@ async fn a_view_file_that_nobody_reads_keeps_its_place() {
         let mut s = tokio::net::TcpStream::connect(at).await.expect("up");
         let path = format!("/plugin/{PLUGIN}/tehas-plugin.json");
         let ask = format!(
-            "GET {path} HTTP/1.1\r\nHost: {VIEW_HOST}\r\nx-forwarded-for: {address}\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {VIEW_HOST}\r\nx-industry-caller: {address}\r\nx-industry-caller-word: {}\r\n\r\n",
+            super::WORD
         );
         s.write_all(ask.as_bytes()).await.expect("it writes");
         let mut head = [0; 12];
@@ -1775,7 +1776,7 @@ async fn a_team_opens_a_view_at_one_moment() {
             let mut refused = 0;
             for wave in [1, 11, 1, 28, 3] {
                 tokio::time::sleep(Duration::from_millis(30)).await;
-                let with = [("x-forwarded-for", from.as_str())];
+                let with = super::from_proxy(&from);
                 let files = (0..wave).map(|_| seated.get(VIEW_HOST, path, &with));
                 let got = futures_util::future::join_all(files).await;
                 refused += got.iter().filter(|got| got.status != 200).count();

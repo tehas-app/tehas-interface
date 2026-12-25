@@ -42,12 +42,18 @@ async fn signin(asked: Asked<'_>) -> Result<Response, InsideError> {
 /// On to the same path and query of the chat's site, or 404 where there is
 /// none.
 fn to_the_chat(asked: &Asked<'_>) -> Response {
-    let Some(chat) = address_of(&asked.state.origins, &Site::Chat) else {
+    let at = asked.request.uri().path_and_query();
+    let at = at.map_or("/chat", |at| at.as_str());
+    sent_on(asked.state, &Site::Chat, at)
+}
+
+/// On to `at`, a path with its query, of the own address of `site`, or 404 where
+/// the site has none.
+pub(crate) fn sent_on(state: &State, site: &Site, at: &str) -> Response {
+    let Some(own) = address_of(&state.origins, site) else {
         return not_found();
     };
-    let at = asked.request.uri().path_and_query();
-    let to = format!("{chat}{}", at.map_or("/chat", |at| at.as_str()));
-    let Ok(to) = HeaderValue::from_str(&to) else {
+    let Ok(to) = HeaderValue::from_str(&format!("{own}{at}")) else {
         return not_found();
     };
     let mut answer = answered(

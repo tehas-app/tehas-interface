@@ -15,7 +15,7 @@ use tehas_interface_model::Known;
 use tehas_interface_model::LineRows;
 use tehas_interface_model::activity::Act;
 use tehas_interface_model::annexes::{Annex, Annexes, MenuView};
-use tehas_interface_model::hello::{Adapter, Hello, Origin, OriginSite};
+use tehas_interface_model::hello::{Adapter, Hello, Origin, OriginSite, Proxied, Proxy, Word};
 use tehas_interface_model::reading::{Failure, FailureKind, Reading};
 use tehas_interface_model::status;
 use tehas_interface_model::usage::{self, Usage};
@@ -72,7 +72,10 @@ fn hello_value() -> Hello {
             label: "Example Forge".to_owned(),
             web_host: "forge.example.org".to_owned(),
         },
-        proxies: vec!["192.0.2.1".parse().expect("an address")],
+        proxy: Proxied::By(Proxy {
+            address: "192.0.2.1".parse().expect("an address"),
+            word: Word::new("5ec2e7").expect("a word"),
+        }),
     }
 }
 
@@ -496,6 +499,9 @@ async fn the_public_family_passes_bytes_both_ways() {
             ("X-Industry-Account".to_owned(), b"4711".to_vec()),
             ("X-Industry-Factory".to_owned(), b"acme".to_vec()),
             ("X-Industry-Press".to_owned(), b"an-id".to_vec()),
+            ("X-Industry-Caller".to_owned(), b"192.0.2.7".to_vec()),
+            ("X-Industry-Caller-Word".to_owned(), b"5ec2e7".to_vec()),
+            ("X-Forwarded-For".to_owned(), b"192.0.2.7".to_vec()),
             // …and one that belongs to its caller, and goes on whole.
             ("x-industry-door".to_owned(), b"sig-3".to_vec()),
         ]);
@@ -533,6 +539,9 @@ async fn the_public_family_passes_bytes_both_ways() {
     assert_eq!(seen[0].header("x-industry-account"), None);
     assert_eq!(seen[0].header("x-industry-factory"), None);
     assert_eq!(seen[0].header("x-industry-press"), None);
+    assert_eq!(seen[0].header("x-industry-caller"), None);
+    assert_eq!(seen[0].header("x-industry-caller-word"), None);
+    assert_eq!(seen[0].header("x-forwarded-for"), None);
     assert!(seen[0].header("x-request-id").is_some(), "made when absent");
 }
 

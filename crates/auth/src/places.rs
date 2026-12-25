@@ -87,6 +87,13 @@ impl Who {
     }
 }
 
+impl Who {
+    /// The widest count it is in: where one can have many of the narrower.
+    fn widest(&self) -> Option<Count> {
+        self.counts().pop().map(|(count, _)| count)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Count {
     Net(IpAddr),
@@ -113,6 +120,8 @@ pub struct Rule {
     pub line_share: usize,
     /// How long each waits.
     pub wait: Duration,
+    /// Whether who waits is counted among all the places, see [`Rule::within`].
+    pub within: bool,
 }
 
 impl Rule {
@@ -128,6 +137,7 @@ impl Rule {
             line: 0,
             line_share: 0,
             wait: Duration::ZERO,
+            within: false,
         }
     }
 
@@ -150,6 +160,19 @@ impl Rule {
             line,
             line_share,
             wait,
+            ..self
+        }
+    }
+
+    /// The same places, for work that costs as much while it waits as while it is
+    /// done. Those who wait and those who have a place are no more than all the
+    /// places together. Only who has a whole share waits, for one of their own to
+    /// come free. Nobody goes without a place for those who wait: where all are
+    /// spoken for, the last who came of whoever has most in the line leaves it, for
+    /// whoever may have a place, and for whoever has fewer in the line.
+    pub const fn within(self) -> Rule {
+        Rule {
+            within: true,
             ..self
         }
     }
@@ -251,9 +274,58 @@ impl Table {
         }
     }
 
+    /// Whether there is one more to be had, waited for or taken.
+    fn has_room(&self, rule: &Rule) -> bool {
+        !rule.within || self.taken + self.line.len() < rule.all
+    }
+
+    /// Who has most in the line, and how many.
+    fn longest(&self) -> Option<(Count, usize)> {
+        let mut lines = HashMap::<Count, usize>::new();
+        for w in &self.line {
+            if let Some(count) = w.who.widest() {
+                *lines.entry(count).or_default() += 1;
+            }
+        }
+        lines.into_iter().max_by_key(|(_, n)| *n)
+    }
+
+    /// The last who came of `count` leaves the line, and is told so by that.
+    fn turn_away(&mut self, count: &Count) {
+        let last = |w: &Waiting| w.who.widest().as_ref() == Some(count);
+        if let Some(at) = self.line.iter().rposition(last) {
+            self.line.remove(at);
+        }
+    }
+
+    /// Room for one more place, which is `who`'s by the rule.
+    fn make_room(&mut self, rule: &Rule) {
+        if !self.has_room(rule)
+            && let Some((count, _)) = self.longest()
+        {
+            self.turn_away(&count);
+        }
+    }
+
+    /// Room for `who` in a line that is full: from whoever has more in it, also
+    /// once `who` has one more.
+    fn make_line(&mut self, who: &Who) -> Result<(), Full> {
+        let own = who.widest();
+        let has = |w: &&Waiting| w.who.widest() == own;
+        let has = self.line.iter().filter(has).count();
+        match self.longest() {
+            Some((count, most)) if most > has + 1 => {
+                self.turn_away(&count);
+                Ok(())
+            }
+            _ => Err(Full::All),
+        }
+    }
+
     /// Whether `who` may stand in the line.
-    fn may_wait(&self, rule: &Rule, who: &Who) -> Result<(), Full> {
-        if self.line.len() >= rule.line {
+    fn may_wait(&mut self, rule: &Rule, who: &Who) -> Result<(), Full> {
+        let full = self.line.len() >= rule.line || !self.has_room(rule);
+        if full && !rule.within {
             return Err(Full::All);
         }
         let counts = who.counts();
@@ -265,7 +337,10 @@ impl Table {
             let same = |w: &&Waiting| w.who.counts().iter().any(|(c, _)| c == count);
             self.line.iter().filter(same).count() >= rule.line_share * shares
         });
-        if over { Err(Full::Share) } else { Ok(()) }
+        if over {
+            return Err(Full::Share);
+        }
+        if full { self.make_line(who) } else { Ok(()) }
     }
 
     /// Takes the first in the line who may have a place out of it, and counts
@@ -293,6 +368,7 @@ impl Places {
     pub fn take(&self, who: &Who) -> Result<Place, Full> {
         let mut table = self.0.lock();
         table.may(&self.0.rule, who)?;
+        table.make_room(&self.0.rule);
         table.count_in(who);
         drop(table);
         Ok(self.place(who.clone()))
@@ -305,11 +381,13 @@ impl Places {
         let number = {
             let mut table = self.0.lock();
             let Err(full) = table.may(&self.0.rule, who) else {
+                table.make_room(&self.0.rule);
                 table.count_in(who);
                 drop(table);
                 return Ok(self.place(who.clone()));
             };
-            if self.0.rule.line == 0 {
+            let waits = !self.0.rule.within || full == Full::Share;
+            if self.0.rule.line == 0 || !waits {
                 return Err(full);
             }
             table.may_wait(&self.0.rule, who)?;
@@ -332,6 +410,11 @@ impl Places {
         }
         let why = self.0.lock().may(&self.0.rule, who);
         Err(why.err().unwrap_or(Full::All))
+    }
+
+    /// How many wait for one.
+    pub fn waiting(&self) -> usize {
+        self.0.lock().line.len()
     }
 
     /// How many are taken.
@@ -368,7 +451,8 @@ pub struct Place {
 
 impl fmt::Debug for Place {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Place").field(&self.who).finish()
+        // Not whose it is: that is for the counting, and for no log.
+        f.debug_struct("Place").finish_non_exhaustive()
     }
 }
 
@@ -562,6 +646,39 @@ mod tests {
             assert_eq!(none.err(), Some(Full::Share));
         }
         assert_eq!(began.elapsed(), Duration::from_secs(2));
+    }
+
+    /// Where those who have a place and those who wait are all there is room for, who
+    /// may have a place gets it, whether they would wait or not. The last who came of
+    /// the longest line makes room, and all together stay as many as they were.
+    #[tokio::test(start_paused = true)]
+    async fn a_place_comes_from_the_longest_line_where_all_are_spoken_for() {
+        let rule = Rule::of(12, 4).by_share_alone().to_the_last();
+        for would_wait in [false, true] {
+            let places = Places::new(rule.with_line(8, 8, Duration::from_secs(2)).within());
+            let mut held = Vec::new();
+            let mut lines = Vec::new();
+            for (n, many) in [(1, 3), (2, 1)] {
+                assert_eq!(all(&places, &v4(n), &mut held), (4, Full::Share));
+                for _ in 0..many {
+                    let places = places.clone();
+                    lines.push(tokio::spawn(async move { places.wait(&v4(n)).await }));
+                    tokio::task::yield_now().await;
+                }
+            }
+            assert_eq!((places.taken(), places.waiting()), (8, 4));
+            for gone in [2, 1] {
+                held.push(match would_wait {
+                    true => places.wait(&v4(3)).await.expect("a place"),
+                    false => places.take(&v4(3)).expect("a place"),
+                });
+                tokio::task::yield_now().await;
+                assert_eq!(places.taken() + places.waiting(), 12, "{would_wait}");
+                let left: Vec<_> = lines.iter().map(|w| w.is_finished()).collect();
+                let stays = [false, gone <= 1, true, false];
+                assert_eq!(left, stays, "{would_wait}");
+            }
+        }
     }
 
     #[tokio::test(start_paused = true)]

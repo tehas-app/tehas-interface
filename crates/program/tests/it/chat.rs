@@ -791,7 +791,9 @@ async fn a_chat_s_stream_has_a_place() {
         open.push(Window::open(&run, Some(&cookie)).await);
     }
     let asked = run.fake().arrived("GET", EVENTS);
-    let got = run.get(CHAT, WINDOW, Some(&cookie)).await;
+    let got = run.get(CHAT, WINDOW, Some(&cookie));
+    let got = tokio::time::timeout(Duration::from_secs(5), got).await;
+    let got = got.expect("one more was opened");
     assert_eq!(got.status, 429, "{}", got.body);
     assert_eq!(run.fake().arrived("GET", EVENTS), asked);
     open.pop();
@@ -863,14 +865,19 @@ async fn lines_that_nobody_reads_keep_their_place() {
 /// free. A person who is signed in has a place meanwhile.
 #[tokio::test]
 async fn a_visitor_s_chat_waits_for_a_place() {
-    let (run, cookie) = start().await;
+    super::many_files();
+    let run = Run::by(json!(null)).await;
+    let (run, landing) = plans::signed_in(run).await;
+    let cookie = run.session_on(CHAT, &landing).await;
     run.fake().record("GET", EVENTS, opening().left_open());
     let mut open = Vec::new();
     // Their address is not known, so the last quarter of 64 is not for them.
     for _ in 0..48 {
         open.push(Window::open(&run, None).await);
     }
-    let got = run.get(CHAT, WINDOW, None).await;
+    let got = run.get(CHAT, WINDOW, None);
+    let got = tokio::time::timeout(Duration::from_secs(5), got).await;
+    let got = got.expect("one more was opened");
     assert_eq!(got.status, 503, "{}", got.body);
     let why = "Too many live pages are open just now.";
     assert!(got.body.contains(why), "{}", got.body);

@@ -36,16 +36,18 @@ struct Running {
 
 impl Running {
     async fn start() -> Running {
-        Running::behind(&[]).await
+        Running::behind(Value::Null).await
     }
 
-    /// [`Running::start`], with the addresses of the people's proxy.
-    async fn behind(proxies: &[&str]) -> Running {
+    /// [`Running::start`], with this for the people's proxy, where it is one.
+    async fn behind(proxy: Value) -> Running {
         for _ in 0..3 {
             let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
             let mut hello = hello_at(port);
-            hello["proxies"] = json!(proxies);
+            if !proxy.is_null() {
+                hello["proxy"] = proxy.clone();
+            }
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             let (stop, stopped) = oneshot::channel();
             let path = fake.path().to_owned();
@@ -874,11 +876,42 @@ async fn an_answer_that_does_not_come_is_a_504() {
     running.stop().await;
 }
 
+/// Without the proxy's word an address that a request names moves no count: all
+/// of them are one visitor, that of the connection. With the word each is its own.
+#[tokio::test]
+async fn an_address_without_the_word_is_not_counted_by() {
+    super::many_files();
+    for (word, last) in [(super::WORD, "200"), ("another", "429")] {
+        let running = Running::behind(super::proxy()).await;
+        let quiet = Answer::bytes(200, "text/plain", "a").left_open();
+        running.fake.record_prefix("GET /v1/public", quiet);
+        let mut held = Vec::new();
+        for n in 1..=33 {
+            let mut stream = TcpStream::connect(("127.0.0.1", running.port))
+                .await
+                .expect("up");
+            let head = format!(
+                "GET /host/x HTTP/1.1\r\nHost: acme.example\r\nX-Industry-Caller: 192.0.2.{n}\r\n\
+                 X-Industry-Caller-Word: {word}\r\n\r\n"
+            );
+            stream.write_all(head.as_bytes()).await.expect("the head");
+            let mut got = [0; 12];
+            stream.read_exact(&mut got).await.expect("it answers");
+            let want = if n == 33 { last } else { "200" };
+            assert_eq!(&got[9..], want.as_bytes(), "{n}, {last} at the end");
+            held.push(stream);
+        }
+        drop(held);
+        running.stop().await;
+    }
+}
+
 /// One visitor has half of the places. Another one gets in beside them, and a
 /// place is free when its browser goes.
 #[tokio::test]
 async fn one_address_leaves_places_to_the_others() {
-    let running = Running::behind(&["127.0.0.1"]).await;
+    super::many_files();
+    let running = Running::behind(super::proxy()).await;
     let quiet = Answer::bytes(200, "text/plain", "a").left_open();
     running.fake.record_prefix("GET /v1/public", quiet);
     let open = async |address: &str| {
@@ -886,7 +919,9 @@ async fn one_address_leaves_places_to_the_others() {
             .await
             .expect("up");
         let head = format!(
-            "GET /host/x HTTP/1.1\r\nHost: acme.example\r\nX-Forwarded-For: {address}\r\n\r\n"
+            "GET /host/x HTTP/1.1\r\nHost: acme.example\r\nX-Industry-Caller: {address}\r\n\
+             X-Industry-Caller-Word: {}\r\n\r\n",
+            super::WORD
         );
         stream.write_all(head.as_bytes()).await.expect("the head");
         let mut got = Vec::new();
@@ -907,6 +942,10 @@ async fn one_address_leaves_places_to_the_others() {
         assert_eq!(status, "429", "{address}");
         assert!(got.contains("retry-after: 2"), "{got}");
     }
+    // The proxy's own address is nobody's, and there is no place for one with
+    // no address here.
+    let (status, ..) = open("127.0.0.1").await;
+    assert_eq!(status, "503");
     drop(held);
     for _ in 0..200 {
         let (status, ..) = open("192.0.2.1").await;

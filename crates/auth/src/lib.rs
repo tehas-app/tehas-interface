@@ -92,5 +92,6 @@ mod sign_in;
 pub use auth::*;
 pub use seams::{Bar, Exchange, Framed, Given, Log, Readers, Reads, Told};
 pub use secret::Secret;
+pub use secrets::same;
 pub use sessions::{OtherOrigin, Session, SiteSessions};
 pub use sign_in::{SIGN_INS, SignIn, Site, auth_routes};

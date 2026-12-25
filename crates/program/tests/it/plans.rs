@@ -71,7 +71,11 @@ pub(super) fn hold_as_recorded(got: &Got, name: &str) {
 /// The program with acme and beta, acme alone with milestones, and the cookie
 /// of person-1 on the landing site.
 pub(super) async fn start() -> (Run, String) {
-    let run = Run::with_milestones(&["acme", "beta"], &["acme"]).await;
+    signed_in(Run::with_milestones(&["acme", "beta"], &["acme"]).await).await
+}
+
+/// `run` with acme and beta known, and the cookie of person-1.
+pub(super) async fn signed_in(run: Run) -> (Run, String) {
     let known = json!({
         "factories": ["acme", "beta"],
         "repos": {"acme": "example/acme", "beta": "example/beta"},

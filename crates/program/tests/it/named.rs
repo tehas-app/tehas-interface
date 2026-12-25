@@ -369,7 +369,7 @@ fn the_named_person_is_read_in_one_place() {
     assert_eq!(
         found,
         [
-            "inside/src/lib.rs: ACCOUNT_HEADER, LOGIN_HEADER, OTHER_PERSON_HEADER, PRESS_HEADER, PublicBody, PublicRequest,",
+            "inside/src/lib.rs: ACCOUNT_HEADER, CALLER_HEADER, CALLER_WORD, LOGIN_HEADER, OTHER_PERSON_HEADER, PRESS_HEADER,",
             "inside/src/public.rs: ACCOUNT_HEADER,",
             "inside/src/public.rs: LOGIN_HEADER,",
             "inside/src/public.rs: pub const ACCOUNT_HEADER: &str = \"x-industry-account\";",

@@ -1456,7 +1456,9 @@ async fn a_login_has_a_number_of_reads_and_of_streams() {
         open.push(s);
     }
     let with = but(&cookie, "", &[("accept", EVENTS)]);
-    let got = get(&run, "/relay/green/live", &with).await;
+    let got = get(&run, "/relay/green/live", &with);
+    let got = tokio::time::timeout(Duration::from_secs(5), got).await;
+    let got = got.expect("one more was opened");
     said(&got, "down", 429, "too many of your live streams are open");
     drop(under);
     open.pop();

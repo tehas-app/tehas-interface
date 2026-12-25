@@ -107,6 +107,9 @@ const READ_MAX: usize = 64 << 20;
 /// How many connections of ended reads stay open for the next ones.
 const IDLE_MAX: usize = 32;
 
+/// The most connections of the reads: those under way and those kept.
+pub const READ_CONNECTIONS: usize = READS_AT_ONCE + IDLE_MAX;
+
 /// How long one of them stays with nothing to do. The client looks once in
 /// each such span, so it is closed within twice of it.
 const IDLE_FOR: Duration = Duration::from_secs(30);
@@ -395,7 +398,9 @@ impl Inside {
     /// byte (the design's 2.5). The method, the `Host`, the path and the
     /// headers go as they came, with no body, of which only
     /// `x-industry-person`, `x-industry-viewer`, `x-industry-login`,
-    /// `x-industry-account`, `x-industry-factory` and `x-industry-press` are stripped — the other `x-industry-*` headers belong to the callers (the design's
+    /// `x-industry-account`, `x-industry-factory`, `x-industry-press`,
+    /// `x-industry-caller`, `x-industry-caller-word` and `x-forwarded-for` are
+    /// stripped — the other `x-industry-*` headers belong to the callers (the design's
     /// 2.3) — and the `x-request-id` is made when absent. The answer comes
     /// back as it stands, but for `proxy-status` and `x-industry-other-person`:
     /// 4xx pass to the page as they do everywhere; a 5xx goes on with its words,
@@ -418,7 +423,7 @@ impl Inside {
         let mut builder = hyper::Request::builder().method(request.method).uri(uri);
         let mut has_request_id = false;
         for (name, value) in &request.headers {
-            // The three the program owns never pass (the design's 2.3),
+            // What is the program's alone never passes (the design's 2.3),
             // and neither do the framing headers: no body leaves,
             // and the `Host` rides as the authority of the URI just
             // built — a brought one could only conflict with both.

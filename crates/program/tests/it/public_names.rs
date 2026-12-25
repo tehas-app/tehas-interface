@@ -141,6 +141,7 @@ fn a_path_the_program_writes_has_its_place() {
         ("named.rs", "/auth/"),
         ("serve.rs", "/auth"),
         ("serve.rs", "/auth/"),
+        ("serve.rs", "/auth/signin"),
         ("web/front.rs", "/auth/signin"),
         // The same as links, each with what it takes along.
         (
@@ -216,6 +217,9 @@ fn a_header_the_program_names_has_its_place() {
         ("inside/public.rs", "x-industry-person"),
         ("inside/public.rs", "x-industry-viewer"),
         ("inside/relay.rs", "x-industry-annex-status"),
+        // What the people's proxy says to the program.
+        ("inside/public.rs", "x-industry-caller"),
+        ("inside/public.rs", "x-industry-caller-word"),
         // Between the program and its own pages.
         ("inside/relay.rs", "x-industry-factory"),
         ("inside/public.rs", "x-industry-account"),
