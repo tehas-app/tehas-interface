@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tehas_interface_fake_industry::Answer;
+use tehas_interface_pages::routes::{Site, core_routes};
 use tehas_interface_pages::{assets, pages};
+use tehas_interface_routes::{Method, Methods};
 use tehas_interface_views::annex_view::scope;
 
 use super::through_industry::{CHAT, HOST};
@@ -160,7 +162,7 @@ async fn a_page_view_has_its_own_route_with_one_frame_told_its_factory() {
 
 /// The page may be framed by nobody, and frames the plugin's versioned path
 /// alone: industry's policy word for word. The file it frames keeps the view
-/// site's own, which the landing site and the factories' sites may frame.
+/// site's own, which the landing site alone may frame.
 #[tokio::test]
 async fn the_page_has_industrys_policy_word_for_word() {
     let d = TestDir::new("y3-policy");
@@ -198,8 +200,11 @@ async fn the_page_has_industrys_policy_word_for_word() {
     let got = seated.get("green-view.example", &file, &[]).await;
     assert_eq!(
         policies(&got),
-        ["default-src 'self'; connect-src 'none'; \
-          frame-ancestors http://industry.example http://acme.example"]
+        [
+            "default-src 'self' http://green-view.example; connect-src 'none'; \
+          frame-ancestors http://industry.example; \
+          form-action 'none'; base-uri 'none'"
+        ]
     );
     seated.stop().await;
     // With no view in the bar but one that opens as a page, the other pages
@@ -803,6 +808,54 @@ async fn the_bar_of_the_chat_and_of_a_ticket_links_a_view_of_the_dock() {
             assert!(!html.contains("from green"), "{host}: {html}");
         }
     }
+    seated.stop().await;
+}
+
+/// No page of the chat's or of a host site frames an annex's view, whatever a
+/// plugin declares of it: every path of the two sites that a `GET` has, from the
+/// table of the routes, with a person and with nobody, and a view's own address
+/// there. A page that comes to the table is under this from then on.
+#[tokio::test]
+async fn no_page_of_the_chat_s_or_a_host_site_frames_a_view() {
+    let d = TestDir::new("y3-no-frame");
+    copy_in_manifest(d.path(), MIXED);
+    let seated = Seated::with(d.path(), &["acme"], on_for(&["acme"])).await;
+    seated.fake.record_people("acme");
+    let landing = seated.sign_in("good").await;
+    let mut pages = Vec::new();
+    for (site, host) in [(Site::Chat, CHAT), (Site::Host, HOST)] {
+        let cookie = seated.session_on(host, &landing).await;
+        let one = |m: &Methods| m == &Methods::from_iter([Method::Get]);
+        let paths = core_routes(site).into_iter().map(|r| r.registration);
+        let paths = paths.filter(|r| one(&r.methods) && !r.stream);
+        let paths = paths.map(|r| r.prefix.to_string());
+        let paths = paths.map(|p| p.replace("{factory}", "acme").replace("{n}", "7"));
+        let views = ["/v/green/main?factory=acme", "/v/green/second"];
+        for path in paths.chain(views.map(str::to_owned)) {
+            for with in [&[("cookie", cookie.as_str())][..], &[]] {
+                let got = seated.get(host, &path, with).await;
+                let html = got.text();
+                let at = format!("{host}{path}");
+                for mark in ["<tehas-plugin-view", "<iframe", ORIGIN] {
+                    assert!(!html.contains(mark), "{at} {mark}: {html}");
+                }
+                for (name, value) in &got.headers {
+                    let framing = value.contains("frame-src") || value.contains(ORIGIN);
+                    assert!(!framing, "{at}: {name}: {value}");
+                }
+                if got.status == 200 && html.contains("<nav class=\"shell-nav\"") {
+                    pages.push(at);
+                }
+            }
+        }
+    }
+    pages.dedup();
+    let drawn = ["/", "/chat", "/chat/acme", "/acme/ticket/7"].map(|p| format!("{CHAT}{p}"));
+    let drawn: Vec<String> = drawn
+        .into_iter()
+        .chain([format!("{HOST}/ticket/7")])
+        .collect();
+    assert_eq!(pages, drawn);
     seated.stop().await;
 }
 

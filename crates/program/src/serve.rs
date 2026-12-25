@@ -63,7 +63,7 @@ use crate::reader::{self, May, may_read};
 use crate::relay;
 use crate::sessions::{Seats, system_clock};
 use crate::sites::{self, Origin, Site};
-use crate::views::{OneCopy, OneRead, Read};
+use crate::views::{OneCopy, OneRead};
 use crate::visitor;
 use crate::web::{self, Tables};
 
@@ -119,9 +119,6 @@ pub struct State {
     pub(crate) annexes_said: crate::views::Said,
     /// What the log last said of the relay's calls.
     pub(crate) relay_said: crate::views::Said,
-    /// Each factory with a site of its own, and its origin, from `hello` alone
-    /// (the design's 1).
-    factory_sites: Vec<(String, String)>,
     /// The factories with a chat, in `hello`'s order: the ones the menu and
     /// the chat links name.
     pub(crate) factories: Vec<String>,
@@ -191,10 +188,6 @@ impl State {
             .iter()
             .find(|origin| origin.site == OriginSite::Landing)
             .map(|origin| origin.origin.clone());
-        let factory_sites = hello.origins.iter().filter_map(|o| match &o.site {
-            OriginSite::Factory { factory } => Some((factory.clone(), o.origin.clone())),
-            _ => None,
-        });
         Arc::new(State {
             origins,
             hello_answered: AtomicBool::new(true),
@@ -208,7 +201,6 @@ impl State {
             views: tehas_interface_views::view_lists::Kept::default(),
             annexes_said: crate::views::Said::of_annexes(),
             relay_said: crate::views::Said::of_relay(),
-            factory_sites: factory_sites.collect(),
             factories: hello.factories.clone(),
             milestones: hello.milestones.iter().cloned().collect(),
             proxies: hello.proxies.clone(),
@@ -236,18 +228,6 @@ impl State {
         );
         state.hello_answered.store(false, Ordering::Relaxed);
         state
-    }
-
-    /// The origins that may frame the views of `annex` (N5, the views crate's
-    /// `ancestors`): the landing site, and the sites of the factories that
-    /// `read` says it is on for. No other factory is named to whoever asks.
-    pub(crate) fn view_ancestors(&self, read: &Read, annex: &str) -> Vec<String> {
-        let on = self
-            .factory_sites
-            .iter()
-            .filter(|(f, _)| read.on_for(annex, f));
-        let on = on.map(|(_, origin)| origin.clone());
-        self.landing.iter().cloned().chain(on).collect()
     }
 
     /// Whether `/health` answers `ok`: has `hello` answered.
@@ -893,9 +873,8 @@ fn problem(status: StatusCode, kind: &str, title: &str) -> Response {
 mod tests {
     use super::*;
 
-    /// The sites that may frame a view, those of the factories its annex is on
-    /// for, and the one tickets link to, are
-    /// written as `hello` writes their origins: scheme, port and all.
+    /// The landing site, which alone may frame a view and which tickets link
+    /// to, is written as `hello` writes its origin: scheme, port and all.
     #[test]
     fn framing_and_ticket_links_go_by_the_whole_origin() {
         for (scheme, port) in [("http", ":8490"), ("https", "")] {
@@ -919,25 +898,6 @@ mod tests {
             }))
             .expect("a hello");
             let state = State::started(&hello, Path::new("/nowhere/ui.sock"));
-            for (on, wanted) in [
-                (&["acme"][..], vec![at("industry"), at("acme")]),
-                (
-                    &["acme", "beta"],
-                    vec![at("industry"), at("acme"), at("beta")],
-                ),
-                (&[], vec![at("industry")]),
-            ] {
-                let read =
-                    Read::new(tehas_interface_model::annexes::Annexes {
-                        annexes: vec![serde_json::from_value(serde_json::json!({
-                        "name": "green", "origin": at("green"), "view_origin": at("green-view"),
-                        "served": true, "pinned": "v1.0.0", "factories": on,
-                    }))
-                    .expect("an annex")],
-                    });
-                assert_eq!(state.view_ancestors(&read, "green"), wanted);
-                assert_eq!(state.view_ancestors(&read, "blue"), [at("industry")]);
-            }
             assert_eq!(state.landing, Some(at("industry")));
         }
     }

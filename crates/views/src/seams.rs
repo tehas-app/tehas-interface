@@ -25,7 +25,8 @@ pub trait Registry: Send + Sync {
     fn served(&self) -> BTreeSet<String>;
 
     /// The origin of `annex`'s view site beside the landing site. None while
-    /// there is no landing site, that is with no sign-in set up.
+    /// there is no landing site, that is with no sign-in set up. The frame of
+    /// a view and the policy of its files name it, when it is a plain origin.
     fn view_site(&self, annex: &str) -> Option<String>;
 }
 

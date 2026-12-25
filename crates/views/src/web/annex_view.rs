@@ -28,7 +28,7 @@
 //! The site reads no session and sets no cookie: it never reaches the
 //! gate, the sign-in or a table. It answers `GET` alone, with
 //! `default-src 'self'`, `nosniff`, a type from `KINDS` and a
-//! `frame-ancestors` of the landing and factory sites. Anything else, an
+//! `frame-ancestors` of the landing site alone. Anything else, an
 //! annex this industry does not serve, one off or removed when the
 //! workshop started, a copy of a release the clone's pin moved away from,
 //! a clone that cannot be read, a path that is not plain, a path not in the index, a digest that does not match, a
@@ -120,19 +120,27 @@ pub fn annex_of(registry: &dyn Registry, first: &str) -> Option<String> {
         .map(|a| (*a).to_owned())
 }
 
-/// The policy of every file the site serves: its own origin alone, no
+/// The policy of every file the site serves: its own origin alone, by its
+/// name, `own`, beside `'self'`, since the page that frames a view gives it no
+/// origin of its own and a browser may go by that for `'self'`; no
 /// connection at all (a view reaches nothing but its host, over its port),
-/// and framed only by `ancestors`, the landing and factory sites, or by
-/// none. A plugin whose vouched manifest declares view modules
-/// (`modules`) may also compile WebAssembly, and no other (#2582).
-pub(crate) fn policy(ancestors: &[String], modules: bool) -> String {
+/// framed only by `ancestors`, the landing site, or by none, and no form to
+/// post to and no base to resolve against, which neither falls back to
+/// `default-src` (a view opened on its own sends no form). A plugin whose
+/// vouched manifest declares view modules (`modules`) may also compile
+/// WebAssembly, and no other (#2582).
+pub(crate) fn policy(own: Option<&str>, ancestors: &[String], modules: bool) -> String {
+    let own = own.map(|o| format!(" {o}")).unwrap_or_default();
     let framed = if ancestors.is_empty() {
         "'none'".to_owned()
     } else {
         ancestors.join(" ")
     };
     let wasm = if modules { " 'wasm-unsafe-eval'" } else { "" };
-    format!("default-src 'self'{wasm}; connect-src 'none'; frame-ancestors {framed}")
+    format!(
+        "default-src 'self'{own}{wasm}; connect-src 'none'; frame-ancestors {framed}; \
+         form-action 'none'; base-uri 'none'"
+    )
 }
 
 /// The path on the view site under which plugin `plugin`'s files are
@@ -218,9 +226,13 @@ const SEC_FETCH_MODE: &str = "sec-fetch-mode";
 
 /// The answer of annex `annex`'s view site (#2528): read from its copy
 /// in `views` when this workshop serves it, at the tag
-/// the settings clone pins now, framed only by `ancestors`, the landing site
-/// and the factories' sites. No session is read and no cookie set. It reads
-/// the copy as it answers, and blocks for as long as `views` does.
+/// the settings clone pins now, framed only by `ancestors`, the landing
+/// site. No session is read and no cookie set. It reads the copy as it
+/// answers, and blocks for as long as `views` does.
+///
+/// The site's own origin in the policy is the one `registry` says, as in the
+/// address of a view's frame, and nothing of `req`. One that is no plain origin
+/// is not written there, so it adds no word to the policy.
 pub fn site(
     registry: &dyn Registry,
     views: &dyn Vouched,
@@ -234,7 +246,8 @@ pub fn site(
         .then(|| views.pinned(annex))
         .flatten();
     let views = pinned.as_deref().map(|pinned| (views, pinned));
-    answer(views, annex, &Ask::of(req), ancestors)
+    let own = registry.view_site(annex).filter(|o| settings::is_origin(o));
+    answer(views, annex, &Ask::of(req), own.as_deref(), ancestors)
 }
 
 /// The answer to `ask` of the view site of `annex`, whose copy and set
@@ -244,6 +257,7 @@ pub(crate) fn answer(
     views: Option<(&dyn Vouched, &str)>,
     annex: &str,
     ask: &Ask,
+    own: Option<&str>,
     ancestors: &[String],
 ) -> Response<Out> {
     match serve(views, annex, ask) {
@@ -268,7 +282,7 @@ pub(crate) fn answer(
             modules,
         }) => {
             let mut r = full(StatusCode::OK, kind, bytes);
-            if let Ok(p) = HeaderValue::from_str(&policy(ancestors, modules)) {
+            if let Ok(p) = HeaderValue::from_str(&policy(own, ancestors, modules)) {
                 r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, p);
             }
             let cache = if kept { KEPT } else { NOT_KEPT };
@@ -473,6 +487,8 @@ mod tests {
     /// The tag the settings pin the annex at in these tests.
     const PINNED: &str = "v1.1.0-beta.2";
     const SCRIPT: &[u8] = b"export const room = 1;\n";
+    /// The view site's own origin.
+    const OWN: &str = "http://obeya-view.tehas";
     /// The copy's own set, as the apply writes it in the copy.
     const SET: &str = "vouched.json";
     /// The view's page, which loads its script by a relative URL.
@@ -562,6 +578,7 @@ mod tests {
             views.as_ref().map(|v| (v as &dyn Vouched, PINNED)),
             ANNEX,
             ask,
+            Some(OWN),
             &ancestors(),
         )
     }
@@ -625,11 +642,14 @@ mod tests {
         assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         let csp = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         assert!(
-            csp.starts_with("default-src 'self'; connect-src 'none'"),
+            csp.starts_with("default-src 'self' http://obeya-view.tehas; connect-src 'none'"),
             "{csp}"
         );
         assert!(
-            csp.contains("frame-ancestors http://industry.tehas http://acme-web.tehas"),
+            csp.ends_with(
+                "; frame-ancestors http://industry.tehas http://acme-web.tehas; \
+                 form-action 'none'; base-uri 'none'"
+            ),
             "{csp}"
         );
         assert!(h.get(header::SET_COOKIE).is_none());
@@ -837,12 +857,24 @@ mod tests {
         assert_eq!(annex_of(ANNEX), None);
         assert_eq!(annex_of(&format!("x{name}")), None);
         assert_eq!(
-            policy(&[], false),
-            "default-src 'self'; connect-src 'none'; frame-ancestors 'none'"
+            policy(None, &[], false),
+            "default-src 'self'; connect-src 'none'; frame-ancestors 'none'; \
+             form-action 'none'; base-uri 'none'"
         );
         assert_eq!(
-            policy(&[], true),
-            "default-src 'self' 'wasm-unsafe-eval'; connect-src 'none'; frame-ancestors 'none'"
+            policy(None, &[], true),
+            "default-src 'self' 'wasm-unsafe-eval'; connect-src 'none'; \
+             frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+        );
+        assert_eq!(
+            policy(Some(OWN), &[], false),
+            "default-src 'self' http://obeya-view.tehas; connect-src 'none'; \
+             frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+        );
+        assert_eq!(
+            policy(Some(OWN), &[], true),
+            "default-src 'self' http://obeya-view.tehas 'wasm-unsafe-eval'; \
+             connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
         );
     }
 
@@ -876,7 +908,7 @@ mod tests {
         // Framed by the origins handed in, and no other.
         assert_eq!(
             header(&r, header::CONTENT_SECURITY_POLICY),
-            Some(policy(&ancestors(), false).as_str())
+            Some(policy(Some(OWN), &ancestors(), false).as_str())
         );
         assert_eq!(body(r).await, SCRIPT);
         for path in [
@@ -1233,10 +1265,14 @@ mod tests {
             assert_eq!(p.contains("'wasm-unsafe-eval'"), allowed, "{why}: {p}");
             if allowed {
                 assert!(
-                    p.starts_with("default-src 'self' 'wasm-unsafe-eval'; connect-src 'none'"),
+                    p.starts_with(
+                        "default-src 'self' http://obeya-view.tehas 'wasm-unsafe-eval'; \
+                         connect-src 'none'"
+                    ),
                     "{p}"
                 );
             }
+            assert!(p.ends_with("; form-action 'none'; base-uri 'none'"), "{p}");
         }
         // A manifest that declares modules but is not the vouched one.
         std::fs::write(&manifest, declares).unwrap();

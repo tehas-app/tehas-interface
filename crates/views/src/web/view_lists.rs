@@ -423,6 +423,7 @@ pub(crate) fn vouched(views: &dyn Vouched, pinned: &str, annex: &str, origin: &s
             Some((views, pinned)),
             annex,
             &super::annex_view::Ask::get(path),
+            None,
             &[],
         )
     };

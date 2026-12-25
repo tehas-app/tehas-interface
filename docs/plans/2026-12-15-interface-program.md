@@ -251,7 +251,7 @@ window as well.
 | 27 | `GET people/reads/{f}` | P, or nobody | whether this person, or anybody, may read the repository, `{"reads":"yes"\|"no"\|"none"\|"unsure"}` and no other field | new |
 | 28 | `DELETE people` | P | sign-out, 204, also for a handle industry no longer has | new |
 | 29 | `POST people/frame` `{"origin","challenge"}` | P | `/auth/frame`: a one-use code for an annex's page, `{"code"}`; the challenge is a SHA-256 in base64url with no padding, 43 characters | new |
-| 30 | `GET annexes` | P, or nobody | names, origins, served, pins, the factories each is on for, whose sites may frame its views, as the landing site may and no other; which those are, and that the field is always written, `Annex::factories` in the model says; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
+| 30 | `GET annexes` | P, or nobody | names, origins, served, pins, the factories each is on for; which those are, and that the field is always written, `Annex::factories` in the model says; only the landing page may frame the files of its view; and what its own view list puts in the menu, `Annex::menu`, and the page it has for people, `Annex::page`, both of which an older industry leaves out | new |
 | 31 | | | unused: what signs for the door gets a number when it is built | |
 | 32 | `GET public/host/...` | | the bridge of a factory's dashboard, `/host/*` on the factory's own site, and no other of industry's public routes (2.5) | public |
 | 33 | `GET, POST, PUT, PATCH, DELETE relay/{annex}/{path}` (a stream with `Accept: text/event-stream`) | P | one call of a framed annex view (3.5) | new |
