@@ -313,6 +313,20 @@ pub fn busy(why: &str) -> String {
     render(&Busy { why })
 }
 
+/// A page that cannot be opened yet, because something is still being checked.
+#[derive(Template)]
+#[template(path = "checking.html")]
+struct Checking<'a> {
+    why: &'a str,
+}
+
+/// The page that says `why`, whole sentences, in place of one of which it is still
+/// being checked whether the person may see it. It names nothing of what was asked
+/// for. Its script (`page-again.js`) loads it again a few times and says that.
+pub fn checking(why: &str) -> String {
+    render(&Checking { why })
+}
+
 /// The room's stub (#2098): the shell's own answer where spec 7.2's list
 /// names the room. Plain and not available, never a pretence of content:
 /// the room's view is #2103's to draw.
@@ -403,13 +417,14 @@ pub fn hashed(path: &str) -> bool {
 /// The files the ticket page loads, the only ones a host site serves: the
 /// chat site's, at the same paths. What its scripts import is in
 /// [`TICKET_IMPORTS`].
-const TICKET_ASSETS: [&str; 11] = [
+const TICKET_ASSETS: [&str; 12] = [
     crate::assets::PAGES_CSS,
     crate::assets::THEME_INDUSTRY_CSS,
     crate::assets::CHAT_CSS,
     crate::assets::TICKET_CSS,
     crate::assets::TICKET_JS,
     crate::assets::PAGE_HELD_JS,
+    crate::assets::PAGE_AGAIN_JS,
     // The bar's: of one that may miss something, and of one that frames a view.
     "/page-seen.js",
     crate::assets::PLUGIN_VIEW_JS,

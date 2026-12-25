@@ -7,7 +7,7 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Duration;
 
-use axum::http::header::{CACHE_CONTROL, ETAG, RETRY_AFTER};
+use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use tehas_interface_auth::places::{Full, Place, Places, Rule, Who};
@@ -249,12 +249,7 @@ pub(crate) fn no_page(state: &State, full: Full, signed_in: bool, path: &str) ->
     let mut answer = if wants_data(path) {
         web::refused(status, kind(full), why)
     } else {
-        let mut page = web::page_under(state, web::POLICY, pages::busy(why));
-        *page.status_mut() = status;
-        let headers = page.headers_mut();
-        headers.remove(ETAG);
-        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        page
+        web::in_place_of_page(state, status, pages::busy(why))
     };
     soon(&mut answer);
     answer

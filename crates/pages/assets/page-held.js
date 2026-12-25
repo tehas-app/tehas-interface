@@ -18,6 +18,14 @@ const AGAIN_MS = 5000;
 const FOCUS_MS = 5000;
 const FILE = "/favicon.svg";
 
+// This page has opened: what counts the loads of one that could not yet is over
+// (page-again.js).
+try {
+  sessionStorage.removeItem("industry-page:again");
+} catch {
+  // The tab keeps nothing.
+}
+
 window.addEventListener("pagehide", (e) => {
   if (e.persisted) document.documentElement.hidden = true;
 });

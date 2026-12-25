@@ -63,10 +63,12 @@ pub const LANDING_JS: &str = "/landing.5750d2a4.js";
 pub const LANDING_WIRE_JS: &str = "/landing.wire.8032b217.js";
 /// `milestones.js` as the pages name it.
 pub const MILESTONES_JS: &str = "/milestones.e5738bce.js";
+/// `page-again.js` as the pages name it.
+pub const PAGE_AGAIN_JS: &str = "/page-again.32ebc803.js";
 /// `page-cover.render.js` as the pages name it.
 pub const PAGE_COVER_RENDER_JS: &str = "/page-cover.render.161cd06b.js";
 /// `page-held.js` as the pages name it.
-pub const PAGE_HELD_JS: &str = "/page-held.4a2b553c.js";
+pub const PAGE_HELD_JS: &str = "/page-held.7b559de3.js";
 /// `page-press.wire.js` as the pages name it.
 pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.717e6458.js";
 /// `page-seen.js` as the pages name it.
@@ -107,7 +109,7 @@ pub const TICKET_CSS: &str = "/ticket.0c39da2a.css";
 pub const TICKET_JS: &str = "/ticket.1cb4a386.js";
 
 /// Every file above, for the server.
-pub const FILES: [Asset; 46] = [
+pub const FILES: [Asset; 47] = [
     Asset {
         path: CHAT_CSS,
         kind: CSS,
@@ -232,6 +234,11 @@ pub const FILES: [Asset; 46] = [
         path: MILESTONES_JS,
         kind: JS,
         bytes: include_bytes!("../assets/milestones.js"),
+    },
+    Asset {
+        path: PAGE_AGAIN_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/page-again.js"),
     },
     Asset {
         path: PAGE_COVER_RENDER_JS,

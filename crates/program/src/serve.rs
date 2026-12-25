@@ -619,7 +619,11 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
             }
         }
     }
-    let answer = gate_and_page(state, site, seats, follows, request).await;
+    let page = reader::wants_page(&request);
+    let mut answer = gate_and_page(state, site, seats, follows, request).await;
+    if page {
+        answer = reader::checked_again(state, answer);
+    }
     match until {
         // A stream has a place of its own, and a visitor who reads slowly keeps
         // no page from the next one.

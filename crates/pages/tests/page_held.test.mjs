@@ -19,6 +19,8 @@ globalThis.location = { pathname: "/room", search: "", reload: () => (loads += 1
 // This page is one that the question at the focus loaded anew.
 const who = JSON.stringify({ "x-industry-login": "person-1", "x-industry-account": "4711" });
 kept.set("industry-page:anew", JSON.stringify({ by: "/favicon.svg", who }));
+// It has opened after loads that counted.
+kept.set("industry-page:again", "2 1");
 const atFirst = [];
 globalThis.fetch = async (url, init) => (atFirst.push([url, init.headers]), new Response(""));
 // The page's clock, which a test moves on by itself.

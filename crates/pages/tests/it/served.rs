@@ -70,11 +70,12 @@ fn page(handler: Handler, login: Option<&str>, shell: Option<&Shell>) -> Option<
 }
 
 /// What a site answers in the place of any page of its own.
-fn instead(shell: Option<&Shell>) -> [Page; 3] {
+fn instead(shell: Option<&Shell>) -> [Page; 4] {
     [
         ("signin.html", pages::signin("/auth/signin", shell)),
         ("signin-failed.html", pages::signin_failed("No.", "/")),
         ("busy.html", pages::busy("Many ask.")),
+        ("checking.html", pages::checking("Not yet.")),
     ]
 }
 

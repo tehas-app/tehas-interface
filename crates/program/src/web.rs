@@ -1153,6 +1153,16 @@ pub(crate) fn page_under(state: &State, policy: &str, body: String) -> Response 
     answer
 }
 
+/// `body` with `status`, in place of the page that was asked for: nobody keeps it.
+pub(crate) fn in_place_of_page(state: &State, status: StatusCode, body: String) -> Response {
+    let mut answer = page_under(state, POLICY, body);
+    *answer.status_mut() = status;
+    let headers = answer.headers_mut();
+    headers.remove(ETAG);
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    answer
+}
+
 /// `answer` for a person who is signed in: no cache keeps it, the browser's own
 /// neither. A browser asks for nothing again when it goes back or restores a tab,
 /// also not for what says `no-cache`, and somebody else may be signed in by then.

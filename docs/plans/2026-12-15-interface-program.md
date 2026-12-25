@@ -959,6 +959,19 @@ said below:
   takes nine is not seen; the next try has it. A sign-out in the wait is met when the
   wait is over, after 8.5 seconds at the most. The page of a view reads its bar after
   the wait, so it can take 10.5 seconds, and longer where 5 does not answer at all.
+- A browser that asks for a page has the 502 of what is still being checked as a page,
+  which loads itself again: after 3, 6, 12 and 24 seconds, each longer by chance by up
+  to a half. It does so only while it is looked at. After the fourth time, or when the
+  person stops a load, it stands still and says so. A browser that does not tell of a
+  stopped load has one for stopped that takes longer than 30 seconds. How often it has is one number in the
+  tab's storage, which the next page takes out as it begins, so a load by the person
+  starts anew. But where its own load brought neither this page nor one that opens, the
+  number stays for two minutes, and this page counts on from it. Where the tab keeps
+  nothing, or is full, it tries once. Each load is a read like any other, with the
+  person's share of the places. The page is the same for every name. What could not be
+  checked, and an answer to a script or into a frame, stay the problem that they are.
+  A browser that does not say that it asks for a frame, as over plain http to another
+  host, gets the page there and does not show it.
 - An open stream of a factory ends at its next check when the answer is no
   longer `yes`. The checks are five seconds apart, and a call that is not
   answered in ten seconds counts as `unsure`. So the stream ends 15 seconds at the

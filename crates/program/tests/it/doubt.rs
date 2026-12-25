@@ -8,7 +8,7 @@ use serde_json::json;
 use tehas_interface_fake_industry::Answer;
 
 use super::sessions::ask_with;
-use super::through_industry::known;
+use super::through_industry::{CHAT, known};
 use super::view_page::{PAGE_VIEW, on_for};
 use super::views::{LANDING, Seated, TestDir, copy_in_manifest};
 
@@ -386,6 +386,153 @@ async fn walked(door: Door, row: &Row) {
 async fn walk(door: Door) {
     let rows = TABLE.iter().map(|row| walked(door, row));
     futures_util::future::join_all(rows).await;
+}
+
+/// A browser that asks for a page has a page of what is still being checked, on every
+/// site and the same for each name, with the files of the site alone and kept by
+/// nobody. What could not be checked is no such page, and neither is an answer to a
+/// script or into a frame, which is the problem and the same for each name.
+#[tokio::test]
+async fn a_browser_has_a_page_while_a_right_is_checked() {
+    const HTML: &str = "text/html,application/xhtml+xml,*/*;q=0.8";
+    let d = TestDir::new("doubt-page");
+    copy_in_manifest(d.path(), PAGE_VIEW);
+    let seated = Seated::with(d.path(), &[REAL], on_for(&[REAL])).await;
+    let cookie = seated.sign_in("good").await;
+    let chat = seated.session_on(CHAT, &cookie).await;
+    let asks = async |host, path: &str, accept: Option<&str>| {
+        let own = if host == CHAT { &chat } else { &cookie };
+        let mut with = vec![("cookie", own.as_str())];
+        with.extend(accept.map(|a| ("accept", a)));
+        seated.get(host, path, &with).await
+    };
+    says(
+        &seated,
+        &row(Of::Unsure, All::Lacks, [LACKING; 2], [LACKING; 2]),
+    );
+    let mut told = Vec::new();
+    for (host, path) in [
+        (LANDING, "/factory/~"),
+        (LANDING, "/factory/~/milestones"),
+        (LANDING, "/v/green/main?factory=~"),
+        (LANDING, "/v/green/ghost?factory=~"),
+        (CHAT, "/chat/~"),
+        (CHAT, "/~/ticket/7"),
+    ] {
+        for name in [REAL, MADE_UP] {
+            let at = path.replace('~', name);
+            let got = asks(host, &at, Some(HTML)).await;
+            assert_eq!(got.status, 502, "{at}: {}", got.text());
+            assert_eq!(got.header("cache-control"), Some("no-store"), "{at}");
+            assert_eq!(got.header("etag"), None, "{at}");
+            assert_eq!(got.header("vary"), Some("accept, sec-fetch-dest"), "{at}");
+            assert_eq!(got.header("content-type"), Some("text/html; charset=utf-8"));
+            let text = got.text();
+            let words = "data-again>What your account may do is still being checked. Try again.<";
+            assert!(text.contains(words), "{at}: {text}");
+            assert!(!text.contains(name), "{at}: {text}");
+            // Nothing in it is a script or a style of its own.
+            assert_eq!(text.matches("<script").count(), 1, "{at}: {text}");
+            assert!(
+                text.contains("<script type=\"module\" src=\"/page-again."),
+                "{at}: {text}"
+            );
+            assert!(
+                !text.contains("<style") && !text.contains(" style="),
+                "{at}: {text}"
+            );
+            let mut headers = got.headers.clone();
+            headers.retain(|(name, _)| name != "date");
+            told.push((headers, text));
+        }
+        // A frame has what a script has, whatever the name, and a tab has the page.
+        let mut framed = Vec::new();
+        for name in [REAL, MADE_UP] {
+            let at = path.replace('~', name);
+            let own = if host == CHAT { &chat } else { &cookie };
+            for (dest, accept) in [("iframe", HTML), ("frame", HTML), ("empty", "*/*")] {
+                let with = [
+                    ("cookie", own.as_str()),
+                    ("accept", accept),
+                    ("sec-fetch-dest", dest),
+                ];
+                let got = seated.get(host, &at, &with).await;
+                let mut headers = got.headers.clone();
+                headers.retain(|(name, _)| name != "date");
+                framed.push((got.status, headers, got.text()));
+            }
+            let with = [
+                ("cookie", own.as_str()),
+                ("accept", HTML),
+                ("sec-fetch-dest", "document"),
+            ];
+            let got = seated.get(host, &at, &with).await;
+            assert!(got.text().contains("/page-again."), "{at}: {}", got.text());
+        }
+        assert!(framed.iter().all(|one| *one == framed[0]), "{framed:?}");
+        let (status, headers, text) = &framed[0];
+        assert_eq!(*status, 502, "{path}");
+        let kind = ("content-type", "application/problem+json");
+        assert!(
+            headers
+                .iter()
+                .any(|(n, v)| (n.as_str(), v.as_str()) == kind)
+        );
+        assert!(text.contains("is still being checked"), "{path}: {text}");
+        // A script or another program has the problem.
+        for accept in [None, Some("*/*"), Some("application/json")] {
+            let got = asks(host, &path.replace('~', REAL), accept).await;
+            assert_eq!(got.status, 502);
+            let kind = got.header("content-type");
+            assert_eq!(kind, Some("application/problem+json"), "{path} {accept:?}");
+        }
+    }
+    assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    // The policy is that of every page.
+    says(
+        &seated,
+        &row(Of::Yes(0), All::Whole(0), [LACKING; 2], [LACKING; 2]),
+    );
+    let policy = |headers: &[(String, String)]| {
+        let of = |(name, _): &&(String, String)| name == "content-security-policy";
+        headers.iter().find(of).expect("a policy").1.clone()
+    };
+    let front = asks(LANDING, "/room", Some(HTML)).await;
+    let own = policy(&told[0].0);
+    assert!(policy(&front.headers).starts_with(&own), "{own}");
+    assert!(
+        own.contains("script-src 'self';") && !own.contains("unsafe"),
+        "{own}"
+    );
+    // Data and streams are no page, whatever their caller takes.
+    says(
+        &seated,
+        &row(Of::Unsure, All::Lacks, [LACKING; 2], [LACKING; 2]),
+    );
+    for path in [
+        format!("/api/{REAL}/ticket/7"),
+        format!("/factory/{REAL}/live"),
+    ] {
+        let got = asks(LANDING, &path, Some(HTML)).await;
+        let kind = got.header("content-type");
+        assert_eq!(
+            (got.status, kind),
+            (502, Some("application/problem+json")),
+            "{path}"
+        );
+    }
+    says(
+        &seated,
+        &row(Of::Fails, All::Fails, [UNKNOWN; 2], [UNKNOWN; 2]),
+    );
+    let got = asks(LANDING, &format!("/factory/{REAL}"), Some(HTML)).await;
+    assert!(
+        got.text().contains("could not be checked"),
+        "{}",
+        got.text()
+    );
+    assert!(!got.text().contains("page-again"), "{}", got.text());
+    seated.stop().await;
 }
 
 #[tokio::test]

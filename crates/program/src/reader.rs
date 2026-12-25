@@ -13,10 +13,13 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::http::StatusCode;
+use axum::extract::Request;
+use axum::http::header::{ACCEPT, VARY};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::Response;
-use tehas_interface_auth::{Reads, Session};
+use tehas_interface_auth::{Reads, Session, wants_data};
 use tehas_interface_inside::Error as InsideError;
+use tehas_interface_pages::pages;
 use tehas_interface_server::Refusal;
 use tokio::time::{Instant, sleep_until, timeout_at};
 
@@ -235,9 +238,40 @@ pub(crate) fn unsure() -> Response {
     web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", title)
 }
 
+const AWAITED: &str = "What your account may do is still being checked. Try again.";
+
+/// The mark of [`awaited`], by which a browser gets a page in its place.
+#[derive(Clone)]
+struct IsAwaited;
+
 /// The same while industry is still finding out what the person may read
 /// ([`May::Awaited`]).
 pub(crate) fn awaited() -> Response {
-    let title = "What your account may do is still being checked. Try again.";
-    web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", title)
+    let mut answer = web::refused(StatusCode::BAD_GATEWAY, "bad-gateway", AWAITED);
+    answer.extensions_mut().insert(IsAwaited);
+    answer
+}
+
+/// Whether `request` is a browser's for a page: no data, no stream and no press, and
+/// not for a frame, which shows a problem but no page of the program.
+pub(crate) fn wants_page(request: &Request) -> bool {
+    let accept = request.headers().get(ACCEPT).and_then(|a| a.to_str().ok());
+    let goes_into = request.headers().get("sec-fetch-dest");
+    request.method() == Method::GET
+        && goes_into.is_none_or(|d| d == "document")
+        && !wants_data(request.uri().path())
+        && accept.is_some_and(|a| a.contains("text/html"))
+}
+
+/// `answer` for a browser that asked for a page: where it is [`awaited`], the page
+/// that says so and loads itself again. It has the same status, and is the same
+/// whatever was asked for.
+pub(crate) fn checked_again(state: &State, answer: Response) -> Response {
+    if answer.extensions().get::<IsAwaited>().is_none() {
+        return answer;
+    }
+    let mut page = web::in_place_of_page(state, answer.status(), pages::checking(AWAITED));
+    let by = HeaderValue::from_static("accept, sec-fetch-dest");
+    page.headers_mut().insert(VARY, by);
+    page
 }
