@@ -5,6 +5,53 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-beta.2] (2026-12-27)
+
+The second beta of the Interface for 2.3, with every feature that is planned for it.
+The page of a factory shows what waits for a person. The API number is 2, as in
+2.3.0-beta.1.
+
+The program needs an industry that is built with this version: 2.3.0-beta.3 of industry
+or a later one of 2.3.
+
+Industry's 2.3.0-beta.3 starts the program, and it answers people there. It is for a
+test host.
+
+**Not tried yet with this version:** a real industry, and people signed in. The new
+section was shown against the made-up industry of the tests alone, in Chrome where the
+page is concerned.
+
+If you take it:
+
+- On a host there is nothing to do. The program comes with industry's own release, and
+  only that pair fits together.
+- Whoever builds with the crates finds what changed in them below.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the
+  Interface, the program stops at its start, with exit code 78.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page
+  is loaded again before they are sent.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+- **What an industry has to answer.** The calls of 2.3.0-beta.1, with this one more.
+
+  | Call | Path | What is new |
+  | --- | --- | --- |
+  | 34 | `GET /v1/f/{f}/held` | what the factory holds for a person: `held`, a list of `issue`, `why`, `text`, `clear` and an optional `cut`, with `age` and an optional `more`; or `held` as null and `said`, a sentence. An industry without the call is no fault: the page has no such section then |
+
+- **The crates.** `tehas-interface-inside`: `held` of the client is new. `tehas-interface-pages`:
+  the three files `factory-holds.js`, `factory-holds.model.js` and
+  `factory-holds.render.js`, and `Handler::FactoryHeld`, are new.
+- **The page of a factory shows what waits for a person.** A factory can hold an issue
+  until a person does something about it. The factory's page then has the section "What
+  this factory holds", with a row for each such thing: the issue, the reason, and what a
+  person does about it, in a sentence. It is there for the factory's allowed labellers
+  alone, and only while something waits or the list was not read, which it says. For a
+  factory without a chat it is there too, and says that this is shown for a factory with
+  a chat. It needs an industry that has the list.
+
 ## [2.3.0-beta.1] (2026-12-26)
 
 The first beta of the Interface for 2.3. Every press names whom its page was drawn for,
