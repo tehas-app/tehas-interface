@@ -75,16 +75,36 @@ nothing.
 ## Releasing the Interface
 
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
-`-beta.N` or `-rc.N` on a commit of main; a 2.3 alpha may be on a commit
-of branch `v2.3`, which may be broken, and then has a tag and no release. Pushing the tag runs
-`.github/workflows/release.yml`, which has two jobs. `gate` runs the gate
+`-beta.N` or `-rc.N` on a commit of main. An alpha or a beta may be on a commit
+of its minor's branch, `vX.Y`, and so may the rc and the final of a patch, once
+main holds a tag of a later minor, an alpha too, and the patch holds the last
+published final of its own. Keep the branch until the release is out: without it
+the tag is refused. An alpha on `v2.3` may be broken, and then has a tag and no
+release. An admin of the repository pushes the tag, which runs
+`.github/workflows/release.yml`, which has two jobs. Each looks first where the
+tag stands, who pushed it, and that it works on the tagged commit. `gate` runs the gate
 strict (`GATE_STRICT=1 scripts/verify.sh`, where any step or test that is
 skipped is a failure; `verify.yml` runs it so too), runs the property tests at
 their larger numbers at an rc or final, and checks that no entry is left in
 `changelog.d/`. `publish` runs once the gate passed, on a machine of its own:
-it checks the tag against the workspace version and publishes a GitHub
+it checks the tag against the workspace version, asks GitHub for the tag's
+commit again, and publishes a GitHub
 release, marked prerelease for alphas, betas and rcs, with the tag's
-`CHANGELOG.md` section as its body. There are no binaries in it.
+`CHANGELOG.md` section as its body. A final is the latest release unless a higher
+one is published. There are no binaries in it.
+
+**Before you approve a release run**, look yourself; green jobs do not show this:
+the run is of the workflow `release`; its commit is the one meant to be tagged;
+in your own clone, after a fetch, that commit is on `origin/main`, or on
+`origin/vX.Y` for an alpha, a beta or a patch of an older minor;
+`.github/workflows/release.yml` of that commit is the one you know; you read
+`git log <last final>..<commit>`, and every commit in it came by a pull request
+you know; the attempt is 1, or you know why not.
+
+Before you approve a patch from `vX.Y`: the branch and the `v*` tags are
+protected, and you read `git log <last final>..<commit>`; every commit in it
+came by a pull request you know.
+
 A `publish` that stopped is run again by itself, not the tag: it reads the
 same commit. Look at the tag's page first. When the release stands there it is
 done, though the job is red; GitHub refuses a second one for the tag. A release
