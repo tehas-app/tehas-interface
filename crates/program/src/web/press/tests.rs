@@ -115,35 +115,35 @@ impl Rig {
                 let send = |to: Arc<Inside>, body, call| async move {
                     to.press_milestone("acme", body, &call).await
                 };
-                press(asked, takes, send).await
+                press(asked, "acme", takes, send).await
             }
             ACT => {
                 let send = |to: Arc<Inside>, body, call| async move {
                     to.act_on_ticket("acme", 7, body, &call).await
                 };
-                press(asked, takes, send).await
+                press(asked, "acme", takes, send).await
             }
             SAY => {
                 let send =
                     |to: Arc<Inside>, body, call| async move { to.say("acme", body, &call).await };
-                press(asked, takes, send).await
+                press(asked, "acme", takes, send).await
             }
             WAIT => {
                 let send = |to: Arc<Inside>, body, call| async move {
                     to.press_wait("acme", body, &call).await
                 };
-                press(asked, takes, send).await
+                press(asked, "acme", takes, send).await
             }
             MOVE => {
                 let send = |to: Arc<Inside>, body, call| async move {
                     to.move_queue("acme", body, &call).await
                 };
-                press(asked, takes, send).await
+                press(asked, "acme", takes, send).await
             }
             _ => {
                 let send =
                     |to: Arc<Inside>, _, call| async move { to.take_control("acme", &call).await };
-                press(asked, takes, send).await
+                press(asked, "acme", takes, send).await
             }
         }
     }
@@ -623,7 +623,7 @@ async fn a_call_that_breaks_is_not_known() {
         window: true,
     };
     let send = |_, _, _| async move { panic!("made up") };
-    let got = refusal(press(asked, takes, send).await).await;
+    let got = refusal(press(asked, "acme", takes, send).await).await;
     assert_eq!(got, (504, NOT_KNOWN.to_owned()));
     let got = refusal(rig.press(SAY, numbered(&rig, SAY, 1, BODY)).await).await;
     assert_eq!(got, (504, NOT_KNOWN.to_owned()));
@@ -730,7 +730,10 @@ async fn an_id_is_held_to_its_sign_in_its_address_and_its_body() {
         window: true,
     };
     let send = |_, _, _| async move { panic!("a second call") };
-    assert_eq!(refusal(press(asked, takes, send).await).await, other);
+    assert_eq!(
+        refusal(press(asked, "acme", takes, send).await).await,
+        other
+    );
     let first = rig.cookie.clone();
     for (login, handle) in [("person-1", "b"), ("person-2", "c")] {
         rig.signs_in(login, &handle.repeat(64));

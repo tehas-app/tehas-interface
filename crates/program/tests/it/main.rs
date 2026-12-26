@@ -27,6 +27,7 @@ mod pass_through;
 mod plans;
 mod press;
 mod press_in_a_browser;
+mod presses_in_doubt;
 mod proxy_status;
 mod public_names;
 mod reader;

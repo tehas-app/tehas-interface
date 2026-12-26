@@ -1,8 +1,9 @@
 //! The ticket page on each site, its data, its events, and what is pressed on
 //! it: an act, or a text for the logbook. The page is drawn without a question
-//! to industry, and nothing is asked before a press, so the program itself says
-//! which factory and which number there is no ticket page for. Who may press
-//! what is for industry to say.
+//! to industry, so the program itself says which factory and which number there is
+//! no ticket page for. Nothing is asked before a press. Of one the program says
+//! which number is none, whatever the factory. Who may press what, and whether there
+//! is such a factory, is for industry to say ([`super::press`]).
 
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -39,8 +40,9 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
         (_, [factory, number]) => (factory, number),
         _ => return Ok(not_found_of(path)),
     };
+    let pressed = matches!(asked.handler, Handler::TicketAct);
     // The factories with a chat have ticket pages, and no other.
-    if !asked.state.factories.contains(factory) {
+    if !pressed && !asked.state.factories.contains(factory) {
         return Ok(not_found_of(path));
     }
     let Some(number) = issue_number(number) else {
@@ -96,7 +98,8 @@ async fn act(asked: Asked<'_>, factory: String, number: u64) -> Response {
         time: LOG_TIME,
         window: false,
     };
-    press(asked, takes, |inside, body, call| async move {
+    let of = factory.clone();
+    press(asked, &of, takes, |inside, body, call| async move {
         inside.act_on_ticket(&factory, number, body, &call).await
     })
     .await

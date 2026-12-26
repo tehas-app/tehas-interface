@@ -177,7 +177,8 @@ pub(crate) fn acts(all: Vec<activity::Act>) -> Vec<activity::Act> {
         .collect()
 }
 
-/// The token use and the seconds that came last.
+/// The token use, the seconds that came last and the colours of the models in both,
+/// which the rows name.
 pub(crate) fn usage(read: UsageRead) -> Result<UsageRead, String> {
     let a = read.usage.answer();
     let usage = usage::Usage::read(Answer {
@@ -197,6 +198,7 @@ pub(crate) fn usage(read: UsageRead) -> Result<UsageRead, String> {
     Ok(UsageRead {
         usage,
         live: read.live.as_ref().map(live),
+        colours: read.colours,
     })
 }
 

@@ -70,7 +70,11 @@ async fn no_route_of_the_table_waits_for_its_page() {
         };
         for method in methods {
             let origin = format!("http://{host}");
-            let with = [("cookie", cookie.as_str()), ("origin", &origin)];
+            let with = [
+                ("cookie", cookie.as_str()),
+                ("origin", &origin),
+                ("x-industry-login", "person-1"),
+            ];
             let path = is.prefix.as_str();
             let asked = at(path);
             assert!(!asked.contains('{'), "no value for a name in {path}");
@@ -80,7 +84,8 @@ async fn no_route_of_the_table_waits_for_its_page() {
             // line that industry does not answer says nothing of anybody.
             let programs = [Handler::PostMessage, Handler::MessageAnswer];
             let before_the_gate = programs.contains(&route.handler) || path == "/health";
-            let personal = !before_the_gate && !path.starts_with("/auth");
+            // The rest under `/auth` is no route of the sign-in's.
+            let personal = !before_the_gate && route.handler != Handler::AuthOther;
             if personal && got.status != 503 {
                 assert_eq!(got.header("cache-control"), Some(OF_ONE), "{host} {path}");
                 assert_eq!(got.header("etag"), None, "{host} {path}");

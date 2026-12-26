@@ -72,7 +72,7 @@ fn js_string(s: &str) -> String {
 
 /// The pop-up's page that hands an annex's page its code: one inline
 /// script, allowed by its hash alone, that posts the code to `origin` and
-/// nowhere else. Never framed and never kept, since the code is in it.
+/// nowhere else. Never framed, and never kept, as no answer of the sign-in is.
 pub(crate) fn frame_page(origin: &str, code: &str) -> Response<Out> {
     use base64::Engine;
     use sha2::Digest;
@@ -97,8 +97,6 @@ pub(crate) fn frame_page(origin: &str, code: &str) -> Response<Out> {
     let mut r = full(StatusCode::OK, "text/html; charset=utf-8", body);
     r.headers_mut()
         .insert(header::CONTENT_SECURITY_POLICY, policy);
-    r.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
 }
 
@@ -160,8 +158,6 @@ fn refusal(
     let mut r = page(body());
     *r.status_mut() = status;
     let headers = r.headers_mut();
-    headers.remove(header::ETAG);
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(header::VARY, HeaderValue::from_static("accept"));
     r
 }
@@ -181,6 +177,17 @@ fn kind_of(status: StatusCode) -> &'static str {
         500..=599 => "internal",
         _ => "bad-request",
     }
+}
+
+/// `r`, which no cache keeps, the browser's own neither: it has a code, a state, a
+/// nonce or a session in it, or answers an address that has one. So there is no
+/// tag by which a browser could ask for it again.
+pub(crate) fn kept_by_nobody(mut r: Response<Out>) -> Response<Out> {
+    let headers = r.headers_mut();
+    let nobody = HeaderValue::from_static("private, no-store");
+    headers.insert(header::CACHE_CONTROL, nobody);
+    headers.remove(header::ETAG);
+    r
 }
 
 /// `r`, which sets one cookie more.

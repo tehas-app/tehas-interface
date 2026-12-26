@@ -22,7 +22,7 @@ use tokio::sync::oneshot;
 use tokio::time::Instant;
 
 use super::sessions::{Got, ask, ask_with, hold_refusal, state_in};
-use super::{hello, own_port, until, wait_for};
+use super::{hello, hello_under, own_port, until, wait_for};
 
 const NOW: i64 = 1_800_000_000;
 pub(super) const LANDING: &str = "industry.example";
@@ -81,22 +81,36 @@ impl Run {
 
     /// With `proxy` for the people's proxy in `hello`, and none where it is null.
     pub(super) async fn by(proxy: Value) -> Run {
-        Run::whole(&["acme"], &["acme"], super::ADAPTER_HOST, proxy).await
+        let http = ("http", "");
+        Run::whole(&["acme"], &["acme"], super::ADAPTER_HOST, proxy, http).await
+    }
+
+    /// With every site's own address under `scheme` and with `port` after its name.
+    pub(super) async fn under(scheme: &str, port: &str) -> Run {
+        let (one, by) = (&["acme"][..], super::proxy());
+        Run::whole(one, one, super::ADAPTER_HOST, by, (scheme, port)).await
     }
 
     /// The tests stand where the people's proxy does.
     async fn of(factories: &[&str], milestones: &[&str], web_host: &str) -> Run {
-        Run::whole(factories, milestones, web_host, super::proxy()).await
+        let http = ("http", "");
+        Run::whole(factories, milestones, web_host, super::proxy(), http).await
     }
 
-    async fn whole(factories: &[&str], milestones: &[&str], web_host: &str, proxy: Value) -> Run {
+    async fn whole(
+        factories: &[&str],
+        milestones: &[&str],
+        web_host: &str,
+        proxy: Value,
+        (scheme, after): (&str, &str),
+    ) -> Run {
         for _ in 0..3 {
             let (port, held) = own_port();
             let fake = FakeIndustry::start().await.expect("no fake ui.sock");
-            let mut hello = hello(&format!("127.0.0.1:{port}"));
+            let mut hello = hello_under(&format!("127.0.0.1:{port}"), scheme, after);
             hello["factories"] = json!(factories);
             if factories.contains(&"beta") {
-                let origin = format!("http://{BETA_HOST}");
+                let origin = format!("{scheme}://{BETA_HOST}{after}");
                 let site =
                     json!({"host": BETA_HOST, "origin": origin, "site": "host", "factory": "beta"});
                 let origins = hello["origins"].as_array_mut();
@@ -252,14 +266,15 @@ impl Run {
         assert_eq!(self.dropped(), handles);
     }
 
-    /// Industry's answer to a press of the person's.
-    pub(super) async fn ride(&self, cookie: &str, answer: Answer) {
+    /// Industry's answer to a press of `login`'s.
+    pub(super) async fn ride(&self, login: &str, cookie: &str, answer: Answer) {
         self.fake().record("POST", "/v1/f/acme/milestones", answer);
         let to = (LANDING, "POST", "/factory/acme/milestones");
         let with = [
             ("cookie", cookie),
             ("origin", "http://industry.example"),
             ("content-type", "application/json"),
+            ("x-industry-login", login),
         ];
         let body = r#"{"version":"0.11.0","action":"release"}"#;
         ask_with(self.port, to, &with, body).await;
@@ -515,7 +530,7 @@ async fn the_end_of_a_login_ends_all_of_it() {
     for host in [CHAT, HOST] {
         kept.push((host, run.handed(host, &one).await));
     }
-    run.ride(&two, signed_out()).await;
+    run.ride("person-1", &two, signed_out()).await;
     assert!(!run.is_in(LANDING, &one).await);
     assert!(!run.is_in(CHAT, &two).await);
     assert!(run.is_in(LANDING, &mate).await);
@@ -650,7 +665,7 @@ async fn a_sign_in_nobody_speaks_of_is_gone_at_its_last_hour() {
             let chat = run.session_on(CHAT, &landing).await;
             let host = run.session_on(HOST, &landing).await;
             let ours = [(LANDING, &landing), (CHAT, &chat), (HOST, &host)];
-            run.ride(&old, signed_out()).await;
+            run.ride("person-1", &old, signed_out()).await;
             assert!(!run.is_in(LANDING, &old).await);
             if !answers {
                 run.fake().record("DELETE", "/v1/people", Answer::never());
@@ -944,7 +959,7 @@ async fn a_live_stream_ends_with_its_session() {
     let (_, mut over) = open("person-6", 'f', "/live").await;
     let (_, mut stays) = open("person-5", 'e', "/live").await;
     run.sign_out(LANDING, &out).await;
-    run.ride(&gone, signed_out()).await;
+    run.ride("person-2", &gone, signed_out()).await;
     run.clock.fetch_add(60, Ordering::SeqCst);
     let all = tokio::join!(
         ends(&mut over),

@@ -255,7 +255,7 @@ async fn an_answer_under_way_when_industry_ends_the_sign_in_is_not_handed_over()
             };
             run.fake().record("GET", asked, milestones().after(LATE));
             let with = [("cookie", landing.as_str())];
-            let end = run.ride(&there, signed_out());
+            let end = run.ride("person-1", &there, signed_out());
             let (got, _) = while_asked(&run, (LANDING, path), &with, asked, end).await;
             let at = format!("{path}, ended by the session of {host}");
             assert_eq!(got.status, status, "{at}: {}", got.body);
@@ -307,11 +307,13 @@ async fn a_press_is_not_looked_at_again() {
         ("cookie", cookie.as_str()),
         ("origin", origin.as_str()),
         ("content-type", "application/json"),
+        ("x-industry-login", "person-1"),
     ];
     run.fake().record_presses("acme", 7);
-    // The connection's rule looks, the gate looks, the person is read, and the
-    // press looks once it is here whole: a fifth look would find them gone.
-    run.jump.store(5, Ordering::SeqCst);
+    // The connection's rule looks, the name is held against the person, the gate
+    // looks, the person is read, and the press looks once it is here whole: a sixth
+    // look would find them gone.
+    run.jump.store(6, Ordering::SeqCst);
     let at = (LANDING, "POST", "/factory/acme/milestones");
     let got = ask_with(run.port, at, &with, "{}").await;
     assert_eq!(got.status, 200, "{}", got.body);

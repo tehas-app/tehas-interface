@@ -308,7 +308,7 @@ async fn after_a_restart_a_sign_in_under_way_says_so_and_begins_again() {
     let got = after.on("industry", "GET", &path, &[html, cookie]).await;
     assert_eq!(got.status, 400);
     assert_eq!(got.headers["content-type"], "text/html; charset=utf-8");
-    assert_eq!(got.headers["cache-control"], "no-store");
+    assert_eq!(got.headers["cache-control"], "private, no-store");
     assert!(got.headers.contains_key("content-security-policy"));
     assert!(got.body.contains(REFUSAL), "{}", got.body);
     let link = "href=\"/auth/signin?back=%2F\"";

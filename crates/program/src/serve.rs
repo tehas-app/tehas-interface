@@ -102,7 +102,8 @@ pub struct State {
     pub(crate) now: Clock,
     /// Which model holds which colour, kept across requests as
     /// industry's board keeps it (N3a): a colour follows its model, and
-    /// the pages that draw the token panel keep it there.
+    /// the pages that draw the token panel keep it there. It is for an
+    /// industry that sends no colours with its numbers.
     pub(crate) book: Mutex<Book>,
     /// The landing site's origin as a browser writes it, from `hello`
     /// alone: where the pages link a ticket's shell page (the pages
@@ -502,13 +503,16 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
                 return not_for_programs(&by);
             }
             // A press that names another person than the one signed in now
-            // does nothing, whatever route it is for ([`named`]).
+            // does nothing, whatever route it is for, nor does one that names
+            // nobody ([`named`]).
+            let presses = relays && *request.method() == Method::POST
+                || state.tables.takes_press(site, &request);
             let now = || {
                 let seats = state.seats.as_ref()?;
                 let session = seats.session(&auth_site(site), request.headers())?;
                 Some(session.person)
             };
-            if let Some(answer) = named::refused(&request, now) {
+            if let Some(answer) = named::refused(&request, presses, now) {
                 return answer;
             }
             // The calls of a framed annex view. The relay checks the page and

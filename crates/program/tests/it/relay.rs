@@ -15,7 +15,7 @@ use tehas_interface_inside::OTHER_PERSON_HEADER;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::sessions::{Got, ask, hold_refusal};
+use super::sessions::{Got, ask, ask_with, hold_refusal};
 use super::through_industry::{CHAT, HOST, LANDING, Run, ends, handle, signed_out};
 
 const JSON: &str = "application/json";
@@ -36,10 +36,12 @@ pub(super) async fn started() -> (Run, String) {
     (run, cookie)
 }
 
-/// The headers of the page's own call, for a view opened for `acme`.
+/// The headers of the page's own call, for a view opened for `acme`. The page is
+/// person-1's.
 pub(super) fn own(cookie: &str) -> Vec<(&str, &str)> {
     vec![
         ("cookie", cookie),
+        ("x-industry-login", "person-1"),
         ("x-industry-relay", "call"),
         ("x-industry-factory", "acme"),
         ("sec-fetch-site", "same-origin"),
@@ -249,7 +251,14 @@ async fn what_is_no_call_of_the_pages_goes_nowhere() {
     }
     let before = run.fake().requests().len();
     let named = [("x-industry-login", "person-2")];
-    let got = ask(run.port, LANDING, "POST", path, &but(&cookie, "", &named)).await;
+    let got = ask(
+        run.port,
+        LANDING,
+        "POST",
+        path,
+        &but(&cookie, "x-industry-login", &named),
+    )
+    .await;
     let why = "You are signed in as person-1 now, so nothing was posted. \
                Load the page again to go on as person-1.";
     said(&got, "refused", 409, why);
@@ -647,7 +656,9 @@ async fn the_views_factory_is_nothing_on_any_other_path() {
         let done = Answer::json(&json!({"done": true}));
         fake.record_prefix(&format!("{method} /v1/public/"), done);
     }
+    fake.record_presses("acme", 7);
     let chat = run.session_on(CHAT, &cookie).await;
+    let at_host = run.session_on(HOST, &cookie).await;
     let calls = [
         // Pages, a view's own page among them, and reads.
         (LANDING, "GET", "/"),
@@ -676,15 +687,34 @@ async fn the_views_factory_is_nothing_on_any_other_path() {
     ];
     // Without it twice, so that nothing the first call warms makes a difference.
     let names: [&[&str]; 6] = [&[], &[], &["acme"], &["beta"], &["../x"], &["acme", "beta"]];
-    let mut carried = 0;
+    let (mut carried, mut pressed) = (0, 0);
     for (host, method, path) in calls {
+        let presses = ["/milestones", "/say", "/act"];
+        let presses = presses.iter().any(|end| path.ends_with(end));
+        let origin = format!("http://{host}");
         let mut first = None;
         for named in names {
             let before = fake.requests().len();
-            let cookie = if host == CHAT { &chat } else { &cookie };
+            let cookie = match host {
+                CHAT => &chat,
+                HOST => &at_host,
+                _ => &cookie,
+            };
             let mut with = vec![("cookie", cookie.as_str())];
             with.extend(named.iter().map(|f| ("x-industry-factory", *f)));
-            let got = ask(run.port, host, method, path, &with).await;
+            if presses {
+                with.extend([
+                    ("x-industry-login", "person-1"),
+                    ("origin", &origin),
+                    ("content-type", JSON),
+                    ("x-viewer", "w1"),
+                ]);
+            }
+            let body = if presses { "{}" } else { "" };
+            let got = ask_with(run.port, (host, method, path), &with, body).await;
+            if presses {
+                assert_eq!(got.status, 200, "{path} with {named:?}: {}", got.body);
+            }
             let calls = fake.requests().split_off(before);
             for call in &calls {
                 assert_eq!(call.header("x-industry-factory"), None, "{path}: {call:?}");
@@ -692,6 +722,10 @@ async fn the_views_factory_is_nothing_on_any_other_path() {
             carried += calls
                 .iter()
                 .filter(|c| c.path.starts_with("/v1/public/"))
+                .count();
+            pressed += calls
+                .iter()
+                .filter(|c| c.method == "POST" && c.path.starts_with("/v1/f/acme/"))
                 .count();
             let mut asked: Vec<_> = calls
                 .into_iter()
@@ -706,6 +740,7 @@ async fn the_views_factory_is_nothing_on_any_other_path() {
         }
     }
     assert_eq!(carried, 6, "the one that is carried, each time");
+    assert_eq!(pressed, 18, "the three presses, each time");
     run.stop().await;
 }
 
@@ -891,6 +926,50 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
     run.stop().await;
 }
 
+/// A write that names nobody goes to no annex, whether there is such a one or not,
+/// and the view hears that it was refused. A read and a stream that name nobody go
+/// on, and so does the write that names its person.
+#[tokio::test]
+async fn a_write_that_names_nobody_goes_to_no_annex() {
+    let (run, cookie) = started().await;
+    let why = "This press does not say whose page it is from, so nothing was posted. \
+               Load the page again.";
+    let nameless = |more: &[(&'static str, &'static str)]| -> Vec<(String, String)> {
+        let with = but(&cookie, "x-industry-login", more);
+        let with = with.iter();
+        with.map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+            .collect()
+    };
+    let asks = async |method: &str, path: &str, with: &[(String, String)]| {
+        let with: Vec<_> = with.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        ask(run.port, LANDING, method, path, &with).await
+    };
+    let before = run.fake().requests().len();
+    for write in ["POST", "PUT", "PATCH", "DELETE"] {
+        for path in ["/relay/green/x", "/relay/none/x"] {
+            let got = asks("POST", path, &nameless(&[("x-industry-method", write)])).await;
+            said(&got, "refused", 400, why);
+            assert_eq!(got.header(OTHER_PERSON_HEADER), None, "{got:?}");
+        }
+    }
+    assert_eq!(run.fake().requests().len(), before);
+    let got = asks("GET", "/relay/green/x", &nameless(&[])).await;
+    assert_eq!(got.status, 200, "{got:?}");
+    let stream = Answer::of_annex(200, EVENTS, "data: 1\n\n");
+    run.fake().record("GET", "/v1/relay/green/events", stream);
+    let got = asks(
+        "GET",
+        "/relay/green/events",
+        &nameless(&[("accept", EVENTS)]),
+    )
+    .await;
+    assert_eq!(got.status, 200, "{got:?}");
+    let with = but(&cookie, "", &[("x-industry-method", "POST")]);
+    let got = ask(run.port, LANDING, "POST", "/relay/green/x", &with).await;
+    assert_eq!(got.status, 200, "{got:?}");
+    run.stop().await;
+}
+
 /// What industry or an annex refuses with a 409 says to no page that somebody else is
 /// signed in, whatever its headers are: neither a read, nor a stream, nor a press.
 #[tokio::test]
@@ -1010,9 +1089,11 @@ async fn a_body_is_json_and_no_longer_than_sixteen_mebibytes() {
     run.stop().await;
 }
 
-/// Waits until `there` says so.
+/// Waits until `there` says so, by a clock that no test stops.
 async fn until(there: impl Fn() -> bool) {
+    let from = std::time::Instant::now();
     while !there() {
+        assert!(from.elapsed().as_secs() < 30, "what is awaited never comes");
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
 }
@@ -1222,7 +1303,10 @@ async fn stream(run: &Run, cookie: &str, factory: Option<&str>) -> (TcpStream, S
     let mut head = format!("GET /relay/green/live HTTP/1.1\r\nHost: {LANDING}\r\n");
     let mut more = vec![("accept", EVENTS)];
     more.extend(factory.map(|f| ("x-industry-factory", f)));
-    for (name, value) in but(cookie, "x-industry-factory", &more) {
+    let mut with = but(cookie, "x-industry-factory", &more);
+    // Whoever's cookie it is.
+    with.retain(|(name, _)| *name != "x-industry-login");
+    for (name, value) in with {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
     s.write_all(format!("{head}\r\n").as_bytes()).await.unwrap();
@@ -1471,8 +1555,13 @@ async fn a_login_has_four_writes_under_way_and_two_large_ones() {
     assert_eq!(get(&run, "/relay/green/x", &own(&cookie)).await.status, 200);
     run.signs_in("person-2", &handle('b'));
     let other = run.sign_in(LANDING).await;
-    let got = write(&run, &other, "POST", "{}").await;
-    assert!(got.starts_with("HTTP/1.1 200 "), "{got}");
+    let method = [
+        ("x-industry-method", "POST"),
+        ("x-industry-login", "person-2"),
+    ];
+    let with = but(&other, "x-industry-login", &method);
+    let got = ask(run.port, LANDING, "POST", "/relay/green/x", &with).await;
+    assert_eq!(got.status, 200, "{got:?}");
     // One that goes leaves its place.
     under.pop();
     let mut got = String::new();

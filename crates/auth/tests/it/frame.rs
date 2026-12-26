@@ -75,7 +75,7 @@ async fn the_code_is_posted_to_the_asked_origin_alone() {
                  base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
             )
         );
-        assert_eq!(got.headers["cache-control"], "no-store");
+        assert_eq!(got.headers["cache-control"], "private, no-store");
         assert!(got.set().is_empty());
         let last = asked(&r).pop().unwrap();
         assert_eq!(last, [HANDLE, origin, CHALLENGE]);
@@ -108,7 +108,7 @@ async fn a_stranger_s_origin_gets_a_sign_in_and_then_a_refusal() {
         let got = r.on("industry", "GET", &path, &html).await;
         let why = STRANGER.replace('\'', "&#39;");
         assert!(got.body.contains(&why), "{}", got.body);
-        assert_eq!(got.headers["cache-control"], "no-store");
+        assert_eq!(got.headers["cache-control"], "private, no-store");
         // Another try is for the same two values.
         let again = format!("href=\"{}\"", path.replace('&', "&amp;"));
         assert!(got.body.contains(&again), "{}", got.body);

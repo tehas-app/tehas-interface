@@ -52,7 +52,7 @@ async fn industry_s_code_is_posted_to_the_annex_that_asked() {
         );
         assert_eq!(got.body.matches("postMessage").count(), 1, "{}", got.body);
         assert!(got.body.contains(&posts), "{}", got.body);
-        assert_eq!(got.header("cache-control"), Some("no-store"));
+        assert_eq!(got.header("cache-control"), Some("private, no-store"));
         let policy = got.header("content-security-policy").expect("a policy");
         assert!(policy.ends_with("frame-ancestors 'none'"), "{policy}");
         assert!(!format!("{got:?}").contains(&handle('a')));

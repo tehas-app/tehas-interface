@@ -80,7 +80,7 @@ async fn nothing_else_a_browser_says_begins_the_sign_in() {
         let with = [also, (SAYS, "cross-site")];
         let page = s.on("industry", "GET", "/auth/signin", &with).await;
         assert_eq!(button(&page), "/auth/signin?back=%2F", "{also:?}");
-        assert_eq!(page.headers["cache-control"], "no-cache");
+        assert_eq!(page.headers["cache-control"], "private, no-store");
         let policy = page.headers["content-security-policy"].to_str().unwrap();
         assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
     }

@@ -139,7 +139,7 @@ async fn a_way_back_with_no_place_is_good_a_little_later() {
     assert_eq!(got.status, 429);
     assert!(got.body.contains(FROM_YOU), "{}", got.body);
     assert!(!got.body.contains("code="), "{}", got.body);
-    assert_eq!(got.headers["cache-control"], "no-store");
+    assert_eq!(got.headers["cache-control"], "private, no-store");
     assert!(got.set().is_empty(), "its cookie stays: {:?}", got.set());
     gate.add_permits(33);
     while asked.open.join_next().await.is_some() {}

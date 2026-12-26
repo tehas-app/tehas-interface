@@ -448,6 +448,7 @@ async fn walked(door: Door, row: &Row) {
         let (method, body) = if door == Door::Write {
             with.extend([
                 ("x-industry-method", "POST"),
+                ("x-industry-login", "person-1"),
                 ("content-type", "application/json"),
                 ("origin", origin.as_str()),
             ]);

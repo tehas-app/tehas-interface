@@ -241,7 +241,7 @@ async fn the_usage_answer_round_trips_through_its_reader() {
     let last = got.last.expect("a good read");
     assert_eq!(last.usage.at, wanted.at);
     assert_eq!(last.usage.answer(), wanted.answer());
-    assert_eq!(last.live, None);
+    assert_eq!((last.live, last.colours), (None, None));
     for (header, want) in [
         ("20", Some(20)),
         ("0", Some(0)),

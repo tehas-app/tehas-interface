@@ -129,11 +129,20 @@ async fn another_website_cannot_press_for_a_person() {
         hold_refusal(&got, 403, "press from the site itself");
     }
     let got = press(&run, PATH, &page(&cookie, ORIGIN)[..1]).await;
+    hold_refusal(
+        &got,
+        400,
+        "This press does not say whose page it is from, so nothing was posted. \
+         Load the page again.",
+    );
+    let named = [page(&cookie, ORIGIN)[0], page(&cookie, ORIGIN)[3]];
+    let got = press(&run, PATH, &named).await;
     hold_refusal(&got, 403, "press from the site itself");
     let form = [
         ("cookie", cookie.as_str()),
         ("origin", ORIGIN),
         ("content-type", "text/plain"),
+        ("x-industry-login", "person-1"),
     ];
     let got = press(&run, PATH, &form).await;
     hold_refusal(&got, 415, "a press is sent as application/json");
@@ -333,17 +342,23 @@ async fn a_press_waits_for_no_read() {
     run.stop().await;
 }
 
-/// A name with no milestones has nothing to press, and industry is not asked.
+/// A name with no milestones has nothing to press, and it is industry that says so.
 #[tokio::test]
 async fn a_factory_without_milestones_takes_no_press() {
     let (run, cookie) = start().await;
-    let before = run.fake().requests().len();
+    let title = "There is nothing here by that name.";
     for name in ["beta", "none"] {
+        let call = format!("/v1/f/{name}/milestones");
+        let no = Answer::problem(404, "not-found", title);
+        run.fake().record("POST", &call, no);
+        let before = run.fake().requests().len();
         let path = format!("/factory/{name}/milestones");
         let got = press(&run, &path, &page(&cookie, ORIGIN)).await;
-        assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
+        hold_refusal(&got, 404, title);
+        let went = run.fake().requests().split_off(before);
+        let went: Vec<_> = went.iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(went, [call.as_str()]);
     }
-    assert_eq!(run.fake().requests().len(), before);
     run.stop().await;
 }
 

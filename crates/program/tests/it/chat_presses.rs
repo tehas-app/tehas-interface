@@ -99,7 +99,11 @@ async fn a_press_goes_to_the_factory_of_its_address() {
     let (run, cookie) = start().await;
     run.fake().record_presses("beta", 7);
     let landing = run.sign_in(LANDING).await;
-    let person = [("content-type", "application/json"), ("x-viewer", "w1")];
+    let person = [
+        ("content-type", "application/json"),
+        ("x-viewer", "w1"),
+        ("x-industry-login", "person-1"),
+    ];
     for (rest, body) in PRESSES {
         for factory in ["beta", "acme"] {
             let path = format!("/api/{factory}/{rest}");
@@ -120,8 +124,8 @@ async fn a_press_goes_to_the_factory_of_its_address() {
     run.stop().await;
 }
 
-/// Without a window, or with one that is none, nothing is sent. Nor is a press in
-/// a chat that is not there, one that is too long, and one of another website.
+/// Without a window, or with one that is none, nothing is sent. Nor is a press that
+/// is too long, and one of another website. That a chat is not there industry says.
 #[tokio::test]
 async fn what_is_no_press_of_the_chat_goes_nowhere() {
     let (run, cookie) = start().await;
@@ -138,22 +142,28 @@ async fn what_is_no_press_of_the_chat_goes_nowhere() {
         let over = if body.is_empty() { "{}" } else { &long };
         let got = press(&run, &cookie, (rest, over)).await;
         hold_refusal(&got, 413, "the request is too big");
+        let title = "There is nothing here by that name.";
+        let no = Answer::problem(404, "not-found", title);
+        let gone = format!("/v1/f/none/{rest}");
+        run.fake().record("POST", &gone, no);
         let path = format!("/api/none/{rest}");
         let with = [
             ("cookie", cookie.as_str()),
             ("origin", "http://chat.example"),
             ("content-type", "application/json"),
             ("x-viewer", "w1"),
+            ("x-industry-login", "person-1"),
         ];
         let got = ask_with(run.port, (CHAT, "POST", &path), &with, body).await;
-        assert_eq!(got.status, 404, "{rest}");
+        hold_refusal(&got, 404, title);
+        assert_eq!(run.fake().arrived("POST", &gone), 1, "{rest}");
         let mut other = with;
         other[1].1 = "https://other.example";
         let path = format!("/api/acme/{rest}");
         let got = ask_with(run.port, (CHAT, "POST", &path), &other, body).await;
         hold_refusal(&got, 403, "press from the site itself");
     }
-    assert_eq!(run.fake().requests().len(), before);
+    assert_eq!(run.fake().requests().len(), before + PRESSES.len());
     run.stop().await;
 }
 

@@ -7,6 +7,7 @@ Changed 2026-12-23: 2.7 is new, the program's own limits. 2.4 has the people's p
 Changed 2026-12-24, in 1, 2.3, 2.5, 2.7 and 3.4: the calls of annexes and senders are refused at the people's address, and `/host/*` alone is passed on.
 Changed 2026-12-24, in 2.4, 2.6, 2.7, 3.2, 3.3 and 3.5: whom the answers of all factories are for, and the word by which a page knows that they changed.
 Changed 2026-12-24, in 2.1, 2.4, 2.6 and 3.2: the table has the calls there are and no other, 14 says where it stops, what a 403 and what `unsure` say, and that the status document has a number of its own.
+Changed 2026-12-25, in 2.2 and 2.4: the colours of the models, beside 3. And in 2.3, 2.6 and 3.5: a press that names nobody, and the one answer of a press in doubt.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -138,8 +139,8 @@ new secret, and a port).
   shapes and event streams as on the web.
 - Where industry publishes a document, the API answers it as it is:
   `industry status --json` (`"api": 2`), the gateway's `usage --json` and
-  `live --json`. Beside the fields of `usage --json` stands one more, the
-  last line of `live --json` (2.4).
+  `live --json`. Beside the fields of `usage --json` stand two more, the
+  last line of `live --json` and the colours of the models (2.4).
 - Everything else is a type of `crates/model`, `Serialize` and
   `Deserialize`. Industry depends on the Interface and fills them, as `ui.rs`
   does today: `status` (line 46), `line_rows` (65), `known` (97),
@@ -188,12 +189,22 @@ it:
 - Another account of the same login is refused in the same way, with a sentence
   that names no login. Where the page has no number, or an empty one, the
   login alone decides. A page with a number is refused where the sign-in has none.
-- A press without the header is taken as before, and so is one with no session,
-  which the gate answers. The header is no sign-in and gives no right.
+- A press without `x-industry-login` does nothing: 400, in one sentence that names
+  neither the person nor what was pressed. A press is a request that does more than
+  read, for a route of the pages that is for who is signed in, or a `POST` under
+  `/relay/`. Sign out is none, as its plain form can name nobody. A read without the
+  header goes on. The own login given twice is refused in the same way. An empty one,
+  or two of which one is another's, get the 409. With no session the gate answers,
+  or under `/relay/` the relay's own 401, whatever is named. A press whose id came
+  before, or does not read, is told so first (2.6). The header is no
+  sign-in and gives no right.
+- This is the program's own rule. Industry's web server takes a press without the
+  header, as its contract says.
 - `/auth/` is left alone, and what is under `/annex/` is refused before (2.5).
-  Under `/relay/` the 409 carries `x-industry-relay: refused`, so a
-  framed view hears that its press was refused and no more; the page around it
-  shows the sentence.
+  Under `/relay/` the 409 and the 400 carry `x-industry-relay: refused`, so a
+  framed view hears that its press was refused and no more. The page around it
+  shows the sentence of the 409, and nothing for the 400, which no page of the
+  Interface meets.
 - Every read of a page names the same two, its live stream among them, so nothing of
   somebody else is drawn into it. At that 409 the page loads itself anew. A framed
   view's read does so too; the annex's own 409 is the view's. A page sees no header of a
@@ -225,7 +236,7 @@ window as well.
 | --- | --- | --- | --- | --- |
 | 1 | `GET hello` | | the start: versions, listener, each site's host and whole origin (the factories' own sites too), the factories with a chat, those with milestones, the code host's label and web host; optional, as `proxy`: the people's proxy, `{"address","word"}`, the address it connects from and the word it sends, 1 or more hexadecimal digits; anything else there is read as no proxy, and the log says so (2.7) | new |
 | 2 | `GET status` | P | landing, factory page, panels; with what is missing, as below | new |
-| 3 | `GET usage` | P | landing, `usage.json`; how old it is and what failed since, as below; the last line of 4 in `live_line` | new |
+| 3 | `GET usage` | P | landing, `usage.json`; how old it is and what failed since, as below; the last line of 4 in `live_line`; in `colours` the colour, 1 to 6, that industry keeps for each model of the two that has one | new |
 | 4 | `GET live` (stream, `?factory=`) | P | `/live`, `factory/{f}/live` | new |
 | 5 | `GET known` | P | every page's bar; ticket setups; in `factories` those the person may read, and in `repos` those whose repository is known (3.3) | new |
 | 6 | `GET activity` | P | landing; how old it is and what failed since, as below | new |
@@ -488,7 +499,7 @@ people).
     page has the line that industry is not answering.
   - A 403 is industry's last word: on 10 to 17 this person may not read the
     repository, and on 18 and 20 to 24 they may not press this. Or the code host
-    refuses the person the question itself, on all of these, on 27 and on 4 for one
+    refuses the person the question itself, on 10 to 17, on 27 and on 4 for one
     factory. That is not always of the person alone: it says that the code host
     does not let this sign-in ask now. A refusal of the factory's app is a doubt, and so is a
     spent limit where it can be told. GitHub may send a limit as a 403 too. It publishes how to
@@ -499,15 +510,19 @@ people).
     It does not publish the message itself. The adapter goes by these headers and by
     the words "rate limit" and "abuse detection"; a limit that comes with none of them
     reads as a refusal of the person. A 403 ends no sign-in. Where industry does not reach the
-    code host for the factory, they answer 503 of the type `unavailable`. Both have
+    code host for the factory, these reads answer 503 of the type `unavailable`. Both have
     the sentence of industry's own page. Where it could not be found out otherwise, the
-    answer is a 503 of the type `unsure`, on 10 to 18, on 20 to 24 and on 4 for one
+    answer is a 503 of the type `unsure`, on 10 to 17 and on 4 for one
     factory; or, where asking again does not help since the code host has no such
     account or the repository's name cannot be asked for, of the type
     `no-way-to-tell`, on all of these and on 27. It is a doubt and no refusal of the person: it
-    passes to the page, which asks again by itself where it reads, and a press that
-    is answered so was not done. On 4 it is the line that industry is not
+    passes to the page, which asks again by itself. On 4 it is the line that industry is not
     answering.
+  - A press, 18 and 20 to 24, has one answer in every doubt, whatever is the reason
+    and whatever name it is on: the 503 `unsure`. It passes to the page, and the press
+    was not done. A text for the logbook that may have been posted before is told that
+    instead. The program reads no type of a press's 503: each one with a title is
+    told alike.
   - The program waits ten seconds for the whole answer of a read (1 to 17, and
     30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
     of 18 to 29, and 3.5 those of 33. What has not come by then is no answer. A stream that has begun
@@ -548,7 +563,15 @@ people).
     included. Then it says that it is not known.
   - A press without an id, as from a page with no mark, is taken as one that is new.
   - The program asks industry nothing before it, so no read holds a press up.
-    Whether the person may do it is industry's to say.
+    Whether the person may do it is industry's to say, and so is whether there is
+    such a factory. The program itself says a 404 only of what can be no factory's
+    name, by its letters (`is_name` of `crates/model`), and a 400 of what is no
+    ticket's number. A name that `hello` does not have goes to industry like any
+    other, after the same checks. While industry cannot tell what the person may do,
+    it has one answer for every name, from v2.3.0-beta.1 on: the 503 `unsure`. It
+    carries nothing out then.
+    Once it can, a name that is none is its 404. So a press tells a person no name
+    that a page does not tell them.
   - Who is not signed in gets a 401 on every address of a press.
   - A call that went out runs to its end also when the browser has gone, so a
     `signed-out` is heard.
@@ -1156,6 +1179,7 @@ their order, with the word and the status of each refusal:
 | --- | --- |
 | a path that is not a plain one | `refused` 400 |
 | a press that names another person (2.3) | `refused` 409 |
+| a press that names nobody (2.3) | `refused` 400 |
 | a method that is not `GET` or `POST` | 404, as on any path nobody knows |
 | a call that is not the page's own: without the header, from another site, or a page load | `refused` 403 |
 | a header of the relay named twice | `refused` 400 |
