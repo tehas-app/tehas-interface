@@ -168,6 +168,7 @@ async fn no_call_to_industry_has_the_word() {
     let origin = ("origin", "http://industry.example");
     let with = [
         ("cookie", cookie.as_str()),
+        ("x-industry-login", "person-1"),
         origin,
         ("content-type", "application/json"),
         address,
@@ -468,6 +469,75 @@ async fn a_page_is_sent_on_to_the_own_origin_alone() {
         assert_eq!(got.status, 200);
     }
     run.stop().await;
+}
+
+/// So it is for a visitor whom the page's repository asks to sign in, where it is
+/// private and where industry cannot say: the chat's page and a ticket's go on to the
+/// same page by the site's own name. There, and with the mark, the gate hands off.
+#[tokio::test]
+async fn a_page_of_a_private_factory_is_sent_on_first() {
+    let run = Run::start().await;
+    let proxy = from_proxy("192.0.2.7");
+    for reads in ["no", "none", "unsure"] {
+        let answer = Answer::json(&json!({"reads": reads}));
+        run.fake().record("GET", "/v1/people/reads/acme", answer);
+        for (first, path) in [
+            ("chat", "/chat/acme"),
+            ("chat", "/acme/ticket/42"),
+            ("acme-host", "/ticket/42"),
+        ] {
+            let at = format!("{reads} {first}{path}");
+            let own = format!("{first}.example");
+            for name in ["proxys", "Some.Other.Proxys"] {
+                let name = format!("{first}.{name}");
+                for (query, and) in [("", "?"), ("?a=b", "&")] {
+                    let got = ask(run.port, &name, "GET", &format!("{path}{query}"), &proxy).await;
+                    let to = format!("http://{own}{path}{query}{and}{MARK}");
+                    assert_eq!(got.status, 303, "{at}");
+                    assert_eq!(got.header("location"), Some(&*to), "{at}");
+                    assert_eq!(got.header("cache-control"), Some("no-store"), "{at}");
+                    assert_eq!(got.header("set-cookie"), None, "{at}");
+                }
+            }
+            let marked = format!("{path}?{MARK}");
+            for (name, path) in [(own, path), (format!("{first}.proxys"), &*marked)] {
+                let got = ask(run.port, &name, "GET", path, &proxy).await;
+                let to = got.header("location").unwrap_or_default();
+                let pass = format!("http://{LANDING}/auth/pass?");
+                assert!(to.starts_with(&pass), "{at} by {name}: {to}");
+                assert!(!to.contains(MARK), "{at} by {name}: {to}");
+            }
+        }
+    }
+    run.stop().await;
+}
+
+/// The own address is the one industry names, with its scheme and its port: by
+/// https a sign-in, a page and the way to the chat go on by https.
+#[tokio::test]
+async fn what_is_sent_on_goes_by_the_scheme_and_port_of_the_own_address() {
+    for (scheme, port) in [("https", ""), ("https", ":8443"), ("http", ":8490")] {
+        let run = Run::under(scheme, port).await;
+        let shut = Answer::json(&json!({"reads": "no"}));
+        run.fake().record("GET", "/v1/people/reads/acme", shut);
+        let proxy = from_proxy("192.0.2.7");
+        for (first, path) in [
+            ("industry", "/auth/signin?back=%2Froom"),
+            ("chat", "/auth/signin?back=%2Fchat"),
+            ("acme-host", "/auth/signin?back=%2Fticket%2F42"),
+            ("chat", "/chat?a=b"),
+            ("chat", "/chat/acme?a=b"),
+            ("acme-host", "/x?a=b"),
+            ("acme-host", "/ticket/42?a=b"),
+        ] {
+            let name = format!("{first}.proxys");
+            let got = ask(run.port, &name, "GET", path, &proxy).await;
+            let to = format!("{scheme}://{first}.example{port}{path}&{MARK}");
+            assert_eq!(got.status, 303, "{to}");
+            assert_eq!(got.header("location"), Some(&*to));
+        }
+        run.stop().await;
+    }
 }
 
 /// So it is for whoever is signed in by the other name when that ends: at a read of

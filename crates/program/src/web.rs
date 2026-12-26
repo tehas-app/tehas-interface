@@ -211,11 +211,14 @@ impl Tables {
         })
     }
 
-    /// Whether the request is for a route that takes a person's press.
+    /// Whether the request is for a route that takes a person's press: one that does
+    /// more than read, and is not open to anybody as Sign out is.
     pub(crate) fn takes_press(&self, site: &Site, request: &Request) -> bool {
-        let table = self.of(site).filter(|_| request.method() == Method::POST);
-        let route = table.and_then(|table| table.find("POST", request.uri().path()));
-        route.is_some_and(|(route, _)| route.registration.audience == Audience::SignedIn)
+        let method = request.method();
+        let writes = !matches!(*method, Method::GET | Method::HEAD);
+        let table = self.of(site).filter(|_| writes);
+        let route = table.and_then(|table| table.find(method.as_str(), request.uri().path()));
+        route.is_some_and(|(route, _)| route.registration.audience != Audience::Public)
     }
 }
 
@@ -728,7 +731,7 @@ async fn live_blocks(
     over: &impl Fn() -> bool,
 ) {
     let (mut numbers, mut held, mut by) = match numbers {
-        Some((read, seen)) => (Some(read.usage), read.live, Some(seen)),
+        Some((read, seen)) => (Some((read.usage, read.colours)), read.live, Some(seen)),
         None => (None, None, None),
     };
     // Read beside the lines, so that a slow answer holds no second back.
@@ -764,7 +767,7 @@ async fn live_blocks(
             // following block.
             (read, seen) = &mut fresh => {
                 if let Ok(Reading { last: Some(last), .. }) = read {
-                    numbers = Some(last.usage);
+                    numbers = Some((last.usage, last.colours));
                     held = held.or(last.live);
                     by = seen;
                 }
@@ -820,25 +823,26 @@ async fn live_blocks(
 
 /// The blocks that move each second (industry's `second_block`): requests
 /// in flight and the graph, of the numbers the stream holds and the last
-/// line that read. No numbers is no block, and the comment stands for it.
+/// line that read, in the colours that came with the numbers. No numbers is no
+/// block, and the comment stands for it.
 fn second_block(
     state: &State,
     factory: Option<&str>,
-    numbers: &Option<Usage>,
+    numbers: &Option<(Usage, Option<Book>)>,
     held: Option<&LiveLine>,
 ) -> Option<(String, String)> {
-    let read = numbers.as_ref()?;
+    let (read, colours) = numbers.as_ref()?;
+    let mut book = colours.clone().unwrap_or_else(|| state.colours());
     match factory {
         None => usage::live_parts(&usage::Panel::Read {
             usage: read,
-            book: &state.colours(),
+            book: &book,
             age: 0,
             failed: false,
             live: held,
         }),
         Some(f) => {
             let narrowed = read.narrow(f);
-            let mut book = state.colours();
             usage::keep_colours(&mut book, &narrowed);
             let live = held.map(|l| usage::live_of(l, f));
             usage::live_parts(&usage::Panel::Read {
@@ -858,7 +862,9 @@ type UsageReading = Option<Reading<UsageRead>>;
 /// The panel of the whole industry (industry's `usage_view`), drawn at
 /// once by `then` — `usage::section` for a page, `usage::body` for the
 /// polled file — with the read handed back beside it, which is what
-/// `/usage.json` names. A read that says the credential is gone says so.
+/// `/usage.json` names. The colours are industry's, and the program keeps some of
+/// its own only for an industry that sends none. A read that says the credential is
+/// gone says so.
 fn usage_draw<T>(
     state: &State,
     read: Result<Reading<UsageRead>, InsideError>,
@@ -866,13 +872,16 @@ fn usage_draw<T>(
 ) -> Result<(UsageReading, T), InsideError> {
     let read = ok(read)?;
     let drawn = match read.as_ref().and_then(|r| Some((r, r.last.as_ref()?))) {
-        Some((read, last)) => then(&usage::Panel::Read {
-            usage: &last.usage,
-            book: &state.keep_colours(&last.usage),
-            age: age(read).unwrap_or(usage::UNKNOWN_AGE),
-            failed: read.failed.is_some(),
-            live: last.live.as_ref(),
-        }),
+        Some((read, last)) => {
+            let sent = last.colours.clone();
+            then(&usage::Panel::Read {
+                usage: &last.usage,
+                book: &sent.unwrap_or_else(|| state.keep_colours(&last.usage)),
+                age: age(read).unwrap_or(usage::UNKNOWN_AGE),
+                failed: read.failed.is_some(),
+                live: last.live.as_ref(),
+            })
+        }
         None => then(&nothing_read(read.as_ref())),
     };
     Ok((read, drawn))
@@ -893,10 +902,11 @@ fn factory_draw<T>(
     let Some((read, last)) = read.as_ref().and_then(|r| Some((r, r.last.as_ref()?))) else {
         return Ok(then(&nothing_read(read.as_ref())));
     };
-    // A copy of the kept book, coloured for the narrowed read
+    // A copy of industry's book, or of the kept one, coloured for the narrowed read
     // and no more: what a factory's page shows never writes
     // back, as industry's `factory_view` keeps nothing.
-    let mut book = state.colours();
+    let sent = last.colours.clone();
+    let mut book = sent.unwrap_or_else(|| state.colours());
     let narrowed = last.usage.narrow(factory);
     usage::keep_colours(&mut book, &narrowed);
     let live = last.live.as_ref().map(|l| usage::live_of(l, factory));
@@ -1357,7 +1367,7 @@ fn host_name(host: &str) -> &str {
 /// colours follow their models, as industry's board keeps them, and the
 /// unit's pages keep them across requests (the landing page colours the
 /// whole answer, a factory page narrows from what is kept, and nothing
-/// else touches the book).
+/// else touches the book). They are for an industry that sends none.
 impl State {
     /// The colours kept so far.
     pub(crate) fn colours(&self) -> Book {

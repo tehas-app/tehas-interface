@@ -9,6 +9,7 @@ use axum::Router;
 use axum::extract::{Request as AxumRequest, State};
 use axum::http::header::{self, HeaderMap};
 use axum::http::{Response, StatusCode};
+use axum::middleware::map_response;
 use axum::routing::{MethodRouter, any, get, post};
 use interface_pages::pages;
 use tehas_interface_routes::{Audience, Kind, Methods, Part, Prefix, Registration};
@@ -16,7 +17,8 @@ use tokio::runtime::Handle;
 use tower_service::Service;
 
 use crate::answers::{
-    Out, busy, error, frame_page, not_found, only, page, param, redirect, setting, sign_in_failed,
+    Out, busy, error, frame_page, kept_by_nobody, not_found, only, page, param, redirect, setting,
+    sign_in_failed,
 };
 use crate::auth::{self, lock};
 use crate::names;
@@ -106,6 +108,22 @@ struct Here<E: Exchange> {
 }
 
 type On<E> = State<Arc<Here<E>>>;
+
+/// On an answer of the tail ([`h_auth_other`]).
+#[derive(Clone)]
+struct OfTheTail;
+
+/// What the finished table answers. Whatever a route of it says has a code, a state,
+/// a nonce or a session in it, or may have one in the address it was asked by, so
+/// nobody keeps it ([`kept_by_nobody`]), by whichever way the route came into the
+/// table. The tail answers what is no route of the sign-in's, and says itself what
+/// may be kept.
+async fn sent(mut r: Response<Out>) -> Response<Out> {
+    match r.extensions_mut().remove::<OfTheTail>() {
+        Some(OfTheTail) => r,
+        None => kept_by_nobody(r),
+    }
+}
 
 /// The sign-in's table: each of the six routes once, with the method it ever
 /// answered, and every other `/auth` spelling and method to the tail: a
@@ -353,7 +371,9 @@ async fn h_callback<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response
 /// not, and every method another path's arm refuses. The gate's tail
 /// answers; a signed-in person goes on to what is past the sign-in.
 async fn h_auth_other<E: Exchange>(State(on): On<E>, req: AxumRequest) -> Response<Out> {
-    on.gate_after_arms(req).await
+    let mut r = on.gate_after_arms(req).await;
+    r.extensions_mut().insert(OfTheTail);
+    r
 }
 
 impl<E: Exchange> Here<E> {
@@ -527,7 +547,9 @@ impl<E: Exchange> SignIn<E> {
             site,
             past,
         };
-        auth_router().with_state(Arc::new(here))
+        // Last of all, so that no route of the table is without it.
+        let table = auth_router().layer(map_response(sent));
+        table.with_state(Arc::new(here))
     }
 
     /// Whether the person reaching `path` on `site` has a live session, and
@@ -562,11 +584,11 @@ impl<E: Exchange> SignIn<E> {
         if *site == Site::Chat || host {
             // Signed in on the landing site is signed in here.
             let asked = auth.ask(&here, &auth::back_of(Some(path)), self.now());
-            return Some(match asked {
+            return Some(kept_by_nobody(match asked {
                 Ok(s) if host => redirect(&s.url, &[auth::host_site_nonce_cookie(&here, &s.nonce)]),
                 Ok(s) => redirect(&s.url, &[auth::nonce_cookie(&here, &s.nonce)]),
                 Err(e) => error(StatusCode::SERVICE_UNAVAILABLE, &e),
-            });
+            }));
         }
         let href = format!("/auth/signin?back={}", auth::form(path));
         let shell = (self.given.bar)(path);

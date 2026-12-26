@@ -34,6 +34,7 @@ use tehas_interface_model::LineRows;
 use tehas_interface_model::activity;
 use tehas_interface_model::annexes;
 use tehas_interface_model::hello::Hello;
+pub(crate) use tehas_interface_model::is_name;
 use tehas_interface_model::reading::{Failure, NOT_READ_YET, Reading};
 use tehas_interface_model::seen::Seen;
 use tehas_interface_model::status;
@@ -72,7 +73,7 @@ const SEEN: HeaderName = HeaderName::from_static("x-industry-seen");
 /// A [`Reading`], and by which rights it was made where it has something.
 pub type ReadingSeen<T> = (Reading<T>, Option<Seen>);
 
-/// The gate's answer with the seconds that came last.
+/// The gate's answer with the seconds that came last and the models' colours.
 #[derive(Clone, Debug)]
 pub struct UsageRead {
     /// The gate's `usage --json`.
@@ -80,6 +81,9 @@ pub struct UsageRead {
     /// The last line of the gate's `live --json`, while industry has one that
     /// is new enough to draw.
     pub live: Option<usage::LiveLine>,
+    /// The colours that industry keeps for the models of both, or None where
+    /// it sends none.
+    pub colours: Option<usage::Book>,
 }
 
 /// Where a factory's event stream starts for a page that has no last event
@@ -214,8 +218,13 @@ impl Inside {
         const ENDPOINT: &str = "3 usage";
         self.reading(ENDPOINT, "/v1/usage", call, |body| {
             let live = usage::sent_line(&body);
+            let colours = usage::sent_colours(&body);
             let usage = read(ENDPOINT, body)?;
-            let read = UsageRead { usage, live };
+            let read = UsageRead {
+                usage,
+                live,
+                colours,
+            };
             if call.person.is_some() {
                 return Ok(read);
             }
@@ -945,14 +954,4 @@ fn plain_number(endpoint: &'static str, number: u64) -> Result<u64, Error> {
         endpoint,
         why: "a ticket's number starts from 1".to_owned(),
     })
-}
-
-/// The shape of a factory's name.
-pub(crate) fn is_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 63
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && !s.starts_with('-')
-        && !s.ends_with('-')
 }

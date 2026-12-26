@@ -2,9 +2,9 @@
 //! pressed on the milestones.
 //!
 //! Before a page or its data the gate has asked who may read the factory's
-//! repository. Before a press nothing is asked: industry judges who may. A name
-//! that is no factory with milestones, by `hello`, is 404 on each path, and
-//! industry is not asked about it.
+//! repository. A name that is no factory with milestones, by `hello`, is 404 there,
+//! and industry is not asked about it. Before a press nothing is asked: industry
+//! says who may, and whether there is such a factory ([`super::press`]).
 
 use std::sync::Arc;
 
@@ -30,10 +30,15 @@ use crate::sites::{Site, address_of};
 pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Response, InsideError> {
     let state = asked.state;
     let path = asked.request.uri().path();
-    let factory = binds.first().filter(|f| state.milestones.contains(*f));
-    let Some(factory) = factory else {
+    let Some(factory) = binds.first() else {
         return Ok(not_found_of(path));
     };
+    if matches!(asked.handler, Handler::PressMilestone) {
+        return Ok(press_milestone(asked, factory.clone()).await);
+    }
+    if !state.milestones.contains(factory) {
+        return Ok(not_found_of(path));
+    }
     let session = asked.session.as_ref();
     let call = call_of(session);
     match asked.handler {
@@ -41,7 +46,6 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
         Handler::ReleasesPage => releases(state, path, session, factory).await,
         Handler::MilestonesJson => as_written(state.inside.milestones(factory, &call).await),
         Handler::ReleasesJson => as_written(state.inside.releases(factory, &call).await),
-        Handler::PressMilestone => Ok(press_milestone(asked, factory.clone()).await),
         _ => Ok(pages_not_served()),
     }
 }
@@ -54,7 +58,8 @@ async fn press_milestone(asked: Asked<'_>, factory: String) -> Response {
         time: PRESS_TIME,
         window: false,
     };
-    press(asked, takes, |inside, body, call| async move {
+    let of = factory.clone();
+    press(asked, &of, takes, |inside, body, call| async move {
         inside.press_milestone(&factory, body, &call).await
     })
     .await

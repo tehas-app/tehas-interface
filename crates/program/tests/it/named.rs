@@ -5,8 +5,9 @@
 use serde_json::json;
 use tehas_interface_fake_industry::{Answer, Seen};
 use tehas_interface_inside::{ACCOUNT_HEADER, LOGIN_HEADER, OTHER_PERSON_HEADER};
+use tehas_interface_pages::routes::{Handler, Site, core_routes};
 
-use super::sessions::{Got, Seated, ask, hold_refusal};
+use super::sessions::{Got, Seated, ask, ask_with, hold_refusal};
 use super::through_industry::{Run, handle};
 
 const LANDING: &str = "industry.example";
@@ -121,6 +122,143 @@ async fn a_press_for_another_person_does_nothing_and_says_why() {
     seated.stop().await;
 }
 
+const NO_LOGIN: &str = "This press does not say whose page it is from, so nothing was posted. \
+                        Load the page again.";
+
+/// The routes that take more than a read and need no name, each with its reason. A
+/// route that is not here refuses a press that names nobody, or the walk is red.
+const OPEN: [(Handler, &str); 3] = [
+    (Handler::AuthSignout, "a plain form, which can name nobody"),
+    (
+        Handler::AuthOther,
+        "the sign-in's own steps have no person yet",
+    ),
+    (
+        Handler::PostMessage,
+        "a sender with a key, who is no person",
+    ),
+];
+
+/// Every route of the pages by which more than a read is done, as the tables have
+/// them, with acme for the factory: the site, the method, the path and what answers.
+fn writes() -> Vec<(&'static str, &'static str, String, Handler)> {
+    let mut all = Vec::new();
+    for (site, host) in Site::ALL.into_iter().zip([LANDING, CHAT, HOST]) {
+        for route in core_routes(site) {
+            for method in ["POST", "PUT", "PATCH", "DELETE"] {
+                if route.registration.methods.admits(method) {
+                    let path = route.registration.prefix.as_str();
+                    let path = path.replace("{factory}", "acme").replace("{n}", "7");
+                    all.push((host, method, path, route.handler));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// A press that names nobody does nothing, by whatever route of the pages it comes,
+/// and is told the same everywhere: neither who is signed in, nor
+/// what it would have been done to, nor whether that is there. Every route is asked but the [`OPEN`]
+/// ones. The relay's are in `relay::a_write_that_names_nobody_goes_to_no_annex`.
+#[tokio::test]
+async fn a_press_that_names_nobody_does_nothing_on_any_route() {
+    let run = Run::with_milestones(&["acme"], &["acme"]).await;
+    run.fake().record_presses("acme", 7);
+    run.signs_in("person-1", &handle('a'));
+    let landing = run.sign_in(LANDING).await;
+    let chat = run.session_on(CHAT, &landing).await;
+    let host = run.session_on(HOST, &landing).await;
+    let asks = async |site: &str, method: &str, path: &str, more: &[(&str, &str)]| {
+        let cookie = match site {
+            CHAT => &chat,
+            HOST => &host,
+            _ => &landing,
+        };
+        let origin = format!("http://{site}");
+        let mut with = vec![
+            ("cookie", cookie.as_str()),
+            ("origin", origin.as_str()),
+            ("content-type", "application/json"),
+            ("x-viewer", "w1"),
+        ];
+        with.extend_from_slice(more);
+        let body = if path.ends_with("/control") { "" } else { "{}" };
+        ask_with(run.port, (site, method, path), &with, body).await
+    };
+    let (mut told, mut presses) = (Vec::new(), 0);
+    let all = writes();
+    for (open, why) in OPEN {
+        let there = all.iter().any(|(.., handler)| *handler == open);
+        assert!(there, "no such route is left: {open:?}, {why}");
+    }
+    for (site, method, path, handler) in all {
+        if OPEN.iter().any(|(open, _)| *open == handler) {
+            continue;
+        }
+        presses += 1;
+        let made_up = path.replace("acme", "none");
+        let before = run.fake().requests().len();
+        for path in [&path, &made_up] {
+            // An empty account names nobody either.
+            for more in [&[][..], &[(ACCOUNT_HEADER, "")]] {
+                let got = asks(site, method, path, more).await;
+                hold_refusal(&got, 400, NO_LOGIN);
+                assert_eq!(got.header(OTHER_PERSON_HEADER), None, "{got:?}");
+                told.push((got.headers, got.body));
+            }
+        }
+        assert_eq!(run.fake().requests().len(), before, "{site}{path}");
+        // An empty name is another person's, and so is a second one that is.
+        // The own name twice is as good as none.
+        let empty = &[(LOGIN_HEADER, "")][..];
+        let other = &[(LOGIN_HEADER, "person-2")][..];
+        let first = &[(LOGIN_HEADER, "person-2"), (LOGIN_HEADER, "person-1")];
+        let second = &[(LOGIN_HEADER, "person-1"), (LOGIN_HEADER, "person-2")];
+        for more in [empty, other, first, second] {
+            let got = asks(site, method, &path, more).await;
+            hold_other(&got, method, &SENTENCE.replace("person-2", "person-1"));
+        }
+        let twice = [(LOGIN_HEADER, "person-1"), (LOGIN_HEADER, "person-1")];
+        let got = asks(site, method, &path, &twice).await;
+        hold_refusal(&got, 400, NO_LOGIN);
+        assert_eq!(run.fake().requests().len(), before, "{site}{path}");
+        // With the name it is done.
+        let got = asks(site, method, &path, &[(LOGIN_HEADER, "person-1")]).await;
+        assert_eq!(got.status, 200, "{site}{path}: {}", got.body);
+    }
+    assert!(presses >= 8, "{presses}");
+    for (headers, _) in &mut told {
+        headers.retain(|(name, _)| name != "date");
+    }
+    assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    run.stop().await;
+}
+
+/// Sign out names nobody and is done, on each site that has it.
+#[tokio::test]
+async fn a_sign_out_names_nobody_and_is_done() {
+    let signs_out = writes().into_iter();
+    let signs_out = signs_out.filter(|(.., handler)| *handler == Handler::AuthSignout);
+    let sites: Vec<_> = signs_out.map(|(site, _, path, _)| (site, path)).collect();
+    assert_eq!(sites.len(), 3, "{sites:?}");
+    for (site, path) in sites {
+        let run = Run::with(&["acme"]).await;
+        run.signs_in("person-1", &handle('a'));
+        let mut cookie = run.sign_in(LANDING).await;
+        if site != LANDING {
+            cookie = run.session_on(site, &cookie).await;
+        }
+        assert!(run.is_in(site, &cookie).await, "{site}");
+        let origin = format!("http://{site}");
+        let with = [("cookie", cookie.as_str()), ("origin", &origin)];
+        let got = ask_with(run.port, (site, "POST", &path), &with, "").await;
+        assert_eq!(got.status, 303, "{site}: {}", got.body);
+        assert!(!run.is_in(site, &cookie).await, "{site}");
+        run.stop().await;
+    }
+}
+
 const OTHER_ACCOUNT: &str = "You are signed in to another account now, so nothing was posted. \
                              Load the page again to go on.";
 
@@ -189,16 +327,16 @@ async fn a_press_for_another_account_of_the_same_login_does_nothing() {
     }
 }
 
-/// The same person in other letters, and a press that names nobody, are taken
-/// alike, and neither is stopped for its person.
+/// The same person in other letters is taken alike, and is not stopped for the person.
 #[tokio::test]
-async fn a_press_for_its_own_person_or_for_nobody_goes_on() {
+async fn a_press_for_its_own_person_goes_on() {
     let (seated, cookie) = signed_in().await;
     for at in PRESSES {
         let mut said = Vec::new();
-        for name in [None, Some("person-2"), Some("PerSon-2")] {
+        for name in [Some("person-2"), Some("PerSon-2")] {
             let got = press(&seated, at, &cookie, name).await;
             assert!(!got.body.contains("signed in as"), "{at:?}: {got:?}");
+            assert!(!got.body.contains(NO_LOGIN), "{at:?}: {got:?}");
             said.push((got.status, got.body));
         }
         assert!(said.iter().all(|s| *s == said[0]), "{at:?}: {said:?}");
@@ -251,6 +389,15 @@ async fn a_stream_for_another_person_is_not_opened() {
                 }
                 None => assert_ne!(got.status, 409, "{path}: {got:?}"),
             }
+        }
+        // Of two names each counts, whichever comes first.
+        for names in [["person-1", "person-2"], ["person-2", "person-1"]] {
+            let mut with = vec![("cookie", cookie.as_str()), (ACCOUNT_HEADER, "4712")];
+            with.extend(names.map(|name| (LOGIN_HEADER, name)));
+            let asked = run.fake().requests().len();
+            let got = ask(run.port, at, "GET", path, &with).await;
+            hold_other(&got, "GET", &named);
+            assert_eq!(run.fake().requests().len(), asked, "{path}");
         }
         let nobody = [(LOGIN_HEADER, "person-1"), (ACCOUNT_HEADER, "4711")];
         let got = ask(run.port, at, "GET", path, &nobody).await;
@@ -375,7 +522,7 @@ fn the_named_person_is_read_in_one_place() {
             "inside/src/public.rs: pub const ACCOUNT_HEADER: &str = \"x-industry-account\";",
             "inside/src/public.rs: pub const LOGIN_HEADER: &str = \"x-industry-login\";",
             "program/src/named.rs: let account = request.headers().get(ACCOUNT_HEADER);",
-            "program/src/named.rs: let login = request.headers().get(LOGIN_HEADER);",
+            "program/src/named.rs: let logins = request.headers().get_all(LOGIN_HEADER);",
         ]
     );
 }

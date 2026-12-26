@@ -5,6 +5,79 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-beta.1] (2026-12-26)
+
+The first beta of the Interface for 2.3. Every press names whom its page was drawn for,
+industry alone says which factories there are to press on, and no browser or cache keeps
+an answer of the sign-in. The API number is 2, as in 2.3.0-alpha.12.
+
+The program needs an industry that is built with this version: 2.3.0-beta.1 of industry
+or a later one of 2.3.
+
+This version is not for people yet. Industry's 2.3.0-beta.1 has the program with it and
+does not start it: its workshop answers people itself. Do not set up the program's
+socket on a host.
+
+**Shown on a real industry,** on throwaway virtual machines, with a build of industry that
+starts the program, and with nobody signed in:
+
+- An industry was taken from its workshop to the program and back, and from the program
+  back to 2.2.3 and up again. Visitors were refused for a short time at each change, and
+  then the pages answered again.
+- What a visitor gets who is not signed in was compared with what the workshop gives:
+  the same but for headers and for how a call of the sign-in is refused.
+- The program runs as a user of its own and in a network of its own.
+- A hold that was set before going back to 2.2.3 was named on the way, and was there once
+  after coming up again.
+
+**Not tried yet:** people signed in, a page open in a browser, a running factory, the
+chat, a press, and the view of an annex.
+
+If you take it:
+
+- On a host there is nothing to do. The program comes with industry's own release, and
+  only that pair fits together.
+- Whoever sends presses to the program by a script of their own names the person in
+  `x-industry-login`; "A press names whose page it is from" below says how.
+- Whoever builds with the crates finds what changed in them below.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the
+  Interface, the program stops at its start, with exit code 78.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page
+  is loaded again before they are sent.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+- **What an industry has to answer.** The calls of 2.3.0-alpha.12, with these changes.
+
+  | Call | Path | What is new |
+  | --- | --- | --- |
+  | 3 | `GET /v1/usage` | `colours`, optional: the colour, 1 to 6, that industry keeps for each model that has one. A model without one is drawn as "other" |
+  | the presses | on milestones, tickets and in the chat | come for any name that can be a factory's, also one that `hello` does not name. Industry says whether there is such a factory |
+
+- **The crates.** `tehas-interface-model`: `is_name` and `sent_colours` are new, and what
+  is sent of the token use has `colours`, which whoever builds it has to give.
+  `tehas-interface-inside`: `UsageRead` has `colours`.
+- **A press names whose page it is from.** The program refuses a press that does not
+  say in `x-industry-login` whom its page was drawn for: 400, and nothing is done. So it
+  is with a write of a framed view. Every page of the Interface names its person. Sign
+  out needs no name, and neither does a read.
+- Each answer of the sign-in, and of the way from one site to another that is part of
+  it, tells browsers and caches not to store it (`Cache-Control: no-store`).
+- In the panel of the tokens a model has the same colour after a restart of the
+  program, whichever page you open first.
+- **A press on any name goes to industry.** A press on a factory's milestones, on a
+  ticket or in the chat goes to industry whatever factory its address names. Industry
+  says whether there is such a factory. With an industry of this release, v2.3.0-beta.1
+  or later, a press on a factory and one on a name that is none have the same answer
+  while it is not known what the person may do: the 503 `unsure`, and nothing is
+  done. The program itself says a 404 only of a name that
+  no factory can have.
+- **`tehas_interface_model::is_name`** says whether a word can be a factory's name. The
+  program asks it before a press, and the client before each call that names a
+  factory.
+
 ## [2.3.0-alpha.12] (2026-12-25)
 
 The program knows the people's proxy by its address and its word, a chat is for people

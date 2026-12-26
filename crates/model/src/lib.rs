@@ -121,9 +121,10 @@ fn shell_ticket_path(f: &str, n: &str) -> String {
     P_SHELL_TICKET.replace("{name}", f).replace("{n}", n)
 }
 
-/// A name that can be a DNS label: the project's name is its dashboard's
-/// (`<project>.<domain>`).
-fn is_name(s: &str) -> bool {
+/// Whether `s` can be a factory's name: a DNS label, since the name is its
+/// dashboard's (`<factory>.<domain>`). A path of the internal API takes no other as
+/// a segment, and a press on one is not there.
+pub fn is_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 63
         && s.bytes()

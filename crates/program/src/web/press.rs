@@ -2,9 +2,10 @@
 //! from a page to industry (the plan's 2.6). The family of the page says which
 //! call it is and what that call takes. The checks, in their order:
 //!
-//! 1. The page was drawn for the person who is signed in now
+//! 1. The page names whom it was drawn for, 400, who is the person signed in now, 409
 //!    ([`crate::named`]), and the person has a session on this site: 401.
-//! 2. The address is one of the family's, which says so before it comes here.
+//! 2. The name in the address can be a factory's, by its letters alone
+//!    ([`is_name`]): 404. No other gets into the path of a call.
 //! 3. The `Origin` is this site's own, 403, and the body is JSON, 415. The
 //!    session's cookie comes with a form on a sibling site too, and a page of
 //!    another site can send no JSON here.
@@ -19,6 +20,11 @@
 //! Then one call goes out, and no second one, whatever comes back. Whether the
 //! person may press this is for industry to say. Nothing is read before a press,
 //! so a slow read holds up none.
+//!
+//! **Whether there is such a factory** is for industry to say too, also of a name
+//! that `hello` does not have: a 404 once it knows what the person may do, and until
+//! then the one answer that it has for every name. So a press tells no more names
+//! than a page does.
 //!
 //! **What the page is told.** A 4xx, or a 503 with a title, means that nothing
 //! was done. Everything else that is no 200 means that it is not known. So of a
@@ -39,9 +45,10 @@ use http_body_util::BodyExt;
 
 use tehas_interface_auth::same_origin;
 use tehas_interface_inside::{Call, Inside, PressAnswer, PressError};
+use tehas_interface_model::is_name;
 
 use self::once::{Begun, Named};
-use super::{Asked, answered, refused};
+use super::{Asked, answered, not_found_of, refused};
 use crate::arriving::{self, Unread, closing};
 use crate::door::no_press;
 use crate::serve::State;
@@ -82,13 +89,13 @@ pub(super) struct Takes {
     pub(super) window: bool,
 }
 
-/// The answer to the press `asked`, which `send` hands to industry: once, with
-/// the body as the page wrote it, for the person of the session and from the
-/// window, if `takes` says so.
+/// The answer to the press `asked` on what is called `factory`, which `send` hands
+/// to industry: once, with the body as the page wrote it, for the person of the
+/// session and from the window, if `takes` says so.
 ///
 /// A press that has gone out runs to its end, whoever still waits for the
 /// answer, so an ended sign-in is heard of all the same.
-pub(super) async fn press<S, F>(asked: Asked<'_>, takes: Takes, send: S) -> Response
+pub(super) async fn press<S, F>(asked: Asked<'_>, factory: &str, takes: Takes, send: S) -> Response
 where
     S: FnOnce(Arc<Inside>, Bytes, Call) -> F,
     F: Future<Output = Result<Bytes, PressError>> + Send + 'static,
@@ -96,6 +103,9 @@ where
     let (Some(seats), Some(session)) = (&asked.state.seats, asked.session) else {
         return sign_in_first();
     };
+    if !is_name(factory) {
+        return not_found_of(asked.request.uri().path());
+    }
     let mut call = call_for(&session.person);
     match checked(asked.state, asked.site, asked.request.headers(), &takes) {
         Ok(window) => call.window = window,

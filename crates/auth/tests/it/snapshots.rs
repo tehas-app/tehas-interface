@@ -45,6 +45,26 @@ fn recorded(name: &str) -> Kept {
     }
 }
 
+/// `record` as an answer of a route of the sign-in or of the hand-off has it, which
+/// nobody keeps. Industry keeps nothing of a person who is signed in.
+fn kept_by_nobody(mut record: Kept) -> Kept {
+    for (name, value) in &mut record.headers {
+        if name == "cache-control" {
+            "private, no-store".clone_into(value);
+        }
+    }
+    record.headers.retain(|(name, _)| name != "etag");
+    record
+}
+
+/// Whether a route of the sign-in answers `method` and `path`, and not the gate or
+/// what is past it.
+fn is_a_route(method: &str, path: &str) -> bool {
+    let path = path.split('?').next().unwrap();
+    let gets = ["take", "pass", "frame", "signin", "callback"].map(|r| format!("/auth/{r}"));
+    method == "GET" && gets.iter().any(|r| r == path)
+}
+
 /// `v` with the one-use value after `mark` left out.
 fn masked(v: &str, mark: &str, by: &str) -> String {
     let Some((head, rest)) = v.split_once(mark) else {
@@ -291,7 +311,11 @@ async fn every_route_of_the_sign_in_answers_as_recorded() {
             // The server under the router leaves the body out.
             got.body.clear();
         }
-        assert_eq!(kept(&got), recorded(name), "the case {name}");
+        let mut record = recorded(name);
+        if is_a_route(method, path) || !got.location().is_empty() {
+            record = kept_by_nobody(record);
+        }
+        assert_eq!(kept(&got), record, "the case {name}");
     }
 
     // The sign-outs, each of a session no earlier case ended.
@@ -320,6 +344,32 @@ async fn every_route_of_the_sign_in_answers_as_recorded() {
         let mut with = vec![("origin", from)];
         with.extend(cookie.as_deref().map(|c| ("cookie", c)));
         let got = r.on(host, "POST", "/auth/signout", &with).await;
-        assert_eq!(kept(&got), recorded(name), "the case {name}");
+        let record = kept_by_nobody(recorded(name));
+        assert_eq!(kept(&got), record, "the case {name}");
+    }
+}
+
+/// A route asked by a method that it has not says which it has, whatever the tail
+/// answers beside that. `HEAD` of a route that is got is the tail's by name.
+#[tokio::test]
+async fn a_route_says_which_methods_it_has() {
+    let r = Rig::new("https", "example.org");
+    for path in ["take", "signout", "frame", "pass", "signin", "callback"] {
+        let has = if path == "signout" {
+            "POST"
+        } else {
+            "GET,HEAD"
+        };
+        for method in ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"] {
+            if has.contains(method) && method != "HEAD" {
+                continue;
+            }
+            let got = r
+                .on("industry", method, &format!("/auth/{path}"), &[])
+                .await;
+            let told = (method != "HEAD" || path == "signout").then_some(has);
+            let allow = got.headers.get("allow").map(|v| v.to_str().unwrap());
+            assert_eq!(allow, told, "{method} /auth/{path}");
+        }
     }
 }

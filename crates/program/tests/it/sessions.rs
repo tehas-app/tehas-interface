@@ -169,7 +169,7 @@ impl Seated {
         self.ask(host, "GET", path, with).await
     }
 
-    /// A press of the person whose cookie it is, and `answer` from industry.
+    /// A press of person-1, whose cookie it is, and `answer` from industry.
     async fn press_milestones(&self, cookie: &str, answer: Answer) -> Got {
         const CALL: &str = "/v1/f/acme/milestones";
         self.fake.record("POST", CALL, answer);
@@ -179,6 +179,7 @@ impl Seated {
             ("cookie", cookie),
             ("origin", "http://industry.example"),
             ("content-type", "application/json"),
+            ("x-industry-login", "person-1"),
         ];
         let body = r#"{"version":"0.11.0","action":"release"}"#;
         let got = ask_with(self.port, to, &with, body).await;
@@ -295,11 +296,13 @@ pub struct Got {
 }
 
 impl Got {
+    /// The value of `name`, which is there once at the most.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
+        let named = |(n, _): &&(String, String)| n.eq_ignore_ascii_case(name);
+        let mut all = self.headers.iter().filter(named);
+        let first = all.next().map(|(_, value)| value.as_str());
+        assert_eq!(all.next(), None, "a second {name} beside {first:?}");
+        first
     }
 
     /// Each `Set-Cookie`, whole.

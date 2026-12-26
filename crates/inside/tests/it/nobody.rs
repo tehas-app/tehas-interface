@@ -85,6 +85,7 @@ fn fill(fake: &FakeIndustry) {
         "unreadable": 1, "first_error": "who-first-error",
     });
     usage["live_line"] = live_line();
+    usage["colours"] = json!({"m": 2});
     let acts = json!([
         {"seq": 2, "at": 2, "factory": "acme", "issue": 7, "verb": "who-verb",
             "detail": "who-detail"},
@@ -213,7 +214,8 @@ async fn a_read_for_nobody_holds_no_name_and_no_sentence() {
     assert_eq!(numbers, KEPT_SHORT);
 }
 
-/// The numbers are the same for both, a person's work under one name.
+/// The numbers are the same for both, a person's work under one name, and so are the
+/// models' colours.
 #[tokio::test]
 async fn the_local_work_of_all_people_is_one_sum() {
     let fake = FakeIndustry::start().await.expect("the fake binds");
@@ -232,6 +234,8 @@ async fn the_local_work_of_all_people_is_one_sum() {
         .iter()
         .map(|r| (r.person.as_str(), r.tokens[0]));
     assert_eq!(first.collect::<Vec<_>>(), [(SOMEBODY, 14), ("-", 7)]);
+    let colours = read.colours.expect("the colours");
+    assert_eq!(colours[1].as_deref(), Some("m"));
 }
 
 /// That the disk guard holds every factory is for nobody too, and the host and

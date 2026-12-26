@@ -245,7 +245,7 @@ async fn nothing_goes_out_for_a_session_that_ends_on_the_way() {
         let head = format!(
             "POST {path} HTTP/1.1\r\nHost: {site}\r\nConnection: close\r\ncookie: {cookie}\r\n\
              origin: http://{site}\r\ncontent-type: application/json\r\n\
-             content-length: {length}\r\n\r\n{first}",
+             x-industry-login: person-1\r\ncontent-length: {length}\r\n\r\n{first}",
             path = at.1,
             site = at.0,
             cookie = cookies[i],
@@ -391,29 +391,35 @@ async fn the_log_of_a_press_has_no_cookie_no_text_and_no_sentence() {
     run.stop().await;
 }
 
-/// A number that is no ticket's, and a factory with no ticket pages, are
-/// refused as the page is, and industry is not asked.
+/// A number that is no ticket's is refused as the page is, and industry is not
+/// asked. That a factory has no ticket pages industry says.
 #[tokio::test]
 async fn a_press_on_no_ticket_goes_nowhere() {
     let (run, cookies) = start().await;
-    let before = run.fake().requests().len();
+    let title = "There is nothing here by that name.";
     for (at, cookie) in SITES.into_iter().zip(&cookies) {
+        let before = run.fake().requests().len();
         for number in ["0", "042", "abc", "-1", "1000000000"] {
             let path = at.1.replace("42", number);
             let got = press(&run, (at.0, &path), cookie, REPLY).await;
             let why = "the issue number is not a number from 1 to 999999999";
             hold_refusal(&got, 400, why);
         }
+        assert_eq!(run.fake().requests().len(), before);
         if at.0 == HOST {
             continue;
         }
         for name in ["beta", "none"] {
+            let call = CALL.replace("acme", name);
+            let no = Answer::problem(404, "not-found", title);
+            run.fake().record("POST", &call, no);
+            let before = run.fake().arrived("POST", &call);
             let path = at.1.replace("acme", name);
             let got = press(&run, (at.0, &path), cookie, REPLY).await;
-            hold_refusal(&got, 404, "There is nothing here by that name.");
+            hold_refusal(&got, 404, title);
+            assert_eq!(run.fake().arrived("POST", &call), before + 1);
         }
     }
-    assert_eq!(run.fake().requests().len(), before);
     run.stop().await;
 }
 

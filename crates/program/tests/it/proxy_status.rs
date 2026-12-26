@@ -196,6 +196,7 @@ async fn no_answer_of_the_program_s_own_has_it() {
         ("cookie", cookie.as_str()),
         ("origin", "http://industry.example"),
         ("content-type", "application/json"),
+        ("x-industry-login", "person-1"),
     ];
     let to = (LANDING, "POST", "/api/acme/ticket/42/act");
     for (answer, status) in [

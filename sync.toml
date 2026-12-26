@@ -1198,7 +1198,7 @@ industry = "crates/settings/src/lib.rs"
 here = "crates/model/src/lib.rs"
 sha256 = "96ef1a4ee3b3be4760ce53695f3b039fe5957990f879064e7f0d0fe7406fa2c7"
 mode = "edited"
-reason = "is_name, private, which TicketLinks::href asks (plan 2)"
+reason = "is_name, which TicketLinks::href, the client and the program ask (plan 2)"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"
@@ -1381,7 +1381,7 @@ industry = "crates/wire/src/usage.rs"
 here = "crates/model/src/usage.rs"
 sha256 = "eb9fe194d108fbc33d3c6bb4b1b3c276c251c54f23cd794b7bccc75a83e3a654"
 mode = "edited"
-reason = "whole; the module doc says what else is here, and the use of chrono for it; Sent and sent_line, the body on ui.sock, are new (tehas-app/tehas-interface#151); two comments no longer speak of the achievements cards (tehas-app/tehas-industry#3128)"
+reason = "whole; the module doc says what else is here, and the use of chrono for it; Sent, sent_line and sent_colours, the body on ui.sock, are new (tehas-app/tehas-interface#151); two comments no longer speak of the achievements cards (tehas-app/tehas-industry#3128)"
 
 [[file]]
 industry = "crates/workshop-sync/src/board.rs"
@@ -1697,7 +1697,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/answers.rs"
 sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
-reason = "POLICY, kit and full as one, page_under as page, tag_of, js_string, frame_page, error and redirect; names to axum, and no sentence of Obeya's names a refusal's kind, since the sign-in says none of them; sign_in_failed added, the page of a sign-in that failed, and only, a value the query has once; busy added, the page of a sign-in that has no place"
+reason = "POLICY, kit and full as one, page_under as page, tag_of, js_string, frame_page, error and redirect; names to axum, and no sentence of Obeya's names a refusal's kind, since the sign-in says none of them; sign_in_failed added, the page of a sign-in that failed, and only, a value the query has once; busy added, the page of a sign-in that has no place; and kept_by_nobody added, which every answer of the sign-in goes through, so frame_page and a refusal set no Cache-Control of their own"
 
 [[file]]
 industry = "crates/site/src/lib.rs"
@@ -1711,7 +1711,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
 sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
-reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more; frame holds the shape of the origin and the challenge alone and asks Exchange for the code, which the session has to outlive; the sign-ins under way follow the program's own limits, section 2.7 of the plan; and when a sign-in begins by itself is the program's own rule"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more; frame holds the shape of the origin and the challenge alone and asks Exchange for the code, which the session has to outlive; the sign-ins under way follow the program's own limits, section 2.7 of the plan; when a sign-in begins by itself is the program's own rule; and nobody keeps an answer of the finished table or of the gate's hand-off, but the tail's"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"
@@ -1746,7 +1746,7 @@ industry = "crates/workshop/tests/it/route_snapshots.rs"
 here = "crates/auth/tests/it/snapshots.rs"
 sha256 = "a9405ff163f6028cda017c2c44e260e9224122f08d66d4116c0da0aaf9944aeb"
 mode = "edited"
-reason = "the /auth cases, four of the gate, and the host site's first ask, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX, and a page's length taken with a stand-in for the version in its foot; every other route's case stays in industry"
+reason = "the /auth cases, four of the gate, and the host site's first ask, over the fake provider whose link is read as the recorded one, and the recorded Max-Age of a session's cookie read as SESSION_MAX, a page's length taken with a stand-in for the version in its foot, and the recorded answers of the routes and of the hand-off read as ones that nobody keeps; every other route's case stays in industry"
 
 [[file]]
 industry = "crates/workshop/tests/it/serve.rs"
@@ -1817,7 +1817,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/program/src/web.rs"
 sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
-reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, and the bar names no factory that the person may not read; the relay of the framed views, /relay/, is relay.rs beside it, over call 33 (tehas-app/tehas-interface#141); what the pages draw of all factories is asked for the person"
+reason = "The landing, room, usage_json and live_stream handlers and the three factory ones, as the landing's table dispatch over the program's state, the pages crate and the shell bar; a view that opens as a page is linked to its own page (view_page.rs); the achievements panel is out (tehas-app/tehas-industry#3128); who may read a factory's page is asked in reader.rs, and the bar names no factory that the person may not read; the relay of the framed views, /relay/, is relay.rs beside it, over call 33 (tehas-app/tehas-interface#141); what the pages draw of all factories is asked for the person, and the colours of the models come with it"
 
 [[file]]
 industry = "crates/workshop/src/web.rs"

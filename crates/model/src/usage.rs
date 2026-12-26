@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 // The fields marked `#[serde(default)]` were added after the first answer.
 // A 1.0.x gate already sends each of them; the defaults keep the answer
@@ -191,8 +191,8 @@ fn whole(live: LiveLine) -> Result<LiveLine, String> {
 
 /// The body of `GET usage` on `ui.sock`: the gate's answer as it is, and beside
 /// it the last line of the gate's `live --json`, so that a page has its graph
-/// before the live stream begins. A reader that knows only the answer reads
-/// that one.
+/// before the live stream begins, and the colours its models hold. A reader
+/// that knows only the answer reads that one.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Sent<'a> {
     #[serde(flatten)]
@@ -201,6 +201,16 @@ pub struct Sent<'a> {
     /// is too old is industry's to say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_line: Option<&'a LiveLine>,
+    /// Which models of the answer and of the line hold a colour, as a table:
+    /// `{"large": 1, "small": 2}`, from 1 to [`SLOTS`]. One that is not in it
+    /// is drawn as `other`. No model that is in neither may be named.
+    #[serde(serialize_with = "by_model")]
+    pub colours: &'a Book,
+}
+
+fn by_model<S: Serializer>(book: &Book, to: S) -> Result<S::Ok, S::Error> {
+    let held = book.iter().zip(1usize..);
+    to.collect_map(held.filter_map(|(model, n)| Some((model.as_ref()?, n))))
 }
 
 /// The `live_line` of a body of [`Sent`]. One that does not read is none: the
@@ -212,6 +222,25 @@ pub fn sent_line(body: &[u8]) -> Option<LiveLine> {
     }
     let beside: Beside = serde_json::from_slice(body).ok()?;
     whole(beside.live_line?).ok()
+}
+
+/// The `colours` of a body of [`Sent`], or None where industry sends none that
+/// read. A number that is no colour of the page's, or that another model has, is
+/// left out: its model is drawn as `other`, never in a wrong colour.
+pub fn sent_colours(body: &[u8]) -> Option<Book> {
+    #[derive(Deserialize)]
+    struct Beside {
+        colours: Option<BTreeMap<String, u64>>,
+    }
+    let beside: Beside = serde_json::from_slice(body).ok()?;
+    let mut book = Book::default();
+    for (model, n) in beside.colours? {
+        let slot = usize::try_from(n).ok().and_then(|n| n.checked_sub(1));
+        if let Some(free @ None) = slot.and_then(|at| book.get_mut(at)) {
+            *free = Some(model);
+        }
+    }
+    Some(book)
 }
 
 /// How many models hold a colour. The theme's stage colours carry no more
