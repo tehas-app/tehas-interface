@@ -72,6 +72,7 @@ pub const CALLS: &[Endpoint] = &[
     call(33, "PUT", RELAY),
     call(33, "PATCH", RELAY),
     call(33, "DELETE", RELAY),
+    call(34, "GET", "/v1/f/{f}/held"),
 ];
 
 /// Stops a build with debug assertions at a call that is not in [`CALLS`]. Each

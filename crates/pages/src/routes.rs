@@ -104,6 +104,9 @@
 //! - **An annex's view site**, `<annex>-view.<domain>`: the files of its
 //!   views, [`Kind::AnnexView`] (U2).
 //!
+//! One route is the program's own and no page's of industry:
+//! [`Handler::FactoryHeld`].
+//!
 //! The programs' routes that share a page's site are in the table as they are in
 //! industry's: [`Handler::Health`], and the senders' [`Handler::PostMessage`] and
 //! [`Handler::MessageAnswer`]. The senders' two are not taken here: the listener
@@ -200,6 +203,11 @@ pub enum Handler {
     FactoryPage,
     /// `factory_usage`: what a factory's page polls.
     FactoryUsage,
+    /// What a factory holds for a person, which its page asks for once it has
+    /// loaded, for a signed-in person ([`Route::wants_person`]). Industry's pages
+    /// have no such route. Keeps: 404 for an unknown factory; who may be told is
+    /// industry's to say.
+    FactoryHeld,
     /// `live_stream` of one factory. Keeps: 404 for an unknown factory.
     FactoryLive,
     /// `h_milestones_page`.
@@ -320,6 +328,11 @@ fn landing() -> Vec<Route> {
             FollowsRepository,
             "/factory/{factory}/usage.json",
             Handler::FactoryUsage,
+        ),
+        get(
+            FollowsRepository,
+            "/factory/{factory}/held.json",
+            Handler::FactoryHeld,
         ),
         stream(
             FollowsRepository,

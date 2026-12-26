@@ -362,6 +362,32 @@ Object.assign(tests, {
     }
   },
 
+  // What a factory holds for a person is in no page the server draws, and stays above
+  // the panel while the page around it is drawn anew (factory-holds.js).
+  async what_a_script_put_above_the_panel_stays_as_the_page_is_drawn_anew() {
+    const clock = testClock();
+    let away = () => {};
+    try {
+      let send = () => {};
+      const at = (seen, few, name) => whole("person-1", seen, [], few, "<h1>" + name + "</h1>" + USAGE);
+      await load(() => Promise.resolve(live((s) => (send = s))), fresh, () => Promise.resolve(new Response(at(AFTER, false, "new"))));
+      away = around(at(BEFORE, true, "old"));
+      const holds = Object.assign(document.createElement("section"), { id: "factory-holds", textContent: "a row" });
+      document.getElementById("usage").before(holds);
+      await clock.settle();
+      send(saysSeen(AFTER));
+      const parts = () => [...document.getElementById("stage").children].map((e) => e.textContent.trim());
+      await read(clock, () => parts()[0] === "new");
+      check(parts()[0] === "new" && parts()[1] === "a row" && parts().length === 3, parts().join());
+      check(document.getElementById("factory-holds") === holds, "it is another");
+      check(holds.nextElementSibling?.id === "usage", "it is not above the panel");
+    } finally {
+      leave();
+      away();
+      clock.restore();
+    }
+  },
+
   // A page that says that something may be missing looks again by itself, until
   // it does not say it any more.
   async a_page_that_waits_looks_again() {

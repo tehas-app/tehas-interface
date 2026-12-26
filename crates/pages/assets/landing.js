@@ -292,7 +292,12 @@ onDrawn((page) => {
     return;
   }
   const chosen = radioOn(here, "activity");
+  // The server draws no page with this one, which a script of a factory's page puts in.
+  const holds = document.getElementById("factory-holds");
   put(here, main, (a, b) => (a.id === "usage" ? b.id === "usage" : a.isEqualNode(b)));
+  if (holds) {
+    document.getElementById("usage")?.before(holds);
+  }
   for (const part of [".topbar .tabs", ".topbar .links"]) {
     const [old, fresh] = [document.querySelector(part), page.querySelector(part)];
     if (old && fresh) {

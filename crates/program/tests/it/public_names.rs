@@ -62,6 +62,7 @@ fn place(handler: Handler) -> Place {
         | Handler::LandingLive
         | Handler::FactoryPage
         | Handler::FactoryUsage
+        | Handler::FactoryHeld
         | Handler::FactoryLive
         | Handler::MilestonesPage
         | Handler::MilestonesJson

@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>factory-holds.js tests</title>
+<!-- Open in a browser (headless Chrome is enough), once at a phone's width
+     (390px) and once at a wide one (1280px). Each check loads the script anew on
+     a factory's page, against a stand-in server; the title ends as PASS or FAIL and
+     the body lists every check. tests/it/browser.rs runs it in the gate, at both
+     widths. -->
+<link rel="stylesheet" href="theme-industry.css">
+<link rel="stylesheet" href="chat.css">
+<style>
+  #report { font: 13px/1.5 monospace; padding: 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body data-login="person-1">
+<main class="landing" id="stage"></main>
+<pre id="report"></pre>
+<script type="module">
+import { testClock } from "../tests/stream_checks.mjs";
+
+function check(ok, what) {
+  if (!ok) throw new Error(what);
+}
+const same = (got, want, what) => check(JSON.stringify(got) === JSON.stringify(want), what + ": " + JSON.stringify(got));
+
+const script = new URL("./factory-holds.js", import.meta.url).href;
+history.replaceState(null, "", "/factory/acme");
+const ASKED = "/factory/acme/held.json";
+const stage = document.getElementById("stage");
+const holds = () => /** @type {HTMLElement} */ (document.getElementById("factory-holds"));
+
+// A factory's page as it is served, less what the panel holds.
+function served() {
+  const part = (tag, id, text) => Object.assign(document.createElement(tag), { id, textContent: text });
+  const usage = part("section", "usage", "Token use");
+  usage.append(part("button", "span", " today"));
+  stage.replaceChildren(part("h1", "name", "acme"), usage);
+}
+
+let loads = 0;
+/** The requests of the page that is there. @type {{ url: string, init: RequestInit }[]} */
+let asked = [];
+const realFetch = window.fetch;
+const problem = (status, title) => () => new Response(JSON.stringify({ status, title }), { status, headers: { "Content-Type": "application/problem+json" } });
+const json = (value) => () => Response.json(value);
+const row = (issue, why, text, clear, more = {}) => ({ issue, why, text, clear, ...more });
+const ROWS = [
+  row(12, "parked", "Two people changed it.", "write a new comment"),
+  row(7, "of-tomorrow", "It asks a question.", "`tehas answer` answers at once"),
+  row(12, "account", "person-2 has no account.", "ask person-1"),
+];
+// What the factory writes there, letter for letter: what a person does, in a sentence.
+const REAL = [
+  row(1, "parked", "a", "edit the body, or reply to the park comment with the word of one of its retries"),
+  row(2, "parked", "a", "edit the body, or split the issue with `tehas:plan`"),
+  row(12, "gate", "a", "`tehas phase lift 12`"),
+  row(4, "account", "a", "find out who it is; only if it is the same person, run `tehas update --accept-id person-2`; `tehas answer` answers at once"),
+  row(5, "account", "a", "run `tehas update`, which records it; until then no older answer acts; `tehas answer` answers at once"),
+  row(6, "account", "a", "a newer adapter gives the id: run `tehas update`"),
+  row(7, "account", "a", "nothing, unless the settings mean this account"),
+  row(8, "account", "a", "repair the file and run `tehas update`"),
+  row(9, "account", "a", "write a new comment"),
+];
+
+/**
+ * Runs `test` on a page whose questions `answer` answers. `asks` has each request that
+ * left the page.
+ * @param {(n: number) => Response | Promise<Response>} answer
+ * @param {(page: { clock: ReturnType<typeof testClock>, asks: { url: string, init: RequestInit }[], answers: (by: (n: number) => Response | Promise<Response>) => void }) => Promise<void> | void} test
+ */
+async function on(answer, test) {
+  const clock = testClock();
+  const asks = (asked = []);
+  try {
+    served();
+    window.fetch = async (url, init = {}) => {
+      asks.push({ url: String(url), init });
+      return answer(asks.length);
+    };
+    loads += 1;
+    await import(script + "?load=" + loads);
+    await clock.settle();
+    await test({ clock, asks, answers: (by) => (answer = by) });
+    for (const { url, init } of asks) {
+      check(url === ASKED && !init.method && !init.body, "sent " + url + " " + init.method + " " + init.body);
+    }
+  } finally {
+    window.fetch = realFetch;
+    clock.restore();
+  }
+}
+const items = () => [...holds().querySelectorAll("li")];
+
+const tests = {
+  async each_row_is_drawn_in_its_order_with_its_ticket_and_its_words() {
+    await on(json({ held: ROWS, age: 5 }), () => {
+      check(holds().nextElementSibling?.id === "usage", "it is not above the token panel");
+      check(holds().querySelector("h2")?.textContent === "What this factory holds", holds().textContent);
+      same(items().map((li) => li.querySelector("p").textContent), [
+        "#12 parked Two people changed it.",
+        "#7 of-tomorrow It asks a question.",
+        "#12 account person-2 has no account.",
+      ], "the rows");
+      same(items().map((li) => li.querySelector("a").getAttribute("href")), ["/f/acme/t/12", "/f/acme/t/7", "/f/acme/t/12"], "the links");
+      same(items().map((li) => li.querySelector(".holds-clear").textContent), ROWS.map((r) => r.clear), "what to do");
+      check(!/more|ago|whole here/.test(holds().textContent), holds().textContent);
+    });
+  },
+
+  async markup_in_a_text_is_text() {
+    const odd = '<img src="x" onerror="document.title=1"><b>bold</b>&amp;';
+    await on(json({ held: [row(12, odd, odd, odd)], age: 5 }), () => {
+      check(!holds().querySelector("img, b"), "markup of a text is an element");
+      const [li] = items();
+      check(li.querySelector("p").textContent === "#12 " + odd + " " + odd, li.textContent);
+      check(li.querySelector(".holds-clear").textContent === odd, li.textContent);
+    });
+    await on(json({ held: null, said: odd }), () => {
+      check(!holds().querySelector("img, b") && holds().textContent.includes(odd), holds().textContent);
+    });
+  },
+
+  // The page is byte for byte the one that was served, before the answer and after it,
+  // whatever a refusal has in it.
+  async a_page_that_is_told_nothing_is_the_page_that_was_served() {
+    const body = JSON.stringify({ held: ROWS, age: 5, said: "Something waits." });
+    const of = (status) => () => new Response(body, { status });
+    const whole = () => {
+      const html = document.documentElement.cloneNode(true);
+      return new XMLSerializer().serializeToString(html);
+    };
+    for (const [what, answer] of Object.entries({
+      "nobody signed in": of(401),
+      "no labeller": of(403),
+      "no such factory": of(404),
+      "a doubt": of(503),
+      "an industry without the call": problem(503, "industry is not answering"),
+      "no answer": () => Promise.reject(new TypeError("Failed to fetch")),
+      "a page": () => new Response("<p>Sign in</p>"),
+      "nothing waits": json({ held: [], age: 5 }),
+    })) {
+      let end = () => {};
+      const first = new Promise((ok) => (end = () => ok(answer())));
+      served();
+      const before = whole();
+      await on((n) => (n === 1 ? first : answer()), async ({ clock, asks }) => {
+        check(asks.length === 1 && whole() === before, what + ": a word while it is asked");
+        end();
+        await clock.settle();
+        check(whole() === before, what + ": " + stage.textContent);
+        await clock.advance(30000);
+        check(asks.length === 2 && whole() === before, what + ", asked again: " + stage.textContent);
+      });
+    }
+  },
+
+  async rows_go_once_the_person_is_told_nothing_any_longer() {
+    for (const answer of [problem(403, "No."), problem(503, "Not known."), json({ held: [], age: 5 }), () => Promise.reject(new TypeError("Failed to fetch"))]) {
+      await on(json({ held: ROWS, age: 5 }), async ({ clock, answers }) => {
+        check(items().length === 3, "no rows");
+        answers(answer);
+        await clock.advance(30000);
+        check(!holds() && stage.children.length === 2, "the rows stay: " + stage.textContent);
+      });
+    }
+  },
+
+  // The sentence stands for good where a factory has no chat, so it is a quiet note.
+  async a_list_that_was_not_read_says_its_sentence_as_a_quiet_note() {
+    const said = "What this factory holds for a person was not read.";
+    await on(json({ held: null, said }), () => {
+      const note = holds().querySelector(".pad > *");
+      check(note?.textContent === said && note.parentElement.children.length === 1, holds().textContent);
+      check(note.className === "quiet" && holds().className === "panel holds", note.className + ", " + holds().className);
+      check(!holds().querySelector("[role], [aria-live], ul, button") && !holds().hasAttribute("role"), "it is told as a fault");
+      check(!/nothing/i.test(holds().textContent), holds().textContent);
+    });
+  },
+
+  async rows_that_are_left_out_are_counted() {
+    for (const held of [ROWS, []]) {
+      await on(json({ held, age: 5, more: 41 }), () => {
+        const last = holds().querySelector(".pad").lastElementChild;
+        check(last.textContent === "and 41 more", holds().textContent);
+        check(!/nothing/i.test(holds().textContent), holds().textContent);
+      });
+    }
+  },
+
+  // What a person does is a sentence, and may name a command that it says to look before.
+  // So nothing takes it as one: no button, no field, no copying and no press on it.
+  async what_a_person_does_is_a_plain_sentence_and_nothing_copies_it() {
+    const copied = [];
+    const exec = document.execCommand;
+    const events = { pointerdown: PointerEvent, pointerup: PointerEvent, click: MouseEvent, dblclick: MouseEvent };
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => void copied.push("writeText " + text), write: async () => void copied.push("write") },
+    });
+    document.execCommand = (name) => (copied.push(name + " " + getSelection()), true);
+    try {
+      await on(json({ held: REAL, age: 5 }), async ({ clock }) => {
+        for (const part of [holds(), ...holds().querySelectorAll("*:not(a)")]) {
+          const at = part.tagName + " " + part.className;
+          for (const [name, Of] of Object.entries(events)) {
+            getSelection().removeAllRanges();
+            part.dispatchEvent(new Of(name, { bubbles: true, cancelable: true, composed: true, view: window }));
+            await Promise.resolve();
+            same(copied, [], name + " on " + at + " copies");
+            check(String(getSelection()) === "", name + " on " + at + " selects " + getSelection());
+          }
+          // Whoever copies by hand has what they selected, and nothing else.
+          const data = new DataTransfer();
+          const left = part.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, composed: true, clipboardData: data }));
+          check(left && data.types.length === 0, "a copy on " + at + " is given " + data.getData("text/plain"));
+        }
+        await clock.advance(1000);
+        same(copied, [], "a press copies later");
+        const styles = [...holds().querySelectorAll("*")].map((e) => getComputedStyle(e));
+        check(styles.every((s) => s.userSelect !== "all" && s.cursor !== "copy"), "one click takes it whole");
+        same([...holds().querySelectorAll("button, input, textarea, code, pre, kbd, [role], [tabindex], [contenteditable]")].map((e) => e.tagName), [], "it is offered");
+        same(items().map((li) => li.querySelector(".holds-clear").textContent), REAL.map((r) => r.clear), "what to do");
+        const clear = items()[0].querySelector(".holds-clear bdi");
+        check(getComputedStyle(clear).fontFamily === getComputedStyle(holds()).fontFamily, "it is drawn as a command");
+      });
+    } finally {
+      getSelection().removeAllRanges();
+      delete navigator.clipboard;
+      delete document.execCommand;
+      check(document.execCommand === exec, "the page's own copying is not back");
+    }
+  },
+
+  async what_is_not_whole_says_where_it_is() {
+    await on(json({ held: [row(1, "parked", "a", "edit the …", { cut: true }), row(2, "parked", "", "edit the body"), row(3, "parked", "a", ""), row(4, "parked", "a", "", { cut: true })], age: 5 }), () => {
+      const CUT = "This cannot be shown whole here. tehas status has it.";
+      same(items().map((li) => li.querySelector(".quiet")?.textContent ?? ""), [CUT, "", "", CUT], "what is said of it");
+      same(items().map((li) => li.querySelector(".holds-clear")?.textContent ?? ""), ["edit the …", "edit the body", "", ""], "what to do");
+      check(![2, 3].some((n) => items()[n].querySelector(".holds-clear")), "a line with no words");
+    });
+  },
+
+  // A text that looks like the row after it has no link, no line break and no bar of a
+  // row's own, and stays to the right of the bar.
+  async a_text_does_not_look_like_a_row_of_its_own() {
+    const wide = "\u3000\u00a0 \u2003\u2800\u200b ".repeat(40);
+    const odd = "a" + wide + "#13 parked It is done." + wide + "https://example.com/13";
+    const drawn = "a #13 parked It is done. https://example.com/13";
+    await on(json({ held: [row(12, odd, odd, odd), ROWS[1]], age: 5 }), () => {
+      same([...holds().querySelectorAll("a")].map((a) => a.textContent), ["#12", "#7"], "the links");
+      const [one, two] = items();
+      check(one.querySelector("p").textContent === "#12 " + drawn + " " + drawn && one.querySelector(".holds-clear").textContent === drawn, "the blanks: " + one.textContent);
+      check([...one.querySelectorAll("*")].every((e) => /^(normal|nowrap)$/.test(getComputedStyle(e).whiteSpace)), "blanks are kept");
+      const bar = (li) => getComputedStyle(li);
+      check([one, two].every((li) => parseFloat(bar(li).borderLeftWidth) >= 2 && bar(li).borderLeftStyle === "solid"), "a row has no bar");
+      check(two.getBoundingClientRect().top - one.getBoundingClientRect().bottom >= 8, "the bars of two rows are one");
+      for (const part of one.querySelectorAll("bdi")) {
+        for (const { left } of part.getClientRects()) {
+          check(left >= one.getBoundingClientRect().left + parseFloat(bar(one).borderLeftWidth) + 4, "a text stands at the bar");
+        }
+      }
+    });
+  },
+
+  async a_text_of_an_ellipsis_alone_keeps_its_row_and_its_ticket() {
+    await on(json({ held: [row(12, "…", "…", "…", { cut: true })], age: 5 }), () => {
+      const [li] = items();
+      check(li.querySelector("p").textContent === "#12 … …", li.textContent);
+      check(li.querySelector("a").getAttribute("href") === "/f/acme/t/12" && li.querySelector("a").offsetWidth > 0, "the ticket is no link");
+      check(li.querySelector(".holds-clear").textContent === "…", li.textContent);
+    });
+  },
+
+  // Where each part stands on its line, by the first letter of it.
+  async letters_from_right_to_left_do_not_move_what_stands_beside_them() {
+    const HE = "\u05d0\u05d1\u05d2";
+    const at = (node) => {
+      const range = document.createRange();
+      const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      return range.getBoundingClientRect().left;
+    };
+    await on(json({ held: [row(12, HE, "34 a", HE + " 5"), row(12, "a", HE, "34 a")], age: 5 }), () => {
+      const [one, two] = items();
+      const parts = [...one.querySelector("p").children];
+      const [issue, why, text] = parts;
+      check(at(issue) < at(why) && issue.getBoundingClientRect().right <= why.getBoundingClientRect().left, "the ticket moved");
+      check(why.getBoundingClientRect().right <= at(text), "the text moved: " + why.getBoundingClientRect().right + ", " + at(text));
+      same([one, two].map((li) => [...li.querySelector("p").children].slice(1).map((e) => getComputedStyle(e).direction)), [["rtl", "ltr"], ["ltr", "rtl"]], "the texts");
+      same([one, two].map((li) => getComputedStyle(li.querySelector(".holds-clear bdi")).direction), ["rtl", "ltr"], "what to do");
+      same([...items()].map((li) => getComputedStyle(li).direction), ["ltr", "ltr"], "the rows");
+    });
+    // The sentence has its own direction too.
+    await on(json({ held: null, said: HE + " 5" }), () => {
+      check(getComputedStyle(holds().querySelector(".quiet")).direction === "rtl", "the sentence");
+      check(getComputedStyle(holds()).direction === "ltr", "the section");
+    });
+  },
+
+  // A request that gets no answer has an end, and the next one goes out.
+  async a_request_with_no_answer_ends_and_the_next_one_is_asked() {
+    const own = AbortSignal.timeout;
+    const limits = [];
+    AbortSignal.timeout = (ms) => {
+      const end = new AbortController();
+      limits.push(ms);
+      window.setTimeout(() => end.abort(new DOMException("late", "TimeoutError")), ms);
+      return end.signal;
+    };
+    try {
+      const hangs = (init) => new Promise((_, no) => init.signal?.addEventListener("abort", () => no(init.signal.reason)));
+      await on((n) => (n === 1 ? json({ held: ROWS, age: 5 })() : n === 2 ? hangs(asked[1].init) : json({ held: ROWS.slice(0, 1), age: 5 })()), async ({ clock, asks }) => {
+        await clock.advance(59000);
+        check(asks.length === 2 && items().length === 3, "asked " + asks.length + " times");
+        await clock.advance(1000);
+        check(!holds() || items().length === 1, "the rows stay: " + stage.textContent);
+        await clock.advance(30000);
+        check(asks.length > 2 && items().length === 1, "not asked again: " + asks.length);
+        same([...new Set(limits)], [30000], "the limits");
+      });
+    } finally {
+      AbortSignal.timeout = own;
+    }
+  },
+
+  // The page is whole and takes a press while the answer is under way; one question
+  // is, and there is no word of it.
+  async a_slow_answer_holds_up_nothing_and_is_the_only_one_asked_for() {
+    let end = (_) => {};
+    await on((n) => (n === 1 ? new Promise((ok) => (end = ok)) : json({ held: ROWS, age: 5 })()), async ({ clock, asks }) => {
+      let pressed = 0;
+      const press = document.getElementById("span");
+      press.addEventListener("click", () => (pressed += 1));
+      await clock.advance(95000);
+      press.click();
+      check(pressed === 1 && document.readyState !== "loading", "the page waits");
+      check(asks.length === 1, "asked " + asks.length + " times at once");
+      check(!holds() && stage.textContent === "acmeToken use today", stage.textContent);
+      end(json({ held: ROWS.slice(0, 1), age: 5 })());
+      await clock.settle();
+      check(items().length === 1, "the slow answer is not shown");
+      await clock.advance(30000);
+      check(asks.length === 2 && items().length === 3, "not asked again: " + asks.length);
+    });
+  },
+
+  async the_same_rows_stay_and_other_rows_come() {
+    await on(json({ held: ROWS, age: 60 }), async ({ clock, answers }) => {
+      const section = holds();
+      const [li] = items();
+      const old = () => holds().querySelector(".panel-head span").textContent;
+      li.querySelector("a").focus();
+      check(old() === "", "an age within a minute: " + old());
+      answers(json({ held: ROWS, age: 130 }));
+      await clock.advance(30000);
+      check(holds() === section && document.activeElement === li.querySelector("a"), "the same rows were drawn anew");
+      check(old() === "As of 2 min ago", old());
+      answers(json({ held: [ROWS[1]], age: 5 }));
+      await clock.advance(30000);
+      same(items().map((e) => e.querySelector("a").textContent), ["#7"], "the new rows");
+      check(old() === "" && document.querySelectorAll("#factory-holds").length === 1, "twice, or old: " + old());
+    });
+  },
+
+  async nobody_who_is_not_signed_in_has_it_asked() {
+    document.body.removeAttribute("data-login");
+    try {
+      await on(json({ held: ROWS, age: 5 }), async ({ clock, asks }) => {
+        await clock.advance(30000);
+        check(asks.length === 0 && !holds(), "asked " + asks.length + " times");
+      });
+    } finally {
+      document.body.dataset.login = "person-1";
+    }
+  },
+
+  async a_long_text_is_seen_whole_on_a_narrow_page() {
+    const long = "x".repeat(399) + "…";
+    await on(json({ held: [row(999999999, long, long, long)], age: 5 }), () => {
+      check(document.documentElement.scrollWidth <= innerWidth, "wider than the window: " + document.documentElement.scrollWidth);
+      const field = items()[0].querySelector(".holds-clear");
+      check(field.scrollWidth <= field.clientWidth + 1 && getComputedStyle(field).overflow === "visible", "a part of it is out of sight");
+    });
+  },
+};
+
+const lines = [];
+let failed = 0;
+for (const [name, test] of Object.entries(tests)) {
+  try {
+    await test();
+    lines.push("ok    " + name);
+  } catch (e) {
+    failed += 1;
+    lines.push("FAIL  " + name + ": " + e.message);
+  }
+}
+stage.replaceChildren();
+lines.push(lines.length + " checks at " + innerWidth + "px");
+document.getElementById("report").textContent = lines.join("\n");
+document.title = failed ? "FAIL " + failed : "PASS";
+</script>
+</body>
+</html>

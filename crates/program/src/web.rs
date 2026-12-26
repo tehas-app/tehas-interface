@@ -1,9 +1,9 @@
 //! The pages of a people's site (N3a, the design's 1: the pages are the
 //! Interface's, the state is industry's). What the gate lets through on a
-//! site goes by that site's route table ([`dispatch`]). Eight handlers answer
+//! site goes by that site's route table ([`dispatch`]). Nine handlers answer
 //! from here: the landing page, the room's stub, `usage.json`, the landing's
-//! live stream, a factory's page, its usage file, its live stream, and the page
-//! of a view a plugin opens as a page. The others have files of their own under
+//! live stream, a factory's page, its usage file, what it holds for a person, its
+//! live stream, and the page of a view a plugin opens as a page. The others have files of their own under
 //! this one, by family, and those that wait answer 501.
 //!
 //! Every word a person reads here is the pages crate's, copied from
@@ -269,6 +269,7 @@ pub(crate) async fn dispatch(
         Handler::LandingLive => live_stream(state, None, last_event_id, session, &who).await,
         Handler::FactoryPage => factory_page(state, &path, session.as_ref(), binds).await,
         Handler::FactoryUsage => factory_usage(state, session.as_ref(), binds).await,
+        Handler::FactoryHeld => factory_held(state, session.as_ref(), binds).await,
         Handler::FactoryLive => factory_live(state, last_event_id, binds, session, &who).await,
         Handler::ViewPage => {
             let [part, view] = binds.as_slice() else {
@@ -541,6 +542,25 @@ async fn factory_usage(
     let read = apart(state.inside.usage(&call_of(session)).await).0;
     let body = factory_draw(state, &name, read, usage::body)?;
     Ok(json_answer(&serde_json::json!({ "panel": body })))
+}
+
+/// What the factory holds for a person, as industry wrote it, for the script of
+/// the factory's page. Industry says who is told; its refusal and its doubt go on
+/// as they are.
+async fn factory_held(
+    state: &Arc<State>,
+    session: Option<&Session>,
+    binds: Vec<String>,
+) -> Result<Response, InsideError> {
+    let Some(name) = binds.into_iter().next() else {
+        return Ok(not_found_problem());
+    };
+    match asks_of_factory(state, session, &name).await? {
+        Named::One => {}
+        Named::None => return Ok(not_found_problem()),
+        Named::Awaited => return Ok(awaited()),
+    }
+    data::as_written(state.inside.held(&name, &call_of(session)).await)
 }
 
 /// The landing's live stream, and a factory's (industry's `live_stream`):

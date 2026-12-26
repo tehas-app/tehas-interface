@@ -15,6 +15,7 @@ mod door;
 mod doubt;
 mod files;
 mod frame;
+mod holds;
 mod how_old;
 mod in_a_browser;
 mod lost_scripts;
