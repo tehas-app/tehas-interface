@@ -956,29 +956,6 @@ pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Lan
     })
 }
 
-/// The landing page: the name `title`, the section menu `tabs` drawn from
-/// the body by [`tabs`], the host the chat site's link is built from, who
-/// is signed in, the drawn `body`, and the shell's bar over the page.
-/// For a caller that draws `body` itself; [`landing`] draws it from the page
-/// models.
-pub fn landing_page(
-    title: &str,
-    tabs: &str,
-    chat: Option<&str>,
-    login: Option<&str>,
-    body: &str,
-    shell: Option<&Shell>,
-) -> String {
-    render(&LandingPage {
-        title,
-        tabs,
-        chat,
-        login,
-        body,
-        shell,
-    })
-}
-
 /// The landing page. `tabs` and `body` are markup drawn here.
 #[derive(Template)]
 #[template(path = "landing.html")]

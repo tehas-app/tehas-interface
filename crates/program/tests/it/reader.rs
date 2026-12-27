@@ -13,6 +13,7 @@ use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::{Audience, Method, Methods};
 
+use super::plans::asked as calls;
 use super::sessions::{Got, ask, ask_with, hold_refusal, state_in};
 use super::through_industry::{
     CHAT, HOST, LANDING, Run, ends, handle, known, open_stream, signed_out,
@@ -124,17 +125,6 @@ fn says(run: &Run, factory: &str, word: &str) {
     let answer = Answer::json(&json!({ "reads": word }));
     let path = format!("/v1/people/reads/{factory}");
     run.fake().record("GET", &path, answer);
-}
-
-/// The calls since the first `before`: the path, and whom each names.
-fn calls(run: &Run, before: usize) -> Vec<(String, Option<String>)> {
-    let calls = run.fake().requests().into_iter().skip(before);
-    calls
-        .map(|c| {
-            let who = c.header("x-industry-person").map(str::to_owned);
-            (c.path, who)
-        })
-        .collect()
 }
 
 /// What a visitor can tell of an answer: the status, the headers and the body.

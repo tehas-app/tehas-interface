@@ -7,6 +7,7 @@ use tehas_interface_fake_industry::{Answer, Seen};
 use tehas_interface_inside::{ACCOUNT_HEADER, LOGIN_HEADER, OTHER_PERSON_HEADER};
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 
+use super::counted::sources;
 use super::sessions::{Got, Seated, ask, ask_with, hold_refusal};
 use super::through_industry::{Run, handle};
 
@@ -477,16 +478,6 @@ async fn the_named_person_is_no_sign_in() {
 /// line and nobody is taken from it. The one of the account likewise.
 #[test]
 fn the_named_person_is_read_in_one_place() {
-    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                sources(&path, out);
-            } else if path.extension().is_some_and(|x| x == "rs") {
-                out.push(path);
-            }
-        }
-    }
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found = Vec::new();
     for krate in std::fs::read_dir(&crates).unwrap() {
