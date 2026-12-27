@@ -129,8 +129,8 @@ pub fn find_tsc() -> Result<Option<PathBuf>, String> {
 
 /// The vendored files tsc reads but this check does not hold: the kit and
 /// its Solid are tehas's, checked where they are written, and the bundle is
-/// minified.
-pub const NOT_CHECKED: &str = "vendor/tehas/";
+/// minified. DOMPurify is upstream's build, whose types are in its source.
+pub const NOT_CHECKED: [&str; 2] = ["vendor/tehas/", "vendor/dompurify/"];
 
 /// `report`, what tsc printed, without the errors in the files under
 /// [`NOT_CHECKED`]. An error is its first line and the indented lines after
@@ -140,7 +140,7 @@ pub fn held_errors(report: &str) -> String {
     let mut keep = true;
     for line in report.lines() {
         if !line.starts_with(char::is_whitespace) {
-            keep = !line.starts_with(NOT_CHECKED);
+            keep = !NOT_CHECKED.iter().any(|folder| line.starts_with(folder));
         }
         if keep {
             out.push(line);

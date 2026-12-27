@@ -1,0 +1,4 @@
+# DOMPurify as its npm package ships it (dist/purify.js). Never edit it by hand.
+npm dompurify 3.5.2 (MPL-2.0 OR Apache-2.0)
+file cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 LICENSE
+file 2dd95095b62e409b090d1ab274d34ff61becc80fe6cde6acc3e4557b7b7a85ab purify.js

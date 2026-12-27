@@ -658,13 +658,14 @@ const PROPS_SUFFIX: &str = "_props.test.mjs";
 /// The one list of the property files, held here: the run of a hundred cases
 /// and the run at the larger numbers (the test below, and the step of
 /// `scripts/verify.sh` that names it) both read it.
-const PROPERTY_FILES: [&str; 7] = [
+const PROPERTY_FILES: [&str; 8] = [
     "crates/pages/tests/chat_bar_props.test.mjs",
     "crates/pages/tests/chat_queue_props.test.mjs",
     "crates/pages/tests/chat_talk_props.test.mjs",
     "crates/pages/tests/factory_holds_props.test.mjs",
     "crates/pages/tests/flags_props.test.mjs",
     "crates/pages/tests/page_stream_props.test.mjs",
+    "crates/pages/tests/plugin_html_props.test.mjs",
     "crates/pages/tests/ticket_props.test.mjs",
 ];
 

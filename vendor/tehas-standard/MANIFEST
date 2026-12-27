@@ -1,0 +1,5 @@
+# Files of tehas-app/tehas-standard, tools/, byte for byte. Never edit them by hand.
+commit b31b4af326e79dbdb06b17b43ed57d2aa9195fd6
+file ec86c077adebdb755f0614cb217818bf4bc829658fc9387b54daf5fe3d543480 ui_plugin_hostile.json
+file a5a6912a8fc3e3a9c4e9d4a160f071756907fae4b8f00aa3d2a663ad473cf455 ui_plugin_hostile.mjs
+file 1bd22128996d025b6da5088cfdb42b6bd1b4815046a5053aa3ca50f356b80324 ui_plugin_html_list.json

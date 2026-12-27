@@ -118,6 +118,16 @@ pub const PLUGIN_VIEW: Source = Source {
     url_dir: None,
 };
 
+/// DOMPurify, a verified vendor library (`vendor/dompurify/MANIFEST`): it
+/// cleans a plugin's HTML where a browser has no `setHTML()`.
+pub const PURIFY: Source = Source {
+    dir: "vendor/dompurify",
+    only: &["purify.js"],
+    pick: &[],
+    keep_path: true,
+    url_dir: None,
+};
+
 /// The pages serve their files, the theme, the dashboard's stylesheet,
 /// the kit and the plugin view element at the root of each of their sites.
 /// This is industry's `WORKSHOP` target retargeted to the pages crate
@@ -140,6 +150,7 @@ pub const PAGES_TARGET: Target = Target {
         KIT,
         SOLID,
         PLUGIN_VIEW,
+        PURIFY,
     ],
 };
 

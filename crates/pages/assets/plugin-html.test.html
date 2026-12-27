@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The part of the pages' policy that stands behind the cleaning. -->
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'nonce-test'; object-src 'none'; base-uri 'none'">
+<title>plugin-html.render.js tests</title>
+<!-- Open in a browser, at a phone's width and at a wide one. The title ends as PASS
+     or FAIL and the body lists every check. tests/it/browser.rs runs it in the gate. -->
+</head>
+<body>
+<pre id="report"></pre>
+<div id="stage"></div>
+<script type="module" nonce="test">
+import { LIST } from "./plugin-html-list.pure.js";
+import { clean, define } from "./plugin-html.render.js";
+import { offList, problems } from "../../../vendor/tehas-standard/ui_plugin_hostile.mjs";
+
+function check(ok, what) {
+  if (!ok) throw new Error(what);
+}
+const same = (got, want, what) => check(JSON.stringify(got) === JSON.stringify(want), what + ": " + JSON.stringify(got));
+const frame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+const documents = await (await fetch("../../../vendor/tehas-standard/ui_plugin_hostile.json")).json();
+const stage = document.getElementById("stage");
+const ENTRY = { label: "Coverage", acts: ["run-again"], fileUrl: (name) => (name === "chart.png" ? "data:," : null) };
+const tag = define("coverage", "report");
+const run = (n) => ({ id: "run-" + n, at: "2026-12-27T10:00:0" + n + "Z" });
+
+/** A new element on the page, and what it says. */
+function on() {
+  const el = document.createElement(tag);
+  el.entry = ENTRY;
+  const said = [];
+  for (const name of ["press", "path", "left-out"]) el.addEventListener("plugin-html:" + name, (e) => said.push([name, e.detail]));
+  stage.replaceChildren(el);
+  return { el, said, by: (s) => el.view.querySelector(s) };
+}
+
+const native = "setHTML" in Element.prototype;
+const TESTS = {
+  async every_hostile_document_holds_with_dompurify() {
+    same(await problems({ clean: (h) => clean(h, false).nodes, list: LIST, documents }), [], "problems");
+  },
+  async every_hostile_document_holds_with_the_browsers_cleaner() {
+    if (!native) return "this browser has none";
+    same(await problems({ clean: (h) => clean(h, true).nodes, list: LIST, documents }), [], "problems");
+  },
+  async the_documents_catch_a_cleaner_that_does_nothing() {
+    const raw = (h) => [...document.adoptNode(new DOMParser().parseFromString("<body>" + h, "text/html").body).childNodes];
+    const bad = new Set((await problems({ clean: raw, list: LIST, documents })).map((p) => p.name));
+    check(bad.size > documents.length * 0.8, "caught only " + bad.size + " of " + documents.length);
+  },
+  async the_policy_stops_what_a_planted_fault_lets_through() {
+    let ran = 0;
+    const refused = [];
+    window.hostileRan = () => ran++;
+    const seen = (e) => refused.push(e.effectiveDirective);
+    document.addEventListener("securitypolicyviolation", seen);
+    // A fault in the cleaning: a handler and a link that is code reach the page.
+    const img = document.createElement("img");
+    img.setAttribute("onerror", "window.hostileRan(1)");
+    img.src = "data:,";
+    const a = Object.assign(document.createElement("a"), { href: "javascript:window.hostileRan(1)" });
+    stage.replaceChildren(img, a);
+    a.click();
+    await new Promise((ok) => setTimeout(ok, 150));
+    document.removeEventListener("securitypolicyviolation", seen);
+    check(ran === 0, "a script ran");
+    check(refused.length >= 1, "the policy refused nothing: " + refused);
+  },
+  async a_view_is_in_its_own_root_and_cannot_leave_the_box() {
+    const { el, by } = on();
+    el.show({ html: '<div id="c">cover</div>', css: "#c{position:absolute;inset:0;width:5000px;height:5000px;z-index:9999}" });
+    await frame();
+    check(by("#c") && !document.getElementById("c"), "not in a root of its own");
+    const below = document.createElement("p");
+    below.textContent = "below";
+    stage.append(below);
+    const b = below.getBoundingClientRect();
+    check(document.elementFromPoint(b.left + 5, b.top + 5) === below, "the view covers the page");
+    check(getComputedStyle(by("#c")).position === "absolute", "its own style is not used");
+  },
+  async a_style_that_reaches_out_is_left_out_and_said() {
+    const { el, said, by } = on();
+    el.show({ html: '<p id="p">a</p>', css: ":host{contain:none!important}#p{position:absolute}" });
+    check(getComputedStyle(by("#p")).position === "static", "the sheet is used");
+    check(said[0][0] === "left-out" && said[0][1].what[0].includes(":host"), JSON.stringify(said));
+  },
+  async what_the_second_step_removes_is_said() {
+    const { el, said, by } = on();
+    el.show({ html: '<svg><rect fill="url(/x)"></rect></svg><a href="/signout">x</a><img src="chart.png" alt=""><img src="other.png" alt="">' });
+    same(said, [["left-out", { what: ["fill on <rect>", "href on <a>"] }]], "said");
+    same([...el.view.querySelectorAll("img")].map((i) => i.getAttribute("src")), ["data:,", null], "the files");
+    same(offList(by("svg"), LIST), [], "left in the svg");
+  },
+  async focus_and_open_parts_survive_a_new_output() {
+    const { el, by } = on();
+    const html = (n) => '<button id="b" type="button" data-tehas-action="run-again">' + n + '</button><details id="d"><summary>s</summary>x</details><details id="e" open><summary>s</summary>y</details>';
+    el.show({ html: html(1), run: run(1) });
+    by("#b").focus();
+    by("#d").open = true;
+    by("#e").open = false;
+    el.show({ html: html(2), run: run(2) });
+    check(by("#b").textContent === "2", "not replaced");
+    check(el.view.activeElement?.id === "b", "the focus is lost");
+    same([by("#d").open, by("#e").open], [true, false], "the parts");
+  },
+  async what_a_person_reads_stays_where_it_is() {
+    const { el, by } = on();
+    const html = (more) => more + Array.from({ length: 80 }, (_, i) => '<h2 id="h' + i + '">' + i + "</h2><p>text</p>").join("");
+    el.show({ html: html("") });
+    by("#h40").scrollIntoView();
+    await frame();
+    const top = by("#h40").getBoundingClientRect().top;
+    el.show({ html: html("<p>new</p><p>new</p><p>new</p>") });
+    await frame();
+    const moved = Math.abs(by("#h40").getBoundingClientRect().top - top);
+    scrollTo(0, 0);
+    check(moved < 1, "moved by " + moved);
+  },
+  async a_new_output_waits_while_text_is_selected() {
+    const { el, by } = on();
+    el.show({ html: '<p id="p">one two</p>', run: run(1) });
+    const text = by("#p").firstChild;
+    getSelection().setBaseAndExtent(text, 0, text, 3);
+    await frame();
+    el.show({ html: '<p id="p">three</p>', run: run(2) });
+    check(by("#p").textContent === "one two", "replaced under the selection");
+    el.show({ html: '<p id="p">four</p>', run: run(3) });
+    getSelection().removeAllRanges();
+    await new Promise((ok) => setTimeout(ok, 100));
+    check(by("#p").textContent === "four", "the newest did not come: " + by("#p").textContent);
+  },
+  async the_same_output_changes_nothing() {
+    const { el, by } = on();
+    el.show({ html: '<p id="p">a</p>', run: run(1) });
+    const p = by("#p");
+    el.show({ html: '<p id="p">a</p>', run: run(2) });
+    check(by("#p") === p, "drawn again");
+  },
+  async a_press_names_what_the_entry_allows_one_at_a_time() {
+    const { el, said, by } = on();
+    el.show({ html: '<button id="a" type="button" data-tehas-action="run-again" data-tehas-args="{&quot;n&quot;:1}">a</button><button id="b" type="button" data-tehas-action="delete-all">b</button>' });
+    by("#b").click();
+    same(said, [], "an action off the list");
+    by("#a").click();
+    by("#a").click();
+    check(said.length === 1 && said[0][1].action === "run-again" && said[0][1].args.n === 1, JSON.stringify(said));
+    said[0][1].done("Done.");
+    by("#a").click();
+    check(said.length === 2, "no second press after the first ended");
+  },
+  async a_link_does_not_leave_by_itself_and_a_path_is_told() {
+    const { el, said, by } = on();
+    el.show({ html: '<a id="a" href="https://example.org/x">x</a><a id="p" data-tehas-path="pages/one">p</a>' });
+    let left = true;
+    el.addEventListener("click", (e) => (left = !e.defaultPrevented), { once: true });
+    by("#a").click();
+    check(!left, "the link was followed");
+    check(document.activeElement === el && el.view.activeElement === null, "the focus did not go to the element's own line");
+    by("#p").click();
+    same(said, [["path", { path: "pages/one" }]], "said");
+  },
+  async a_name_is_taken_once() {
+    check(define("a", "b-c") === "tehas-plugin-a-b-c", "the first");
+    check(define("a-b", "c") === null, "the second took the same name");
+    check(define("A", "b") === null, "a name outside the grammar");
+  },
+};
+
+const lines = [];
+let failed = 0;
+for (const [name, test] of Object.entries(TESTS)) {
+  try {
+    const note = await test();
+    lines.push("ok    " + name + (note ? " (" + note + ")" : ""));
+  } catch (e) {
+    failed += 1;
+    lines.push("FAIL  " + name + ": " + e.message);
+  }
+}
+stage.replaceChildren();
+document.getElementById("report").textContent = lines.join("\n");
+document.title = failed ? "FAIL" : "PASS";
+</script>
+</body>
+</html>

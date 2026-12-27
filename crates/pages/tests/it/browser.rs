@@ -68,3 +68,13 @@ fn what_a_factory_holds_passes_at_a_wide_window() {
 fn the_words_of_a_press_s_answer_are_text_in_a_browser() {
     run_page("crates/pages/assets/answers.test.html", 1280, 800);
 }
+
+#[test]
+fn a_plugins_html_is_cleaned_and_shown_at_a_wide_window() {
+    run_page("crates/pages/assets/plugin-html.test.html", 1280, 800);
+}
+
+#[test]
+fn a_plugins_html_is_cleaned_and_shown_at_a_phones_width() {
+    run_page("crates/pages/assets/plugin-html.test.html", 390, 844);
+}

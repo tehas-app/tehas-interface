@@ -89,10 +89,20 @@ pub const PAGE_STREAM_RENDER_JS: &str = "/page-stream.render.fc1fb725.js";
 pub const PAGES_CSS: &str = "/pages.f1aa6cca.css";
 /// `parts.js` as the pages name it.
 pub const PARTS_JS: &str = "/parts.b3737527.js";
+/// `plugin-html-list.pure.js` as the pages name it.
+pub const PLUGIN_HTML_LIST_PURE_JS: &str = "/plugin-html-list.pure.f668cae7.js";
+/// `plugin-html.pure.js` as the pages name it.
+pub const PLUGIN_HTML_PURE_JS: &str = "/plugin-html.pure.14a431cd.js";
+/// `plugin-html.render.js` as the pages name it.
+pub const PLUGIN_HTML_RENDER_JS: &str = "/plugin-html.render.e3884c4d.js";
+/// `plugin-html.wire.js` as the pages name it.
+pub const PLUGIN_HTML_WIRE_JS: &str = "/plugin-html.wire.af3f4c11.js";
 /// `plugin-view.js` as the pages name it.
 pub const PLUGIN_VIEW_JS: &str = "/plugin-view.5a78034a.js";
 /// `press.js` as the pages name it.
 pub const PRESS_JS: &str = "/press.aa2bb391.js";
+/// `purify.js` as the pages name it.
+pub const PURIFY_JS: &str = "/purify.2dd95095.js";
 /// `request.js` as the pages name it.
 pub const REQUEST_JS: &str = "/request.1b7f4ba3.js";
 /// `shell-relay.wire.js` as the pages name it.
@@ -115,7 +125,7 @@ pub const TICKET_CSS: &str = "/ticket.0c39da2a.css";
 pub const TICKET_JS: &str = "/ticket.1cb4a386.js";
 
 /// Every file above, for the server.
-pub const FILES: [Asset; 50] = [
+pub const FILES: [Asset; 55] = [
     Asset {
         path: CHAT_CSS,
         kind: CSS,
@@ -307,6 +317,26 @@ pub const FILES: [Asset; 50] = [
         bytes: include_bytes!("../../../vendor/tehas/host/fun/kit/parts.js"),
     },
     Asset {
+        path: PLUGIN_HTML_LIST_PURE_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/plugin-html-list.pure.js"),
+    },
+    Asset {
+        path: PLUGIN_HTML_PURE_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/plugin-html.pure.js"),
+    },
+    Asset {
+        path: PLUGIN_HTML_RENDER_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/plugin-html.render.js"),
+    },
+    Asset {
+        path: PLUGIN_HTML_WIRE_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/plugin-html.wire.js"),
+    },
+    Asset {
         path: PLUGIN_VIEW_JS,
         kind: JS,
         bytes: include_bytes!("../../../vendor/tehas/host/fun/kit/plugin-view.js"),
@@ -315,6 +345,11 @@ pub const FILES: [Asset; 50] = [
         path: PRESS_JS,
         kind: JS,
         bytes: include_bytes!("../../../vendor/tehas/host/fun/kit/press.js"),
+    },
+    Asset {
+        path: PURIFY_JS,
+        kind: JS,
+        bytes: include_bytes!("../../../vendor/dompurify/purify.js"),
     },
     Asset {
         path: REQUEST_JS,
@@ -370,7 +405,7 @@ pub const FILES: [Asset; 50] = [
 
 /// Each path a script imports another by, as a browser asks for it, and
 /// the file the server answers it with, under that plain name.
-pub const PLAIN: [(&str, &str); 32] = [
+pub const PLAIN: [(&str, &str); 36] = [
     ("/factory-holds.model.js", FACTORY_HOLDS_MODEL_JS),
     ("/factory-holds.render.js", FACTORY_HOLDS_RENDER_JS),
     ("/industry-chat-bar.js", INDUSTRY_CHAT_BAR_JS),
@@ -404,7 +439,11 @@ pub const PLAIN: [(&str, &str); 32] = [
     ("/page-seen.render.js", PAGE_SEEN_RENDER_JS),
     ("/page-stream.model.js", PAGE_STREAM_MODEL_JS),
     ("/page-stream.render.js", PAGE_STREAM_RENDER_JS),
+    ("/plugin-html-list.pure.js", PLUGIN_HTML_LIST_PURE_JS),
+    ("/plugin-html.pure.js", PLUGIN_HTML_PURE_JS),
+    ("/plugin-html.wire.js", PLUGIN_HTML_WIRE_JS),
     ("/swap.js", SWAP_JS),
+    ("/vendor/dompurify/purify.js", PURIFY_JS),
     ("/vendor/tehas/host/fun/kit/island.js", ISLAND_JS),
     ("/vendor/tehas/host/fun/kit/parts.js", PARTS_JS),
     ("/vendor/tehas/host/fun/kit/press.js", PRESS_JS),
@@ -721,6 +760,19 @@ pub const PAGE_STREAM_RENDER_JS_IMPORTS: [&str; 8] = [
 pub const PARTS_JS_IMPORTS: [&str; 2] = [
     "/vendor/tehas/host/fun/kit/state.js",
     "/vendor/tehas/host/fun/kit/vendor/solid.js",
+];
+
+/// What `plugin-html.pure.js` imports, by itself or through another script: its
+/// page preloads them.
+pub const PLUGIN_HTML_PURE_JS_IMPORTS: [&str; 1] = ["/plugin-html-list.pure.js"];
+
+/// What `plugin-html.render.js` imports, by itself or through another script: its
+/// page preloads them.
+pub const PLUGIN_HTML_RENDER_JS_IMPORTS: [&str; 4] = [
+    "/plugin-html-list.pure.js",
+    "/plugin-html.pure.js",
+    "/plugin-html.wire.js",
+    "/vendor/dompurify/purify.js",
 ];
 
 /// What `press.js` imports, by itself or through another script: its
