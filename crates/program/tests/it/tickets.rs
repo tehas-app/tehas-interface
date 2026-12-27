@@ -10,7 +10,7 @@ use tokio::net::TcpStream;
 
 use super::plans::{OF_ONE, of_one};
 use super::sessions::{Got, ask};
-use super::through_industry::{CHAT, HOST, LANDING, Run, handle, signed_out};
+use super::through_industry::{CHAT, HOST, LANDING, Run, account_of, handle, signed_out};
 use super::unmarked;
 
 /// Each site with the paths of a ticket's page and of its data there.
@@ -106,6 +106,12 @@ async fn the_page_is_the_recorded_one_on_every_site() {
     let page =
         include_str!("../fixtures/ticket-page.html").replace("tehas industry v{version}", &version);
     let page = page.replace("data-adapter=\"GitHub\"", "data-adapter=\"Example Forge\"");
+    // The recording is of a person whose account industry did not name.
+    let account = format!(
+        "data-login=\"jules\" data-account=\"{}\"",
+        account_of("jules")
+    );
+    let page = page.replace("data-login=\"jules\"", &account);
     let away = page.replace(
         "class=\"shell-nav-btn\" href=\"/",
         "class=\"shell-nav-btn\" href=\"http://industry.example/",
@@ -177,7 +183,7 @@ async fn a_refusal_goes_through_as_it_is() {
             let body = format!(
                 "{{ \"type\":\"urn:tehas:industry:x\",\"title\":\"Not this one.\",\"status\":{status}}}"
             );
-            let answer = Answer::bytes(status, kind, body.clone());
+            let answer = Answer::bytes(status, kind, body.clone()).odd();
             run.fake().record("GET", call, answer);
             let got = run.get(site, path, Some(&cookies[1])).await;
             assert_eq!((got.status, &got.body), (status, &body), "{path}");
@@ -187,7 +193,7 @@ async fn a_refusal_goes_through_as_it_is() {
         }
         // An answer with no words for the page is as none, and no login ends.
         for status in [404, 500] {
-            let odd = Answer::bytes(status, "text/plain", "words for nobody");
+            let odd = Answer::bytes(status, "text/plain", "words for nobody").odd();
             run.fake().record("GET", call, odd);
             let got = run.get(site, path, Some(&cookies[1])).await;
             assert_eq!(got.status, 503, "{path}");

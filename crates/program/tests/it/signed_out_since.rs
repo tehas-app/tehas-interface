@@ -78,7 +78,7 @@ fn hold_nobodys(got: &Got, at: &str) {
 /// 401. The same answers reach a person who stays signed in.
 #[tokio::test]
 async fn an_answer_under_way_at_a_sign_out_is_not_handed_over() {
-    let nothing = || Answer::problem(500, "internal", "No.");
+    let nothing = || Answer::problem(500, "internal", "No.").odd();
     let quiet = || Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
     for (path, status, stays, asked, answer) in [
         ("/", 200, 200, "/v1/status", nothing()),
@@ -110,14 +110,14 @@ async fn an_answer_under_way_at_a_sign_out_is_not_handed_over() {
             401,
             503,
             MILESTONES,
-            Answer::bytes(500, "text/plain", ""),
+            Answer::bytes(500, "text/plain", "").odd(),
         ),
         (
             DATA,
             401,
             404,
             MILESTONES,
-            Answer::problem(404, "none", WORD),
+            Answer::problem(404, "not-found", WORD),
         ),
         ("/live", 401, 0, "/v1/live", quiet()),
         ("/factory/acme/live", 401, 0, "/v1/live", quiet()),
@@ -260,7 +260,9 @@ async fn an_answer_under_way_when_industry_ends_the_sign_in_is_not_handed_over()
                 LANDING => landing.clone(),
                 _ => run.session_on(host, &landing).await,
             };
-            run.fake().record("GET", asked, milestones().after(LATE));
+            // Whatever it says, nobody reads it any more.
+            let answer = milestones().odd().after(LATE);
+            run.fake().record("GET", asked, answer);
             let with = [("cookie", landing.as_str())];
             let end = run.ride("person-1", &there, signed_out());
             let (got, _) = while_asked(&run, (LANDING, path), &with, asked, end).await;

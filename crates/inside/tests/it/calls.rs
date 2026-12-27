@@ -256,3 +256,16 @@ async fn the_design_s_table_has_the_calls_of_the_list() {
     assert_eq!(unused, [7u8, 19, 31]);
     assert_eq!(words, asked_words().await);
 }
+
+/// The made-up industry holds what a test records by the number of its call: it
+/// knows each one but the public routes, which no book of answers has.
+#[test]
+fn the_made_up_industry_knows_each_call() {
+    for line in CALLS.iter().filter(|line| line.number != 32) {
+        let path = line.path.replace("{*rest}", "x/y");
+        let part = |part: &str| if part.starts_with('{') { "7" } else { part }.to_owned();
+        let path: Vec<String> = path.split('/').map(part).collect();
+        let number = tehas_interface_fake_industry::call_of(line.method, &path.join("/"));
+        assert_eq!(number, Some(line.number), "{line:?}");
+    }
+}

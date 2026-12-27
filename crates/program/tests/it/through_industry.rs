@@ -169,16 +169,16 @@ impl Run {
         ask(self.port, host, "GET", path, cookie.as_slice()).await
     }
 
-    /// Industry signs in `login` under `handle` from here on.
+    /// Industry signs in `login` under `handle` from here on, with the account
+    /// of that login.
     pub(super) fn signs_in(&self, login: &str, handle: &str) {
-        self.signs_in_until(login, handle, None);
+        self.signs_in_until(login, handle, people::ENDS_AT);
     }
 
     /// The same, for a sign-in that ends at the provider at `ends_at`.
-    pub(super) fn signs_in_until(&self, login: &str, handle: &str, ends_at: Option<i64>) {
-        let who = json!({"login": login, "handle": handle, "ends_at": ends_at});
-        self.fake()
-            .record("POST", "/v1/people/exchange", Answer::json(&who));
+    pub(super) fn signs_in_until(&self, login: &str, handle: &str, ends_at: i64) {
+        let who = Answer::signed_in(login, handle, &account_of(login), ends_at);
+        self.fake().record("POST", "/v1/people/exchange", who);
     }
 
     /// The button on `host`. The provider sends the browser back with the
@@ -285,8 +285,8 @@ impl Run {
     pub(super) fn is_quiet(&self) {
         let quiet = Answer::bytes(200, "text/event-stream", ": hello\n\n").left_open();
         self.fake().record("GET", "/v1/live", quiet);
-        let nothing = Answer::problem(500, "internal", "No.");
-        self.fake().record("GET", "/v1/usage", nothing);
+        self.fake()
+            .record("GET", "/v1/usage", Answer::not_read_yet());
     }
 
     /// The live stream at `path`, open.
@@ -299,6 +299,21 @@ impl Run {
         let life = self.life.take().expect("already stopped");
         life.await.expect("it died").expect("it stopped badly");
     }
+}
+
+/// The number of the account of `login`: 4711 of `person-1`, which is
+/// [`people::ACCOUNT`], 4712 of `person-2`, and a longer one of any other name.
+pub(super) fn account_of(login: &str) -> String {
+    let login = login.to_ascii_lowercase();
+    let made_up = login.strip_prefix("person-").and_then(|n| n.parse().ok());
+    let number = made_up.map_or_else(
+        || {
+            let sum = |sum: u64, b| (sum * 257 + u64::from(b)) % 1_000_000_007;
+            1_000_000_000 + login.bytes().fold(0, sum)
+        },
+        |n: u64| 4710 + n,
+    );
+    number.to_string()
 }
 
 pub(super) fn signed_out() -> Answer {
@@ -324,9 +339,9 @@ async fn a_line_that_is_too_long_is_the_last_word_of_a_live_stream() {
     let run = Run::start().await;
     run.is_quiet();
     let cookie = run.sign_in(LANDING).await;
-    let long = format!("data: {}\n\n", "x".repeat(9 << 20));
-    for (line, said) in [(long, true), (": hello\n\n".to_owned(), false)] {
-        let answer = Answer::bytes(200, "text/event-stream", line);
+    let long = format!("event: second\ndata: {}\n\n", "x".repeat(9 << 20));
+    let stream = |line: &str| Answer::bytes(200, "text/event-stream", line.to_owned());
+    for (answer, said) in [(stream(&long).odd(), true), (stream(": hello\n\n"), false)] {
         run.fake().record("GET", "/v1/live", answer);
         let mut s = run.stream(&cookie, "/live").await;
         let read = read_until(&mut s, b"0\r\n\r\n");
@@ -386,13 +401,13 @@ async fn a_refused_code_and_a_lost_answer_sign_nobody_in() {
     let title = "The code host took the sign-in for none of its own.";
     let half = Answer::bytes(200, "application/json", "{\"login\":\"per");
     for (answer, why) in [
-        (Answer::problem(403, "refused", title), title),
+        (Answer::problem(403, "forbidden", title), title),
         (
-            Answer::bytes(400, "text/plain", "x"),
+            Answer::bytes(400, "text/plain", "x").odd(),
             "industry refused the sign-in",
         ),
         (half.broken_off(), LOST),
-        (Answer::exchanged_with_a_token(), LOST),
+        (Answer::exchanged_with_a_token().odd(), LOST),
     ] {
         run.fake().record("POST", "/v1/people/exchange", answer);
         let before = run.asked("/v1/people/exchange").len();
@@ -411,7 +426,7 @@ async fn a_refused_code_and_a_lost_answer_sign_nobody_in() {
     assert!(!got.sets_cookie(NONCE));
     run.fake().record_people("acme");
     let title = format!("Not with {}.", "made-up-code");
-    let echo = Answer::problem(403, "refused", &title);
+    let echo = Answer::problem(403, "forbidden", &title);
     run.fake().record("POST", "/v1/people/exchange", echo);
     let begun = run.begin(LANDING).await;
     let got = run.come_back(LANDING, "made-up-code", &begun).await;
@@ -557,7 +572,8 @@ async fn a_signed_out_answer_to_a_sign_out_ends_the_login() {
     let one = run.sign_in(LANDING).await;
     run.signs_in("person-1", &handle('b'));
     let two = run.sign_in(LANDING).await;
-    run.fake().record("DELETE", "/v1/people", signed_out());
+    run.fake()
+        .record("DELETE", "/v1/people", signed_out().odd());
     run.sign_out(LANDING, &two).await;
     run.hears_of(&[handle('a'), handle('b')]).await;
     assert!(!run.is_in(LANDING, &one).await);
@@ -655,7 +671,7 @@ async fn an_answer_about_a_sign_in_that_signed_out_ends_no_other() {
 /// site at once, a day after it began or at the end industry named with it.
 #[tokio::test]
 async fn a_sign_in_nobody_speaks_of_is_gone_at_its_last_hour() {
-    for (ends_at, last) in [(None, SESSION_MAX), (Some(NOW + 40_000), 39_999)] {
+    for (ends_at, last) in [(people::ENDS_AT, SESSION_MAX), (NOW + 40_000, 39_999)] {
         for answers in [true, false] {
             let run = Run::start().await;
             run.signs_in("person-1", &handle('a'));
@@ -675,13 +691,13 @@ async fn a_sign_in_nobody_speaks_of_is_gone_at_its_last_hour() {
                 let left = NOW + last - run.clock.load(Ordering::SeqCst);
                 run.clock.fetch_add(left.min(3600), Ordering::SeqCst);
                 for (site, cookie) in ours {
-                    assert!(run.is_in(site, cookie).await, "{ends_at:?} {site}");
+                    assert!(run.is_in(site, cookie).await, "{ends_at} {site}");
                 }
             }
             run.hears_of(&[handle('a')]).await;
             run.clock.fetch_add(1, Ordering::SeqCst);
             for (site, cookie) in ours {
-                assert!(!run.is_in(site, cookie).await, "{ends_at:?} {site}");
+                assert!(!run.is_in(site, cookie).await, "{ends_at} {site}");
             }
             run.hears_of(&[handle('a'), handle('b')]).await;
             run.stop().await;
@@ -698,7 +714,8 @@ async fn a_new_sign_in_outlives_the_answer_about_the_old_handle() {
     let old = run.sign_in(LANDING).await;
     run.signs_in("person-1", &handle('b'));
     let (state, nonce) = run.begin(LANDING).await;
-    run.fake().record("DELETE", "/v1/people", signed_out());
+    run.fake()
+        .record("DELETE", "/v1/people", signed_out().odd());
     let begun = (state, format!("{old}; {nonce}"));
     let got = run.come_back(LANDING, "made-up-code", &begun).await;
     assert_eq!(got.status, 303, "{}", got.body);
@@ -720,13 +737,13 @@ async fn a_refusal_finds_the_person_under_an_earlier_login() {
         ("person-2", "8", 'b'),
         ("person-2", "7", 'c'),
     ] {
-        let who =
-            json!({"login": login, "handle": handle(of), "ends_at": null, "account": account});
+        let who = json!({"login": login, "handle": handle(of), "ends_at": people::ENDS_AT, "account": account});
         run.fake()
             .record("POST", "/v1/people/exchange", Answer::json(&who));
         cookies.push(run.sign_in(LANDING).await);
     }
-    run.fake().record("DELETE", "/v1/people", signed_out());
+    run.fake()
+        .record("DELETE", "/v1/people", signed_out().odd());
     run.sign_out(LANDING, &cookies[2]).await;
     run.hears_of(&[handle('a'), handle('c')]).await;
     assert!(!run.is_in(LANDING, &cookies[0]).await);
@@ -739,7 +756,8 @@ async fn a_refusal_finds_the_person_under_an_earlier_login() {
 #[tokio::test]
 async fn a_handle_nobody_waited_for_is_given_back() {
     let run = Run::start().await;
-    let who = json!({"login": "person-1", "handle": handle('a'), "ends_at": null});
+    let who = json!({"login": people::LOGIN, "handle": handle('a'),
+        "ends_at": people::ENDS_AT, "account": people::ACCOUNT});
     let late = Answer::json(&who).after(Duration::from_millis(400));
     run.fake().record("POST", "/v1/people/exchange", late);
     let begun = run.begin(LANDING).await;
@@ -944,7 +962,7 @@ async fn a_live_stream_ends_with_its_session() {
     let day = NOW + SESSION_MAX + 1;
     let open = async |login: &str, d: char, path: &str| {
         // One of them has a sign-in that ends a minute into the second day.
-        let end = (d == 'f').then_some(day + 60);
+        let end = if d == 'f' { day + 60 } else { people::ENDS_AT };
         run.signs_in_until(login, &handle(d), end);
         let cookie = run.sign_in(LANDING).await;
         let s = run.stream(&cookie, path).await;
@@ -980,7 +998,7 @@ async fn a_live_stream_ends_with_its_session() {
 #[tokio::test]
 async fn a_session_ends_when_industry_said_it_would() {
     let run = Run::start().await;
-    run.signs_in_until("person-1", &handle('a'), Some(NOW + 100));
+    run.signs_in_until("person-1", &handle('a'), NOW + 100);
     let landing = run.sign_in(LANDING).await;
     let chat = run.session_on(CHAT, &landing).await;
     let host = run.session_on(HOST, &landing).await;

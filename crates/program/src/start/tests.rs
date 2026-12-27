@@ -318,11 +318,19 @@ const WORD: &str = "5ec2e75ec2e75ec2e7";
 /// The program's log over its whole life, once `hello` is as `change` makes it
 /// and each of `asks`, the head of a request, was answered.
 async fn log_of(change: impl Fn(&mut Value), asks: &[String]) -> Vec<String> {
+    let answer = |mut hello| {
+        change(&mut hello);
+        Answer::json(&hello)
+    };
+    log_by(answer, asks).await
+}
+
+/// The same, once industry's answer is what `says` makes of `hello`.
+async fn log_by(says: impl Fn(Value) -> Answer, asks: &[String]) -> Vec<String> {
     let (fake, port) = industry(crate::API_VERSION).await;
     let at = port.local_addr().expect("its address");
-    let mut hello = hello(crate::API_VERSION, at);
-    change(&mut hello);
-    fake.record("GET", "/v1/hello", Answer::json(&hello));
+    let answer = says(hello(crate::API_VERSION, at));
+    fake.record("GET", "/v1/hello", answer);
     let running = Running::on(&fake);
     running.says("industry-interface: industry x, ").await;
     for ask in asks {
@@ -425,8 +433,11 @@ async fn an_odd_proxy_is_said_and_people_are_answered() {
         json!({"address": "127.0.0.1"}),
         json!({"address": WORD, "word": [WORD]}),
     ] {
-        let named = |hello: &mut Value| hello["proxy"] = odd.clone();
-        let log = log_of(named, &[head_of("industry.example", &[WORD])]).await;
+        let named = |mut hello: Value| {
+            hello["proxy"] = odd.clone();
+            Answer::json(&hello).odd()
+        };
+        let log = log_by(named, &[head_of("industry.example", &[WORD])]).await;
         let said = |word: &str| log.iter().filter(|l| l.contains(word)).count();
         assert_eq!(said("no proxy is believed"), 1, "{log:?}");
         assert_eq!(said("industry doctor"), 1, "{log:?}");
@@ -436,7 +447,7 @@ async fn an_odd_proxy_is_said_and_people_are_answered() {
     let mut hello = hello(crate::API_VERSION, port.local_addr().expect("its address"));
     hello["proxy"] = json!({"address": "127.0.0.1", "word": WORD});
     hello["factories"] = json!("none");
-    fake.record("GET", "/v1/hello", Answer::json(&hello));
+    fake.record("GET", "/v1/hello", Answer::json(&hello).odd());
     let running = Running::on(&fake);
     let log = running.says("hello did not read").await;
     assert!(log.iter().all(|line| !line.contains(WORD)), "{log:?}");

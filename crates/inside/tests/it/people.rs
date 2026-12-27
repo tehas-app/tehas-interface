@@ -177,30 +177,31 @@ async fn an_answer_of_26_with_a_field_more_is_refused() {
     let inside = caller(&industry);
     let call = Call::none();
     let as_a_name = json!({
-        "login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null,
+        "login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": made_up::ENDS_AT,
         (made_up::TOKEN): 1,
     });
     for answer in [
-        Answer::exchanged_with_a_token(),
-        Answer::json(&as_a_name),
+        Answer::exchanged_with_a_token().odd(),
+        Answer::json(&as_a_name).odd(),
         Answer::bytes(
             200,
             "text/html",
-            json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null})
+            json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": made_up::ENDS_AT})
                 .to_string(),
-        ),
+        )
+        .odd(),
         // In the place of the handle.
-        Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::TOKEN, "ends_at": null})),
+        Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::TOKEN, "ends_at": made_up::ENDS_AT})),
         // An account that is no text.
         Answer::json(
-            &json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null, "account": null}),
-        ),
+            &json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": made_up::ENDS_AT, "account": null}),
+        ).odd(),
         Answer::json(
-            &json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null, "account": 4711}),
-        ),
+            &json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": made_up::ENDS_AT, "account": 4711}),
+        ).odd(),
         // Without the end of the sign-in.
         Answer::json(&json!({"login": made_up::LOGIN, "handle": made_up::HANDLE})),
-        Answer::json(&json!([made_up::LOGIN, made_up::HANDLE])),
+        Answer::json(&json!([made_up::LOGIN, made_up::HANDLE])).odd(),
     ] {
         industry.record(EXCHANGE.1, EXCHANGE.2, answer);
         let got = ask(&inside, EXCHANGE, &call).await.expect_err("refused");
@@ -215,8 +216,7 @@ async fn a_bad_login_handle_or_code_is_an_error() {
     let inside = caller(&industry);
     let call = signed_in();
     let handle = made_up::HANDLE;
-    let who =
-        |login: &str, handle: &str| json!({"login": login, "handle": handle, "ends_at": null});
+    let who = |login: &str, handle: &str| json!({"login": login, "handle": handle, "ends_at": made_up::ENDS_AT});
     let mut bad = Vec::new();
     let long = "p".repeat(40);
     // A person's token is longer than any login.
@@ -300,7 +300,7 @@ async fn an_account_is_named_well_or_not_at_all() {
     ] {
         industry.forget();
         industry.record_people("acme");
-        let mut who = json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": null});
+        let mut who = json!({"login": made_up::LOGIN, "handle": made_up::HANDLE, "ends_at": made_up::ENDS_AT});
         if let Some(account) = account {
             who["account"] = json!(account);
         }
@@ -351,7 +351,7 @@ async fn an_answer_with_no_login_gives_its_handle_back() {
         ("", false),
         (&longer, false),
     ] {
-        let who = json!({"login": login, "handle": made_up::HANDLE, "ends_at": null});
+        let who = json!({"login": login, "handle": made_up::HANDLE, "ends_at": made_up::ENDS_AT});
         industry.record(EXCHANGE.1, EXCHANGE.2, Answer::json(&who));
         industry.record(SIGN_OUT.1, SIGN_OUT.2, Answer::never());
         let before = industry.requests().len();
@@ -397,7 +397,11 @@ async fn an_odd_title_is_no_sentence() {
             ("No.\u{1b}[2J".to_owned(), false),
             (format!("No: {sent}."), false),
         ] {
-            let answer = Answer::problem(403, "forbidden", &title);
+            let (status, word) = match kind {
+                SIGN_OUT => (401, "sign-in"),
+                _ => (400, "bad-request"),
+            };
+            let answer = Answer::problem(status, word, &title);
             industry.record(kind.1, kind.2, answer);
             let got = unspoken(ask(&inside, kind, &call).await.expect_err(kind.0));
             let PeopleError::Refused(refusal) = got else {
@@ -425,7 +429,7 @@ async fn a_refusal_hands_on_its_title_alone() {
     for kind in FAILING {
         for status in [400, 401, 403, 409, 429, 503] {
             let kind_of_body = "application/problem+json";
-            let answer = Answer::bytes(status, kind_of_body, problem.to_string());
+            let answer = Answer::bytes(status, kind_of_body, problem.to_string()).odd();
             industry.record(kind.1, kind.2, answer);
             let got = unspoken(ask(&inside, kind, &call).await.expect_err(kind.0));
             let PeopleError::Refused(refusal) = got else {
@@ -435,7 +439,7 @@ async fn a_refusal_hands_on_its_title_alone() {
             assert_eq!(refusal.title(), Some(title));
         }
         // No problem, no sentence.
-        industry.record(kind.1, kind.2, Answer::bytes(400, "text/plain", CODE));
+        industry.record(kind.1, kind.2, Answer::bytes(400, "text/plain", CODE).odd());
         let got = unspoken(ask(&inside, kind, &call).await.expect_err(kind.0));
         assert!(
             matches!(&got, PeopleError::Refused(r) if r.title().is_none()),
@@ -452,7 +456,8 @@ async fn signed_out_is_for_a_named_person() {
     let inside = caller(&industry);
     let urn = r#"{"type":"urn:tehas:industry:signed-out","title":"Sign in again."}"#;
     for (_, method, path, _) in [LINK, EXCHANGE, READS, SIGN_OUT, FRAME] {
-        let answer = Answer::bytes(401, "application/problem+json", urn);
+        // Three of them never have it.
+        let answer = Answer::bytes(401, "application/problem+json", urn).odd();
         industry.record(method, path, answer);
     }
     let call = signed_in();
@@ -478,37 +483,40 @@ async fn whatever_else_27_answers_is_unsure() {
         (json(r#"{"reads":"no"}"#), Reads::No),
         (json(r#"{"reads":"none"}"#), Reads::NoFactory),
         (json(r#"{"reads":"unsure"}"#), Reads::Unsure),
-        (json(r#"{"reads":"YES"}"#), Reads::Unsure),
-        (json(r#"{"reads":true}"#), Reads::Unsure),
-        (json(r#"{"reads":{"yes":null}}"#), Reads::Unsure),
+        (json(r#"{"reads":"YES"}"#).odd(), Reads::Unsure),
+        (json(r#"{"reads":true}"#).odd(), Reads::Unsure),
+        (json(r#"{"reads":{"yes":null}}"#).odd(), Reads::Unsure),
         (json(r#"{"reads":"no","reads":"yes"}"#), Reads::Unsure),
-        (json(r#"{"reads":"yes","until":1}"#), Reads::Unsure),
+        (json(r#"{"reads":"yes","until":1}"#).odd(), Reads::Unsure),
         (
-            Answer::bytes(200, "text/html", r#"{"reads":"yes"}"#),
+            Answer::bytes(200, "text/html", r#"{"reads":"yes"}"#).odd(),
             Reads::Unsure,
         ),
         (
-            Answer::bytes(200, "application/problem+json", r#"{"reads":"yes"}"#),
+            Answer::bytes(200, "application/problem+json", r#"{"reads":"yes"}"#).odd(),
             Reads::Unsure,
         ),
         (
-            Answer::bytes(200, "application/json; charset=utf-8", r#"{"reads":"no"}"#),
+            Answer::bytes(200, "application/json; charset=utf-8", r#"{"reads":"no"}"#).odd(),
             Reads::No,
         ),
-        (json(r#"["yes"]"#), Reads::Unsure),
-        (json(r#""yes""#), Reads::Unsure),
-        (json(r#"{"reads":"yes""#), Reads::Unsure),
-        (json(""), Reads::Unsure),
+        (json(r#"["yes"]"#).odd(), Reads::Unsure),
+        (json(r#""yes""#).odd(), Reads::Unsure),
+        (json(r#"{"reads":"yes""#).odd(), Reads::Unsure),
+        (json("").odd(), Reads::Unsure),
         (json(&long), Reads::Unsure),
         (json(r#"{"reads":"yes"}"#).broken_off(), Reads::Unsure),
         (
-            Answer::bytes(201, "application/json", r#"{"reads":"yes"}"#),
+            Answer::bytes(201, "application/json", r#"{"reads":"yes"}"#).odd(),
             Reads::Unsure,
         ),
-        (Answer::problem(401, "sign-in", "No."), Reads::Unsure),
+        (Answer::problem(401, "sign-in", "No.").odd(), Reads::Unsure),
         (Answer::problem(403, "forbidden", "No."), Reads::Unsure),
-        (Answer::problem(404, "not-found", "No."), Reads::Unsure),
-        (Answer::problem(500, "internal", "No."), Reads::Unsure),
+        (
+            Answer::problem(404, "not-found", "No.").odd(),
+            Reads::Unsure,
+        ),
+        (Answer::problem(500, "internal", "No.").odd(), Reads::Unsure),
         (Answer::problem(503, "unavailable", "No."), Reads::Unsure),
     ] {
         let said = format!("{answer:?}");
@@ -559,7 +567,10 @@ async fn a_refusal_of_27_says_why_there_is_no_word() {
         (503, "unsure", "Try again.", None),
         (429, "too-many", "Later.", None),
     ] {
-        industry.record(READS.1, READS.2, Answer::problem(status, kind, title));
+        let answer = Answer::problem(status, kind, title);
+        // Those that say nothing are none of industry's.
+        let answer = if said.is_none() { answer.odd() } else { answer };
+        industry.record(READS.1, READS.2, answer);
         let got = match inside.reads_said("acme", &call).await {
             None => None,
             Some(ReadsSaid::Shut(own)) => Some(own.map(|own| {
@@ -602,7 +613,7 @@ async fn a_failed_call_is_sent_once_and_says_nothing_secret() {
         ] {
             let industry = fake().await;
             let said = format!("{} {answer:?}", kind.0);
-            industry.record(kind.1, kind.2, answer);
+            industry.record(kind.1, kind.2, answer.odd());
             let inside = caller(&industry);
             let got = unspoken(ask(&inside, kind, &call).await.expect_err(kind.0));
             assert!(got.to_string().starts_with(kind.0), "{got}");
@@ -652,7 +663,7 @@ async fn a_call_that_is_not_answered_ends_by_itself() {
         (FRAME, 10),
     ] {
         // Before the first byte, and in the middle of the answer.
-        for answer in [Answer::never(), Answer::json(&json!({})).left_open()] {
+        for answer in [Answer::never(), Answer::json(&json!({})).left_open().odd()] {
             let industry = fake().await;
             industry.record(kind.1, kind.2, answer);
             let inside = caller(&industry);

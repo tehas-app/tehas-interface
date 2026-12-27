@@ -1177,7 +1177,7 @@ async fn a_pin_that_cannot_be_read_serves_nothing_and_stops_no_page() {
     seated.fake.record(
         "GET",
         "/v1/annexes",
-        Answer::bytes(500, "text/plain", "down"),
+        Answer::bytes(500, "text/plain", "down").odd(),
     );
     refused(
         &seated.view("/plugin/room/dist/main.js", &[]).await,

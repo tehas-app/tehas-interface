@@ -321,8 +321,9 @@ fn millis(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 
+/// An industry that fails, in words that it does not have.
 fn fails() -> Answer {
-    Answer::problem(503, "not-now", "not now")
+    Answer::problem(503, "not-now", "not now").odd()
 }
 
 fn word(word: &str) -> Answer {

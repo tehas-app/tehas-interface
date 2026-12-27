@@ -40,22 +40,40 @@ fn row(person: &str, more: Value) -> Value {
     row
 }
 
+/// What is in flight has fewer fields.
+fn flight(person: &str) -> Value {
+    json!({"factory": "acme", "person": person, "pool": "main", "model": "m", "requests": 1})
+}
+
+/// And a row of the last minutes names no issue.
+fn flow(person: &str) -> Value {
+    let mut row = row(person, json!({}));
+    row.as_object_mut().expect("an object").remove("issue");
+    row
+}
+
 /// Two people's rows and the factory's own, under the names `who-{of}-1` and
 /// `who-{of}-2`.
 fn rows(of: &str, more: Value) -> Value {
+    each(of, |name| row(name, more.clone()))
+}
+
+/// The same, each made by `of_name`.
+fn each(of: &str, of_name: impl Fn(&str) -> Value) -> Value {
     let names = [
         format!("{WORD}{of}-1"),
         "-".to_owned(),
         format!("{WORD}{of}-2"),
     ];
-    json!(names.map(|name| row(&name, more.clone())))
+    json!(names.map(|name| of_name(&name)))
 }
 
 fn live_line() -> Value {
     json!({"at": "2026-11-01T12:00:01Z", "live_at": null,
-        "in_flight": rows("live-flight", json!({})),
+        "in_flight": each("live-flight", flight),
         "seconds": {"end": "2026-11-01T12:00:01Z",
-            "rows": rows("live-seconds", json!({"tokens": vec![7; LIVE_SECONDS]}))}})
+            "rows": each("live-seconds", |name| json!({"factory": "acme", "person": name,
+                "pool": "main", "model": "m", "tokens": vec![7; LIVE_SECONDS]}))}})
 }
 
 /// Industry, with a word in each place a person or a sentence can stand in.
@@ -78,8 +96,8 @@ fn fill(fake: &FakeIndustry) {
     });
     let mut usage = json!({
         "at": "2026-11-01T12:00:00Z", "live_at": null, "behind_bytes": 0,
-        "in_flight": rows("flight", json!({})),
-        "last_5m": rows("last-5m", json!({})), "last_60m": rows("last-60m", json!({})),
+        "in_flight": each("flight", flight),
+        "last_5m": each("last-5m", flow), "last_60m": each("last-60m", flow),
         "minutes": rows("minutes", json!({"at": "2026-11-01T11:59"})),
         "hours": rows("hours", json!({"at": "2026-11-01T11"})),
         "days": rows("days", json!({"at": "2026-11-01"})),
@@ -110,7 +128,7 @@ fn fill(fake: &FakeIndustry) {
         event: Some(event.to_owned()),
         data,
     });
-    fake.record("GET", "/v1/live", Answer::sse(&lines));
+    fake.record("GET", "/v1/live", Answer::sse(&lines).odd());
 }
 
 /// A view with a word in each field that nobody has named for a stranger.

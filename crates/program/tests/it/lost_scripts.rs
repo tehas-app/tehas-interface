@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tehas_interface_fake_industry::{Answer, Frame, Seen};
+use tehas_interface_fake_industry::{Answer, Frame, Seen, people};
 use tokio::io::BufReader;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, Semaphore};
@@ -201,7 +201,8 @@ async fn look((_, site, path, held): Page, missing: &'static str, other: bool) -
     let mut cookies = Vec::new();
     for (of, login, account) in [('b', "person-1", "4711"), ('c', "person-2", "4712")] {
         let of = handle(of);
-        let who = json!({"login": login, "handle": of, "ends_at": null, "account": account});
+        let who =
+            json!({"login": login, "handle": of, "ends_at": people::ENDS_AT, "account": account});
         let who = Answer::json(&who);
         run.fake().record("POST", "/v1/people/exchange", who);
         let landing = run.sign_in(LANDING).await;

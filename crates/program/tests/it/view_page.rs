@@ -418,7 +418,7 @@ async fn one_of_two(d: &TestDir) -> (Seated, String, [Answer; 4]) {
     let shut = [
         word("no"),
         word("unsure"),
-        Answer::problem(503, "not-now", "not now"),
+        Answer::problem(503, "not-now", "not now").odd(),
         Answer::never(),
     ];
     (seated, cookie, shut)
@@ -505,7 +505,7 @@ async fn a_factory_the_person_may_not_read_is_none_at_all() {
     // Where it does not answer at all, that is the answer, whatever view is named.
     // Of a factory that they may read it is known that there is no such view.
     for path in [SECOND, ghost, "/v1/known"] {
-        let gone = Answer::problem(503, "not-now", "not now");
+        let gone = Answer::problem(503, "not-now", "not now").odd();
         seated.fake.record("GET", path, gone);
     }
     for (view, factory) in [
@@ -612,7 +612,7 @@ async fn an_answer_that_does_not_come_opens_nothing() {
     annex.remove("factories").expect("the factories");
     for (answer, why) in [
         (Answer::json(&old), "no factories"),
-        (Answer::problem(503, "not-now", "not now"), "refused"),
+        (Answer::problem(503, "not-now", "not now").odd(), "refused"),
     ] {
         seated.fake.record("GET", "/v1/annexes", answer);
         for path in ["/v/green/main", "/v/green/main?factory=acme"] {
@@ -711,7 +711,7 @@ async fn an_address_typed_by_hand_opens_for_who_may_read_a_factory_of_the_annex(
     let cookie = seated.sign_in("good").await;
     let with = [("cookie", cookie.as_str())];
     let one = &all[..1];
-    let gone = || Answer::problem(503, "not-now", "not now");
+    let gone = || Answer::problem(503, "not-now", "not now").odd();
     let mut opened = Vec::new();
     for (why, annexes, may, status) in [
         ("one of the two", on_for(one), known(one), 200),

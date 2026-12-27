@@ -205,7 +205,7 @@ async fn each_answer_is_read_as_what_it_is() {
         ok().broken_off(),
     ];
     for answer in lost {
-        let got = come(write(), answer.clone()).await;
+        let got = come(write(), answer.clone().odd()).await;
         assert_eq!(got.err(), Some(RelayError::Lost), "{answer:?}");
     }
     for (len, fits) in [(RELAY_ANSWER_MAX, true), (RELAY_ANSWER_MAX + 1, false)] {

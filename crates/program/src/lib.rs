@@ -489,7 +489,7 @@ mod tests {
             let pad = "x".repeat(HELLO_MAX + more - head.len() - 2);
             let body = format!("{head}{pad}\"}}");
             assert_eq!(body.len(), HELLO_MAX + more);
-            let answer = Answer::bytes(200, "application/json", body);
+            let answer = Answer::bytes(200, "application/json", body).odd();
             fake.record("GET", "/v1/hello", answer);
             let got = hello_round(fake.path()).await.expect_err("no hello");
             assert!(got.to_string().contains(why), "{got}");

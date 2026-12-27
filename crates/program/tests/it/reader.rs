@@ -9,10 +9,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tehas_interface_auth::NONCE;
-use tehas_interface_fake_industry::Answer;
+use tehas_interface_fake_industry::{Answer, Frame};
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::{Audience, Method, Methods};
 
+use super::how_old::line;
 use super::plans::asked as calls;
 use super::sessions::{Got, ask, ask_with, hold_refusal, state_in};
 use super::through_industry::{
@@ -104,8 +105,12 @@ async fn signed_in() -> (Run, Vec<(&'static str, String)>) {
         "endpoints": [],
     });
     run.fake().record("GET", "/v1/known", Answer::json(&known));
-    let second = "event: second\ndata: {}\n\n";
-    let live = Answer::bytes(200, "text/event-stream", second);
+    let second = Frame::Event {
+        id: None,
+        event: Some("second".to_owned()),
+        data: line(1).to_string(),
+    };
+    let live = Answer::sse(&[second]);
     run.fake().record("GET", "/v1/live", live);
     run.signs_in("person-1", &handle('a'));
     let landing = run.sign_in(LANDING).await;
@@ -197,8 +202,8 @@ async fn nobody_signed_in_reads_what_is_public_and_learns_nothing_else() {
         says(&run, "acme", "no");
         let private = run.get(page.host, &page.path, None).await;
         hold_sign_in(&private, &at);
-        let quiet = Answer::bytes(500, "text/plain", "x");
-        let odd = Answer::json(&json!({"reads": "yes", "until": 1}));
+        let quiet = Answer::bytes(500, "text/plain", "x").odd();
+        let odd = Answer::json(&json!({"reads": "yes", "until": 1})).odd();
         let gone = signed_out();
         let unsure = Answer::json(&json!({"reads": "unsure"}));
         for answer in [unsure, quiet, odd, gone] {
@@ -340,7 +345,13 @@ async fn only_a_name_that_is_no_factory_is_the_page_s_to_answer() {
         hold_sign_in(&run.get(LANDING, path, None).await, path);
     }
     for word in ["unsure", "nothing", ""] {
-        says(&run, "none", word);
+        let answer = Answer::json(&json!({ "reads": word }));
+        let answer = if word == "unsure" {
+            answer
+        } else {
+            answer.odd()
+        };
+        run.fake().record("GET", "/v1/people/reads/none", answer);
         let got = run.get(LANDING, "/factory/none", person).await;
         hold_refusal(&got, 502, UNSURE);
     }
@@ -446,7 +457,7 @@ async fn a_name_tells_nobody_whether_it_is_a_factory_s_while_a_right_is_awaited(
     says(&run, "ghost", "none");
     let doubts = [
         Answer::json(&json!({ "reads": "unsure" })),
-        Answer::problem(503, "not-now", "not now"),
+        Answer::problem(503, "not-now", "not now").odd(),
     ];
     let mut routes = 0;
     for (n, doubt) in doubts.into_iter().enumerate() {
@@ -487,7 +498,7 @@ async fn a_name_tells_nobody_whether_it_is_a_factory_s_while_a_right_is_awaited(
     run.fake().record("GET", "/v1/known", known(&["beta"]));
     let got = run.get(LANDING, "/factory/ghost", person).await;
     assert_eq!((got.status, got.body.as_str()), (404, "Not found.\n"));
-    let gone = Answer::problem(503, "not-now", "not now");
+    let gone = Answer::problem(503, "not-now", "not now").odd();
     run.fake().record("GET", "/v1/known", gone);
     let got = run.get(LANDING, "/factory/ghost", person).await;
     hold_refusal(&got, 502, UNSURE);
@@ -746,10 +757,16 @@ async fn a_doubt_of_industry_s_is_no_refusal_of_the_person() {
     let all: Vec<u8> = (10..=24).filter(|n| *n != 19).chain([34]).collect();
     assert_eq!(numbers, all);
     for (status, kind) in [(503, "unsure"), (403, "not-a-reader")] {
-        let words = format!(
-            "{{ \"type\":\"urn:tehas:industry:{kind}\",\"title\":\"Of {kind}.\",\"status\":{status}}}"
-        );
         for (number, host, method, path, call) in OF_A_FACTORY {
+            // 34 has a word of its own for who is no labeller.
+            let kind = if (number, status) == (34, 403) {
+                "forbidden"
+            } else {
+                kind
+            };
+            let words = format!(
+                "{{ \"type\":\"urn:tehas:industry:{kind}\",\"title\":\"Of {kind}.\",\"status\":{status}}}"
+            );
             let cookie = if host == CHAT { &chat } else { &landing };
             let call = format!("/v1/f/acme/{call}");
             let answer = Answer::bytes(status, "application/problem+json", words.clone());
@@ -905,7 +922,7 @@ async fn the_bar_names_the_factories_the_person_may_read() {
     says(&run, "acme", "yes");
     let few = "Industry is still finding out which factories you may read. \
                What is missing comes by itself.";
-    let quiet = Answer::problem(503, "not-now", "not now");
+    let quiet = Answer::problem(503, "not-now", "not now").odd();
     let cases = [
         (known(&["acme", "beta"]), true, true, false),
         (known(&["acme"]), true, false, false),

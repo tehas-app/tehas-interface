@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tehas_interface_fake_industry::{Answer, Frame};
+use tehas_interface_fake_industry::{Answer, Frame, people};
 use tokio::io::BufReader;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
@@ -414,7 +414,7 @@ async fn start(site: &str) -> (Run, [String; 2]) {
     let mut cookies = Vec::new();
     for (of, account) in [('b', "4711"), ('c', "4712")] {
         let of = handle(of);
-        let who = json!({"login": "person-1", "handle": of, "ends_at": null, "account": account});
+        let who = json!({"login": "person-1", "handle": of, "ends_at": people::ENDS_AT, "account": account});
         run.fake()
             .record("POST", "/v1/people/exchange", Answer::json(&who));
         let landing = run.sign_in(LANDING).await;

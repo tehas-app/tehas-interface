@@ -222,7 +222,8 @@ async fn the_status_document_round_trips_as_the_public_one() {
         serde_json::from_str(include_str!("../../../../api/status.sample.json"))
             .expect("the sample reads");
     let wanted: status::View = serde_json::from_value(sample.clone()).expect("the view reads");
-    fake.record("GET", "/v1/status", Answer::json(&sample));
+    // The public one has more than the program's call is given.
+    fake.record("GET", "/v1/status", Answer::json(&sample).odd());
     let got = caller(&fake).status(&for_someone()).await;
     assert_eq!(got.expect("the status reads").0, wanted);
 }
@@ -231,7 +232,11 @@ async fn the_status_document_round_trips_as_the_public_one() {
 async fn the_usage_answer_round_trips_through_its_reader() {
     let fake = FakeIndustry::start().await.expect("the fake binds");
     let wanted = Usage::try_from(usage_answer()).expect("the answer reads as usage");
-    fake.record("GET", "/v1/usage", Answer::json(&on_the_wire(&wanted)));
+    fake.record(
+        "GET",
+        "/v1/usage",
+        Answer::json(&on_the_wire(&wanted)).says_no_age(),
+    );
     let got = caller(&fake)
         .usage(&tehas_interface_inside::Call::none())
         .await;
@@ -249,6 +254,7 @@ async fn the_usage_answer_round_trips_through_its_reader() {
         ("soon", None),
     ] {
         let answer = Answer::json(&on_the_wire(&wanted)).header("age", header);
+        let answer = if want.is_none() { answer.odd() } else { answer };
         fake.record("GET", "/v1/usage", answer);
         let got = caller(&fake)
             .usage(&tehas_interface_inside::Call::none())
@@ -279,7 +285,8 @@ async fn the_live_stream_round_trips_its_lines_event_by_event() {
                 event: Some("tick".to_owned()),
                 data: on_the_wire(&second).to_string(),
             },
-        ]),
+        ])
+        .odd(),
     );
     let mut stream = caller(&fake)
         .live(
@@ -342,7 +349,11 @@ async fn the_activity_round_trips() {
             detail: "the interface".to_owned(),
         },
     ];
-    fake.record("GET", "/v1/activity", Answer::json(&on_the_wire(&wanted)));
+    fake.record(
+        "GET",
+        "/v1/activity",
+        Answer::json(&on_the_wire(&wanted)).says_no_age(),
+    );
     let got = caller(&fake).activity(&for_someone()).await;
     let (got, _) = got.expect("the acts read");
     let before = Reading {
@@ -374,7 +385,7 @@ async fn how_old_a_read_is_and_what_failed_since_reach_the_caller() {
         ),
         (
             "a failure that does not read",
-            |good| good.header("x-industry-read-failed", &b"\xff"[..]),
+            |good| good.header("x-industry-read-failed", &b"\xff"[..]).odd(),
             Some((true, Some(600), failed(FailureKind::Other, None))),
         ),
         (
@@ -389,17 +400,17 @@ async fn how_old_a_read_is_and_what_failed_since_reach_the_caller() {
         ),
         (
             "an older industry's refusal",
-            |_| Answer::problem(503, "unavailable", "It has not been read yet."),
+            |_| Answer::problem(503, "unavailable", "It has not been read yet.").odd(),
             None,
         ),
         (
             "a refusal that is no problem",
-            |_| Answer::bytes(503, "text/plain", "not-read-yet"),
+            |_| Answer::bytes(503, "text/plain", "not-read-yet").odd(),
             None,
         ),
         (
             "broken",
-            |_| Answer::problem(500, "not-read-yet", "No."),
+            |_| Answer::problem(500, "not-read-yet", "No.").odd(),
             None,
         ),
     ];

@@ -818,7 +818,7 @@ async fn only_the_exact_signed_out_ends_a_login() {
         (200, "application/json", r#"{"note":"signed-out"}"#),
     ];
     for (status, content_type, body) in near {
-        let answer = Answer::bytes(status, content_type, body);
+        let answer = Answer::bytes(status, content_type, body).odd();
         seated.press_milestones(&one, answer).await;
         let got = seated.get("industry.example", "/", &with).await;
         assert!(got.body.contains("person-1"), "{body} ended the login");

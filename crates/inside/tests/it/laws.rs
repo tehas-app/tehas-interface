@@ -124,7 +124,7 @@ async fn a_503_is_quiet_like_the_no_socket_it_sounds_like() {
     fake.record(
         "GET",
         "/v1/status",
-        Answer::problem(503, "not-there", "the workshop is not answering"),
+        Answer::problem(503, "not-read-yet", "the workshop is not answering"),
     );
     match caller(&fake).status(&Call::none()).await {
         Err(Error::Quiet(_)) => {}
@@ -140,7 +140,7 @@ async fn any_5xx_is_quiet_too() {
     fake.record(
         "GET",
         "/v1/known",
-        Answer::problem(500, "broke", "it broke"),
+        Answer::problem(500, "broke", "it broke").odd(),
     );
     match caller(&fake).known(&Call::none()).await {
         Err(Error::Quiet(_)) => {}
@@ -156,7 +156,7 @@ async fn a_problem_passes_to_the_page_with_its_shape() {
     fake.record(
         "GET",
         "/v1/known",
-        Answer::problem(423, "locked", "the control lock holds the queue"),
+        Answer::problem(423, "locked", "the control lock holds the queue").odd(),
     );
     match caller(&fake).known(&Call::none()).await {
         Err(e @ Error::Problem { .. }) => {
@@ -239,7 +239,8 @@ async fn signed_out_is_one_exact_kind_on_a_401_problem() {
         (403, PROBLEM, urn, false),
     ] {
         let fake = FakeIndustry::start().await.expect("the fake binds");
-        fake.record("GET", "/v1/line", Answer::bytes(status, content_type, body));
+        let answer = Answer::bytes(status, content_type, body).odd();
+        fake.record("GET", "/v1/line", answer);
         match caller(&fake).line(&Call::none()).await {
             Err(Error::SignedOut { .. }) => assert!(ends, "{status} {body}"),
             Err(Error::Problem { .. }) => assert!(!ends, "{status} {body}"),
@@ -255,13 +256,13 @@ async fn an_other_401_is_a_problem_like_the_rest() {
     let fake = FakeIndustry::start().await.expect("the fake binds");
     fake.record(
         "GET",
-        "/v1/activity",
-        Answer::problem(401, "no-credential", "this call names no person"),
+        "/v1/factories",
+        Answer::problem(401, "sign-in", "this call names no person"),
     );
-    match caller(&fake).activity(&Call::none()).await {
+    match caller(&fake).factories(&Call::none()).await {
         Err(Error::Problem { status, kind, .. }) => {
             assert_eq!(status.as_u16(), 401);
-            assert_eq!(kind.as_deref(), Some("no-credential"));
+            assert_eq!(kind.as_deref(), Some("sign-in"));
         }
         other => panic!("a plain 401 passes as a problem, not {other:?}"),
     }
@@ -288,7 +289,7 @@ async fn an_answer_that_is_not_the_model_names_its_endpoint() {
     fake.record(
         "GET",
         "/v1/line",
-        Answer::json(&json!({"head": 5, "columns": [], "rows": []})),
+        Answer::json(&json!({"head": 5, "columns": [], "rows": []})).odd(),
     );
     match caller(&fake).line(&Call::none()).await {
         Err(Error::Answer { endpoint, why }) => {
@@ -302,7 +303,7 @@ async fn an_answer_that_is_not_the_model_names_its_endpoint() {
 #[tokio::test]
 async fn a_live_that_answers_no_stream_is_named() {
     let fake = FakeIndustry::start().await.expect("the fake binds");
-    fake.record("GET", "/v1/live", Answer::json(&json!([])));
+    fake.record("GET", "/v1/live", Answer::json(&json!([])).odd());
     match caller(&fake).live(None, None, &Call::none()).await {
         Err(Error::Answer { endpoint, why }) => {
             assert_eq!(endpoint, "4 live");
@@ -421,7 +422,7 @@ async fn a_401_that_is_no_json_is_a_problem_and_ends_nothing() {
     fake.record(
         "GET",
         "/v1/activity",
-        Answer::bytes(401, "text/plain", "gone"),
+        Answer::bytes(401, "text/plain", "gone").odd(),
     );
     match caller(&fake).activity(&Call::none()).await {
         Err(Error::Problem { status, kind, .. }) => {
@@ -447,7 +448,7 @@ async fn a_read_has_a_longest_answer() {
     fake.record("GET", "/v1/factories", of(LONGEST));
     let whole = inside.factories(&Call::none()).await.expect("it fits");
     assert_eq!(whole.0.len(), LONGEST);
-    let refusal = with(403, LONGEST + 1);
+    let refusal = with(403, LONGEST + 1).odd();
     for over in [of(LONGEST + 1), of(LONGEST + 1).left_open(), refusal] {
         fake.record("GET", "/v1/factories", over);
         let got = inside.factories(&Call::none()).await;
@@ -461,7 +462,7 @@ async fn a_read_has_a_longest_answer() {
     let long = |e: &Error| matches!(e, Error::Answer { why, .. } if why.ends_with("over 64 MiB"));
     for status in [200, 503] {
         for path in ["/v1/usage", "/v1/activity"] {
-            fake.record("GET", path, with(status, LONGEST + 1));
+            fake.record("GET", path, with(status, LONGEST + 1).odd());
         }
         let usage = inside.usage(&Call::none()).await.expect_err("too long");
         assert!(long(&usage), "{status}: {usage:?}");

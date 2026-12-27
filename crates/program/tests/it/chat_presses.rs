@@ -189,7 +189,8 @@ async fn a_press_that_is_not_taken_says_why() {
     ] {
         let body = body.to_string();
         for what in PRESSES {
-            let answer = Answer::bytes(status, "application/problem+json", body.clone());
+            // Not every press has each of these.
+            let answer = Answer::bytes(status, "application/problem+json", body.clone()).odd();
             run.fake().record("POST", &call(what.0), answer);
             let got = press(&run, &cookie, what).await;
             assert_eq!((got.status, &got.body), (status, &body), "{what:?}");

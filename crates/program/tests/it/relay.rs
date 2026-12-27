@@ -438,7 +438,7 @@ async fn the_relay_opens_where_the_view_would() {
         .record("GET", "/v1/known", whole.seen("waiting 00000000000000aa"));
     for unsure in [
         Answer::json(&json!({"reads": "unsure"})),
-        Answer::problem(500, "internal", "No."),
+        Answer::problem(500, "internal", "No.").odd(),
     ] {
         record(true, Some("v1.1.0"), json!(["acme"]));
         reads(unsure);
@@ -507,7 +507,7 @@ async fn the_relay_opens_where_the_view_would() {
     run.fake().record(
         "GET",
         "/v1/annexes",
-        Answer::problem(500, "internal", "No."),
+        Answer::problem(500, "internal", "No.").odd(),
     );
     let got = of("green", Some("acme")).await;
     said(&got, "down", 503, "industry is not answering");
@@ -642,7 +642,7 @@ async fn the_views_factory_is_nothing_on_any_other_path() {
         "/v1/people/reads/beta",
         Answer::json(&json!({"reads": "no"})),
     );
-    let nothing = Answer::problem(500, "internal", "No.");
+    let nothing = Answer::problem(500, "internal", "No.").odd();
     fake.record("GET", "/v1/usage", nothing);
     let known = json!({
         "factories": ["acme", "beta"],
@@ -854,12 +854,12 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
             None,
         ),
         (
-            Answer::relay_word("refused", 429),
+            Answer::relay_word("refused", 429).odd(),
             ("refused", 429, "the call was refused"),
             Some("The press was refused, so nothing was posted."),
         ),
         (
-            Answer::relay_word("refused", 200),
+            Answer::relay_word("refused", 200).odd(),
             ("refused", 403, "the call was refused"),
             None,
         ),
@@ -889,7 +889,7 @@ async fn each_answer_comes_back_whole_or_as_one_word() {
             Some(late),
         ),
         (
-            Answer::problem(500, "internal", "No."),
+            Answer::problem(500, "internal", "No.").odd(),
             ("down", 502, "the annex cannot be reached"),
             Some(unsure),
         ),
@@ -976,7 +976,7 @@ async fn a_write_that_names_nobody_goes_to_no_annex() {
 async fn a_409_of_industry_or_an_annex_is_of_nobody_else() {
     let (run, cookie) = started().await;
     let claims = |answer: Answer| answer.header(OTHER_PERSON_HEADER, "true");
-    let industrys = claims(Answer::relay_word("refused", 409));
+    let industrys = claims(Answer::relay_word("reload", 409));
     let annexs = claims(Answer::of_annex(409, JSON, "{}"));
     for method in ["GET", "POST"] {
         run.fake()
@@ -987,9 +987,10 @@ async fn a_409_of_industry_or_an_annex_is_of_nobody_else() {
     let read = own(&cookie);
     let mut stream = own(&cookie);
     stream.push(("accept", EVENTS));
+    let why = "the annex does not serve this version";
     for with in [read, stream] {
         let got = get(&run, "/relay/green/x", &with).await;
-        said(&got, "refused", 409, "the call was refused");
+        said(&got, "reload", 409, why);
         assert_eq!(got.header(OTHER_PERSON_HEADER), None);
     }
     let got = get(&run, "/relay/green/own", &own(&cookie)).await;
@@ -998,8 +999,7 @@ async fn a_409_of_industry_or_an_annex_is_of_nobody_else() {
     let mut press = own(&cookie);
     press.push(("x-industry-method", "POST"));
     let got = ask(run.port, LANDING, "POST", "/relay/green/x", &press).await;
-    let why = "The press was refused, so nothing was posted.";
-    said(&got, "refused", 409, why);
+    said(&got, "reload", 409, why);
     assert_eq!(got.header(OTHER_PERSON_HEADER), None);
     let got = ask(run.port, LANDING, "POST", "/relay/green/own", &press).await;
     assert_eq!(got.status, 409);
@@ -1413,7 +1413,7 @@ async fn an_open_stream_ends_with_the_session_and_the_right() {
         known(super::through_industry::known(&["beta"]).seen("waiting 00000000000000aa"));
     };
     let doubts: [&dyn Fn(); 2] = [&doubt, &|| {
-        let quiet = Answer::problem(500, "internal", "No.");
+        let quiet = Answer::problem(500, "internal", "No.").odd();
         run.fake().record("GET", "/v1/annexes", quiet);
     }];
     for doubt in doubts {
@@ -1481,7 +1481,7 @@ async fn an_open_view_stays_open_for_its_reader() {
         run.fake().record("GET", "/v1/people/reads/acme", answer);
     };
     let gone = || {
-        let gone = Answer::problem(500, "internal", "No.");
+        let gone = Answer::problem(500, "internal", "No.").odd();
         run.fake().record("GET", "/v1/annexes", gone);
     };
     let doubts: [(&str, &dyn Fn()); 2] = [

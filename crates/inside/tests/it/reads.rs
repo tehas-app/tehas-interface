@@ -203,7 +203,7 @@ async fn an_answer_of_all_factories_that_names_no_rights_is_none() {
     ];
     for says in says {
         for (path, answer) in answers_of_all() {
-            fake.record("GET", path, says(answer));
+            fake.record("GET", path, says(answer).odd());
         }
         for (label, _, asked) in of_all(&inside, &call) {
             let got = asked.await;
@@ -293,7 +293,7 @@ async fn a_refusal_reaches_the_caller_with_its_body() {
     }
     for answer in silent {
         let said = format!("{answer:?}");
-        fake.record("GET", "/v1/f/acme-web/queue", answer);
+        fake.record("GET", "/v1/f/acme-web/queue", answer.odd());
         let got = inside.queue("acme-web", &call).await;
         assert!(matches!(got, Err(Error::Quiet(_))), "{said}: {got:?}");
     }
