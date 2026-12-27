@@ -39,6 +39,10 @@ use tokio::net::UnixListener;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 
+mod held;
+
+pub use held::call_of;
+
 /// The made-up person the fake signs in, and what it answers for them.
 pub mod people {
     pub const LOGIN: &str = "person-1";
@@ -178,7 +182,18 @@ pub struct Answer {
     late: Duration,
     /// Whether it says by which rights it was made, where the call asks for it.
     seen: bool,
+    /// Whether it says how old it is, where industry reads on its own clock.
+    aged: bool,
+    /// Whether it is one that industry never gives.
+    odd: bool,
 }
+
+/// What the good answers of 3 and 6 say in `age`, where the recording has no such
+/// header itself: they were read this second.
+pub const AGE: &str = "0";
+
+/// The calls whose good answers have [`AGE`].
+const READ_ON_A_CLOCK: [&str; 2] = ["/v1/usage", "/v1/activity"];
 
 /// What the answers of 2 to 6, 8, 9 and 30 say in `x-industry-seen`, where the
 /// recording has no such header itself: a person's rights that are all known.
@@ -224,6 +239,8 @@ impl Answer {
             end: End::Whole,
             late: Duration::ZERO,
             seen: true,
+            aged: true,
+            odd: false,
         }
     }
 
@@ -237,7 +254,14 @@ impl Answer {
             end: End::Whole,
             late: Duration::ZERO,
             seen: true,
+            aged: true,
+            odd: false,
         }
+    }
+
+    /// The good answer of 28: a 204 with no body, and so with no type.
+    pub fn done() -> Answer {
+        Answer::bytes(204, "", "")
     }
 
     /// One more header on the answer, its value as the bytes it carries:
@@ -258,6 +282,20 @@ impl Answer {
     /// made.
     pub fn says_no_rights(mut self) -> Answer {
         self.seen = false;
+        self
+    }
+
+    /// The same answer, which industry never gives: the test is about what the
+    /// client or the program makes of an odd one. Any other is held to the book of
+    /// what industry answers where it is recorded.
+    pub fn odd(mut self) -> Answer {
+        self.odd = true;
+        self
+    }
+
+    /// The same answer of an industry that does not say how old it is.
+    pub fn says_no_age(mut self) -> Answer {
+        self.aged = false;
         self
     }
 
@@ -324,6 +362,14 @@ impl Answer {
         }
     }
 
+    /// The good answer of 26: who signed in, under which handle and account, and
+    /// when that ends at the provider.
+    pub fn signed_in(login: &str, handle: &str, account: &str, ends_at: i64) -> Answer {
+        Answer::json(&serde_json::json!({
+            "login": login, "handle": handle, "ends_at": ends_at, "account": account,
+        }))
+    }
+
     /// The good answer of 26 with the person's token in it, by mistake.
     pub fn exchanged_with_a_token() -> Answer {
         Answer::json(&serde_json::json!({
@@ -341,7 +387,17 @@ impl Answer {
     /// The word industry itself ends a relayed call (33) with.
     pub fn relay_word(word: &str, status: u16) -> Answer {
         let title = "A sentence of industry's.";
-        Answer::problem(status, "relay", title).header("x-industry-relay", word.to_owned())
+        let kind = match status {
+            400 => "bad-request",
+            401 => "sign-in",
+            404 => "not-found",
+            409 => "conflict",
+            502 => "bad-gateway",
+            503 => "unavailable",
+            504 => "internal",
+            _ => "none",
+        };
+        Answer::problem(status, kind, title).header("x-industry-relay", word.to_owned())
     }
 
     /// What a press is answered whose write has begun and whose end is not
@@ -354,7 +410,7 @@ impl Answer {
     pub fn locked(holder: &str) -> Answer {
         let title = format!("{holder} has control of this chat.");
         let body = serde_json::json!({
-            "type": "urn:tehas:industry:locked", "title": title, "status": 423, "holder": holder,
+            "type": "urn:tehas:industry:bad-request", "title": title, "status": 423, "holder": holder,
         });
         Answer::bytes(423, "application/problem+json", body.to_string())
     }
@@ -364,7 +420,7 @@ impl Answer {
     /// (`crates/program`'s `problem`).
     pub fn problem(status: u16, kind: &str, title: &str) -> Answer {
         let body = serde_json::json!({
-            "type": format!("https://interface.tehas/problems/{kind}"),
+            "type": format!("urn:tehas:industry:{kind}"),
             "title": title,
             "status": status,
         });
@@ -376,6 +432,8 @@ impl Answer {
             end: End::Whole,
             late: Duration::ZERO,
             seen: true,
+            aged: true,
+            odd: false,
         }
     }
 
@@ -391,8 +449,46 @@ impl Answer {
             end: End::Whole,
             late: Duration::ZERO,
             seen: true,
+            aged: true,
+            odd: false,
         }
     }
+}
+
+/// The ticket `number` of `factory` as 20 answers it after a press.
+fn ticket(factory: &str, number: u64) -> serde_json::Value {
+    let url = format!("https://forge.example.org/example/{factory}/issues/{number}");
+    serde_json::json!({
+        "factory": factory, "issue": number, "title": "A made-up ticket", "url": url,
+        "you": people::LOGIN, "managed": false, "changes_unread": false,
+        "state": {"tone": "plain", "says": "It waits for its turn."},
+        "assistant": {"on": false, "thinking": false},
+        "actions": [{"kind": "hold", "text": "Hold", "enabled": true, "why": null}],
+        "progress": {
+            "stages": [{"key": "line", "name": "In line", "mark": "now",
+                "fact": {"text": "It is next."}}],
+            "detail": {"at": 1, "tone": "plain", "ask": false, "ticks": null,
+                "rows": [[{"kind": "text", "text": "Nothing yet."}]]},
+        },
+        "chat": [{"id": 1, "at": 1, "kind": "said", "who": people::LOGIN, "text": "Hello.",
+            "logged": ""}],
+        "logbook": [{"id": "1", "at": 1, "kind": "note", "who": people::LOGIN, "more": 0,
+            "text": "A note.", "html": "<p>A note.</p>", "url": url}],
+        "lock": null, "pending": null, "question": null, "stop": null, "waits": null,
+        "parts": {"head": "", "progress": "", "chat": "", "logbook": ""},
+    })
+}
+
+/// The queue as 23 answers it after a move of the ticket `number`.
+fn queue(number: u64) -> serde_json::Value {
+    serde_json::json!({
+        "age": 0, "generatedAt": "2026-11-01T12:00:00Z", "held": {}, "next": [number],
+        "paused": null,
+        "order": {"epics": [], "loose": [number], "priority": [{"issue": number}]},
+        "view": {"epics": {}, "loose": {number.to_string(): {
+            "issue": number, "title": "A made-up ticket", "state": "next",
+        }}},
+    })
 }
 
 /// One frame of the stream an [`Answer::sse`] answer carries.
@@ -484,25 +580,38 @@ impl FakeIndustry {
 
     /// Record the answer of one call: `METHOD` as it is written (`GET`,
     /// `POST`, …) and the path as the client sends it, without the query.
+    ///
+    /// It stops the test where industry would never give `answer`, unless that is
+    /// [`odd`](Answer::odd) on purpose.
+    #[track_caller]
     pub fn record(&self, method: &str, path: &str, answer: Answer) {
+        held::hold(method, path, &answer);
+        self.keep(format!("{method} {path}"), answer);
+    }
+
+    fn keep(&self, call: String, answer: Answer) {
         self.state
             .answers
             .lock()
             .expect("the answers are held, not poisoned")
             .exact
-            .insert(format!("{method} {path}"), answer);
+            .insert(call, answer);
     }
 
     /// Record the answer of a call for the person with `handle`. For anybody else
     /// it is what [`record`](FakeIndustry::record) has.
+    #[track_caller]
     pub fn record_for(&self, handle: &str, method: &str, path: &str, answer: Answer) {
-        self.record(&format!("{handle} {method}"), path, answer);
+        held::hold(method, path, &answer);
+        self.keep(format!("{handle} {method} {path}"), answer);
     }
 
     /// Record the answer of a family: any call whose `METHOD path` starts
     /// with `prefix` answers this, unless an exact recording answers
     /// first. The public family records on `/v1/public`.
+    #[track_caller]
     pub fn record_prefix(&self, prefix: &str, answer: Answer) {
+        held::hold_family(prefix, &answer);
         self.state
             .answers
             .lock()
@@ -519,6 +628,7 @@ impl FakeIndustry {
     /// message taken before is answered as that one was, whatever is recorded meanwhile, and posts
     /// nothing. A message is taken when what is recorded for it is a 200, also
     /// one that never gets out.
+    #[track_caller]
     pub fn record_presses(&self, factory: &str, number: u64) {
         let ok = serde_json::json!({"ok": true});
         for (rest, body) in [
@@ -526,13 +636,10 @@ impl FakeIndustry {
                 "milestones",
                 serde_json::json!({"ok": true, "said": "Done."}),
             ),
-            (
-                &*format!("ticket/{number}/act"),
-                serde_json::json!({"number": number, "parts": {}}),
-            ),
+            (&*format!("ticket/{number}/act"), ticket(factory, number)),
             ("say", ok.clone()),
             ("waits", ok),
-            ("queue", serde_json::json!({"order": [number]})),
+            ("queue", queue(number)),
             ("control", serde_json::json!({"holder": "Viewer 1"})),
         ] {
             self.record(
@@ -562,16 +669,15 @@ impl FakeIndustry {
     /// Record the good answers of the people's calls, 25 to 29, with 27's
     /// `yes` for `factory`. A test that wants another answer to one of them
     /// records it after this.
+    #[track_caller]
     pub fn record_people(&self, factory: &str) {
         let good = |method: &str, rest: &str, body: serde_json::Value| {
             self.record(method, &format!("/v1/people/{rest}"), Answer::json(&body));
         };
         good("POST", "link", serde_json::json!({"url": people::LINK}));
-        let who = serde_json::json!({
-            "login": people::LOGIN, "handle": people::HANDLE, "ends_at": people::ENDS_AT,
-            "account": people::ACCOUNT,
-        });
-        good("POST", "exchange", who);
+        let (login, handle) = (people::LOGIN, people::HANDLE);
+        let who = Answer::signed_in(login, handle, people::ACCOUNT, people::ENDS_AT);
+        self.record("POST", "/v1/people/exchange", who);
         let reads = format!("reads/{factory}");
         good("GET", &reads, serde_json::json!({"reads": "yes"}));
         // Any other name is no factory, until a test records its word.
@@ -579,12 +685,13 @@ impl FakeIndustry {
         self.record_prefix("GET /v1/people/reads/", none);
         let code = serde_json::json!({"code": people::FRAME_CODE});
         good("POST", "frame", code);
-        self.record("DELETE", "/v1/people", Answer::bytes(204, "text/plain", ""));
+        self.record("DELETE", "/v1/people", Answer::done());
     }
 
     /// Record endpoint 30 with both of [`ANNEXES`], served, pinned and on for
     /// `factory`, and a relay (33) whose every answer names the annex it is of.
     /// An exact recording of a call answers first.
+    #[track_caller]
     pub fn record_annexes(&self, factory: &str) {
         let annex = |name: &str| {
             serde_json::json!({
@@ -594,6 +701,8 @@ impl FakeIndustry {
                 "served": true,
                 "pinned": "v1.1.0",
                 "factories": [factory],
+                "menu": [],
+                "page": null,
             })
         };
         let annexes = serde_json::json!({"annexes": ANNEXES.map(annex)});
@@ -658,7 +767,9 @@ impl FakeIndustry {
     /// [`left_open`](Answer::left_open) now, after what it has sent before. How
     /// many there were. For the callers that come later, record it as well, and
     /// before this.
+    #[track_caller]
     pub fn send(&self, path: &str, frames: &[Frame]) -> usize {
+        held::hold("GET", path, &Answer::sse(frames));
         let bytes = Bytes::from(Frame::written(frames));
         let ways = self.state.ways.lock();
         let ways = ways.expect("the ways are held, not poisoned");
@@ -885,6 +996,11 @@ async fn handle(request: Request<Incoming>, state: Arc<State>) -> io::Result<Res
     if good && method == "GET" && OF_ALL_FACTORIES.contains(&&*path) && !of_one {
         answer = answer.seen(SEEN);
     }
+    let says = answer.headers.iter().any(|(n, _)| n == "age");
+    let good = answer.status == 200 && answer.aged && !says;
+    if good && method == "GET" && READ_ON_A_CLOCK.contains(&&*path) {
+        answer = answer.header("age", AGE);
+    }
     if answer.end == End::Never {
         std::future::pending::<()>().await;
     }
@@ -949,9 +1065,10 @@ fn said_before(seen: &Seen, answer: Answer, state: &State) -> Answer {
 /// panicking task would leave the caller waiting for an answer that can
 /// no longer come, which reads as the quiet and not as the bug.
 fn answer_response(answer: Answer) -> Response<Said> {
-    let mut builder = Response::builder()
-        .status(answer.status)
-        .header(CONTENT_TYPE, answer.content_type);
+    let mut builder = Response::builder().status(answer.status);
+    if !answer.content_type.is_empty() {
+        builder = builder.header(CONTENT_TYPE, answer.content_type);
+    }
     for (name, value) in &answer.headers {
         // The bytes go as they stand; a name or a value the wire cannot
         // hold is a bug in the recording, and says so as loudly as the

@@ -445,14 +445,16 @@ async fn the_person_meets_the_landing() {
     let entry = |f: &str| format!("class=\"shell-nav-btn\" href=\"/factory/{f}\"");
     assert!(body.contains(&entry(FACTORY)), "{body}");
     assert!(!body.contains(&entry("acme-api")), "{body}");
-    assert!(body.contains("Times are UTC.</span>"), "{body}");
+    assert!(
+        body.contains("Times are UTC. Read 0 s ago.</span>"),
+        "{body}"
+    );
     seated.stop().await;
 }
 
 /// `usage.json` is the gate's answer at the moment the page will swap
-/// it in: the fixture's own times and counts, no age because industry names
-/// none, and the panel as the pages crate draws the
-/// read. Rows never ride (#1132).
+/// it in: the fixture's own times and counts, the age industry names, and
+/// the panel as the pages crate draws the read. Rows never ride (#1132).
 #[tokio::test]
 async fn usage_json_carries_the_answer_and_the_drawn_panel() {
     let seated = Seated::start().await;
@@ -469,7 +471,7 @@ async fn usage_json_carries_the_answer_and_the_drawn_panel() {
     assert_eq!(body["at"], fixture["at"]);
     assert_eq!(body["live_at"], fixture["live_at"]);
     assert_eq!(body["behind_bytes"], fixture["behind_bytes"]);
-    assert_eq!(body["age_seconds"], Value::Null, "industry names none");
+    assert_eq!(body["age_seconds"], 0, "read this second");
     assert!(
         body["panel"]
             .as_str()
@@ -540,9 +542,11 @@ async fn the_code_host_is_the_one_hello_names() {
 #[tokio::test]
 async fn an_unreadable_usage_draws_the_unavailable_panel() {
     let seated = Seated::start().await;
-    seated
-        .fake
-        .record("GET", "/v1/usage", Answer::bytes(500, "text/plain", "down"));
+    seated.fake.record(
+        "GET",
+        "/v1/usage",
+        Answer::bytes(500, "text/plain", "down").odd(),
+    );
     let cookie = seated.sign_in("good").await;
     let got = seated
         .get(LANDING, "/usage.json", &[("cookie", &cookie)])
@@ -719,7 +723,7 @@ async fn the_factory_page_answers_the_person() {
     let section = usage::section(&usage::Panel::Read {
         usage: &narrowed,
         book: &kept_for(&narrowed),
-        age: usage::UNKNOWN_AGE,
+        age: 0,
         failed: false,
         live: None,
     });
@@ -766,7 +770,7 @@ async fn the_factory_usage_file_carries_the_narrowed_panel() {
             usage::body(&usage::Panel::Read {
                 usage: &narrowed,
                 book: &kept_for(&narrowed),
-                age: usage::UNKNOWN_AGE,
+                age: 0,
                 failed: false,
                 live: None,
             })
@@ -815,9 +819,11 @@ async fn the_factory_live_stream_streams_the_seconds() {
 #[tokio::test]
 async fn a_known_read_that_answers_nothing_is_quiet_on_the_factory() {
     let seated = Seated::start().await;
-    seated
-        .fake
-        .record("GET", "/v1/known", Answer::bytes(500, "text/plain", "down"));
+    seated.fake.record(
+        "GET",
+        "/v1/known",
+        Answer::bytes(500, "text/plain", "down").odd(),
+    );
     let reads = format!("/v1/people/reads/{FACTORY}");
     let yes = Answer::json(&json!({"reads": "yes"}));
     seated.fake.record("GET", &reads, yes);
@@ -924,7 +930,7 @@ async fn a_stream_that_will_not_open_is_the_quiet_line() {
     seated.fake.record(
         "GET",
         "/v1/live",
-        Answer::bytes(500, "text/plain", "no stream"),
+        Answer::bytes(500, "text/plain", "no stream").odd(),
     );
     let cookie = seated.sign_in("good").await;
     let got = seated.get(LANDING, "/live", &[("cookie", &cookie)]).await;

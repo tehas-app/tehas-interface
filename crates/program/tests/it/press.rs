@@ -191,7 +191,8 @@ async fn a_press_of_who_may_not_ends_in_industry_s_refusal_and_no_more() {
         run.session_on(HOST, &landing).await,
     ];
     let title = "Only who may read the repository sees this.";
-    let words = format!(r#"{{ "title":"{title}","status":403, "more":1.50 }}"#);
+    let kind = "urn:tehas:industry:not-a-reader";
+    let words = format!(r#"{{ "type":"{kind}", "title":"{title}","status":403, "more":1.50 }}"#);
     for rest in [
         "milestones",
         "ticket/7/act",

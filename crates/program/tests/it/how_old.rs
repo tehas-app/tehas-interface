@@ -36,7 +36,7 @@ fn read() -> Usage {
 
 /// A line of the gate's `live --json` with `tokens` in each second of each
 /// factory.
-fn line(tokens: u64) -> Value {
+pub(super) fn line(tokens: u64) -> Value {
     let row = |factory: &str| {
         json!({"factory": factory, "person": "-", "pool": "main", "model": "m",
             "tokens": vec![tokens; LIVE_SECONDS]})
@@ -175,7 +175,7 @@ async fn the_token_use_is_drawn_as_industry_draws_it_in_each_state() {
         failed,
         live: None,
     };
-    let old = Answer::problem(503, "unavailable", "The token use has not been read yet.");
+    let old = Answer::problem(503, "unavailable", "The token use has not been read yet.").odd();
     for (name, answer, want, words) in [
         ("just read", good("20"), has(20, false), "Read 20 s ago."),
         (
@@ -204,19 +204,21 @@ async fn the_token_use_is_drawn_as_industry_draws_it_in_each_state() {
         ),
         (
             "an older industry, read",
-            Answer::json(&numbers()),
+            Answer::json(&numbers()).says_no_age(),
             has(usage::UNKNOWN_AGE, false),
             "Times are UTC.</span>",
         ),
         (
             "an age that is none",
-            good("-3"),
+            good("-3").odd(),
             has(usage::UNKNOWN_AGE, false),
             "Times are UTC.</span>",
         ),
         (
             "failed since, with no age",
-            Answer::json(&numbers()).failed_since("no-answer", NOW - 5),
+            Answer::json(&numbers())
+                .says_no_age()
+                .failed_since("no-answer", NOW - 5),
             has(usage::UNKNOWN_AGE, true),
             "Token use is not available. How old the last numbers are is not known.",
         ),
@@ -277,7 +279,7 @@ async fn the_activity_is_drawn_as_industry_draws_it_in_each_state() {
         ),
         (
             "an older industry, read",
-            Answer::json(&json!([act])),
+            Answer::json(&json!([act])).says_no_age(),
             true,
             None,
         ),
@@ -294,8 +296,8 @@ async fn the_activity_is_drawn_as_industry_draws_it_in_each_state() {
     }
     // As before for an industry that says no more, and for none at all.
     for answer in [
-        Answer::problem(503, "unavailable", "It has not been read yet."),
-        Answer::problem(500, "internal", "No."),
+        Answer::problem(503, "unavailable", "It has not been read yet.").odd(),
+        Answer::problem(500, "internal", "No.").odd(),
     ] {
         run.fake().record("GET", "/v1/activity", answer);
         let page = run.get(LANDING, "/", Some(&cookie)).await.body;
@@ -344,7 +346,7 @@ async fn the_seconds_are_drawn_as_industry_draws_them() {
 
     let said = Frame::Event {
         id: None,
-        event: None,
+        event: Some("second".to_owned()),
         data: line(12).to_string(),
     };
     let stream = Answer::sse(&[said]).left_open();
@@ -467,10 +469,12 @@ async fn an_industry_that_sends_no_colours_leaves_them_to_the_program() {
     ] {
         let (run, cookie) = seated().await;
         let answer = |mut body: Value| {
-            if let Some(value) = &value {
-                body[field] = value.clone();
-            }
-            Answer::json(&body).header("age", "20")
+            let answer = |body: &Value| Answer::json(body).header("age", "20");
+            let Some(value) = &value else {
+                return answer(&body);
+            };
+            body[field] = value.clone();
+            answer(&body).odd()
         };
         let name = format!("{field}: {value:?}");
         run.fake().record("GET", "/v1/usage", answer(numbers()));
@@ -517,12 +521,12 @@ async fn a_busy_stream_keeps_its_seconds_and_its_numbers() {
     assert_ne!(old, new);
     let said = Frame::Event {
         id: None,
-        event: None,
+        event: Some("second".to_owned()),
         data: line(12).to_string(),
     };
     for (name, answer, want) in [
         ("never answered", Answer::never(), &old),
-        ("lost", Answer::problem(500, "internal", "No."), &old),
+        ("lost", Answer::problem(500, "internal", "No.").odd(), &old),
         ("none read", Answer::not_read_yet(), &old),
         ("newer", Answer::json(&faster), &new),
     ] {
@@ -636,7 +640,7 @@ async fn each_call_gone_wrong() {
     let said = |data: String| {
         Answer::sse(&[Frame::Event {
             id: None,
-            event: None,
+            event: Some("second".to_owned()),
             data,
         }])
     };
@@ -666,7 +670,7 @@ async fn each_call_gone_wrong() {
         run.fake()
             .record("GET", "/v1/live", said(line(12).to_string()));
         for (name, answer) in &odd {
-            run.fake().record("GET", path, answer.clone());
+            run.fake().record("GET", path, answer.clone().odd());
             let all = all_pages(&run, &cookie, &format!("{path}, {name}")).await;
             if path == "/v1/activity" && *name == "a string" {
                 let says = "did not read: industry&#39;s answer does not read<";

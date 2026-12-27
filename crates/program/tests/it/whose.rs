@@ -56,6 +56,16 @@ pub(super) fn answers(more: Option<&str>) -> Vec<(&'static str, Answer)> {
             "requests": 1, "unknown": 0, "input": 1, "output": 1, "cached": 0})
     };
     let rows: Vec<Value> = names.iter().map(|n| row(n)).collect();
+    // What is in flight and the last minutes have fewer fields.
+    let without = |out: &[&str]| -> Vec<Value> {
+        let mut rows = rows.clone();
+        for row in rows.iter_mut().filter_map(Value::as_object_mut) {
+            row.retain(|field, _| !out.contains(&field.as_str()));
+        }
+        rows
+    };
+    let flights = without(&["issue", "unknown", "input", "output", "cached"]);
+    let flows = without(&["issue"]);
     let at = |hour: &str| {
         let with = rows.iter().map(|r| {
             let mut r = r.clone();
@@ -66,7 +76,8 @@ pub(super) fn answers(more: Option<&str>) -> Vec<(&'static str, Answer)> {
     };
     let usage = json!({
         "at": "2026-11-01T10:00:00Z", "live_at": "2026-11-01T10:00:00Z", "behind_bytes": 0,
-        "in_flight": rows, "last_5m": rows, "hours": at("2026-11-01T10"), "days": at("2026-11-01"),
+        "in_flight": flights, "last_5m": flows,
+        "hours": at("2026-11-01T10"), "days": at("2026-11-01"),
         "unreadable": 2, "first_error": word,
     });
     let acts: Vec<Value> = names
@@ -274,7 +285,7 @@ async fn the_landing_page_says_by_which_rights_it_was_drawn() {
         // A read that brought nothing says nothing, but for the list of the
         // factories itself.
         run.fake()
-            .record("GET", odd, Answer::problem(503, "x", "x"));
+            .record("GET", odd, Answer::problem(503, "x", "x").odd());
         let page = run.get(LANDING, "/", Some(&cookie)).await;
         assert_eq!(drawn_by(&page.body), ONE, "{odd}");
         assert_eq!(page.body.contains(few), odd == "/v1/known", "{odd}");
@@ -338,7 +349,7 @@ async fn a_live_stream_drops_numbers_of_other_rights() {
     for (seen, same) in [(one, true), (other, false)] {
         usage(one);
         let data = format!(r#"{{"seen":"{seen}"}}"#);
-        let frames = [event("seen", &data), event("message", line)];
+        let frames = [event("seen", &data), event("second", line)];
         let live = Answer::sse(&frames).left_open();
         run.fake().record("GET", "/v1/live", live);
         let reads = || run.fake().arrived("GET", "/v1/usage");

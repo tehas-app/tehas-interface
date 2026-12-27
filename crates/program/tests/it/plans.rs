@@ -182,15 +182,15 @@ async fn a_refusal_goes_on_as_it_is() {
             let body =
                 format!("{{\"title\": \"No {status}.\", \"status\": {status}, \"more\": 1}}");
             let answer = Answer::bytes(status, "application/problem+json", body.clone());
-            run.fake().record("GET", &call, answer);
+            run.fake().record("GET", &call, answer.odd());
             let got = run.get(LANDING, &path, Some(&cookie)).await;
             assert_eq!((got.status, got.body.as_str()), (status, body.as_str()));
             assert_eq!(got.header("content-type"), Some("application/problem+json"));
             assert_eq!(got.header("cache-control"), Some(OF_ONE));
         }
         for answer in [
-            Answer::bytes(500, "text/plain", "a reason that is no page's"),
-            Answer::bytes(404, "text/html", "<p>a page</p>"),
+            Answer::bytes(500, "text/plain", "a reason that is no page's").odd(),
+            Answer::bytes(404, "text/html", "<p>a page</p>").odd(),
             Answer::bytes(200, "application/json", "{"),
         ] {
             run.fake().record("GET", &call, answer);
@@ -218,7 +218,7 @@ async fn a_refusal_goes_on_as_it_is() {
 async fn a_page_is_drawn_while_industry_is_quiet() {
     let (run, cookie) = start().await;
     for quiet in ["/v1/known", "/v1/annexes"] {
-        let answer = Answer::bytes(503, "text/plain", "");
+        let answer = Answer::bytes(503, "text/plain", "").odd();
         run.fake().record("GET", quiet, answer);
     }
     for view in ["milestones", "releases"] {

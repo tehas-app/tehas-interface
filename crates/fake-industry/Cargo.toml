@@ -32,5 +32,12 @@ hyper-util = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 
+[dev-dependencies]
+# This crate itself with its items turned on, so its tests run with no flag on
+# the command line.
+tehas-interface-fake-industry = { path = ".", features = ["unstable-routes"] }
+# The sum of the copy of industry's book of answers.
+sha2.workspace = true
+
 [lints]
 workspace = true

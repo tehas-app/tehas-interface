@@ -151,7 +151,7 @@ async fn what_industry_says_of_a_press_is_the_page_s() {
         (504, "Look at the logbook before you add it again."),
     ] {
         let words = format!(r#"{{ "title":"{title}","status":{status}, "more":1.50 }}"#);
-        let answer = Answer::bytes(status, "application/problem+json", words.clone());
+        let answer = Answer::bytes(status, "application/problem+json", words.clone()).odd();
         run.fake().record("POST", CALL, answer);
         for (at, cookie) in SITES.into_iter().zip(&cookies) {
             for body in [REPLY, NOTE] {
@@ -369,10 +369,10 @@ async fn the_log_of_a_press_has_no_cookie_no_text_and_no_sentence() {
         println!("\ncookie: {cookie}");
         for answer in [
             Answer::json(&json!({"parts": {"logbook": SAID}})),
-            Answer::problem(403, "refused", SAID),
+            Answer::problem(403, "not-a-reader", SAID),
             Answer::problem(409, "conflict", SAID),
-            Answer::problem(502, "internal", SAID),
-            Answer::bytes(500, "text/plain", SAID),
+            Answer::problem(502, "bad-gateway", SAID),
+            Answer::bytes(500, "text/plain", SAID).odd(),
             Answer::json(&json!({"parts": {"logbook": SAID}})).cut_off(),
         ] {
             run.fake().record("POST", CALL, answer);

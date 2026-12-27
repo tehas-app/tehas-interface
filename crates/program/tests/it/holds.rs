@@ -54,7 +54,7 @@ async fn what_industry_says_goes_on_as_it_wrote_it() {
 async fn a_refusal_and_a_doubt_go_on_and_an_older_industry_is_quiet() {
     let (run, cookie) = start().await;
     let words = "Only the factory's allowed labellers may ask this.";
-    for (status, kind) in [(403, "forbidden"), (404, "none"), (503, "unsure")] {
+    for (status, kind) in [(403, "forbidden"), (404, "not-found"), (503, "unsure")] {
         says(&run, Answer::problem(status, kind, words));
         let got = run.get(LANDING, DATA, Some(&cookie)).await;
         assert_eq!(got.status, status, "{}", got.body);
@@ -62,7 +62,10 @@ async fn a_refusal_and_a_doubt_go_on_and_an_older_industry_is_quiet() {
         assert_eq!(body["title"], words);
         assert_eq!(body.get("held"), None, "{body}");
     }
-    says(&run, Answer::problem(404, "no-such-call", "No such call."));
+    says(
+        &run,
+        Answer::problem(404, "no-such-call", "No such call.").odd(),
+    );
     let got = run.get(LANDING, DATA, Some(&cookie)).await;
     let line = "industry is not answering";
     hold_problem(&got.line(), 503, "not-answering", line);
@@ -81,7 +84,7 @@ async fn the_page_as_it_is_served_says_nothing_of_what_waits() {
             Answer::json(&json!({"held": [], "age": 5})),
             Answer::json(&json!({"held": null, "said": "It was not read."})),
             Answer::problem(403, "forbidden", "No."),
-            Answer::problem(404, "no-such-call", "No such call."),
+            Answer::problem(404, "no-such-call", "No such call.").odd(),
         ] {
             says(&run, answer);
             let got = run.get(LANDING, PAGE, who).await;

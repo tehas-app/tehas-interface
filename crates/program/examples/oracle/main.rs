@@ -29,7 +29,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame};
+use tehas_interface_fake_industry::{Answer, FakeIndustry, Frame, people};
 use tehas_interface_program::Listener::BindsItself;
 use tehas_interface_program::sessions::{system_clock, through_industry};
 use tehas_interface_program::{API_VERSION, INTERFACE_TAG, run_with_copies};
@@ -430,7 +430,7 @@ async fn opened<T>(port: u16, life: &tokio::task::JoinHandle<T>) -> bool {
 /// Whoever signs in from here on is `login`.
 fn person(industry: &FakeIndustry, login: &str, digit: char) {
     let who = json!({
-        "login": login, "handle": digit.to_string().repeat(64), "ends_at": null,
+        "login": login, "handle": digit.to_string().repeat(64), "ends_at": people::ENDS_AT,
         "account": login,
     });
     industry.record("POST", "/v1/people/exchange", Answer::json(&who));
@@ -523,7 +523,11 @@ fn record(
 ) -> BTreeMap<String, Vec<Frame>> {
     let site = |host: &str, site: &str, factory: Option<&str>| {
         let origin = format!("https://{host}");
-        json!({"host": host, "origin": origin, "site": site, "factory": factory})
+        let mut site = json!({"host": host, "origin": origin, "site": site});
+        if let Some(factory) = factory {
+            site["factory"] = json!(factory);
+        }
+        site
     };
     let mut origins = vec![site(LANDING, "landing", None), site(CHAT, "chat", None)];
     for factory in [WEB, API] {

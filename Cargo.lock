@@ -785,6 +785,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "serde_json",
+ "sha2",
+ "tehas-interface-fake-industry",
  "tokio",
 ]
 

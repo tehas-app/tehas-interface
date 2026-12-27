@@ -311,7 +311,7 @@ async fn an_industry_that_does_not_answer_is_told_alike_of_every_name() {
         }
     };
     for (answer, status) in [
-        (Answer::bytes(500, "text/plain", "no"), 504),
+        (Answer::bytes(500, "text/plain", "no").odd(), 504),
         (Answer::problem(502, "bad-gateway", "Look first."), 502),
         // The last, since the fake keeps the answer that a message once had.
         (Answer::never().cut_off(), 504),

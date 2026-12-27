@@ -173,7 +173,7 @@ async fn no_answer_of_the_program_s_own_has_it() {
     let known = json!({
         "factories": ["acme"], "repos": {"acme": "example/acme"}, "endpoints": [],
     });
-    let sentence = |status| marked(Answer::problem(status, "refused", "Not this one."));
+    let sentence = |status, kind| marked(Answer::problem(status, kind, "Not this one."));
     let get = async |path: &str| run.get(LANDING, path, Some(&cookie)).await;
     let put = |method: &str, path: &str, answer| run.fake().record(method, path, answer);
     put("GET", "/v1/known", marked(Answer::json(&known)));
@@ -181,10 +181,10 @@ async fn no_answer_of_the_program_s_own_has_it() {
     let data = "/v1/f/acme/milestones";
     put("GET", data, marked(Answer::json(&json!({}))));
     hold(&get("/factory/acme/milestones.json").await, 200, "data");
-    put("GET", data, sentence(409));
+    put("GET", data, sentence(403, "forbidden"));
     hold(
         &get("/factory/acme/milestones.json").await,
-        409,
+        403,
         "a refusal",
     );
     let events = marked(Answer::bytes(200, "text/event-stream", ": hello\n\n"));
@@ -201,8 +201,8 @@ async fn no_answer_of_the_program_s_own_has_it() {
     let to = (LANDING, "POST", "/api/acme/ticket/42/act");
     for (answer, status) in [
         (marked(Answer::json(&json!({}))), 200),
-        (sentence(403), 403),
-        (sentence(502), 502),
+        (sentence(403, "not-a-reader"), 403),
+        (sentence(502, "bad-gateway"), 502),
     ] {
         put("POST", act, answer);
         let got = ask_with(run.port, to, &with, r#"{"kind":"start"}"#).await;

@@ -659,8 +659,8 @@ mod tests {
         let inside = Inside::new(fake.path());
         let said = Said::of_annexes();
         let good = Answer::json(&json!({"annexes": []}));
-        let refused = |status| Answer::problem(status, "secret-kind", "secret title");
-        let odd = Answer::json(&json!({"secret": "secret"}));
+        let refused = |status| Answer::problem(status, "secret-kind", "secret title").odd();
+        let odd = Answer::json(&json!({"secret": "secret"})).odd();
         let not_read = "the annexes were not read, so no view is shown";
         // The second, the answer, and what the log's last line says then.
         for (now, answer, last) in [

@@ -90,7 +90,7 @@ async fn each_press_goes_and_comes_back_whole() {
         let industry = fake().await;
         let answer = "{ \"ok\":true,\n \"later\": 1.50 }";
         let json = "application/json; charset=utf-8";
-        industry.record("POST", kind.1, Answer::bytes(200, json, answer));
+        industry.record("POST", kind.1, Answer::bytes(200, json, answer).odd());
         let got = press(&caller(&industry), kind).await.expect(kind.0);
         assert_eq!(got, answer, "{}", kind.0);
         once(&industry, kind);
@@ -156,7 +156,7 @@ async fn a_press_whose_answer_is_lost_is_sent_once() {
         ] {
             let said = format!("{} {answer:?}", kind.0);
             let industry = fake().await;
-            industry.record("POST", kind.1, answer);
+            industry.record("POST", kind.1, answer.odd());
             let got = press(&caller(&industry), kind).await.expect_err(&said);
             let got = unspoken(kind, got);
             assert!(
@@ -270,7 +270,7 @@ async fn a_refusal_and_a_server_error_are_kept_apart() {
         let industry = fake().await;
         let inside = caller(&industry);
         for status in [400, 401, 403, 404, 409, 413, 423, 429, 503] {
-            let answer = Answer::bytes(status, "application/problem+json", body.clone());
+            let answer = Answer::bytes(status, "application/problem+json", body.clone()).odd();
             industry.record("POST", kind.1, answer);
             let got = unspoken(kind, press(&inside, kind).await.expect_err(kind.0));
             assert!(got.to_string().contains(&status.to_string()), "{got}");
@@ -281,7 +281,7 @@ async fn a_refusal_and_a_server_error_are_kept_apart() {
             assert_eq!(answer.holder(), None);
         }
         for status in [500, 502, 504] {
-            let answer = Answer::bytes(status, "application/problem+json", body.clone());
+            let answer = Answer::bytes(status, "application/problem+json", body.clone()).odd();
             industry.record("POST", kind.1, answer);
             let got = unspoken(kind, press(&inside, kind).await.expect_err(kind.0));
             assert!(got.to_string().contains(&status.to_string()), "{got}");
@@ -296,10 +296,18 @@ async fn a_refusal_and_a_server_error_are_kept_apart() {
         }
         // A 503 that gives no reason does not say that nothing was done. A 4xx
         // says it without a word.
-        industry.record("POST", kind.1, Answer::bytes(503, "text/plain", "hush"));
+        industry.record(
+            "POST",
+            kind.1,
+            Answer::bytes(503, "text/plain", "hush").odd(),
+        );
         let got = unspoken(kind, press(&inside, kind).await.expect_err(kind.0));
         assert!(matches!(got, PressError::NotKnown { .. }), "{got:?}");
-        industry.record("POST", kind.1, Answer::bytes(404, "text/plain", "hush"));
+        industry.record(
+            "POST",
+            kind.1,
+            Answer::bytes(404, "text/plain", "hush").odd(),
+        );
         let got = unspoken(kind, press(&inside, kind).await.expect_err(kind.0));
         assert!(
             matches!(&got, PressError::Refused(a) if a.title().is_none()),
@@ -344,7 +352,7 @@ async fn words_that_are_none_to_show_are_kept_back() {
         body.as_object_mut()
             .expect("an object")
             .extend(more.as_object().expect("an object").clone());
-        Answer::bytes(status, "application/problem+json", body.to_string())
+        Answer::bytes(status, "application/problem+json", body.to_string()).odd()
     };
     let long = |n: usize| "\u{e9}".repeat(n);
     let named = format!("Not with {}.", made_up::HANDLE);
@@ -413,8 +421,8 @@ async fn signed_out_is_told_apart() {
     for kind in SIX {
         for (answer, ends) in [
             (Answer::bytes(401, problem, urn), true),
-            (Answer::bytes(401, "application/json", urn), false),
-            (Answer::bytes(403, problem, urn), false),
+            (Answer::bytes(401, "application/json", urn).odd(), false),
+            (Answer::bytes(403, problem, urn).odd(), false),
             (Answer::problem(401, "sign-in", "Sign in first."), false),
         ] {
             industry.record("POST", kind.1, answer);
@@ -603,7 +611,11 @@ async fn an_answer_has_a_limit() {
     let got = press(&inside, ACT).await.expect("the longest");
     assert_eq!(got.len(), max);
     for status in [200, 409] {
-        industry.record("POST", ACT.1, Answer::bytes(status, json, long.clone()));
+        industry.record(
+            "POST",
+            ACT.1,
+            Answer::bytes(status, json, long.clone()).odd(),
+        );
         let got = unspoken(ACT, press(&inside, ACT).await.expect_err("too long"));
         let too_long = "the answer is too long";
         assert!(

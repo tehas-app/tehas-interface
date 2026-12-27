@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use tehas_interface_auth::NONCE;
-use tehas_interface_fake_industry::{Answer, Frame};
+use tehas_interface_fake_industry::{Answer, Frame, people};
 use tehas_interface_pages::pages;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -46,9 +46,11 @@ async fn an_account_s_number_is_on_its_own_person_s_pages_alone() {
     for (of, account) in [
         ('b', json!("4711")),
         ('c', json!("4712")),
+        // Industry names none.
         ('d', json!(null)),
     ] {
-        let mut who = json!({"login": "person-1", "handle": handle(of), "ends_at": null});
+        let mut who =
+            json!({"login": "person-1", "handle": handle(of), "ends_at": people::ENDS_AT});
         if !account.is_null() {
             who["account"] = account;
         }
@@ -243,7 +245,10 @@ async fn nobody_reads_a_chat_without_the_right_to_it() {
         let secret = Answer::json(&json!(["a secret"]));
         run.fake().record("GET", call, secret);
     }
-    for (answer, status) in [(says("no"), 403), (Answer::problem(503, "x", "x"), 502)] {
+    for (answer, status) in [
+        (says("no"), 403),
+        (Answer::problem(503, "x", "x").odd(), 502),
+    ] {
         reads(&run, answer);
         run.fake().record("GET", "/v1/known", known(&[]));
         for path in ["/chat/acme", DATA[1].0, DATA[2].0, DATA[3].0] {
@@ -288,11 +293,11 @@ async fn the_chat_s_page_opens_by_the_person_s_own_right() {
             Some(502),
             "Whoever runs this industry can say why.",
         ),
-        (problem(503, "not-read-yet", "Of nobody."), None, ""),
+        (problem(503, "not-read-yet", "Of nobody.").odd(), None, ""),
         (problem(503, "unavailable", "Of nobody."), None, ""),
-        (problem(429, "busy", "Of nobody."), None, ""),
+        (problem(429, "busy", "Of nobody.").odd(), None, ""),
         (problem(404, "not-found", "Of nobody."), None, ""),
-        (problem(500, "broken", "Of nobody."), None, ""),
+        (problem(500, "internal", "Of nobody."), None, ""),
         (Answer::json(&json!({})), None, ""),
         (Answer::never(), None, ""),
     ] {
@@ -357,12 +362,12 @@ async fn a_silent_industry_is_not_an_empty_chat() {
     let (run, cookie) = start().await;
     for (path, call, _) in DATA {
         let refusal = r#"{"title": "Not now.", "status": 409, "more": 1}"#;
-        let refused = Answer::bytes(409, "application/problem+json", refusal);
+        let refused = Answer::bytes(409, "application/problem+json", refusal).odd();
         run.fake().record("GET", call, refused);
         let got = run.get(CHAT, path, Some(&cookie)).await;
         assert_eq!((got.status, got.body.as_str()), (409, refusal), "{path}");
         for answer in [
-            Answer::bytes(500, "text/plain", ""),
+            Answer::bytes(500, "text/plain", "").odd(),
             Answer::bytes(200, "application/json", "[").broken_off(),
             Answer::bytes(200, "application/json", ""),
         ] {
@@ -379,7 +384,7 @@ async fn a_silent_industry_is_not_an_empty_chat() {
     // The page itself needs none of it.
     for quiet in ["/v1/known", "/v1/annexes", "/v1/factories"] {
         run.fake()
-            .record("GET", quiet, Answer::problem(503, "x", "x"));
+            .record("GET", quiet, Answer::problem(503, "x", "x").odd());
     }
     let got = run.get(CHAT, "/chat/acme", Some(&cookie)).await;
     assert_eq!(got.status, 200);
@@ -632,7 +637,10 @@ async fn an_old_event_number_opens_nothing() {
     let with = [("cookie", cookie.as_str()), ("last-event-id", "1")];
     let got = ask(run.port, CHAT, "GET", WINDOW, &with).await;
     assert!(got.body.contains("\"seq\":41"), "{}", got.body);
-    for (answer, status) in [(says("no"), 403), (Answer::problem(503, "x", "x"), 502)] {
+    for (answer, status) in [
+        (says("no"), 403),
+        (Answer::problem(503, "x", "x").odd(), 502),
+    ] {
         reads(&run, answer);
         run.fake().record("GET", "/v1/known", known(&[]));
         let before = run.fake().requests().len();
@@ -658,8 +666,8 @@ async fn a_stream_that_says_nothing_is_an_industry_that_does_not_answer() {
         nothing().left_open(),
         nothing(),
         nothing().broken_off(),
-        Answer::bytes(503, "text/plain", ""),
-        Answer::bytes(200, "application/json", "{}"),
+        Answer::bytes(503, "text/plain", "").odd(),
+        Answer::bytes(200, "application/json", "{}").odd(),
     ] {
         run.fake().record("GET", EVENTS, answer);
         let asked = run.get(CHAT, WINDOW, Some(&cookie));
@@ -673,7 +681,7 @@ async fn a_stream_that_says_nothing_is_an_industry_that_does_not_answer() {
         );
     }
     let title = "The chat is not kept here.";
-    let refused = Answer::problem(404, "none", title);
+    let refused = Answer::problem(404, "not-found", title);
     run.fake().record("GET", EVENTS, refused);
     let got = run.get(CHAT, WINDOW, Some(&cookie)).await;
     assert_eq!(got.status, 404);
@@ -769,7 +777,7 @@ async fn the_bar_names_no_private_factory() {
 /// It ends when the person may read no more, or nobody can say so.
 #[tokio::test]
 async fn a_stream_ends_with_the_right_to_read() {
-    for answer in [says("no"), Answer::problem(503, "x", "x")] {
+    for answer in [says("no"), Answer::problem(503, "x", "x").odd()] {
         let (run, cookie) = start().await;
         let talks = opening().again(Duration::from_millis(20));
         run.fake().record("GET", EVENTS, talks);

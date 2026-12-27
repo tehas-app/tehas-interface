@@ -163,7 +163,7 @@ async fn the_files_of_a_view_have_places_too() {
     assert!(waits(one).await, "the line is as full as it was");
     many.iter().for_each(tokio::task::JoinHandle::abort);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let none = Answer::json(&serde_json::json!([]));
+    let none = Answer::json(&serde_json::json!({"annexes": []}));
     run.fake().record("GET", "/v1/annexes", none);
     let again = futures_util::future::join_all((0..160).map(|_| file(one))).await;
     assert!(again.iter().all(|got| got.status == 404));
@@ -250,7 +250,7 @@ async fn only_a_plain_get_waits_for_a_file() {
 #[tokio::test]
 async fn a_stop_with_a_full_line_ends_in_its_time() {
     super::many_files();
-    let none = Answer::json(&serde_json::json!([]));
+    let none = Answer::json(&serde_json::json!({"annexes": []}));
     for (answer, all_come) in [
         (none.after(Duration::from_secs(4)), true),
         (Answer::never(), false),
@@ -264,7 +264,7 @@ async fn a_stop_with_a_full_line_ends_in_its_time() {
         tokio::time::sleep(Duration::from_millis(500)).await;
         if all_come {
             // Those who move up ask again, and are answered at once.
-            let none = Answer::json(&serde_json::json!([]));
+            let none = Answer::json(&serde_json::json!({"annexes": []}));
             run.fake().record("GET", "/v1/annexes", none);
         }
         let began = Instant::now();

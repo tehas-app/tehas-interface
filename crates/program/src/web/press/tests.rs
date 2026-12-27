@@ -343,16 +343,16 @@ async fn what_came_of_a_press_is_told_as_it_is_known() {
     let echo = format!("{{\"title\":\"Not now.\",\"status\":403,\"detail\":\"{HANDLE}\"}}");
     for kind in SIX {
         let rig = Rig::new().await;
-        // As industry wrote it.
+        // As industry wrote it, also with a status that this press never has.
         for status in [400, 403, 404, 409, 413, 429, 503, 500, 502, 504] {
             let before = rig.sent();
-            let answer = Answer::bytes(status, problem, words(status));
+            let answer = Answer::bytes(status, problem, words(status)).odd();
             rig.fake.record("POST", kind.1, answer);
             let got = read(rig.press(kind, from_page(kind, BODY)).await).await;
             assert_eq!(got, (status, words(status)), "{}", kind.0);
             assert_eq!(rig.sent(), before + 1, "{} {status}", kind.0);
         }
-        let answer = Answer::bytes(423, problem, locked);
+        let answer = Answer::bytes(423, problem, locked).odd();
         rig.fake.record("POST", kind.1, answer);
         let got = read(rig.press(kind, from_page(kind, BODY)).await).await;
         assert_eq!(got, (423, locked.to_owned()), "{}", kind.0);
@@ -375,7 +375,7 @@ async fn what_came_of_a_press_is_told_as_it_is_known() {
         ] {
             let before = rig.sent();
             let said = format!("{} {answer:?}", kind.0);
-            rig.fake.record("POST", kind.1, answer);
+            rig.fake.record("POST", kind.1, answer.odd());
             let got = refusal(rig.press(kind, from_page(kind, BODY)).await).await;
             assert_eq!(got, (status, title.to_owned()), "{said}");
             assert_eq!(rig.sent(), before + 1, "{said}");
@@ -647,10 +647,11 @@ async fn a_press_that_comes_again_is_told_the_first_one_s_answer() {
     let done = r#"{ "ok":true,  "more": 1.50 }"#;
     let taken = "Another question waits.";
     for kind in SIX {
+        // Not every press has each of these.
         for (answer, status) in [
             (Answer::bytes(200, "application/json", done), 200),
-            (Answer::problem(409, "conflict", taken), 409),
-            (Answer::problem(503, "unavailable", "Not now."), 503),
+            (Answer::problem(409, "conflict", taken).odd(), 409),
+            (Answer::problem(503, "unavailable", "Not now.").odd(), 503),
             (Answer::never().cut_off(), 504),
         ] {
             let rig = Rig::new().await;
@@ -658,7 +659,7 @@ async fn a_press_that_comes_again_is_told_the_first_one_s_answer() {
             let press = || rig.press(kind, numbered(&rig, kind, 1, BODY));
             let (one, two) = tokio::join!(press(), press());
             // Industry would refuse it by now.
-            let gone = Answer::problem(409, "conflict", "That was done.");
+            let gone = Answer::problem(409, "conflict", "That was done.").odd();
             rig.fake.record("POST", kind.1, gone);
             let (one, two, three) = (read(one).await, read(two).await, read(press().await).await);
             assert_eq!(one.0, status, "{}", kind.0);

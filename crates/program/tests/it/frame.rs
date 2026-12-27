@@ -99,10 +99,10 @@ async fn a_stranger_s_origin_gets_a_sign_in_and_then_industry_s_refusal() {
     // A refusal with no sentence to show has the program's, of no annex. One
     // that repeats what the address said is none.
     for said in [CHALLENGE, stranger] {
-        let echo = Answer::problem(403, "refused", &format!("Not with {said}."));
+        let echo = Answer::problem(400, "bad-request", &format!("Not with {said}."));
         run.fake().record("POST", FRAME, echo);
         let got = run.get(LANDING, &path(stranger), Some(&cookie)).await;
-        hold_refusal(&got, 403, "industry refused the sign-in");
+        hold_refusal(&got, 400, "industry refused the sign-in");
     }
     run.stop().await;
 }
@@ -227,8 +227,12 @@ async fn the_log_has_no_code_no_challenge_and_no_person() {
     let echo = format!("Not {OBEYA} with {CHALLENGE} for person-1.");
     // The last one is a sentence for the page.
     let page_s = "Not for person-1.";
-    for (status, why) in [(403, &*echo), (500, &*echo), (403, page_s)] {
-        let answer = Answer::problem(status, "refused", why);
+    for (status, kind, why) in [
+        (400, "bad-request", &*echo),
+        (503, "unavailable", &*echo),
+        (400, "bad-request", page_s),
+    ] {
+        let answer = Answer::problem(status, kind, why);
         run.fake().record("POST", FRAME, answer);
         run.get(LANDING, &path(OBEYA), Some(&cookie)).await;
     }
@@ -249,7 +253,7 @@ async fn no_page_waits_for_a_silent_industry() {
     hold_refusal(&got.expect("the page hangs"), 503, QUIET);
     assert!(from.elapsed() >= Duration::from_secs(9));
     for odd in [
-        Answer::problem(500, "internal", "No."),
+        Answer::problem(500, "internal", "No.").odd(),
         Answer::json(&json!({"code": "short"})),
         Answer::json(&json!({"code": people::FRAME_CODE})).broken_off(),
     ] {

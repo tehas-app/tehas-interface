@@ -3,7 +3,7 @@
 //! route. The rule and its words are industry's (`check_named` of its `web.rs`).
 
 use serde_json::json;
-use tehas_interface_fake_industry::{Answer, Seen};
+use tehas_interface_fake_industry::{Answer, Seen, people};
 use tehas_interface_inside::{ACCOUNT_HEADER, LOGIN_HEADER, OTHER_PERSON_HEADER};
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 
@@ -269,9 +269,11 @@ const OTHER_ACCOUNT: &str = "You are signed in to another account now, so nothin
 /// none, or an empty one, the login alone decides.
 #[tokio::test]
 async fn a_press_for_another_account_of_the_same_login_does_nothing() {
+    // An industry may name no account.
     for own in [Some("4712"), None] {
         let run = Run::with(&["acme"]).await;
-        let mut who = json!({"login": "person-1", "handle": handle('b'), "ends_at": null});
+        let mut who =
+            json!({"login": "person-1", "handle": handle('b'), "ends_at": people::ENDS_AT});
         if let Some(own) = own {
             who["account"] = json!(own);
         }
@@ -352,8 +354,7 @@ async fn a_press_for_its_own_person_goes_on() {
 #[tokio::test]
 async fn a_stream_for_another_person_is_not_opened() {
     let run = Run::with(&["acme"]).await;
-    let who =
-        json!({"login": "person-1", "handle": handle('b'), "ends_at": null, "account": "4712"});
+    let who = json!({"login": "person-1", "handle": handle('b'), "ends_at": people::ENDS_AT, "account": "4712"});
     run.fake()
         .record("POST", "/v1/people/exchange", Answer::json(&who));
     let landing = run.sign_in(LANDING).await;

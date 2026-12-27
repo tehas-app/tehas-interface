@@ -1,0 +1,7 @@
+{
+  "repository": "tehas-app/tehas-industry",
+  "tag": "v2.3.0-beta.3",
+  "commit": "b229ad7f8a100968b85dda0ed516cb783b576566",
+  "path": "crates/workshop/tests/fixtures/inside-answers.json",
+  "sha256": "822e84e8988325f4f733a7a9b31f598e3183417cc66b35a7977e22cb4130841f"
+}
