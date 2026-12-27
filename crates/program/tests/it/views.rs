@@ -389,7 +389,12 @@ impl Seated {
 
     /// A whole sign-in on the landing: the session cookie it set.
     pub(super) async fn sign_in(&self, code: &str) -> String {
-        let got = self.get(LANDING, "/auth/signin?back=%2F", &[]).await;
+        self.sign_in_by("/auth/signin?back=%2F", code).await.0
+    }
+
+    /// The landing's session by the sign-in `link`, and where that then leads.
+    pub(super) async fn sign_in_by(&self, link: &str, code: &str) -> (String, String) {
+        let got = self.get(LANDING, link, &[]).await;
         assert_eq!(got.status, 303, "the button redirects: {}", got.text());
         let location = got.header("location").unwrap_or_default().to_owned();
         let state = location
@@ -409,7 +414,8 @@ impl Seated {
             )
             .await;
         assert_eq!(got.status, 303, "the sign-in opens: {}", got.text());
-        got.cookie(COOKIE)
+        let to = got.header("location").expect("a way back").to_owned();
+        (got.cookie(COOKIE), to)
     }
 
     /// The session of `host` that the one of the landing hands over.

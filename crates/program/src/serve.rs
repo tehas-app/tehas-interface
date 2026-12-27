@@ -645,6 +645,9 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
 /// and takes them back with a cookie, which a browser keeps for the name it asked.
 /// So by another name than the site's own they are first sent on to the same page
 /// there ([`to_its_own_name`]). Only a `GET` is, and never a press.
+///
+/// The sign-in page leads back to the page's path. A view's page has its factory
+/// and its place in the query, so there the way back has that too.
 fn gate(state: &State, site: &Site, seats: &Arc<dyn Seats>, request: &Request) -> Option<Response> {
     let here = auth_site(site);
     let path = request.uri().path();
@@ -656,7 +659,9 @@ fn gate(state: &State, site: &Site, seats: &Arc<dyn Seats>, request: &Request) -
     {
         return Some(to_its_own_name(state, site, request));
     }
-    seats.gate(&here, path, request.headers())
+    let whole = request.uri().path_and_query().map(|p| p.as_str());
+    let back = whole.filter(|_| is_page && path.starts_with("/v/"));
+    seats.gate(&here, path, back.unwrap_or(path), request.headers())
 }
 
 /// [`gated`], past the places: the gate, or what the page's repository asks for

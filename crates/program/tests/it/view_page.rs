@@ -223,6 +223,133 @@ async fn the_page_has_industrys_policy_word_for_word() {
     seated.stop().await;
 }
 
+/// The manifest of Obeya's room, which opens as a page.
+const ROOM_VIEW: &[u8] =
+    br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"page"}]}"#;
+
+/// The copy with `manifest`, as the one of annex `annex`.
+fn copy_in_as(dir: &std::path::Path, manifest: &'static [u8], annex: &str) {
+    copy_in_manifest(dir, manifest);
+    for end in ["", ".set.json"] {
+        let at = |name: &str| dir.join(format!("{name}{end}"));
+        std::fs::rename(at(ANNEX), at(annex)).unwrap();
+    }
+    // The set names the annex it is of.
+    for set in [format!("{annex}/vouched.json"), format!("{annex}.set.json")] {
+        let set = dir.join(set);
+        let text = std::fs::read_to_string(&set).unwrap();
+        std::fs::write(&set, text.replace(ANNEX, annex)).unwrap();
+    }
+}
+
+/// A link opens Obeya's room at one ticket or at the milestones, by the fragment of
+/// the frame's address, and at its front for any other place, of which nothing is
+/// in the page. Another annex's view is told no place.
+#[tokio::test]
+async fn a_link_opens_obeyas_room_at_a_ticket_or_at_the_milestones() {
+    let d = TestDir::new("room-at");
+    copy_in_as(d.path(), ROOM_VIEW, "obeya");
+    let mut answer: Value = fixture("annexes.json");
+    answer["annexes"][0]["name"] = json!("obeya");
+    answer["annexes"][0]["factories"] = json!(["acme-web"]);
+    let seated = Seated::with(d.path(), &["acme-web"], Answer::json(&answer)).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let mut policies = Vec::new();
+    for (at, place) in [
+        ("", "/"),
+        ("&at=ticket-431", "/t/431?view=ticket"),
+        ("&at=milestones", "/?view=milestones"),
+        ("&at=milestones&at=ticket-431", "/?view=milestones"),
+        ("&at=ticket-0", "/"),
+        ("&at=", "/"),
+        ("&at=commands-zzz", "/"),
+        ("&at=//zzz.example/", "/"),
+        ("&at=ticket-431%22%3E%3Czzz", "/"),
+    ] {
+        let path = format!("/v/obeya/room?factory=acme-web{at}");
+        let got = seated.get(LANDING, &path, &with).await;
+        assert_eq!(got.status, 200, "{path}: {}", got.text());
+        let html = got.text();
+        let element = html.split_once("<tehas-plugin-view").expect("a frame").1;
+        let src = element.split_once(" src=\"").expect("its address").1;
+        let src = src.split_once('"').expect("its end").0;
+        let (file, fragment) = src.split_once('#').expect("a place");
+        assert!(file.ends_with("/dist/view/index.html"), "{path}: {src}");
+        assert_eq!(fragment, place, "{path}");
+        assert!(element.contains(" part=\"acme-web\""), "{path}: {html}");
+        assert!(!html.contains("zzz"), "{path}: {html}");
+        policies.push(got.header("content-security-policy").map(str::to_owned));
+    }
+    assert!(policies[0].is_some());
+    assert!(policies.iter().all(|p| *p == policies[0]), "{policies:?}");
+    seated.stop().await;
+
+    let d = TestDir::new("other-at");
+    copy_in_manifest(d.path(), PAGE_VIEW);
+    let seated = Seated::with(d.path(), &["acme-web"], on_for(&["acme-web"])).await;
+    let cookie = seated.sign_in("good").await;
+    let path = "/v/green/main?factory=acme-web&at=ticket-431";
+    let got = seated
+        .get(LANDING, path, &[("cookie", cookie.as_str())])
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert!(
+        got.text().contains("/dist/view/index.html\""),
+        "{}",
+        got.text()
+    );
+    seated.stop().await;
+}
+
+/// A person who is not signed in lands at the place their link named, once they
+/// are: the sign-in keeps the link's whole path on this site.
+#[tokio::test]
+async fn a_link_to_a_ticket_outlives_a_sign_in_on_the_way() {
+    let d = TestDir::new("room-back");
+    copy_in_as(d.path(), ROOM_VIEW, "obeya");
+    let mut answer: Value = fixture("annexes.json");
+    answer["annexes"][0]["name"] = json!("obeya");
+    answer["annexes"][0]["factories"] = json!(["acme-web"]);
+    let seated = Seated::with(d.path(), &["acme-web"], Answer::json(&answer)).await;
+    let link = "/v/obeya/room?factory=acme-web&at=ticket-431";
+    let got = seated.get(LANDING, link, &[]).await;
+    let html = got.text();
+    let href = html
+        .split_once("href=\"/auth/signin?back=")
+        .expect("a way in")
+        .1;
+    let href = format!(
+        "/auth/signin?back={}",
+        href.split_once('"').expect("its end").0
+    );
+    let (cookie, to) = seated.sign_in_by(&href, "good").await;
+    let to = to.strip_prefix(&format!("http://{LANDING}"));
+    assert_eq!(to, Some(link));
+    let got = seated
+        .get(LANDING, link, &[("cookie", cookie.as_str())])
+        .await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert!(
+        got.text().contains("#/t/431?view=ticket\""),
+        "{}",
+        got.text()
+    );
+    // The query of a view's page alone is kept, and one that no way back takes is
+    // left out, with the page's path still in it.
+    let long = format!("/v/obeya/room?factory=acme-web&at={}", "x".repeat(600));
+    for (asked, back) in [
+        ("/factory/ghost?at=ticket-431", "%2Ffactory%2Fghost"),
+        (long.as_str(), "%2Fv%2Fobeya%2Froom"),
+        ("/v/obeya/room", "%2Fv%2Fobeya%2Froom"),
+    ] {
+        let html = seated.get(LANDING, asked, &[]).await.text();
+        let href = format!("href=\"/auth/signin?back={back}\"");
+        assert!(html.contains(&href), "{asked}: {html}");
+    }
+    seated.stop().await;
+}
+
 /// A factory's row on the landing page links Obeya's room where that opens for
 /// the factory, and in no other state: the annex is off for it or for nobody that
 /// may read it, its view is not given, is of another tag or opens in the dock. No
@@ -231,8 +358,7 @@ async fn the_page_has_industrys_policy_word_for_word() {
 #[tokio::test]
 async fn a_factorys_row_links_obeyas_room_where_it_opens() {
     const ROOM: &str = "/v/obeya/room?factory=acme-web";
-    const VIEW: &[u8] =
-        br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"page"}]}"#;
+    const VIEW: &[u8] = ROOM_VIEW;
     const DOCK: &[u8] =
         br#"{"label":"Room","views":[{"id":"room","entry":"dist/view/index.html","open":"dock"}]}"#;
     const LABEL: &[u8] =
@@ -307,17 +433,7 @@ async fn a_factorys_row_links_obeyas_room_where_it_opens() {
     ] {
         let d = TestDir::new("row-room");
         if let Some(view) = view {
-            copy_in_manifest(d.path(), view);
-            for end in ["", ".set.json"] {
-                let at = |name: &str| d.path().join(format!("{name}{end}"));
-                std::fs::rename(at(ANNEX), at(annex)).unwrap();
-            }
-            // The set names the annex it is of.
-            for set in [format!("{annex}/vouched.json"), format!("{annex}.set.json")] {
-                let set = d.path().join(set);
-                let text = std::fs::read_to_string(&set).unwrap();
-                std::fs::write(&set, text.replace(ANNEX, annex)).unwrap();
-            }
+            copy_in_as(d.path(), view, annex);
         }
         let mut answer: Value = fixture("annexes.json");
         let one = &mut answer["annexes"][0];

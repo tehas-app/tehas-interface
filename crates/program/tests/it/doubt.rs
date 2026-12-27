@@ -495,6 +495,13 @@ async fn walked(door: Door, row: &Row) {
         calls.sort();
         let mut headers = got.headers.clone();
         headers.retain(|(name, _)| name != "date");
+        // The sign-in page of a view leads back to the factory that was asked for,
+        // whichever that is, and its length and tag follow from that text.
+        if what == SignIn && door == Door::View {
+            headers.retain(|(name, _)| name != "etag" && name != "content-length");
+        }
+        let back = |of: &str| format!("back=%2Fv%2Fgreen%2Fmain%3Ffactory%3D{of}\"");
+        let text = text.replace(&back(name), &back("~"));
         told.push((what, took, (got.status, headers, text, calls)));
         if what == SignIn {
             cookie = seated.sign_in("good").await;
