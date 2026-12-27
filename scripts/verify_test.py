@@ -46,7 +46,7 @@ class Skips(Scripts):
 
     PASSED = "all 23 scenarios pass"
 
-    def gate(self, cargo, oracle=PASSED, **env):
+    def gate(self, cargo, oracle=PASSED, setting="enforced\n", **env):
         shutil.copy(HERE / "verify.sh", self.root / "scripts")
         self.program("check-generic.sh", STUB, "scripts")
         for name in ("architecture.py", "collect_changelog_test.py", "verify_test.py"):
@@ -54,6 +54,8 @@ class Skips(Scripts):
         (self.root / "sync.toml").write_text("")
         (self.root / "prototype/oracle").mkdir(parents=True)
         (self.root / "prototype/oracle/package.json").write_text("{}")
+        if setting is not None:
+            (self.root / "prototype/oracle/enforcement").write_text(setting)
         (self.root / "crates/a/assets").mkdir(parents=True)
         (self.root / "crates/a/assets/a.test.js").write_text("")
         self.program("node", STUB)
@@ -106,16 +108,31 @@ class Skips(Scripts):
         self.assertEqual(got.returncode, 1)
         self.assertIn("it broke", got.stdout)
 
-    def test_an_oracle_that_says_no_scenario_passed_fails(self):
+    def test_the_oracle_wants_as_many_scenarios_as_its_floor(self):
         step = "FAIL  the prototype oracle (prototype/oracle)\n"
-        for said, code in ((self.PASSED, 0),
-                           ("ok   one\n\nall 1 scenarios pass; 1 designed in the prototype only", 0),
-                           ("all 0 scenarios pass", 1), ("ok   one", 1), ("", 1)):
+        rest = " designed in the prototype only, not run on the built pages"
+        for said, ran, code in ((self.PASSED, "23 scenarios ran on both, 0 designed", 0),
+                                ("ok   one\n\nall 25 scenarios pass; 2" + rest, "23 scenarios ran on both, 2 designed", 0),
+                                ("all 23 scenarios pass; 1" + rest, "22 scenarios ran on both, 1 designed", 1),
+                                ("all 22 scenarios pass", "fewer than 23 scenarios ran on both (enforced)", 1),
+                                ("all 0 scenarios pass", "0 scenarios ran on both", 1),
+                                ("ok   one", "did not say how many scenarios passed (enforced)", 1),
+                                ("", "did not say how many scenarios passed (enforced)", 1)):
             with self.subTest(said=said):
                 self.setUp()
                 got = self.gate("", oracle=said)
                 self.assertEqual((got.returncode, step in got.stdout), (code, code == 1), got.stdout)
+                self.assertIn(ran, got.stdout)
                 self.assertEqual(got.stdout.count("FAIL"), code, got.stdout)
+
+    def test_the_oracle_fails_the_gate_where_it_is_enforced(self):
+        few = "all 1 scenarios pass"
+        for setting, code in (("enforced\n", 1), ("disabled\n", 0), (None, 0), ("enforce\n", 1)):
+            with self.subTest(setting=setting):
+                self.setUp()
+                got = self.gate("", oracle=few, setting=setting)
+                self.assertEqual(got.returncode, code, got.stdout)
+                self.assertIn("neither enforced nor disabled" if setting == "enforce\n" else "fewer than 23", got.stdout)
 
 
 class Browser(Scripts):

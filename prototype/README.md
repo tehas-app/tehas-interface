@@ -43,7 +43,9 @@ reason, fn)`: it runs on the prototype alone, and the run says the reason.
 
 When a run is red, cure the page. For a change of design, change the prototype
 and the pages together. The gate runs both (`scripts/verify.sh`), and is red too
-when no scenario ran or the run does not say how many passed.
+when fewer scenarios ran on both than the number written there, or the run does
+not say how many. Raise that number with each new scenario. `oracle/enforcement`
+says that a red run fails the gate.
 
 `oracle/kit/` is the oracle kit, vendored byte for byte from
 tehas-standard's `tools/oracle` at
