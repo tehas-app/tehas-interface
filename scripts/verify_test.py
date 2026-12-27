@@ -44,7 +44,9 @@ class Scripts(unittest.TestCase):
 class Skips(Scripts):
     """A gate whose every step passes, but for what cargo says."""
 
-    def gate(self, cargo, **env):
+    PASSED = "all 23 scenarios pass"
+
+    def gate(self, cargo, oracle=PASSED, **env):
         shutil.copy(HERE / "verify.sh", self.root / "scripts")
         self.program("check-generic.sh", STUB, "scripts")
         for name in ("architecture.py", "collect_changelog_test.py", "verify_test.py"):
@@ -54,8 +56,8 @@ class Skips(Scripts):
         (self.root / "prototype/oracle/package.json").write_text("{}")
         (self.root / "crates/a/assets").mkdir(parents=True)
         (self.root / "crates/a/assets/a.test.js").write_text("")
-        for name in ("node", "npm"):
-            self.program(name, STUB)
+        self.program("node", STUB)
+        self.program("npm", f"#!/bin/sh\n[ \"$1\" = ci ] || echo '{oracle}'\n")
         self.program("cargo", f"#!/bin/sh\n{cargo}\nexit 0\n")
         return self.run_it("verify.sh", **env)
 
@@ -103,6 +105,17 @@ class Skips(Scripts):
         got = self.gate(broken, GATE_STRICT="1")
         self.assertEqual(got.returncode, 1)
         self.assertIn("it broke", got.stdout)
+
+    def test_an_oracle_that_says_no_scenario_passed_fails(self):
+        step = "FAIL  the prototype oracle (prototype/oracle)\n"
+        for said, code in ((self.PASSED, 0),
+                           ("ok   one\n\nall 1 scenarios pass; 1 designed in the prototype only", 0),
+                           ("all 0 scenarios pass", 1), ("ok   one", 1), ("", 1)):
+            with self.subTest(said=said):
+                self.setUp()
+                got = self.gate("", oracle=said)
+                self.assertEqual((got.returncode, step in got.stdout), (code, code == 1), got.stdout)
+                self.assertEqual(got.stdout.count("FAIL"), code, got.stdout)
 
 
 class Browser(Scripts):

@@ -186,16 +186,18 @@ scenario("the room's stub names no annex, and Room leads to it", async (p, check
 scenario("a part's view at 350 sits between Chat and acme-web", async (p, check) => {
   await p.goto("/", "part-350");
   await p.find("main h2", "Pool main");
-  // The program names each factory with a chat, so acme-api too.
-  const drawn = () => texts(p, ".shell-nav a").filter((t) => t !== "acme-api");
-  const bar = drawn();
+  // The whole bar. The program names each factory with a chat, by name, so
+  // acme-api before acme-web; the prototype draws the one factory it is about.
+  const factories = { prototype: ["acme-web"], built: ["acme-api", "acme-web"] }[p.target];
+  const drawn = () => texts(p, ".shell-nav a").join(",");
+  const bar = texts(p, ".shell-nav a");
   check("the part's view is drawn", bar.includes("Plant view from plant-a"));
   check("it stands after Chat and before acme-web", bar.indexOf("Chat") < bar.indexOf("Plant view from plant-a") && bar.indexOf("Plant view from plant-a") < bar.indexOf("acme-web"));
-  check("the bar has one order, and names whose a part's entry is", bar.join(",") === "Industry,Chat,Plant view from plant-a,acme-web,Milestones from obeya,Room,Releases");
+  check("the bar has one order, and names whose a part's entry is", drawn() === ["Industry", "Chat", "Plant view from plant-a", ...factories, "Milestones from obeya", "Room", "Releases"].join(","));
   // Today's world, with no view at 350, keeps today's order.
   await p.goto("/", "default");
   await p.find("main h2", "Pool main");
-  check("the default bar keeps today's order", drawn().join(",") === "Industry,Chat,acme-web,Milestones from obeya,Room,Releases");
+  check("the default bar keeps today's order", drawn() === ["Industry", "Chat", ...factories, "Milestones from obeya", "Room", "Releases"].join(","));
 });
 
 scenario("walk: the landing page, a factory, its milestones, and back", async (p, check) => {

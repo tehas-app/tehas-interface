@@ -118,6 +118,22 @@ xtask_step() { # name command...
   fi
 }
 
+# The prototype's scenarios, on the prototype and on the program's pages. The
+# runner ends well with no scenario at all, so its own count of those that passed
+# is read: none, or no count, is a failure.
+oracle() {
+  local out
+  (cd prototype/oracle && npm ci --silent) || return 1
+  out=$(cd prototype/oracle && npm run --silent test:both 2>&1) || {
+    printf '%s\n' "$out"
+    return 1
+  }
+  printf '%s\n' "$out"
+  grep -qE '^all [1-9][0-9]* scenarios pass(;|$)' <<<"$out" && return
+  echo "the oracle did not say that any scenario passed"
+  return 1
+}
+
 names_step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
 step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
@@ -163,8 +179,7 @@ else
   skip "architecture" "scripts/architecture.py is not here yet; A8 brings it"
 fi
 if [ -f prototype/oracle/package.json ]; then
-  step "the prototype oracle (prototype/oracle)" \
-    bash -c 'cd prototype/oracle && npm ci --silent && npm run --silent test:both'
+  step "the prototype oracle (prototype/oracle)" oracle
 else
   skip "the prototype oracle" "prototype/ is not here yet; A7 brings it"
 fi
