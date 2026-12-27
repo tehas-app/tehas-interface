@@ -1982,7 +1982,8 @@ reason = "the commands tehas check and kit, and web; the other commands stay in 
 industry = "crates/xtask/src/types.rs"
 here = "crates/xtask/src/types.rs"
 sha256 = "123c223b28b036d9a562e03927b4db84cdffdf5eb6ed5a98fa06342ba945aa6c"
-mode = "verbatim"
+mode = "edited"
+reason = "DOMPurify, vendored here to clean a plugin's HTML, is upstream's build and is not held to our types, as the kit is not"
 
 [[file]]
 industry = "crates/xtask/src/web.rs"
