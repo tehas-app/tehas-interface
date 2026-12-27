@@ -638,7 +638,8 @@ mode = "verbatim"
 industry = "prototype/oracle/package.json"
 here = "prototype/oracle/package.json"
 sha256 = "2497c1f825c39d19981e7d006de3ce2312c6c09dd508a69c31fdd74fc5e67c94"
-mode = "verbatim"
+mode = "edited"
+reason = "its description says that the scenarios run on the pages that this repository's program serves"
 
 [[file]]
 industry = "prototype/oracle/scenarios.js"
