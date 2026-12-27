@@ -250,7 +250,7 @@ pub(crate) fn dock_links(
 const ROOM: (&str, &str) = ("obeya", "room");
 
 /// The place in Obeya's room that `at` names, as the room's own address has it
-/// (Obeya's decision D51): `ticket-<n>`, a ticket by its number, and `milestones`.
+/// (Obeya's decision D52): `ticket-<n>`, a ticket by its number, and `milestones`.
 /// Anything else is its front, and so is no `at`: the front is said too, since a
 /// room up to Obeya 2.1.0 that is told no place opens at a chat it does not have.
 fn room_place(at: Option<&str>) -> String {
