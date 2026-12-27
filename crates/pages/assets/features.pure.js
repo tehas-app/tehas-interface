@@ -1,4 +1,4 @@
-// The Interface's features as constants, and the registry of them, from the
+// Interface's features as constants, and the registry of them, from the
 // specs .tehas/features.toml is written from (tehas-standard std5, C11).
 // What is between the @jig lines is written by `tehas-jig apply`, from the
 // jig .tehas/jigs/feature-registry; crates/pages/tests/it/flags.rs holds it

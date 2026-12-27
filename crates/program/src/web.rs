@@ -1,4 +1,4 @@
-//! The pages of a people's site (N3a, the design's 1: the pages are the
+//! The pages of a people's site (N3a, the design's 1: the pages are
 //! Interface's, the state is industry's). What the gate lets through on a
 //! site goes by that site's route table ([`dispatch`]). Nine handlers answer
 //! from here: the landing page, the room's stub, `usage.json`, the landing's

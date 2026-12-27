@@ -3,7 +3,7 @@
 //! registers, the origins they are at, whether their view site is served,
 //! the release each is pinned at, the factories each is on for, what its own
 //! view list puts in the menu, and the page it has for people. Industry fills it from the settings, from
-//! the folder of the copies and from the lists it asks the annexes for; the
+//! the folder of the copies and from the lists it asks the annexes for;
 //! Interface reads it and asks nothing else. The `views` crate draws its `Registry` and `Vouched`
 //! seams of these (U2a: name, url, served, view site, pin), and the
 //! door's plants come of them with N7.

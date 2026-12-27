@@ -1,4 +1,4 @@
-//! The Interface's features as typed names, and the registry of them, from
+//! Interface's features as typed names, and the registry of them, from
 //! the specs `.tehas/features.toml` is written from (tehas-standard std5,
 //! C11). What is between the `@jig` lines is written by `tehas-jig apply`,
 //! from the jig `.tehas/jigs/feature-registry`; a test of this crate holds
@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Every feature of the Interface.
+/// Every feature of Interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Feature {
     // @jig:begin variants

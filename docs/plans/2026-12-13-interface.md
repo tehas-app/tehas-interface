@@ -1,4 +1,4 @@
-# The Interface: plan to v2.3.0
+# Interface (tehas-interface): plan to v2.3.0
 
 **Moved from 2.2 to 2.3 (the owner, 2026-12-14).** v2.2.0 is now the
 release that takes GitHub out of tehas-factory and tehas-industry. Read
@@ -10,10 +10,10 @@ layer leaves tehas-industry for this repository, a core package of its
 own, named tehas-interface, "the Interface". The programme manager placed
 it at the start of 2.2, with std5 (roadmap item `r22-interface`).
 
-## What the Interface is
+## What Interface is
 
 The pages for people, drawn from the views the other parts declare. It
-reads the Factory's and the Industry's APIs as any outside client would.
+reads Factory's and Industry's APIs as any outside client would.
 
 It is a library and a set of files, not a program:
 
@@ -34,7 +34,7 @@ unit, port, setting or secret on a host.
 
 Read at tehas-industry v2.1.0-beta.2.
 
-| Moves to the Interface | Lines |
+| Moves to Interface | Lines |
 | --- | --- |
 | `crates/workshop/assets/` (pages, CSS, JS models and renderers, their tests) | about 6.9k |
 | `crates/workshop/src/pages.rs`, `fragment.rs`, `assets.rs`, the achievements, activity and liveness panels | about 2.6k |
@@ -49,14 +49,14 @@ route, setting and command.
 
 ## The 2.x contract stays whole
 
-The Industry's 2.x contract is add-only. Pages, their markup, scripts and
+Industry's 2.x contract is add-only. Pages, their markup, scripts and
 CSS class names are internal by that contract, so they may move. The rule
-for the move: the Interface renders pages only, and every public name
-stays the Industry's.
+for the move: Interface renders pages only, and every public name
+stays Industry's.
 
-- The Industry keeps answering `GET /auth/frame`, `/host/*`,
+- Industry keeps answering `GET /auth/frame`, `/host/*`,
   `/annex/obeya/*` and `POST /api/<factory>/messages` at its own address.
-- `view-list 2.0` and `a2ui 2.0` keep their names and shapes; the
+- `view-list 2.0` and `a2ui 2.0` keep their names and shapes;
   Industry keeps their schema and version files in its `api/` through 2.x.
 - `industry workshop create` and the `[workshop]` settings keep their
   meaning. New settings only with defaults.
@@ -71,13 +71,13 @@ setting, secret or unit, a changed shape of `view-list` or `a2ui`.
 ## The work, in order
 
 1. **The page models.** Today `pages.rs`, `console.rs` and the
-   achievements and activity panels read `workshop_sync`, the Industry's
-   internal state. Define plain page models the Industry fills (from
-   `wire` and the status view) and the Interface renders, so no internal
+   achievements and activity panels read `workshop_sync`, Industry's
+   internal state. Define plain page models Industry fills (from
+   `wire` and the status view) and Interface renders, so no internal
    type crosses. Most of the effort is here, and it lands in
    tehas-industry first.
 2. **This repository's build**: the Cargo workspace, CI, the release
-   packaging and the tag the Industry pins. `AGENTS.md`, CI and `.pi/` are
+   packaging and the tag Industry pins. `AGENTS.md`, CI and `.pi/` are
    gate files: the owner approves them in the lead's session.
 3. **The move**: the crates and files above, then tehas-industry (and
    tehas-factory for the kit) point at the pinned tag.
@@ -89,7 +89,7 @@ setting, secret or unit, a changed shape of `view-list` or `a2ui`.
 The version line follows the set: the first release is v2.2.0, with
 tehas-factory 2.2 and tehas-industry 2.2. The path is the usual one:
 alphas, then betas (the API frozen from beta.1), release candidates, the
-final. The Interface's own public surface starts empty and only adds
+final. Interface's own public surface starts empty and only adds
 within 2.x.
 
 ## Licence
@@ -100,7 +100,7 @@ public, can take its crates (the implementation plan, Q1).
 
 ## The standard
 
-The Interface follows whatever tehas-standard line the 2.2 core follows
+Interface follows whatever tehas-standard line the 2.2 core follows
 (the owner, 2026-12-13). That is std5: the 2.2 work of tehas-factory and
 tehas-industry follows it from its first stamp, made when 2.2 work starts
 (roadmap item `r22-std5`, tehas-app/tehas-standard#128). The repository's

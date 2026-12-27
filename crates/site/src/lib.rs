@@ -1,4 +1,4 @@
-//! What the Interface's pages share, moved from tehas-industry's `site`
+//! What Interface's pages share, moved from tehas-industry's `site`
 //! crate at v2.1.0-beta.2 (the plan's section 1.2): in [`html`] the one
 //! HTML escape and the askama escaper, in [`markdown`] the one Markdown
 //! renderer, in [`theme`] the factory's theme, fonts and favicon read from

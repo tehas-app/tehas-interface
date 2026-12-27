@@ -8,7 +8,7 @@
 // in now. The header gives no right to anything.
 //
 // A browser may send a press again by itself when the connection ends before the
-// answer. So a page of the Interface's program, which has the mark of the
+// answer. So a page of Interface's program, which has the mark of the
 // program's run in `data-run`, gives each press an id in a second header. The
 // program knows a press that comes twice by it and does it once.
 //

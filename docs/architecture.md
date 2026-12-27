@@ -1,4 +1,4 @@
-# The architecture of the Interface
+# Interface (tehas-interface): the architecture
 
 What each crate holds and how the parts join is in the plan,
 [docs/plans/2026-12-13-implementation.md](plans/2026-12-13-implementation.md),
@@ -23,7 +23,7 @@ the departure here. Here:
   a jig of this repository, `.tehas/jigs/feature-registry`, not by
   `tehas_flags generate`. `tehas-jig check` holds them to the specs. CI has
   no tehas-jig, so `crates/pages/tests/it/flags.rs` holds both to the record.
-- **The flag values** are a small type, `flags::Flags`. The Interface is a
+- **The flag values** are a small type, `flags::Flags`. Interface is a
   library and reads no settings: industry reads `[flags]`, refuses what C11
   refuses (a building feature turned on in a release, a value that is not
   true or false), and hands in which features are on.
@@ -38,9 +38,9 @@ the departure here. Here:
   record holds the tests.
 
 **The shared cases are not run here.** Each hands over a program's `[flags]`
-table, or none, and expects the values, the warnings or the refusal. The
+table, or none, and expects the values, the warnings or the refusal.
 Interface has no code that reads one, so the cases are industry's to pass,
-with the Interface's registry among those it reads (F1). Until F1 lands
+with Interface's registry among those it reads (F1). Until F1 lands
 nobody passes them, and no setting turns a feature on.
 
 Not done here meanwhile, as no feature needs it yet: the registries do not
@@ -64,12 +64,12 @@ being checked.
 
 The standard calls a private socket internal when it is between two programs of
 one repository. `ui.sock` is between two programs of two repositories, industry's
-workshop and the Interface's program (the program plan,
+workshop and Interface's program (the program plan,
 [section 2](plans/2026-12-15-interface-program.md)). It is internal here all the
 same, and has no reference page, no schemas and no row among the external APIs:
 
 - **Two repositories, one release.** One tarball holds both programs, and
-  industry builds with the Interface at one exact tag. At its start the program
+  industry builds with Interface at one exact tag. At its start the program
   compares that tag and the number of the calls. On any difference it does not
   start, and exits with 78.
 - **So a change needs both sides and nobody else.** It may come in any release.
@@ -128,9 +128,9 @@ The standard asks that a release workflow whose output a host trusts makes
 provenance of SLSA v1.1 Build Level 2 or better for it: signed, from a hosted
 build platform (std5 repository.md, section 8).
 
-No release carries provenance yet. A release of the Interface has no packages:
+No release carries provenance yet. A release of Interface has no packages:
 it is its tag and its notes, and what uses it pins the tag's commit. Industry
-builds the Interface's crates and its program from that commit into its own
+builds Interface's crates and its program from that commit into its own
 packages.
 
 What this leaves uncovered: there is no statement, signed by the build platform,
@@ -138,5 +138,5 @@ of which commit, which workflow and which machine a release went through. Who
 wants to know that must trust the project or run the checks again.
 
 What ends the departure: industry's release workflow makes this provenance for
-every package that a host installs, the Interface's program in it, and says how
+every package that a host installs, Interface's program in it, and says how
 to check it. The ticket for it is tehas-app/tehas-factory#5950.

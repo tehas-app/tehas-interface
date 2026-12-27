@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-server"
-description = "The Interface's server side: an axum Router over the route table, the pages' files, and the forwarding door that passes a signed-in person's request to an annex's plant"
+description = "Interface's server side: an axum Router over the route table, the pages' files, and the forwarding door that passes a signed-in person's request to an annex's plant"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

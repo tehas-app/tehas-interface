@@ -5,7 +5,7 @@
 //!
 //! Three of industry's tests are left out, as they test steps whose files
 //! live there: the branch-reach test of a commit pull (`on_branch`, which
-//! the Interface's steps do not take), the commit-source take
+//! Interface's steps do not take), the commit-source take
 //! (`take_commit`), and the vendored job's branch mode (`check_mode`),
 //! which this repository's plain check does not run.
 
@@ -36,7 +36,7 @@ fn the_vendored_folder_matches_its_manifest() {
     }
     let pin = std::fs::read_to_string(root().join(VENDOR).join(PIN)).unwrap();
     assert_eq!(pin, manifest.name());
-    // The Interface vendors what its pages wear: the theme, the kit and
+    // Interface vendors what its pages wear: the theme, the kit and
     // the release key the tarball is checked with.
     for want in [
         "host/fun/theme-beesknees26.css",
@@ -567,6 +567,6 @@ fn the_pin_file_names_what_the_manifest_names() {
 
 // `a_commit_source_with_every_file_and_the_trusted_key_is_taken`, which
 // took a commit's whole source through `take_commit`, is left out with
-// that step: the commit-pull form is industry's, and the Interface's
+// that step: the commit-pull form is industry's, and Interface's
 // vendored folder is only ever a signed tag. `RELEASE_FILES`, `LEGAL` and
 // the commit-pull manifest forms are still held by the tests above.

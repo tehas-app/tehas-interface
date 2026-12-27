@@ -105,7 +105,7 @@ pub struct Registration {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
-    /// The Interface's or industry's own route.
+    /// Interface's or industry's own route.
     Core,
     /// A plant's route behind the forwarding door.
     Door,

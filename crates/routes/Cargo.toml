@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-routes"
-description = "The Interface's route registrations: what the core and each part register, the door document a plant serves, and the pure function that makes one ordered route table of them"
+description = "Interface's route registrations: what the core and each part register, the door document a plant serves, and the pure function that makes one ordered route table of them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

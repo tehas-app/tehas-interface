@@ -9,11 +9,11 @@ Rules for agents working in this repository.
 
 ## What this is
 
-The Interface: the pages for people, drawn from the views the other parts
+Interface (tehas-interface): the pages for people, drawn from the views the other parts
 declare. It is a library, a set of files and a program. tehas-industry
 takes its crates pinned by tag and serves the pages and files from its own
 axum server. The program, `industry-interface` (`crates/program`), serves
-them itself. It asks the Industry for all it shows, over a local socket.
+them itself. It asks Industry for all it shows, over a local socket.
 
 The work is the move of the UI layer out of tehas-industry: the plan is
 `docs/plans/2026-12-13-implementation.md` (the tasks, the cut file by
@@ -39,13 +39,13 @@ repository.
    `git grep` at that tag or commit. Never check out, switch or commit in those
    clones: other sessions work there.
 3. **No Interface crate depends on an industry crate.** Industry depends
-   on the Interface. Render functions are pure: inputs to `String` or
+   on Interface. Render functions are pure: inputs to `String` or
    bytes, no hyper or axum type, no `App`, no store, no clock. Models are
    `Serialize` and `Deserialize`. No industry name is compiled in: the
    version is handed in (`set_version`), the asset URL prefix is one
    constant.
-4. **The 2.x contract stays whole.** The Interface renders pages only;
-   every public name stays the Industry's. Nothing in this repository
+4. **The 2.x contract stays whole.** Interface renders pages only;
+   every public name stays Industry's. Nothing in this repository
    changes a public route, setting, command or secret of industry.
 5. **Flags and pairs.** Everything new that can differ in behaviour is
    behind a feature flag, and a replacing piece names the industry piece
@@ -79,7 +79,7 @@ entries under `## Unreleased` and removes their files, and then names that
 section for the version. A tag with an entry left in `changelog.d/` publishes
 nothing.
 
-## Releasing the Interface
+## Releasing Interface
 
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
 `-beta.N` or `-rc.N` on a commit of main. An alpha or a beta may be on a commit
