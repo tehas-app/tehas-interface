@@ -11,15 +11,16 @@ The second beta of the Interface for 2.3, with every feature that is planned for
 The page of a factory shows what waits for a person. The API number is 2, as in
 2.3.0-beta.1.
 
-The program needs an industry that is built with this version: 2.3.0-beta.3 of industry
-or a later one of 2.3.
+The program needs an industry that is built with this version: 2.3.0-beta.3 of industry.
 
 Industry's 2.3.0-beta.3 starts the program, and it answers people there. It is for a
 test host.
 
 **Not tried yet with this version:** a real industry, and people signed in. The new
 section was shown against the made-up industry of the tests alone, in Chrome where the
-page is concerned.
+page is concerned. On 27 December 2026 a build of industry's 2.3.0-beta.2 ran on a
+throwaway virtual machine with the program of 2.3.0-beta.1, not with this one: that
+program answered with the page to sign in at the people's address, and nobody signed in.
 
 If you take it:
 
