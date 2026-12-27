@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "The repository's own build steps: web, tehas front/kit, types and sync, copied from tehas-industry at v2.1.0-beta.2 (A3, A9)"
+description = "The repository's own build steps: web, tehas check/kit, types and sync, copied from tehas-industry at v2.1.0-beta.2 (A3, A9)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

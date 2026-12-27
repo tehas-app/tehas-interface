@@ -3,23 +3,23 @@
 This repository follows tehas-standard std5 (`.tehas/tehas.toml`):
 https://github.com/tehas-app/tehas-standard/tree/std5/std5
 One pull request of its own moves it to std5 at the first std5 stamp
-(tehas-pm7's ruling of 2026-12-13).
+(the programme manager's ruling of 2026-12-13).
 
 Rules for agents working in this repository.
 
 ## What this is
 
 The Interface: the pages for people, drawn from the views the other parts
-declare. It is a library and a set of files, not a program: tehas-industry
+declare. It is a library, a set of files and a program. tehas-industry
 takes its crates pinned by tag and serves the pages and files from its own
-axum server. It reads the Factory's and the Industry's APIs as any outside
-client would.
+axum server. The program, `industry-interface` (`crates/program`), serves
+them itself. It asks the Industry for all it shows, over a local socket.
 
 The work is the move of the UI layer out of tehas-industry: the plan is
 `docs/plans/2026-12-13-implementation.md` (the tasks, the cut file by
 file, the risks) and `docs/plans/2026-12-13-interface.md` (the programme).
-The rules for moving a feature are
-`/mnt/bulk/work/tehas-docs/wiki/decisions/moving-features.md`. Tickets
+The rules for moving a feature are in the private documentation
+repository tehas-docs, `wiki/decisions/moving-features.md`. Tickets
 are the GitHub issues of this repository, labelled by window and by
 repository.
 
@@ -34,9 +34,8 @@ repository.
 2. **Copy from a recorded commit, read only.** The copy source is a
    tehas-industry release tag, or during the 2.3 alphas a commit of its
    `v22_riphub` branch (the full sha, never the branch name), named in
-   `sync.toml`. Read tehas-industry
-   (`/mnt/bulk/work/tehas-industry`) and tehas
-   (`/mnt/bulk/work/tehas`) only with `git show <tag>:<path>` and
+   `sync.toml`. Read the tehas-industry and tehas
+   clones (tehas-app/tehas-industry, tehas-app/tehas) only with `git show <tag>:<path>` and
    `git grep` at that tag or commit. Never check out, switch or commit in those
    clones: other sessions work there.
 3. **No Interface crate depends on an industry crate.** Industry depends
@@ -56,8 +55,9 @@ repository.
    proposed, and CI must be green on the pull request. One pull request
    per ticket; the ticket's "Done when" is its acceptance.
 7. **Nothing merges on its own.** Open a pull request and stop. Merges
-   are the lead's; tags need tehas-pm7's go. Gate files (`AGENTS.md`,
-   `.github/workflows/*`, `.pi/`) are the lead's, approved by the owner.
+   are the lead's; tags need the programme manager's go. Gate files (`AGENTS.md`,
+   `.github/workflows/*`, `.pi/`, `api/public-names.txt`) are the lead's, approved
+   by the owner.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 
 ## Front end
@@ -68,16 +68,54 @@ guides for the features you touch. Use existing code first, then what the
 browser has natively. It is coding rule R16 of tehas-standard, which has the details.
 Run its tool at an exact version, with `DISABLE_TELEMETRY=1`.
 
+## The changelog
+
+A change people notice gets an entry, but not in `CHANGELOG.md`, where two
+open pull requests conflict. Add `changelog.d/<issue>.md`, or with no issue
+the branch's name with each `/` a `-` (`fix/typo`: `changelog.d/fix-typo.md`).
+Write it as the entry will read, usually one list item. The release's version
+pull request runs `python3 -I scripts/collect_changelog.py`, which moves the
+entries under `## Unreleased` and removes their files, and then names that
+section for the version. A tag with an entry left in `changelog.d/` publishes
+nothing.
+
 ## Releasing the Interface
 
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
-`-beta.N` or `-rc.N` on a commit of main; a 2.3 alpha may be on a commit
-of branch `v2.3`, which may be broken, and then has a tag and no release. Pushing the tag runs
-`.github/workflows/release.yml`: it checks the tag against the workspace
-version, runs the gate strict (`GATE_STRICT=1 scripts/verify.sh`, where
-any skipped step is a failure), runs the property tests at their larger
-numbers at an rc or final, and publishes a GitHub release, marked
-prerelease for alphas, betas and rcs, with the tag's `CHANGELOG.md`
-section as its body. There are no binaries: the Interface is a library.
+`-beta.N` or `-rc.N` on a commit of main. An alpha or a beta may be on a commit
+of its minor's branch, `vX.Y`, and so may the rc and the final of a patch, once
+main holds a tag of a later minor, an alpha too, and the patch holds the last
+published final of its own. Keep the branch until the release is out: without it
+the tag is refused. An alpha on `v2.3` may be broken, and then has a tag and no
+release. An admin of the repository pushes the tag, which runs
+`.github/workflows/release.yml`, which has two jobs. Each looks first where the
+tag stands, who pushed it, and that it works on the tagged commit. `gate` runs the gate
+strict (`GATE_STRICT=1 scripts/verify.sh`, where any step or test that is
+skipped is a failure; `verify.yml` runs it so too), runs the property tests at
+their larger numbers at an rc or final, and checks that no entry is left in
+`changelog.d/`. `publish` runs once the gate passed, on a machine of its own:
+it checks the tag against the workspace version, asks GitHub for the tag's
+commit again, and publishes a GitHub
+release, marked prerelease for alphas, betas and rcs, with the tag's
+`CHANGELOG.md` section as its body. A final is the latest release unless a higher
+one is published. There are no binaries in it.
+
+**Before you approve a release run**, look yourself; green jobs do not show this:
+the run is of the workflow `release`; its commit is the one meant to be tagged;
+in your own clone, after a fetch, that commit is on `origin/main`, or on
+`origin/vX.Y` for an alpha, a beta or a patch of an older minor;
+`.github/workflows/release.yml` of that commit is the one you know; you read
+`git log <last final>..<commit>`, and every commit in it came by a pull request
+you know; the attempt is 1, or you know why not.
+
+Before you approve a patch from `vX.Y`: the branch and the `v*` tags are
+protected, and you read `git log <last final>..<commit>`; every commit in it
+came by a pull request you know.
+
+A `publish` that stopped is run again by itself, not the tag: it reads the
+same commit. Look at the tag's page first. When the release stands there it is
+done, though the job is red; GitHub refuses a second one for the tag. A release
+that is published is never replaced; what is wrong in it is cured in the next
+version.
 The API freezes at beta.1 (`api/surface-2.3.txt`, from B10), add-only
 after.

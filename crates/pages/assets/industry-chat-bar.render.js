@@ -8,7 +8,7 @@ import { barView } from "./industry-chat-bar.model.js";
 
 export const mount = view((props, ctx) => {
   const { state } = useChat();
-  const m = createMemo(() => barView(state.factories, state.current, /** @type {string | undefined} */ (props.domain), /** @type {string | undefined} */ (props.login)));
+  const m = createMemo(() => barView(state.factories, state.current, /** @type {string | undefined} */ (props.domain), /** @type {string | undefined} */ (props.login), state.tabs.come));
   return html`<nav class="tabs" role="tablist" aria-label="Factories">
       <${For} each=${() => m().tabs} keyed=${(t) => t.name}>${(tab) =>
         html`<button
@@ -18,7 +18,7 @@ export const mount = view((props, ctx) => {
           data-factory=${() => tab().name}
           aria-selected=${() => (tab().on ? "true" : "false")}
           onClick=${() => ctx.emit("open", { name: tab().name })}
-        >${() => tab().name}<${Show} when=${() => tab().waiting}><span class="dot" title="millwright is waiting for you"></span><//></button>`}<//>
+        >${() => tab().name}<${Show} when=${() => tab().waiting}><span class="dot" title="millwright is waiting for you"></span><//><${Show} when=${() => tab().come}><small class="tab-come">new</small><//></button>`}<//>
     </nav>
     <div class="links">
       <${Show} when=${() => m().landing}><a href=${() => m().landing}>Landing page</a><//>

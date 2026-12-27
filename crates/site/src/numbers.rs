@@ -3,9 +3,7 @@
 //! are in `crates/workshop/src/usage.rs`, crate-visible; the pages that
 //! print them move here, so they are `pub`.
 
-/// `1,234,567`. Crate-visible because the achievements panel prints the same
-/// counts of the same gate rows, and two panels of one page must not round a
-/// number two ways.
+/// `1,234,567`.
 pub fn full(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -49,5 +47,18 @@ pub fn ago(seconds: i64) -> String {
         120..=7199 => format!("{} min ago", s / 60),
         7200..=172_799 => format!("{} h ago", s / 3600),
         _ => format!("{} days ago", s / 86_400),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+
+    /// An hour is still said in minutes until there are two, and a day in
+    /// hours until there are two.
+    #[test]
+    fn one_hour_is_minutes_and_one_day_is_hours() {
+        assert_eq!(ago(3_600), "60 min ago");
+        assert_eq!(ago(97_200), "27 h ago");
     }
 }

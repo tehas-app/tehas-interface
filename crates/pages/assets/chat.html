@@ -12,9 +12,10 @@
 <link rel="stylesheet" href="{{ crate::assets::CHAT_CSS }}">
 {% for path in crate::assets::CHAT_JS_IMPORTS %}<link rel="modulepreload" href="{{ path }}">
 {% endfor %}</head>
-<body>
-{% include "shell-bar.html" %}
-<div id="app" data-start data-login="{{login}}">
+<body data-adapter="{{ crate::pages::adapter_label() }}">
+{% include "shell-bar.html" %}{% if shell.is_none() %}
+<script type="module" src="{{ crate::assets::PAGE_HELD_JS }}"></script>{% endif %}
+<div id="app" data-start{% if shell.is_none() %} data-login="{{login}}"{% endif %}>
   <noscript><p class="noscript">The chat needs JavaScript.</p></noscript>
 </div>
 {% include "shell-foot.html" %}

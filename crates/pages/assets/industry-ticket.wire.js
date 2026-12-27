@@ -1,8 +1,8 @@
 // The ticket page's requests, each sent as the page has always sent it, on
-// the kit's stream and press. The page signs in by its cookie alone. Every
+// the kit's press. The page signs in by its cookie alone. Every
 // way the page names who it is lives here, in these few functions, and
 // nowhere else.
-import { PressError, press } from "../../../vendor/tehas/host/fun/kit/press.js";
+import { PressError, press } from "./page-press.wire.js";
 
 /**
  * A press's body: the JSON the server wrote into a button's `data-press`,
@@ -27,7 +27,11 @@ export function pressBody(text) {
 const JSON_TYPE = { "content-type": "application/json" };
 
 // A press, posted to `url` as JSON; the answer is the page's view, with its
-// parts, or null when it is not JSON.
+// parts, or null when it is not JSON. What it throws says whether the
+// workshop refused the press: `refused` is true only for a 4xx in the
+// workshop's own words, and for a 501 or a 503 that says why. Any other failure
+// of the server, or an answer of something between, leaves open whether the
+// press was done.
 /** @param {string} url @param {PressBody} body */
 export async function call(url, body) {
   let r;
@@ -36,7 +40,8 @@ export async function call(url, body) {
   } catch (e) {
     if (!(e instanceof PressError)) throw e;
     const v = e.data;
-    throw new Error((v && v.title) || "The server answered " + e.status + ".");
+    const refused = ((e.status >= 400 && e.status < 500) || e.status === 501 || e.status === 503) && Boolean(v && typeof v.title === "string" && v.title);
+    throw Object.assign(new Error((v && v.title) || "The server answered " + e.status + "."), { status: e.status, refused });
   }
   try {
     return JSON.parse(r.data);
@@ -45,20 +50,19 @@ export async function call(url, body) {
   }
 }
 
-// A refusal ends the stream for good: an answer under 500 that is not 2xx.
-/** @param {number} status */
-const refused = (status) => status < 500 && (status < 200 || status > 299);
+// A new key for one text of the logbook, from the browser's own random
+// source: the workshop posts a text once for its key, however often it is
+// pressed.
+export function newKey() {
+  return "log-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
-// The waits the page had before the kit: a request that failed asked
-// again after 2 s, then 4 s and so on, a stream that ended or broke after
-// 1 s, and the next failure after 2 s again, also while the page is hidden.
-// The longest wait is 30 s. The kit differs on a 204 and a few rarer cases
-// (docs/plans/2026-11-19-solid-ui.md).
-const WAITS = { end: refused, retry: 2000, max: 30000, ended: 1000, broken: /** @type {const} */ ("end"), hidden: /** @type {const} */ ("live") };
-
-// How the page follows the ticket's stream (kit/stream.js): with the
-// cookie alone.
-/** @returns {{ end: (status: number) => boolean, retry: number, max: number, ended: number, broken: "end", hidden: "live" }} */
-export function events() {
-  return { ...WAITS };
+// What the tab's storage held, or null when it is not JSON.
+/** @param {string | null} text @returns {unknown} */
+export function stored(text) {
+  try {
+    return JSON.parse(text || "null");
+  } catch (_) {
+    return null;
+  }
 }

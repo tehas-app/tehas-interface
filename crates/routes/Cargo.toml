@@ -1,0 +1,26 @@
+[package]
+name = "tehas-interface-routes"
+description = "The Interface's route registrations: what the core and each part register, the door document a plant serves, and the pure function that makes one ordered route table of them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Every public item is unstable until the industry feature that uses it
+# ships, so it is behind this feature, off by default, and stays out of the
+# frozen surface (the plan's section 10.2, M5).
+unstable-routes = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+# This crate itself with its items turned on, so the workspace's lints and
+# tests cover them with no flag on the command line.
+tehas-interface-routes = { path = ".", features = ["unstable-routes"] }
+
+[lints]
+workspace = true

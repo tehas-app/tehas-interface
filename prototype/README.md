@@ -16,8 +16,12 @@ that links to Obeya's prototype
 Open `index.html` in a browser, or serve this folder with any static
 server. Each view has an address after the `#`, such as
 `index.html#/factory/acme-web/milestones`. A sample world is chosen with
-`?sample=<name>`: `default`, `signed-out`, `empty-chat`, `unread` or
-`part-350` (a second part's menu view at 350, #2227).
+`?sample=<name>`: `default`, `signed-out`, `empty-chat`, `unread`,
+`part-350` (a second part's menu view at 350, #2227), `not-a-reader` (a
+person who may not read acme-api's repository), `other-person` (somebody
+else signed in after the page was drawn), `not-answered` (a program's
+message that a restart left without an answer) or `obeyas-room` (Obeya's
+room opens for acme-web).
 
 ## The oracle
 
@@ -26,8 +30,16 @@ cd prototype/oracle && npm ci && npm test
 ```
 
 runs the scenarios in `oracle/scenarios.js` on the prototype, headless, in
-jsdom. Each is designed in the prototype only for now: the built run comes
-with the fixture mode (#2095).
+jsdom. `npm run test:built` runs them on the pages that the program serves,
+and `npm run test:both` on both, where a scenario that ends differently on
+the two fails. It needs cargo and no browser. The program is started on a free
+port over a made-up industry (`crates/program/examples/oracle`) that answers
+with the prototype's sample world, and the pages run the scripts that it
+serves. A run takes about half a minute, the build aside, and any number may
+run side by side.
+
+What the pages do not have yet is a scenario named with `designed(name,
+reason, fn)`: it runs on the prototype alone, and the run says the reason.
 
 `oracle/kit/` is the oracle kit, vendored byte for byte from
 tehas-standard's `tools/oracle` at

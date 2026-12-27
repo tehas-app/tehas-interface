@@ -1,0 +1,39 @@
+name = "feature-registry"
+version = "1"
+use = "the typed registries of the features, in Rust and JavaScript, from the feature jig's specs; never run `new` on it: run `new feature`, then `apply`"
+key = "name"
+
+[[output]]
+kind = "region"
+path = "crates/pages/src/features.rs"
+template = "variant.rs.j2"
+comment = "//"
+region = "variants"
+
+[[output]]
+kind = "region"
+path = "crates/pages/src/features.rs"
+template = "name.rs.j2"
+comment = "//"
+region = "names"
+
+[[output]]
+kind = "region"
+path = "crates/pages/src/features.rs"
+template = "declared.rs.j2"
+comment = "//"
+region = "registry"
+
+[[output]]
+kind = "region"
+path = "crates/pages/assets/features.pure.js"
+template = "name.js.j2"
+comment = "//"
+region = "names"
+
+[[output]]
+kind = "region"
+path = "crates/pages/assets/features.pure.js"
+template = "declared.js.j2"
+comment = "//"
+region = "registry"

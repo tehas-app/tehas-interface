@@ -4,6 +4,11 @@
 // it says. Every text goes in by textContent.
 
 import { Kit } from "./kit.js";
+import { PRESS_MS, ask, send } from "./page-press.wire.js";
+
+// How long a read may take. A press ends with a read, and until then none of the
+// page's buttons presses.
+const READ_MS = 30000;
 
 (function () {
   const main = /** @type {HTMLElement | null} */ (document.querySelector("main.milestones"));
@@ -14,10 +19,25 @@ import { Kit } from "./kit.js";
   const tickets = main.dataset.tickets || "";
   // In the dashboard's dock: read-only, and links leave the frame.
   const frame = main.dataset.frame === "1";
+  // The adapter's name as the server writes it on the page.
+  const adapter = document.body.dataset.adapter;
   const base = "/factory/" + encodeURIComponent(factory) + "/milestones";
   const read = frame ? "/factory/" + encodeURIComponent(factory) + "/releases.json" : base + ".json";
   const note = document.getElementById("ms-note");
   let repo = "";
+  // What the note says of the last press while no read may take its place, only
+  // the next press: why it did nothing (a 409, 501 or 503), or that it may have been done.
+  let held = "";
+  // Whether that press may have been done.
+  let unsure = false;
+  // One press at a time: whether one is under way, and the number of the last
+  // read, since a read from before a press would draw its buttons again.
+  let under = false;
+  let reads = 0;
+  // The milestone picked for an epic, by its number, until the epic is moved:
+  // the lists are drawn anew at each read.
+  /** @type {Map<number, string>} */
+  const picked = new Map();
 
   // Elements come from kit.js, loaded first.
   const { el } = Kit;
@@ -42,25 +62,64 @@ import { Kit } from "./kit.js";
     note.classList.toggle("bad", !!bad);
   }
 
+  // What a person is told of a press that may have been done. A second one could
+  // release the next version too.
+  function doubt(why) {
+    const said = /[.!?]$/.test(why) ? why : why + ".";
+    if (/\bnot known (whether|how much)\b/.test(said)) return said;
+    return said + " It is not known whether this was done: look at the milestones before you press again.";
+  }
+
+  // What an answer that is not the page's own yes says of its press. A refusal,
+  // and a 501 or a 503 that says why, did nothing. Any other may have been done, or
+  // began.
+  function failed(status, v) {
+    const title = typeof v.title === "string" ? v.title : "";
+    if (status < 300) return { unsure: true, why: "The answer was not this page's own, as when your sign-in has ended." };
+    return { unsure: status >= 500 && !((status === 501 || status === 503) && title), why: title || "The press failed (" + status + ")." };
+  }
+
   // A press greys every release button out until the page is read again,
   // and the one pressed turns (theme-industry.css).
   async function press(body, button) {
+    if (under) return;
+    under = true;
+    reads += 1;
     const buttons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll("button.btn"));
     const was = [...buttons].map((b) => /** @type {[HTMLButtonElement, boolean]} */ ([b, b.disabled]));
     for (const [b] of was) b.disabled = true;
     if (button) button.setAttribute("aria-busy", "true");
+    held = "";
+    unsure = false;
     try {
-      const r = await fetch(base, {
+      const r = await send(base, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(PRESS_MS),
       });
-      const v = await r.json().catch(() => ({}));
-      say(r.ok ? v.said : v.title || "The press failed (" + r.status + ").", !r.ok);
+      const v = (await r.json().catch(() => null)) || {};
+      if (r.ok && typeof v.said === "string") {
+        if (body.action === "pull") picked.delete(body.epic);
+        say(v.said, false);
+      } else {
+        const f = failed(r.status, v);
+        unsure = f.unsure;
+        const words = unsure ? doubt(f.why) : f.why;
+        if (unsure || r.status === 409 || r.status === 501 || r.status === 503) held = words;
+        say(words, true);
+      }
     } catch (e) {
-      say("The press did not reach the server.", true);
+      unsure = true;
+      held = doubt("No answer came.");
+      say(held, true);
     }
-    await load();
+    try {
+      await load(true);
+    } catch (e) {
+      // An answer with nothing to draw. It ends the press all the same.
+    }
+    under = false;
     // A read that failed left the old buttons: they come back as they were.
     for (const [b, off] of was) b.disabled = off;
     if (button) button.removeAttribute("aria-busy");
@@ -96,6 +155,9 @@ import { Kit } from "./kit.js";
       o.selected = !!view.next && m.number === view.next.number;
       pick.append(o);
     });
+    const kept = picked.get(epic);
+    if (kept !== undefined && to.some((m) => String(m.number) === kept)) pick.value = kept;
+    pick.addEventListener("change", () => picked.set(epic, pick.value));
     const btn = el("button", { class: "btn", text: label });
     btn.type = "button";
     btn.addEventListener("click", () =>
@@ -153,7 +215,7 @@ import { Kit } from "./kit.js";
       btn.type = "button";
       btn.addEventListener("click", () => {
         if (confirm("Open a pull request that bumps the version to " + b.patch + "?")) {
-          press({ action: "patch" }, btn);
+          press({ action: "patch", version: b.patch }, btn);
         }
       });
       btns.append(btn);
@@ -167,7 +229,7 @@ import { Kit } from "./kit.js";
       }
       btn.addEventListener("click", () => {
         if (confirm("Open a pull request that bumps the version to " + b.minor + "?")) {
-          press({ action: "release" }, btn);
+          press({ action: "release", version: b.minor }, btn);
         }
       });
       btns.append(btn);
@@ -193,7 +255,7 @@ import { Kit } from "./kit.js";
     const body = document.querySelector("#ms-later .pad");
     body.replaceChildren();
     if (view.hand) {
-      body.append(el("p", { class: "quiet", text: "A person keeps these milestones by hand, on GitHub." }));
+      body.append(el("p", { class: "quiet", text: "A person keeps these milestones by hand, on " + adapter + "." }));
     }
     if (!view.later.length && !view.backlog) {
       body.append(el("p", { class: "quiet", text: "No other milestone is open." }));
@@ -211,7 +273,7 @@ import { Kit } from "./kit.js";
         const btn = el("button", { class: "btn", text: "Drop it" });
         btn.type = "button";
         btn.addEventListener("click", () => {
-          if (confirm("Drop " + m.title + "? It is closed on GitHub.")) {
+          if (confirm("Drop " + m.title + "? It is closed on " + adapter + ".")) {
             press({ action: "drop", milestone: m.number }, btn);
           }
         });
@@ -239,23 +301,34 @@ import { Kit } from "./kit.js";
     body.append(ul);
   }
 
-  async function load() {
+  // Until a press has its answer only its own read draws the page.
+  async function load(own = false) {
+    if (under && !own) return;
+    const mine = (reads += 1);
     let v;
     try {
-      const r = await fetch(read);
+      const r = await ask(read, { signal: AbortSignal.timeout(READ_MS) });
       v = await r.json();
     } catch (e) {
       return;
     }
-    if (v.error) {
-      say(v.error, true);
+    if (mine !== reads) return;
+    // A failed answer says why in one of two shapes: a refusal in the one
+    // problem shape (#2093), whose reason is its `title`, or the older
+    // `error` field. The page always says why it is empty.
+    if (v.error || v.title || typeof v.status === "number") {
+      if (!held) say(v.title || v.error || "The server answered " + v.status + ".", true);
       return;
     }
     const view = v.view;
     repo = view.repo;
     if (view.pending) {
-      say("Release " + view.pending.version + " waits on pull request #" + view.pending.pull +
-        ", pressed by " + view.pending.pressed_by + ". Industry tags it once it is merged.", false);
+      const waits = "Release " + view.pending.version + " waits on pull request #" + view.pending.pull +
+        (view.pending.pressed_by ? ", pressed by " + view.pending.pressed_by : "") +
+        ". Industry tags it once it is merged.";
+      // Beside a press that may have been done it is what to look for.
+      if (!held) say(waits, false);
+      else if (unsure) say(held + " " + waits, true);
     }
     target(view);
     milestone("ms-current", view.current, view, "current");
@@ -265,5 +338,5 @@ import { Kit } from "./kit.js";
   }
 
   load();
-  setInterval(load, 60000);
+  setInterval(() => load(), 60000);
 })();

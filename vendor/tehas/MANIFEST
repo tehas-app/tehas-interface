@@ -2,9 +2,9 @@
 # `cargo xtask tehas pull <tag>`. Never edit this folder by hand:
 # run the step with the new tag. `cargo xtask tehas check` pulls
 # the tag again and compares.
-tag v2.1.0-beta.6
-commit 3764459b09d0a71f79d3430a2394bf68375e3e17
-release tehas-v2.1.0-beta.6-linux-x86_64.tar.gz c328dd0ae908b6a0b2438b5b6ac839d82439881ba3a68c66b6102f4ff94658b0
+tag v2.2.1
+commit ee0e2786715f47915e2e4fbf9c0f955b28481762
+release tehas-v2.2.1-linux-x86_64.tar.gz 4afda46234dd95a28aee35109e481b6127a906c335f79af540d50c9ccc3cf845
 file c0e69c21a78b60c7163402ee00848dab851eaad9eb21d67e04f56e1feae08f72 LICENSE
 file 3b3e4fbb91a6f6d370cfa5997962790851f2fe1c68931aacbba1ed6a9bc1231e NOTICE
 file d0283623ef57e722fd0eb688a8041589670c608ab780cd3612d06ba6f153d3fd host/fun/IBMPlex-OFL.txt

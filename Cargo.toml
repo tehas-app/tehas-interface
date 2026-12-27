@@ -2,12 +2,21 @@
 resolver = "2"
 # Listed by name, not by glob: an untracked folder under crates/ must not
 # change what cargo builds. The crates join the list as the move lands
-# them: a2ui (A2), site (A4), pages (A5), model (P1 to P3), routes and
-# server (R1, R2), views (U2a), auth (U3a).
+# them: a2ui (A2), site (A4), pages (A5), model (P1), routes and
+# server (R1, R2), views (U2a), auth (U3a), program (N1), inside and
+# fake-industry (N2a).
 members = [
     "crates/a2ui",
+    "crates/auth",
+    "crates/fake-industry",
+    "crates/inside",
+    "crates/model",
     "crates/pages",
+    "crates/program",
+    "crates/routes",
+    "crates/server",
     "crates/site",
+    "crates/views",
     "crates/xtask",
 ]
 
@@ -16,15 +25,31 @@ members = [
 # a build of one crate reuses what a build of the workspace compiled. The
 # set follows the plan (docs/plans/2026-12-13-implementation.md section
 # 4.2): serde, serde_json, askama at the same 0.14 as industry so Cargo
-# builds one copy, chrono for the token panel (P3). No hyper, axum or
-# tokio in 2.2.
+# builds one copy, chrono for the token panel (P3). The server's own stack
+# (R2: axum, bytes, futures-util, http-body-util, hyper-util, ring, tokio,
+# tower-service) is at the versions of industry's Cargo.lock, and only
+# crates/server and, in part, crates/views (U2a) and crates/auth (U3a) take
+# it. So are base64 and hyper, which the files the server serves brought
+# (U1a): hyper for its names of http's types alone. The tests of crates/views
+# add hyper's http1 server.
 askama = { version = "0.14", default-features = false, features = ["config", "derive", "std"] }
+axum = { version = "0.8", default-features = false }
+base64 = "0.22"
+bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 # The xtask's vendoring (A3), each at industry's version and feature set at
 # the tag it copies from: the release tarball's gzip and tar, the release
 # key's minisign, and the manifest's SHA-256.
 flate2 = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false }
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+# The listener systemd hands the program: it takes a descriptor by its number,
+# which safe Rust cannot, and this workspace forbids unsafe. At industry's version.
+listenfd = "1.0.2"
 minisign-verify = "0.2"
+ring = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The xtask's sync helper (A9) hashes the copied files and rewrites their
@@ -33,11 +58,19 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # vendored pull (A3) hashes the release files with the same sha2 and reads
 # the release tarball with tar.
 sha2 = "0.10"
+# Whether a socket handed over listens. tokio brings the same crate.
+socket2 = { version = "0.6", features = ["all"] }
 tar = { version = "0.4", default-features = false }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 toml_edit = "0.22"
+tower-service = "0.3"
+# The view lists' check for characters that hide (U2a) reads Unicode's
+# format characters from it, at industry's version; only crates/views takes
+# it.
+unicode-general-category = "1.1.0"
 
 [workspace.package]
-version = "2.3.0-alpha.2"
+version = "2.3.0-rc.1"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"

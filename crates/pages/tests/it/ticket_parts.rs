@@ -1,5 +1,5 @@
 //! The ticket page's parts as the server renders them (src/ticket_parts.rs):
-//! the head, the progress line, the chat and the logbook, and what a stream
+//! the head, the progress line, the activity and the logbook, and what a stream
 //! re-sends when a view changes.
 //!
 //! The views here are the ones `assets/ticket.test.html` checks in a
@@ -21,11 +21,6 @@ fn long() -> String {
         "A very long word: {} and a long line of words that goes on and on past the edge of any phone.",
         "x".repeat(300)
     )
-}
-
-/// The person's message in the test page's chat.
-fn said() -> String {
-    format!("Should this wait for #423? {}", long())
 }
 
 fn entry(at: i64, who: &str, kind: &str, text: &str, url: &str) -> Value {
@@ -58,7 +53,6 @@ fn view() -> Value {
         ],
         "chat": [
             {"at": 1_762_300_000, "kind": "line", "text": "teammate asked for a blueprint", "logged": "https://github.com/acme/acme-web/issues/398#issuecomment-1"},
-            {"id": 7, "at": 1_762_300_100, "kind": "say", "who": "jules", "text": said(), "logged": null},
             {"id": 8, "at": 1_762_300_200, "kind": "press", "who": "jules", "text": "jules held this: waits", "logged": "https://github.com/acme/acme-web/issues/398#issuecomment-2"},
         ],
         "assistant": {"on": false, "thinking": false},
@@ -363,6 +357,7 @@ fn a_first_view_holds_the_place_of_the_line_and_marks_its_parts() {
 
 #[test]
 fn the_head_is_text_and_links_only_to_github() {
+    crate::support::adapter();
     let html = ticket_parts::head(&with(json!({"title": "<img src=x onerror=boom> & co"})));
     assert!(html.contains("<h1><a href=\"https://github.com/acme/acme-web/issues/398\" rel=\"noreferrer\">#398</a> &lt;img src=x onerror=boom&gt; &amp; co</h1>"), "{html}");
     assert!(
@@ -384,13 +379,14 @@ fn the_head_is_text_and_links_only_to_github() {
 }
 
 #[test]
-fn github_urls_are_issues_pulls_and_their_comments() {
+fn item_urls_are_issues_pulls_and_their_comments() {
+    crate::support::adapter();
     for ok in [
         "https://github.com/acme/acme-web/issues/398",
         "https://github.com/acme/acme.web_2/pull/1",
         "https://github.com/acme/acme-web/issues/398#issuecomment-12",
     ] {
-        assert!(ticket_parts::github_url(ok), "{ok}");
+        assert!(ticket_parts::item_url(ok), "{ok}");
     }
     for bad in [
         "http://github.com/acme/acme-web/issues/398",
@@ -401,17 +397,18 @@ fn github_urls_are_issues_pulls_and_their_comments() {
         "https://github.com/acme/acme-web/issues/1#a b",
         "https://github.com/acme/acme-web/issues/1?x=1",
     ] {
-        assert!(!ticket_parts::github_url(bad), "{bad}");
+        assert!(!ticket_parts::item_url(bad), "{bad}");
     }
 }
 
 #[test]
-fn a_github_url_is_its_plain_page_or_one_comment_on_it() {
+fn an_item_url_is_its_plain_page_or_one_comment_on_it() {
+    crate::support::adapter();
     for ok in [
         "https://github.com/Acme/Acme-Web/pull/398",
         "https://github.com/acme/acme-web/pull/398#discussion_r12",
     ] {
-        assert!(ticket_parts::github_url(ok), "{ok}");
+        assert!(ticket_parts::item_url(ok), "{ok}");
     }
     for bad in [
         "https://github.com/acme/acme-web/issues/398/",
@@ -431,38 +428,83 @@ fn a_github_url_is_its_plain_page_or_one_comment_on_it() {
         " https://github.com/acme/acme-web/issues/398",
         "https://github.com/acme/acme-web/issues/398\n",
     ] {
-        assert!(!ticket_parts::github_url(bad), "{bad:?}");
+        assert!(!ticket_parts::item_url(bad), "{bad:?}");
     }
 }
 
-/// Any run of digits is a number here, zero and leading zeros included and
-/// with no limit on its length, and an owner or repository of `.` or `..`
-/// passes the name rule, where the history's pull request reader and the
-/// remote readers are stricter.
+/// The number and the names follow the rule of the ports' reader: from 1, no
+/// leading zero, at most 64 bits, and no owner or repository of dots alone.
 #[test]
-fn a_github_url_takes_any_digits_and_dot_names_today() {
-    for ok in [
+fn an_item_url_takes_no_odd_number_and_no_dot_names() {
+    crate::support::adapter();
+    for bad in [
         "https://github.com/acme/acme-web/pull/0",
         "https://github.com/acme/acme-web/issues/0398",
         "https://github.com/acme/acme-web/issues/123456789012345678901234567890",
         "https://github.com/../acme-web/issues/1",
         "https://github.com/acme/./pull/1",
     ] {
-        assert!(ticket_parts::github_url(ok), "{ok}");
+        assert!(!ticket_parts::item_url(bad), "{bad}");
+    }
+    assert!(ticket_parts::item_url(
+        "https://github.com/acme/acme-web/issues/18446744073709551615"
+    ));
+    assert!(!ticket_parts::item_url(
+        "https://github.com/acme/acme-web/issues/18446744073709551616"
+    ));
+}
+
+/// The links are read on the host handed in, the shipped entry's in
+/// industry, never on a host written here: on another host the same
+/// addresses are no item, and a host that is not a lower case host name
+/// reads nothing.
+#[test]
+fn an_item_url_is_on_the_host_handed_in() {
+    let at = "https://forge.example/acme/acme-web/issues/398#note-1";
+    assert!(ticket_parts::item_url_on(at, "forge.example"));
+    assert!(!ticket_parts::item_url_on(at, "github.com"));
+    assert!(!ticket_parts::item_url_on(
+        "https://github.com/acme/acme-web/issues/398",
+        "forge.example"
+    ));
+    for host in [
+        "",
+        "Forge.example",
+        "forge..example",
+        "-forge.example",
+        "forge.example/",
+    ] {
+        let url = format!("https://{host}/acme/acme-web/issues/398");
+        assert!(!ticket_parts::item_url_on(&url, host), "{host:?}");
     }
 }
 
 #[test]
-fn the_logbook_is_a_list_with_no_controls_and_its_markdown_as_rendered() {
+fn the_logbook_is_a_list_with_its_box_and_its_markdown_as_rendered() {
+    crate::support::adapter();
     let html = ticket_parts::logbook(&view());
     assert!(html.contains("data-count=\"3\""), "{html}");
     assert_eq!(html.matches("<li>").count(), 3);
+    let (list, below) = html.split_once("</ul>").unwrap();
     for control in ["<button", "<textarea", "<input", "<form", "<select", "<img"] {
         assert!(
-            !html.contains(control),
-            "the logbook has a {control}: {html}"
+            !list.contains(control),
+            "an entry of the logbook has a {control}: {html}"
         );
     }
+    assert_eq!(below.matches("<textarea").count(), 1, "{html}");
+    assert!(
+        below.contains("<button type=\"button\" data-add>Add to logbook</button>"),
+        "{html}"
+    );
+    assert!(
+        below.contains(&format!("data-max=\"{}\"", ticket_parts::LOG_MAX)),
+        "{html}"
+    );
+    assert!(
+        below.contains("It posts a comment to #398 on GitHub as you."),
+        "{html}"
+    );
     assert!(html.contains("<span><b>jules</b> opened the issue</span><a href=\"https://github.com/acme/acme-web/issues/398\" rel=\"noreferrer\" data-when=\"1762290000\"></a>"), "{html}");
     assert!(
         html.contains("<span><b>jules</b> <span class=\"tk-kind\">hold</span></span>"),
@@ -502,44 +544,25 @@ fn a_stream_re_sends_only_what_changed() {
     // The queue moved the line: that part alone.
     let moved = with(json!({"progress": stopped(), "chat": []}));
     assert_eq!(names(&sent.changed(&moved)), ["progress"]);
-    // A message in the chat: the chat alone.
+    // A press: the activity alone.
     let said = with(
-        json!({"progress": stopped(), "chat": [{"id": 1, "kind": "say", "who": "jules", "text": "hi"}]}),
+        json!({"progress": stopped(), "chat": [{"id": 1, "kind": "press", "who": "jules", "text": "hi"}]}),
     );
     let events = sent.changed(&said);
     assert_eq!(names(&events), ["chat"]);
     assert!(events[0].1.as_str().unwrap().contains("<p>hi</p>"));
-    // A new state: the head, and the chat, which holds the lock and actions.
+    // A new state: the head. A lock: the activity, which says it, and the
+    // logbook, whose box it shuts.
     let mut run = said.clone();
     run["state"] = json!({"says": "Being worked on", "tone": "run"});
     assert_eq!(names(&sent.changed(&run)), ["head"]);
     run["lock"] = json!("A cycle runs on it.");
-    assert_eq!(names(&sent.changed(&run)), ["chat"]);
+    assert_eq!(names(&sent.changed(&run)), ["chat", "logbook"]);
     // A stream of its own starts from nothing.
     assert_eq!(Sent::default().changed(&run).len(), 4);
 }
 
-// ---- the chat ----
-
-fn md(text: &str) -> String {
-    markdown::render(text, Refs::Tickets)
-}
-
-fn answer() -> Value {
-    let text = "Four things are **missing**.";
-    json!({"id": 9, "at": 1_762_300_300, "kind": "assistant", "text": text, "html": md(text), "logged": null, "may_log": true})
-}
-
-fn posted_answer() -> Value {
-    let mut a = answer();
-    a["logged"] = json!("https://github.com/acme/acme-web/issues/398#issuecomment-3");
-    a
-}
-
-fn failed_answer() -> Value {
-    let text = "The assistant could not answer just now.";
-    json!({"id": 10, "at": 1_762_300_400, "kind": "assistant", "text": text, "html": md(text), "logged": null, "may_log": false})
-}
+// ---- the activity ----
 
 fn locked() -> Value {
     let mut v = with(json!({
@@ -553,86 +576,25 @@ fn locked() -> Value {
     v
 }
 
-/// The assistant answered, with markup and a ticket in its answer, and
-/// proposed two presses, one refused; it is reading the ticket again.
-fn assistant() -> Value {
-    let text = format!("It waits on #423. <b>bold</b> {}", long());
+/// A row of every kind the chat with the assistant kept, as industry's views
+/// held them. Each text says OLD.
+fn old_rows() -> Vec<Value> {
+    vec![
+        json!({"id": 7, "at": 1_762_300_100, "kind": "say", "who": "jules", "text": "OLD message", "logged": null}),
+        json!({"id": 9, "at": 1_762_300_300, "kind": "assistant", "text": "OLD answer", "html": "<p>OLD answer</p>", "logged": null, "may_log": true, "shaped": false}),
+        json!({"id": 10, "at": 1_762_300_300, "kind": "propose", "press": {"kind": "plan"}, "text": "OLD proposal", "enabled": true, "why": null}),
+        json!({"id": 12, "at": 1_762_300_400, "kind": "file", "who": "jules", "name": "OLD.png", "file_kind": "image", "size": 48_213, "how": "ocr", "text": "OLD words"}),
+        json!({"id": 21, "at": 1_762_300_400, "kind": "edit", "text": "OLD change", "title": "OLD title", "body": "OLD body", "saved": false}),
+    ]
+}
+
+/// The view with those rows among its presses, and the assistant's field as
+/// a view with one answering had it.
+fn with_old_rows() -> Value {
     let mut v = view();
-    let chat = v["chat"].as_array_mut().unwrap();
-    chat.push(
-        json!({"id": 9, "at": 1_762_300_300, "kind": "assistant", "text": text, "html": md(&text)}),
-    );
-    chat.push(json!({"id": 10, "at": 1_762_300_300, "kind": "propose", "press": {"kind": "plan"}, "text": "Ask for a blueprint", "enabled": true, "why": null}));
-    chat.push(json!({"id": 11, "at": 1_762_300_300, "kind": "propose", "press": {"kind": "start"}, "text": "Start", "enabled": false, "why": "It is assigned already."}));
+    v["chat"].as_array_mut().unwrap().extend(old_rows());
     v["assistant"] = json!({"on": true, "thinking": true});
     v
-}
-
-/// The assistant on, and files the person sent: a screenshot read by OCR
-/// and a spreadsheet, with a name that holds markup.
-fn attached() -> Value {
-    let mut v = view();
-    let chat = v["chat"].as_array_mut().unwrap();
-    chat.push(json!({"id": 12, "at": 1_762_300_400, "kind": "file", "who": "jules", "name": "shot.png", "file_kind": "image", "size": 48_213, "how": "ocr", "text": "Sign in"}));
-    chat.push(json!({"id": 13, "at": 1_762_300_400, "kind": "file", "who": "jules", "name": "<b>costs</b>.xlsx", "file_kind": "spreadsheet", "size": 2_400_000, "how": "read", "text": "Item\tCost"}));
-    v["assistant"] = json!({"on": true, "thinking": false});
-    v
-}
-
-#[test]
-fn a_sent_file_is_a_chip_without_its_text() {
-    let html = ticket_parts::chat(&attached());
-    assert!(
-        html.contains("<b>shot.png</b> <span>image · 48 KB · text read by OCR</span>"),
-        "{html}"
-    );
-    assert!(html.contains("&lt;b&gt;costs&lt;/b&gt;.xlsx"), "{html}");
-    assert!(html.contains("spreadsheet · 2.3 MB</span>"), "{html}");
-    assert!(
-        !html.contains("Sign in") && !html.contains("Item\tCost"),
-        "{html}"
-    );
-    // A file never goes to the logbook: its chip has no button for it.
-    let chip = html.split("tk-msg me tk-file").nth(1).unwrap();
-    assert!(
-        !chip
-            .split("</div></div>")
-            .next()
-            .unwrap()
-            .contains("data-log"),
-        "{html}"
-    );
-}
-
-#[test]
-fn the_box_takes_files_only_when_the_assistant_answers() {
-    let on = ticket_parts::chat(&attached());
-    assert!(
-        on.contains("class=\"tk-file-input\" multiple hidden accept=\".txt,"),
-        "{on}"
-    );
-    assert!(on.contains("data-count=\"5\""), "{on}");
-    assert!(
-        on.contains("<button type=\"button\" class=\"tk-attach\" data-attach"),
-        "{on}"
-    );
-    assert!(on.contains("never go to the logbook"), "{on}");
-    let off = ticket_parts::chat(&view());
-    assert!(
-        !off.contains("tk-file-input") && !off.contains("data-attach"),
-        "{off}"
-    );
-}
-
-/// A ticket no one works on yet, whose chat may hold proposed changes.
-fn idle() -> Value {
-    with(json!({
-        "state": {"says": "Not assigned", "tone": "idle"},
-    }))
-}
-
-fn edit(id: i64, saved: bool) -> Value {
-    json!({"id": id, "at": 1_762_300_400, "kind": "edit", "text": "A new title and text", "title": "A better title", "body": format!("Better text {}", long()), "saved": saved})
 }
 
 fn chat_of(v: &Value) -> String {
@@ -640,15 +602,15 @@ fn chat_of(v: &Value) -> String {
 }
 
 #[test]
-fn the_chat_is_text_and_its_buttons_say_what_they_do() {
+fn the_activity_is_text() {
     let hostile = "<img src=x onerror=window.pwned=1> \" ' & #423";
     let v = with(json!({
         "chat": [
-            {"id": 7, "at": 1, "kind": "say", "who": "<b>who</b>", "text": hostile, "logged": null},
+            {"id": 7, "at": 1, "kind": "press", "who": "<b>who</b>", "text": hostile, "logged": null},
             {"at": 2, "kind": "line", "text": hostile, "logged": "javascript:x"},
             {"id": 8, "at": 3, "kind": "press", "who": "jules", "text": "held", "logged": "javascript:alert(1)"},
-            {"id": 9, "at": 4, "kind": "propose", "press": {"issue": 7, "choice": "a \"b\" <c>", "by": "jules"}, "text": "<i>x</i>", "enabled": true, "why": null},
         ],
+        "question": {"answers": [{"label": "<i>x</i>", "choice": "a \"b\" <c>"}], "why": null},
         "lock": "<script>",
     }));
     let html = chat_of(&v);
@@ -666,19 +628,31 @@ fn the_chat_is_text_and_its_buttons_say_what_they_do() {
         html.contains("&amp; <a href=\"423\">#423</a></p>"),
         "{html}"
     );
-    // The dialog edits the row's own text, from an attribute that holds it whole.
-    assert!(
-        html.contains("data-log=\"7\" data-mine data-text=\"&lt;img src=x onerror=window.pwned=1&gt; &quot; &#39; &amp; #423\""),
-        "{html}"
-    );
     // A press is its JSON, escaped into the attribute.
     assert!(
-        html.contains("data-press=\"{&quot;issue&quot;:7,&quot;choice&quot;:&quot;a \\&quot;b\\&quot; &lt;c&gt;&quot;,&quot;by&quot;:&quot;jules&quot;}\""),
+        html.contains("&quot;choice&quot;:&quot;a \\&quot;b\\&quot; &lt;c&gt;&quot;"),
         "{html}"
     );
     // A logged row with no address of GitHub says so, unlinked.
     assert!(
         html.contains("<span class=\"tk-filed\">In the logbook as jules</span>"),
+        "{html}"
+    );
+}
+
+/// A row that is in the logbook links to its comment there, as the person
+/// who posted it.
+#[test]
+fn a_logged_row_links_to_its_comment() {
+    crate::support::adapter();
+    let url = "https://github.com/acme/acme-web/issues/398#issuecomment-1";
+    let html = chat_of(&with(json!({"chat": [
+        {"id": 7, "at": 1, "kind": "press", "who": "jules", "text": "held", "logged": url},
+    ]})));
+    assert!(
+        html.contains(&format!(
+            "<span class=\"tk-filed\"><a href=\"{url}\" rel=\"noreferrer\">In the logbook as jules</a></span>"
+        )),
         "{html}"
     );
 }
@@ -710,59 +684,54 @@ fn the_quick_actions_press_and_hold_asks_why() {
     );
 }
 
-/// A proposed change is not saved from this page: one saved elsewhere
-/// says so, and the rest cannot be pressed.
+/// Rows of the chat with the assistant stay in the store: none is drawn,
+/// whatever its view says of the assistant, and none is an error.
 #[test]
-fn a_proposed_change_cannot_be_saved_from_the_page() {
-    let mut v = idle();
-    v["chat"] = json!([edit(21, true), edit(22, false)]);
-    let html = chat_of(&v);
-    assert_eq!(html.matches("Save to GitHub</button>").count(), 1, "{html}");
+fn a_row_of_a_kind_that_is_gone_is_left_out() {
+    crate::support::adapter();
+    assert_eq!(chat_of(&with_old_rows()), chat_of(&view()));
+    // With nothing else the activity is empty, and says so.
+    let only = chat_of(&with(json!({"chat": old_rows()})));
+    assert_eq!(only, chat_of(&with(json!({"chat": []}))));
     assert!(
-        html.contains("disabled title=\"It cannot be changed now.\">Save to GitHub</button>"),
-        "{html}"
+        only.contains("<p class=\"tk-empty\">No presses and no history yet.</p>"),
+        "{only}"
     );
-    assert!(!html.contains("data-save="), "{html}");
-    assert!(html.contains("Saved to GitHub."), "{html}");
+    for row in old_rows() {
+        let html = chat_of(&with(json!({"chat": [row.clone()]})));
+        assert!(!html.contains("OLD"), "{row}: {html}");
+    }
+}
+
+/// No part takes a message or a file: the one place to write is the
+/// logbook's box.
+#[test]
+fn the_one_place_to_write_is_the_logbook_s_box() {
+    for v in [view(), with_old_rows(), locked()] {
+        let parts = ticket_parts::parts(&v);
+        let all: String = parts.iter().map(|(_, html)| html.as_str()).collect();
+        assert_eq!(all.matches("<textarea").count(), 1, "{all}");
+        assert!(!all.contains("type=\"file\""), "{all}");
+        for gone in ["data-send", "data-log", "data-attach", "ssistant"] {
+            assert!(!all.contains(gone), "{gone}: {all}");
+        }
+        assert!(parts[3].1.contains("<textarea"), "{}", parts[3].1);
+    }
 }
 
 #[test]
-fn a_shaped_change_names_its_plugins_in_its_head_and_shows_the_whole_text() {
-    let mut v = idle();
-    let mut shaped = edit(21, false);
-    shaped["shaped_with"] = json!(["Spec interview", "Style"]);
-    v["chat"] = json!([shaped, edit(22, false)]);
-    let html = chat_of(&v);
-    assert!(
-        html.contains(
-            "<div class=\"tk-who\">Proposed change · Shaped with Spec interview, Style</div>"
-        ),
-        "{html}"
-    );
-    assert_eq!(html.matches("Shaped with").count(), 1, "{html}");
-    let whole = format!("<p class=\"tk-edit-body\">Better text {}</p>", long());
-    assert_eq!(html.matches(&whole).count(), 2, "{html}");
-    assert!(html.contains("<b>A better title</b>"), "{html}");
-}
-
-#[test]
-fn a_lock_shuts_logging_but_not_talking() {
+fn a_lock_shuts_the_logbook_s_button_and_says_why() {
     let html = chat_of(&locked());
-    assert!(html.contains("<div class=\"tk-banner lock\" role=\"status\"><b>Being worked on. </b>A cycle runs on it."), "{html}");
-    assert!(html.contains("data-log=\"7\" data-mine"), "{html}");
-    let log = html
-        .split("data-log=\"7\"")
-        .nth(1)
-        .unwrap()
-        .split('>')
-        .next()
-        .unwrap();
-    assert!(log.contains(" disabled"), "{log}");
+    assert!(html.contains("<div class=\"tk-banner lock\" role=\"status\"><b>Being worked on. </b>A cycle runs on it. Nothing can be added to the logbook until it stops.</div>"), "{html}");
+    let book = ticket_parts::logbook(&locked());
+    assert!(book.contains("<button type=\"button\" data-add disabled data-shut title=\"A cycle runs on it. Nothing can be added to the logbook until it stops.\">Add to logbook</button>"), "{book}");
+    assert!(book.contains("Locked while the work runs"), "{book}");
+    // The reason is text, in the attribute too.
+    let odd = ticket_parts::logbook(&with(json!({"lock": "\"><script>"})));
     assert!(
-        html.contains("<button type=\"button\" data-send>Send</button>"),
-        "{html}"
+        odd.contains("title=\"&quot;&gt;&lt;script&gt;\"") && !odd.contains("<script"),
+        "{odd}"
     );
-    assert!(html.contains("Locked while the work runs"), "{html}");
 }
 
 #[test]
@@ -798,41 +767,100 @@ fn a_question_is_answered_by_its_buttons_unless_barred() {
     );
 }
 
+/// The reply to the planner opens a form with the question it is for, which says
+/// its label. No other view has it, and one that may not be sent has its button
+/// shut and says why.
 #[test]
-fn the_assistant_answers_in_markdown_and_proposes_presses() {
-    let html = chat_of(&assistant());
-    assert!(html.contains("<div class=\"md tk-md\"><p>It waits on <a href=\"423\">#423</a>. &lt;b&gt;bold&lt;/b&gt;"), "{html}");
-    assert!(html.contains("class=\"tk-thinking\""), "{html}");
-    assert!(html.contains("data-press=\"{&quot;kind&quot;:&quot;start&quot;}\" disabled title=\"It is assigned already.\">Start</button>"), "{html}");
-    // An answer without may_log has no "Add to logbook".
-    assert_eq!(html.matches("data-log=").count(), 1, "{html}");
-    let answers = chat_of(&with(json!({"chat": [answer(), failed_answer()]})));
+fn a_reply_has_a_form_for_its_words() {
+    let of = |id: Value, enabled: bool, why: Value| {
+        chat_of(&with(json!({
+            "question": {"id": id, "answers": [], "why": null},
+            "actions": [{"kind": "reply", "text": "Reply to the planner", "enabled": enabled, "why": why}],
+        })))
+    };
+    let html = of(json!(31), true, json!(null));
+    let button = "<button type=\"button\" data-kind=\"reply\" data-open=\"reply\">Reply to the planner</button>";
+    assert!(html.contains(button), "{html}");
+    let form = html
+        .split_once("<form data-form=\"reply\"")
+        .expect("a form")
+        .1;
+    let form = form.split_once("</form>").unwrap().0;
+    assert!(form.starts_with(" data-question=\"31\" hidden>"), "{form}");
+    let max = format!("data-max=\"{}\"></textarea>", ticket_parts::REPLY_MAX);
+    assert!(form.contains(&max), "{form}");
     assert!(
-        answers.contains("data-log=\"9\" data-text=\"Four things are **missing**.\""),
-        "{answers}"
+        form.contains("aria-label=\"What do you reply to the planner?\""),
+        "{form}"
     );
-    assert!(!answers.contains("data-log=\"10\""), "{answers}");
-    let posted = chat_of(&with(json!({"chat": [posted_answer()]})));
-    assert!(posted.contains("<a href=\"https://github.com/acme/acme-web/issues/398#issuecomment-3\" rel=\"noreferrer\">In the logbook as jules</a>"), "{posted}");
+    assert!(form.contains("<button type=\"submit\">Send reply</button>"));
+    assert!(form.contains("data-moved hidden>"), "{form}");
+    for id in [json!(null), json!("31"), json!(-1)] {
+        let html = of(id, true, json!(null));
+        assert!(html.contains(" data-question=\"\" hidden>"), "{html}");
+    }
+    let shut = of(json!(31), false, json!("Not <yours>."));
+    assert!(
+        shut.contains("<button type=\"submit\" disabled title=\"Not &lt;yours&gt;.\" data-shut>"),
+        "{shut}"
+    );
+    assert!(!chat_of(&view()).contains("data-form=\"reply\""));
 }
 
+/// An answer names the question the person was shown. Without a number in the
+/// view there is none to name, and no other press names one.
 #[test]
-fn an_empty_chat_says_who_sees_it() {
-    let html = chat_of(&with(
-        json!({"chat": [], "assistant": {"on": true, "thinking": false}}),
-    ));
-    assert!(
-        html.contains(
-            "<p class=\"tk-empty\">Only you see this chat. Ask the assistant anything about it."
-        ),
-        "{html}"
+fn an_answer_names_its_question() {
+    let answers = json!([{"label": "Yes", "choice": "option:1"}]);
+    let press = |html: &str, says: &str| -> Value {
+        let button = html
+            .split("data-press=\"")
+            .skip(1)
+            .find(|b| b.contains(says));
+        let text = button.expect("the button").split('"').next().unwrap();
+        serde_json::from_str(&text.replace("&quot;", "\"")).unwrap()
+    };
+    let v = with(json!({
+        "question": {"id": 31, "answers": answers, "why": null},
+        "stop": {"id": 32, "answers": [{"label": "Leave it parked", "choice": "park"}], "why": null},
+        "actions": [
+            {"kind": "top", "text": "To the top", "enabled": true, "why": null},
+        ],
+    }));
+    let html = chat_of(&v);
+    assert_eq!(
+        press(&html, ">Yes<"),
+        json!({"issue": v["issue"], "choice": "option:1", "by": v["you"], "question": 31})
     );
+    assert_eq!(press(&html, ">Leave it parked<")["question"], 32);
+    assert_eq!(press(&html, "To the top"), json!({"kind": "top"}));
+    for id in [json!(null), json!("31"), json!(-1), json!(1.5)] {
+        let html = chat_of(&with(
+            json!({"question": {"id": id, "answers": answers, "why": null}}),
+        ));
+        assert!(press(&html, ">Yes<").get("question").is_none(), "{html}");
+    }
 }
 
 #[test]
 fn the_waits_line_links_its_tickets() {
     let html = chat_of(&with(json!({"waits": {"text": "It waits on #423 <b>."}})));
     assert!(html.contains("<b>Waits. </b>It waits on <a href=\"423\">#423</a> &lt;b&gt;. The logbook stays open.</div>"), "{html}");
+}
+
+/// A view with the planner's question `id`, or one it could not read for 0, and
+/// the reply to it.
+fn asks(id: u64, enabled: bool) -> Value {
+    let id = (id > 0).then_some(id);
+    let mut v = with(json!({
+        "title": "The planner asks", "logbook": [],
+        "question": {"id": id, "answers": [], "why": null},
+    }));
+    v["actions"].as_array_mut().unwrap().push(json!({
+        "kind": "reply", "text": "Reply to the planner", "enabled": enabled,
+        "why": (!enabled).then_some("Not just now."),
+    }));
+    v
 }
 
 /// The views the browser test page draws, by the names it uses.
@@ -862,20 +890,6 @@ fn page_views() -> Vec<(&'static str, Value)> {
         ("in_line", with(json!({"progress": in_line()}))),
         ("review", with(json!({"progress": review()}))),
         ("hostile", with(json!({"progress": hostile()}))),
-        (
-            "answers",
-            with(json!({"chat": [answer(), failed_answer()]})),
-        ),
-        (
-            "answers_posted",
-            with(json!({"chat": [posted_answer(), failed_answer()]})),
-        ),
-        (
-            "answers_running",
-            with(
-                json!({"chat": [answer(), failed_answer()], "state": {"says": "Being worked on", "tone": "run"}}),
-            ),
-        ),
         ("locked", locked()),
         (
             "waits",
@@ -891,7 +905,7 @@ fn page_views() -> Vec<(&'static str, Value)> {
         ),
         (
             "question",
-            with(json!({"question": {"answers": [
+            with(json!({"question": {"id": 31, "answers": [
                     {"label": "Update this issue", "choice": "update"},
                     {"label": "End this planning session", "choice": "end"},
                 ], "why": null}})),
@@ -902,14 +916,13 @@ fn page_views() -> Vec<(&'static str, Value)> {
                 json!({"question": {"answers": [{"label": "Yes", "choice": "option:1"}], "why": "Your account is not one this factory takes work from."}}),
             ),
         ),
-        ("assistant", assistant()),
-        ("attached", attached()),
+        ("reply", asks(31, true)),
+        ("reply_next", asks(32, true)),
+        ("reply_unread", asks(0, true)),
+        ("reply_barred", asks(31, false)),
+        ("old_rows", with_old_rows()),
+        ("only_old_rows", with(json!({"chat": old_rows()}))),
         ("labels", with(json!({"managed": false, "actions": []}))),
-        ("edits_saved", {
-            let mut v = idle();
-            v["chat"] = json!([edit(21, true), edit(22, false)]);
-            v
-        }),
         ("partial", with(json!({"partial": true, "progress": null}))),
         (
             "partial_older",
@@ -965,7 +978,7 @@ fn the_skeleton_holds_every_part_s_place() {
         );
     }
     assert!(
-        s.contains("<h1>#398</h1>") && s.contains("<h2>Your chat about #398</h2>"),
+        s.contains("<h1>#398</h1>") && s.contains("<h2>Activity on #398</h2>"),
         "{s}"
     );
     let page = pages::ticket("acme-web", 398, Some("jules"), None);
@@ -977,6 +990,7 @@ fn the_skeleton_holds_every_part_s_place() {
 
 #[test]
 fn the_browser_test_page_draws_what_the_renderer_writes() {
+    crate::support::adapter();
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ticket.parts.test.js");
     let want = page_fixtures();
     if std::env::var_os("UPDATE_TICKET_PARTS").is_some() {
@@ -990,7 +1004,7 @@ fn the_browser_test_page_draws_what_the_renderer_writes() {
     );
 }
 
-/// A chat item of a kind the page does not know, with typed `blocks` a
+/// A `chat` item of a kind the page does not know, with typed `blocks` a
 /// later plugin draws, is drawn by its `text` (docs/contract.md, "Chat
 /// items"): nothing of it is dropped, and its blocks are not read.
 #[test]
