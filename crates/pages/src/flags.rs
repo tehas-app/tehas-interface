@@ -1,4 +1,4 @@
-//! The flag values the pages take. The Interface reads no settings:
+//! The flag values the pages take. Interface reads no settings:
 //! industry reads `[flags]`, settles which features are on from
 //! [`crate::features::REGISTRY`] and what a person set, and hands the answer
 //! in here (the plan's section 12.1). The scripts read the same answer from

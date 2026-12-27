@@ -1,20 +1,20 @@
-# tehas-interface
+# Interface (tehas-interface)
 
-The Interface: the UI layer of the tehas system, one of its four core
-packages, beside the Factory (tehas-factory), the Industry
-(tehas-industry) and tehas-infra.
+Interface: the UI layer of the tehas system, one of its four core
+packages, beside Factory (tehas-factory), Industry (tehas-industry) and
+Infra (tehas-infra).
 
 It holds the pages people use: their models, their rendering, the front-end
 files, the A2UI reader and the kit. It also holds a program,
-`industry-interface`, that serves them. It asks the Industry for all it shows over a
-local socket, and has no setting, no secret and no store of its own. The
-Industry pins the Interface by tag; every setting and API stays the
+`industry-interface`, that serves them. It asks Industry for all it shows over a
+local socket, and has no setting, no secret and no store of its own.
+Industry pins Interface by tag; every setting and API stays
 Industry's.
 
 The first target is v2.3.0, released with the 2.3 set of tehas-factory
 and tehas-industry, through alphas, betas and release candidates to the
 final. The work runs in two windows: the mechanical copy (window A, this
-repository alone) and the 2.3 window, where the Industry takes the
+repository alone) and the 2.3 window, where Industry takes the
 pinned crates and deletes its own copy. The plans were written when this
 was the 2.2 line; a note at the top of each says what changed. See
 [the plan](docs/plans/2026-12-13-interface.md) and

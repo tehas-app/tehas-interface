@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-auth"
-description = "The Interface's sign-in for people: the sessions, their cookies and one-use codes, the hand-offs between the sites, and the answers under /auth"
+description = "Interface's sign-in for people: the sessions, their cookies and one-use codes, the hand-offs between the sites, and the answers under /auth"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

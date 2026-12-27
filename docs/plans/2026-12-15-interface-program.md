@@ -1,4 +1,4 @@
-# The Interface as its own program, beside the Factory and the Industry
+# Interface as its own program, beside Factory and Industry
 
 Status: draft
 Date: 2026-12-15. Issue #62.
@@ -10,7 +10,7 @@ Changed 2026-12-24, in 2.1, 2.4, 2.6 and 3.2: the table has the calls there are 
 Changed 2026-12-25, in 2.2 and 2.4: the colours of the models, beside 3. And in 2.3, 2.6 and 3.5: a press that names nobody, and the one answer of a press in doubt.
 Changed 2026-12-26, in 2.4, 2.6 and 2.7: what a factory holds for a person, 34.
 
-**Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
+**Goal:** a design for the owner and tehas-pm7 to decide on. Interface
 becomes a core package in the full sense: its own program and service on a
 host. It owns everything people meet. tehas-industry keeps its state and
 answers the program over an internal API. The work runs beside tehas v2.2.
@@ -32,17 +32,17 @@ Industry paths below are at 478a4422.
 
 - "interface should be just for the user facing functionality, everything in
   there is internal" (2026-12-15).
-- Asked whether the Interface is a core package: "it should be". Asked
+- Asked whether Interface is a core package: "it should be". Asked
   whether that can run beside v2.2: "can we do that in parallel with v2.2
   work?" (2026-12-15).
-- v2.2 is only RipHub: GitHub out of the Factory and the Industry. The
+- v2.2 is only RipHub: GitHub out of Factory and Industry.
   Interface is 2.3. Its alphas are built on industry's `v22_riphub` and may
   be broken on their branch. It stays alpha at least until 2.2 is in its
   betas (`docs/plans/2026-12-13-implementation.md` lines 3 to 25).
 
 What this changes in today's text:
 
-- These places say the Interface is a library, with "no server of its own"
+- These places say Interface is a library, with "no server of its own"
   and "no new program, unit, port": README lines 8 to 10, AGENTS.md lines 13
   to 16 and 73 to 75, and `docs/plans/2026-12-13-interface.md` lines 30 to
   31. AGENTS.md is a gate file: the lead edits it once this is decided.
@@ -143,7 +143,7 @@ new secret, and a port).
   `live --json`. Beside the fields of `usage --json` stand two more, the
   last line of `live --json` and the colours of the models (2.4).
 - Everything else is a type of `crates/model`, `Serialize` and
-  `Deserialize`. Industry depends on the Interface and fills them, as `ui.rs`
+  `Deserialize`. Industry depends on Interface and fills them, as `ui.rs`
   does today: `status` (line 46), `line_rows` (65), `known` (97),
   `ticket_links` (115), `activity` (123), `achievements` (185 to 212),
   `usage_read` (213), `Kept::live` (247). No schema file: both sides compile
@@ -204,7 +204,7 @@ it:
 - `/auth/` is left alone, and what is under `/annex/` is refused before (2.5).
   Under `/relay/` the 409 and the 400 carry `x-industry-relay: refused`, so a
   framed view hears that its press was refused and no more. The page around it
-  shows the sentence of the 409, and nothing for the 400, which no page of the
+  shows the sentence of the 409, and nothing for the 400, which no page of
   Interface meets.
 - Every read of a page names the same two, its live stream among them, so nothing of
   somebody else is drawn into it. At that 409 the page loads itself anew. A framed
@@ -1384,18 +1384,18 @@ line 633). It adds a unit and a user, which industry makes itself
 
 Inside industry's signed tarball:
 
-- the Interface holds the program's code, its unit template and its tests;
+- Interface holds the program's code, its unit template and its tests;
 - industry's workspace builds the binary from the pinned tag, as every
   program;
 - its release workflow signs it with industry's minisign key.
 
 So there is one trust root and one download, and no skew. RipHub's DS8 ships
-the plugin the same way. Nothing new is the owner's. The Interface keeps its
+the plugin the same way. Nothing new is the owner's. Interface keeps its
 source tags, with no binaries (AGENTS.md line 73).
 
 Rejected for 2.x: a release of its own (a new signing key and upload
 credentials, which only the owner can make; two artefacts to keep in step).
-It can come at 3.0, if the Interface is to run without an industry.
+It can come at 3.0, if Interface is to run without an industry.
 
 ## 5. The work
 
@@ -1409,7 +1409,7 @@ there is one feature pair:
   record, as the implementation plan's section 12.4 has it (line 1005). Its
   seam is industry's: `workshop create` writes the unit, and the workshop
   binds the sockets or the port.
-- The Interface's five building features (`ui-router`, `ui-files`,
+- Interface's five building features (`ui-router`, `ui-files`,
   `ui-views`, `ui-signin`, `ui-door`) are removed from its record, unshipped.
   N1 to N8 are building steps behind `ui-program`, tested in the program over
   the fake.
@@ -1430,7 +1430,7 @@ industry first, and U4 would bind it again over the API.
 RipHub changes what the pages draw and how they act, not only sign-in:
 
 - DS9 and I-N3a put the provider's label on the pages and `data-adapter` on
-  the shell. Those files are the Interface's since B6, so the change comes in
+  the shell. Those files are Interface's since B6, so the change comes in
   by the sync (B1's step). Redone after RipHub: the sync, and the route
   snapshots and `pages-frozen.json` the tests copy.
 - I-P14 takes credentials out of `ticket_port` and `ticket_acts`, behind
@@ -1477,7 +1477,7 @@ Sizes as in the implementation plan: S under 300 lines written, M 300 to
 | N6b | Interface, M. `Exchange` and `Readers` over endpoints 25 to 28; `/auth/frame` over 29. After N2b, N6a | a fake provider signs a person in and out through the fake industry |
 | N7 | Interface, M. The door: `Plants` over endpoint 30, signed by a call of its own, the door documents polled; R8's notes kept (the comments on #45). After N2b, N6a | R2's tests with a fake plant pass through the program, behind a TLS proxy and over HTTP/2 |
 | N8 | Interface, S. The pass-through (2.5), with the header rules of 2.3. After N1 | the `/host/*` cases pass through to the fake, and those of senders and annexes are refused |
-| N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | the Interface's client tests run against the real server; the fake's recordings match it |
+| N9 | industry, L, behind `ui-program` (recorded with F1). The two sockets and the endpoints in `industry-workshop`, over `App`; the handles; door signing; the frame codes and sessions moved out of `workshop-auth` into industry's own code (3.4); the `.socket` units; the `queue` command onto `mill.sock`. After B6, F1, N2b, RipHub's beta.1 | Interface's client tests run against the real server; the fake's recordings match it |
 | N10 | industry, L. The host and the purge: `industry-interface` in `release-programs` and the pack; its user, its unit and the three `.socket` units, the workshop's two and the people's, in `workshop create`; the program's two units removed when off; ship `ui-program` on; purge the five pieces and `workshop-auth`; public rows held to the surface list. About 500 lines written, about 12,000 deleted. After N3a to N9, F4 | `cargo xtask pairs check`; `surface check` with no departure; the route snapshots unchanged |
 | N11 | industry, M. The hops from 2.1 and 2.2 start the program on the old state. After N10 | both hops pass; the units and cookie names are as the implementation plan's section 6 asks |
 | N12 | tehas-e2e, M. Install 2.1 or 2.2, upgrade to the 2.3 rc, sign in, open each page, the door, a press. After N11 | green at the rc attempt |
@@ -1530,13 +1530,13 @@ N3a and N3b take 31 of the 41 handlers of `routes.rs`. The other 10 are N6's
 ## 7. Decisions for the owner and tehas-pm7
 
 1. Q13, 2.3 or 3.0 (a new unit and user, made by industry itself, nothing asked of the admin): recommended 2.3.
-2. One pair, `ui-program` replaces `tehas-industry:web-server`, in industry's record; the Interface's five features removed: recommended.
+2. One pair, `ui-program` replaces `tehas-industry:web-server`, in industry's record; Interface's five features removed: recommended.
 3. All or nothing in one minor; if not ready, that release stays at B6: recommended.
 4. Skip R4, U1b, U2b and U3b, with the ticket changes of section 5: recommended.
 5. Frame sessions stay industry's, and #47 to #49 do not change: recommended.
 6. The order of 5.2: N0, N1, N2a, N4, N6a and N8 now on `v2.3`; industry's tasks after RipHub's beta.1: recommended.
 7. Going back below 2.3: a line in the release text, not a 2.2 patch: recommended.
-8. Drop the promise that the Interface's code interface freezes at beta.1 (B10, AGENTS.md line 74): recommended.
+8. Drop the promise that Interface's code interface freezes at beta.1 (B10, AGENTS.md line 74): recommended.
 9. tehas-flags: make `tehas-app/tehas-flags`, public, tagged `v0.1.0`, for F1: the owner's; asked twice, not answered.
 10. Reword AGENTS.md, the README, the interface plan and std5 A7 to "a program", after decision 2: the lead.
 11. R9's `door-screens` loses its pair `ui-door` and ships with `ui-program`, in Obeya's release of the same set: tehas-pm7, with Obeya's project manager; recommended.

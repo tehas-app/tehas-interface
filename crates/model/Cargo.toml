@@ -1,6 +1,6 @@
 [package]
 name = "tehas-interface-model"
-description = "The Interface's plain page models: the parts of industry's public status document the pages draw, and what the landing page needs beside it, each Serialize and Deserialize"
+description = "Interface's plain page models: the parts of industry's public status document the pages draw, and what the landing page needs beside it, each Serialize and Deserialize"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

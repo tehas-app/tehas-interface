@@ -46,7 +46,7 @@ pub fn version() -> &'static str {
 
 /// The adapter these pages name, handed in with [`set_adapter`]: the label
 /// of the entry industry's release carries, and the host of the pages a
-/// person reads there. The Interface knows no entry, so the site that
+/// person reads there. Interface knows no entry, so the site that
 /// serves these pages names it, as it names its version.
 static ADAPTER: std::sync::OnceLock<(&'static str, &'static str)> = std::sync::OnceLock::new();
 

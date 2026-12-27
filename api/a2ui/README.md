@@ -21,4 +21,4 @@ upstream names because they `$ref` each other by name.
 
 `chat-catalog.schema.json` sits in `api/`, above this folder: the
 industry's own catalog, the vocabulary the shell draws.
-These files are read-only vendored input: the Interface never serves them, and tehas-industry owns its `api/` through 2.x.
+These files are read-only vendored input: Interface never serves them, and tehas-industry owns its `api/` through 2.x.

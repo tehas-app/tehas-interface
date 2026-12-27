@@ -11,7 +11,7 @@
 //! that type check alone.
 //!
 //! This is tehas-industry's `crates/xtask/src/main.rs` at v2.1.0-beta.2
-//! with what the Interface does not have yet left out: the vendored
+//! with what Interface does not have yet left out: the vendored
 //! folder's `pull` and its commit form, the pin of tehas's front,
 //! `surface`, `api-versions`, `config-check`, `hop`, `quick` and the
 //! oracle's fixture stay in industry (the plan's sections 3.1 and 3.2).
@@ -107,7 +107,7 @@ fn check() -> Result<(), String> {
         have.files = without_kit(&have.files);
         files = without_kit(&files);
     }
-    // The Interface vendors fewer files than industry does: what the
+    // Interface vendors fewer files than industry does: what the
     // pages wear, while the factory's scripts, its ports crate and the
     // served API's records stay in industry (the plan's section 1). A
     // pulled file the manifest does not name is therefore not a

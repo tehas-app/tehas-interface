@@ -2,7 +2,7 @@
 # runs rustfmt, clippy, the workspace's tests, the node tests of the
 # assets, and the xtask checks (the generated assets, the vendored tehas
 # files, the sync). It runs strict, so nothing is skipped; release.yml runs
-# it again, strict too, before a tag. The Interface holds no secrets: a run
+# it again, strict too, before a tag. Interface holds no secrets: a run
 # needs no credential.
 #
 # The org is on GitHub Free, so a private repository cannot require this

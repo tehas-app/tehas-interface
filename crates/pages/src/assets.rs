@@ -24,7 +24,7 @@ pub const FACTORY_HOLDS_MODEL_JS: &str = "/factory-holds.model.8284c51b.js";
 /// `factory-holds.render.js` as the pages name it.
 pub const FACTORY_HOLDS_RENDER_JS: &str = "/factory-holds.render.c33f2e9c.js";
 /// `features.pure.js` as the pages name it.
-pub const FEATURES_PURE_JS: &str = "/features.pure.50957497.js";
+pub const FEATURES_PURE_JS: &str = "/features.pure.23759535.js";
 /// `feed.js` as the pages name it.
 pub const FEED_JS: &str = "/feed.7f9c4e66.js";
 /// `flags.pure.js` as the pages name it.
@@ -76,7 +76,7 @@ pub const PAGE_COVER_RENDER_JS: &str = "/page-cover.render.161cd06b.js";
 /// `page-held.js` as the pages name it.
 pub const PAGE_HELD_JS: &str = "/page-held.7b559de3.js";
 /// `page-press.wire.js` as the pages name it.
-pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.717e6458.js";
+pub const PAGE_PRESS_WIRE_JS: &str = "/page-press.wire.9243ee20.js";
 /// `page-seen.js` as the pages name it.
 pub const PAGE_SEEN_JS: &str = "/page-seen.30b75a2f.js";
 /// `page-seen.render.js` as the pages name it.
