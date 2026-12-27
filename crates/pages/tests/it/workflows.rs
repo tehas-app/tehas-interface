@@ -42,7 +42,7 @@ const OWN: [&str; 8] = [
 const KEPT: [(&str, &str); 20] = [
     (
         "before the jobs",
-        "a0b2796da6c54ea6f72f4863769953183245b7accbfc9d36c50cb7093a198053",
+        "0226e0278abc234f8803f159646847302e0158b97c38b7912711529b688717c7",
     ),
     (
         "gate: before its steps",
