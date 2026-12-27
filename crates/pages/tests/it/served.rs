@@ -7,7 +7,7 @@ use std::path::Path;
 use tehas_interface_pages::pages::{self, PluginFrame, Shell, TicketHome};
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 
-use super::presses::{bar, frame};
+use super::presses::{bar, frame, landing};
 use super::support::named_files::named;
 
 type Page = (&'static str, String);
@@ -19,7 +19,7 @@ fn page(handler: Handler, login: Option<&str>, shell: Option<&Shell>) -> Option<
     let view: PluginFrame = frame();
     Some(match handler {
         Handler::Landing => {
-            let page = pages::landing_page("t", "", None, login, "", shell);
+            let page = landing(login, shell);
             ("landing.html", page)
         }
         Handler::ShellSignin => ("signin.html", pages::signin("/auth/signin", shell)),

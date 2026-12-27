@@ -15,8 +15,7 @@
 //! folder's `pull` and its commit form, the pin of tehas's front,
 //! `surface`, `api-versions`, `config-check`, `hop`, `quick` and the
 //! oracle's fixture stay in industry (the plan's sections 3.1 and 3.2).
-//! `cargo xtask sync` is A9's:
-//! unknown commands name the ticket that brings each pending step.
+//! `cargo xtask sync` is A9's.
 //!
 //! A step whose files are not in the repository yet — `crates/pages/assets`,
 //! which A5 moves in — prints a line with `XTASK-SKIP` and exits 0.
@@ -37,13 +36,9 @@ const USAGE: &str = "usage: cargo xtask tehas check
        cargo xtask web [check]
        cargo xtask types";
 
-/// The commands the gate names that this xtask does not yet run, and the
-/// ticket that brings each one real.
-const PENDING: &[(&str, &str)] = &[];
-
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
-    // The sync helper (A9) is real already; it answers before the table.
+    // The sync helper (A9) answers before the others.
     if raw.first().map(String::as_str) == Some("sync") {
         exit(sync::run(&raw[1..]));
     }
@@ -57,9 +52,6 @@ fn main() -> ExitCode {
         ["types"] => types(),
         _ => {
             eprintln!("{USAGE}");
-            for (name, note) in PENDING {
-                eprintln!("  {name} — {note}");
-            }
             return ExitCode::from(2);
         }
     };

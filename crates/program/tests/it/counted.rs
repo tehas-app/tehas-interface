@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 /// write no log.
 const COUNTING: [&str; 2] = ["auth/src/places.rs", "program/src/door.rs"];
 
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+/// The Rust files under `dir`.
+pub(super) fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {

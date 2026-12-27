@@ -29,6 +29,21 @@ pub(super) fn bar(login: Option<&str>) -> Shell {
     Shell::bar(login, vec![framed])
 }
 
+/// The landing page of an industry that has nothing yet, for `login`.
+pub(super) fn landing(login: Option<&str>, shell: Option<&Shell>) -> String {
+    let landing = pages::Landing {
+        now: 1_793_280_030,
+        domain: None,
+        usage: String::new(),
+        activity: String::new(),
+        login: login.map(str::to_owned),
+        line: None,
+        annexes: Vec::new(),
+        shell: shell.cloned(),
+    };
+    pages::landing(None, &interface_model::Known::default(), &[], &landing)
+}
+
 /// Every page a signed-in person can be drawn, as industry and the program
 /// draw them, and the two that name the person without a bar.
 fn every_page(login: Option<&str>) -> Vec<(&'static str, String)> {
@@ -49,10 +64,7 @@ fn every_page_under(login: Option<&str>, bar: &Shell) -> Vec<(&'static str, Stri
         ("factory", pages::factory(name, "", true, shell)),
         ("room", pages::room(shell)),
         ("view", pages::view_page(&frame(), "Room", None, shell)),
-        (
-            "landing",
-            pages::landing_page("t", "", None, login, "", shell),
-        ),
+        ("landing", landing(login, shell)),
     ]
 }
 

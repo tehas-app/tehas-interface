@@ -172,7 +172,6 @@ fn every_page(shell: Option<&pages::Shell>) -> Vec<String> {
         pages::milestones(name, None, shell),
         pages::releases(name, None, shell),
         pages::landing(None, &interface_model::Known::default(), &[], &landing),
-        pages::landing_page("t", "", None, None, "", shell),
     ]
 }
 
