@@ -14,9 +14,15 @@ The program needs an industry that is built with this version: 2.3.0-rc.2 of ind
 
 It is a candidate, for a test host. More tests follow before 2.3.0.
 
-**Not tried yet with this version:** it has its automatic tests, and nobody has run it on
-a host. What people did with 2.3.0-rc.1, and what is not tried with either, stands below
-under that version.
+**What was checked:** the automatic tests and the whole check of the repository pass. An
+upgrade from industry 2.2.3 to a build of 2.3.0-rc.2, with this program in it, is running
+on a throwaway virtual machine. Its result will stand on the
+[page of this release](https://github.com/tehas-app/tehas-interface/releases/tag/v2.3.0-rc.2).
+
+**Not tried yet with this version:** nobody has signed in through its pages or pressed a
+button on them, and the published package of industry was not used. What people did with
+2.3.0-rc.1 stands under that version in the
+[changelog](https://github.com/tehas-app/tehas-interface/blob/v2.3.0-rc.2/CHANGELOG.md).
 
 If you take it:
 
