@@ -205,6 +205,8 @@ fn a_path_the_program_writes_has_its_place() {
 fn a_header_the_program_names_has_its_place() {
     // In the file.
     let public = [
+        ("inside/public.rs", "x-industry-account"),
+        ("inside/public.rs", "x-industry-other-person"),
         ("inside/relay.rs", "x-industry-framed"),
         ("inside/relay.rs", "x-industry-relay"),
         ("relay.rs", "x-industry-method"),
@@ -223,9 +225,7 @@ fn a_header_the_program_names_has_its_place() {
         ("inside/public.rs", "x-industry-caller-word"),
         // Between the program and its own pages.
         ("inside/relay.rs", "x-industry-factory"),
-        ("inside/public.rs", "x-industry-account"),
         ("inside/public.rs", "x-industry-login"),
-        ("inside/public.rs", "x-industry-other-person"),
         ("inside/public.rs", "x-industry-press"),
         // What a door says to a plant behind it.
         ("server/headers.rs", "x-industry-annex"),
