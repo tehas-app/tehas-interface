@@ -10,6 +10,13 @@
 //! the bars of the chat's and the host sites link to its page here
 //! ([`dock_links`]). It is told no factory in either place.
 //!
+//! Obeya's room opens at one place of its own by the `at` query:
+//! `at=ticket-<n>` at that ticket, `at=milestones` at the milestones, and at its
+//! front with no `at` or any other ([`room_place`]). The place goes in the
+//! fragment of the frame's address, the one word the plugin standard leaves a host
+//! for it: a view's context takes no field of a host's own. No text of the query
+//! goes into the page.
+//!
 //! The gate asked for a signed-in person before any of this. A factory that
 //! this person may not read is here as one that does not exist: the bar has
 //! no link that names it, and `?factory=` answers for it what it answers for
@@ -113,7 +120,10 @@ pub(crate) async fn view_page(
         name: v.plugin.clone(),
         origin: v.origin.clone(),
         version: v.version.clone(),
-        src: v.src(),
+        src: match (v.annex.as_str(), v.id.as_str()) {
+            ROOM => format!("{}#{}", v.src(), room_place(param(query, "at"))),
+            _ => v.src(),
+        },
         annex: v.annex.clone(),
         view: v.id.clone(),
     };
@@ -239,6 +249,23 @@ pub(crate) fn dock_links(
 /// The annex whose room a factory's row on the landing page links, and the room.
 const ROOM: (&str, &str) = ("obeya", "room");
 
+/// The place in Obeya's room that `at` names, as the room's own address has it
+/// (Obeya's decision D51): `ticket-<n>`, a ticket by its number, and `milestones`.
+/// Anything else is its front, and so is no `at`: the front is said too, since a
+/// room up to Obeya 2.1.0 that is told no place opens at a chat it does not have.
+fn room_place(at: Option<&str>) -> String {
+    let ticket = |at: &str| {
+        let n = at.strip_prefix("ticket-")?;
+        let digits = (1..=9).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+        (digits && !n.starts_with('0')).then(|| format!("/t/{n}?view=ticket"))
+    };
+    match at {
+        Some("milestones") => "/?view=milestones".to_owned(),
+        Some(at) => ticket(at).unwrap_or_else(|| "/".to_owned()),
+        None => "/".to_owned(),
+    }
+}
+
 /// What a factory's row on the landing page links of the annexes: the page each has
 /// for people, and Obeya's room, which is a view with a page on this site, for the
 /// factories that the page opens for. Obeya has no other page, so where the room
@@ -297,6 +324,44 @@ mod tests {
             origin: "http://plant-a-view.tehas".to_owned(),
             version: String::new(),
             page,
+        }
+    }
+
+    #[test]
+    fn the_room_opens_at_a_ticket_at_the_milestones_or_at_its_front() {
+        assert_eq!(room_place(Some("ticket-431")), "/t/431?view=ticket");
+        assert_eq!(room_place(Some("ticket-1")), "/t/1?view=ticket");
+        assert_eq!(
+            room_place(Some("ticket-999999999")),
+            "/t/999999999?view=ticket"
+        );
+        assert_eq!(room_place(Some("milestones")), "/?view=milestones");
+        assert_eq!(room_place(None), "/");
+        for at in [
+            "",
+            "ticket",
+            "ticket-",
+            "ticket-0",
+            "ticket-042",
+            "ticket-1000000000",
+            "ticket--1",
+            "ticket-+1",
+            "ticket-4 2",
+            "ticket-42/",
+            "ticket-42?view=commands",
+            "ticket-%34%32",
+            "ticket-\u{0664}\u{0662}",
+            "Ticket-42",
+            "milestones&plan=auto",
+            "Milestones",
+            "commands",
+            "/t/42",
+            "//elsewhere.example",
+            "https://elsewhere.example/",
+            "javascript:alert(1)",
+            "\"><script>",
+        ] {
+            assert_eq!(room_place(Some(at)), "/", "{at}");
         }
     }
 

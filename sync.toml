@@ -1863,7 +1863,7 @@ industry = "crates/workshop/src/web/view_page.rs"
 here = "crates/program/src/view_page.rs"
 sha256 = "9c03ef95fb975efe908ca1612ec87f499320f4008fe757158f109fddc076b272"
 mode = "edited"
-reason = "page_view with its test, view_page and page_links over the program's state in place of App; annex_on_for asks the factories that hello and endpoint 30 name; the bar's links have no prefix"
+reason = "page_view with its test, view_page and page_links over the program's state in place of App; annex_on_for asks the factories that hello and endpoint 30 name; the bar's links have no prefix; Obeya's room is told the place that a link names (tehas-app/tehas-annex-obeya#687)"
 
 [[file]]
 industry = "crates/site/src/lib.rs"

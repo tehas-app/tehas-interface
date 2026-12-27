@@ -168,6 +168,7 @@ fn a_path_the_program_writes_has_its_place() {
         ("sessions.rs", "/chat/"),
         ("sessions.rs", "/room"),
         ("sessions.rs", "/signin"),
+        ("serve.rs", "/v/"),
         ("web.rs", "/api/"),
         ("web/chat.rs", "/"),
         ("web/chat.rs", "/chat"),
@@ -180,6 +181,10 @@ fn a_path_the_program_writes_has_its_place() {
         ("web/menu.rs", "/factory/{f}/releases"),
         ("web/menu.rs", "/room"),
         ("web/menu.rs", "/signin"),
+        // Places in Obeya's room, in the fragment of the address of its frame.
+        ("view_page.rs", "/"),
+        ("view_page.rs", "/?view=milestones"),
+        ("view_page.rs", "/t/{n}?view=ticket"),
         // How no path of a view may start.
         ("views.rs", "//"),
         // On the host's disk.

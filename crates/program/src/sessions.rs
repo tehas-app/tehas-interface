@@ -297,8 +297,16 @@ pub fn default_bar() -> Bar {
 pub trait Seats: Send + Sync + 'static {
     /// Whether the person reaching `path` on `site` has a live session,
     /// and the answer when they have none (the crate's words). `None`
-    /// lets the request on, to the site's pages.
-    fn gate(&self, site: &People, path: &str, headers: &HeaderMap) -> Option<Response<Body>>;
+    /// lets the request on, to the site's pages. `back` is where the landing
+    /// site's sign-in page leads them then: `path`, with its query where the page
+    /// needs that.
+    fn gate(
+        &self,
+        site: &People,
+        path: &str,
+        back: &str,
+        headers: &HeaderMap,
+    ) -> Option<Response<Body>>;
 
     /// The answers under `/auth` on `site`, with `past` as the rest of
     /// the site: what a signed-in person meets where no sign-in arm and
@@ -331,8 +339,14 @@ impl<E: Exchange> Mounted<E> {
 }
 
 impl<E: Exchange> Seats for Mounted<E> {
-    fn gate(&self, site: &People, path: &str, headers: &HeaderMap) -> Option<Response<Body>> {
-        self.0.gate(site, path, headers)
+    fn gate(
+        &self,
+        site: &People,
+        path: &str,
+        back: &str,
+        headers: &HeaderMap,
+    ) -> Option<Response<Body>> {
+        self.0.gate_back(site, path, back, headers)
     }
 
     fn sign_in(&self, site: People, past: MethodRouter) -> Router {
