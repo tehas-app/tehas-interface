@@ -3,8 +3,9 @@
 //! HTML escape and the askama escaper, in [`markdown`] the one Markdown
 //! renderer, in [`theme`] the factory's theme, fonts and favicon read from
 //! `vendor/tehas/host/fun`, and in [`numbers`] the plain number words of
-//! the pages. The reply helpers, bearer parsing, gzip and the modules
-//! reader stay in industry: they are serving, not pages.
+//! the pages. Gzip and the modules reader are serving, not pages, so they are
+//! in `crates/server` (U1a); the reply helpers and bearer parsing stay in
+//! industry.
 
 pub mod html;
 pub mod markdown;

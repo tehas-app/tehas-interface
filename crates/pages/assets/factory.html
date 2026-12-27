@@ -9,13 +9,15 @@
 <link rel="stylesheet" href="{{ crate::assets::PAGES_CSS }}">
 <link rel="stylesheet" href="{{ crate::assets::THEME_INDUSTRY_CSS }}">
 <link rel="stylesheet" href="{{ crate::assets::CHAT_CSS }}">
-<script type="module" src="{{ crate::assets::LANDING_JS }}"></script>
+{% for path in crate::assets::LANDING_JS_IMPORTS %}<link rel="modulepreload" href="{{ path }}">
+{% endfor %}<script type="module" src="{{ crate::assets::LANDING_JS }}"></script>
+<script type="module" src="{{ crate::assets::FACTORY_HOLDS_JS }}"></script>
 </head>
 <body>
 {% include "shell-bar.html" %}
 <main class="landing">
 <h1 class="factory-name">{{name}}</h1>
-{% if milestones %}<p class="lede"><a href="/factory/{{name}}/milestones">Milestones</a></p>{% endif %}{{ usage|safe }}{{ achievements|safe }}
+{% if milestones %}<p class="lede"><a href="/factory/{{name}}/milestones">Milestones</a></p>{% endif %}{{ usage|safe }}
 </main>
 {% include "shell-foot.html" %}
 </body>

@@ -17,3 +17,56 @@ version = "1"
 spec = ".tehas/jigs/specs/jig"
 region = "jigs"
 sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "crates/pages/assets/features.pure.js"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "names"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "crates/pages/assets/features.pure.js"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "registry"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "crates/pages/src/features.rs"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "names"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "crates/pages/src/features.rs"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "registry"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "crates/pages/src/features.rs"
+kind = "region"
+jig = "feature-registry"
+version = "1"
+spec = ".tehas/jigs/specs/feature"
+region = "variants"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[[output]]
+path = "docs/plans/2026-12-15-interface-program.md"
+kind = "scaffold"
+jig = "record"
+version = "1"
+spec = ".tehas/jigs/specs/record/interface-program.toml"
+sha256 = "ebd51d4a8966e1f58d245aff044cabadaf31045efdc0ec85b3dac58b5eed6016"

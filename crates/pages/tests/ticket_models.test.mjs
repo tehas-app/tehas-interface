@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { refusal, size, takeFiles, took, when } from "../assets/industry-ticket.model.js";
+import { doubt, draftOf, openTries, parted, PARTS, refusal, took, unfit, unfitReply, unsure, when, whole } from "../assets/industry-ticket.model.js";
 
 // A press's data reads in the wire module (industry-ticket.wire.js), the
 // page's one client. That module loads the kit's press; the test answers
@@ -12,13 +12,7 @@ import { refusal, size, takeFiles, took, when } from "../assets/industry-ticket.
 // empty objects before taking the module in. pressBody itself is pure:
 // the document never reaches it.
 globalThis.document ??= { createTreeWalker: () => ({}), createElement: () => ({}) };
-const { pressBody } = await import("../assets/industry-ticket.wire.js");
-
-test("a size reads in plain units", () => {
-  assert.equal(size(5), "5 B");
-  assert.equal(size(1025), "2 KB");
-  assert.equal(size(3 * 1024 * 1024 + 1), "3.0 MB");
-});
+const { newKey, pressBody, stored } = await import("../assets/industry-ticket.wire.js");
 
 test("a length of time reads in words", () => {
   assert.equal(took(30), "under a minute");
@@ -35,17 +29,81 @@ test("a moment names its day only before today", () => {
   assert.equal(when("soon", 0), "");
 });
 
-test("files are taken as the server will take them", () => {
-  const rules = { accept: [".md", ".png"], max: 10, count: 2, total: 15 };
-  const f = (name, size) => ({ name, size });
-  const one = takeFiles([], [f("a.md", 5), f("b.exe", 1), f("c.png", 11)], rules);
-  assert.deepEqual(one.taken.map((x) => x.name), ["a.md"]);
-  assert.equal(one.said, "b.exe: this kind of file is not taken. c.png: a file is at most 10 B.");
-  const two = takeFiles(one.taken, [f("d.MD", 9), f("e.md", 1)], rules);
-  assert.deepEqual(two.taken.map((x) => x.name), ["a.md", "d.MD"]);
-  assert.equal(two.said, "At most 2 files on one message.");
-  assert.equal(takeFiles([f("a.md", 10)], [f("b.md", 6)], rules).said, "The files of one message are at most 15 B.");
-  assert.equal(takeFiles([], [f("a.md", 1)], rules).said, "");
+test("a comment that is empty or too long is refused before the post", () => {
+  assert.equal(unfit("", 5, "Forge"), "There is nothing to add to the logbook.");
+  assert.equal(unfit(" \n ", 5, "Forge"), "There is nothing to add to the logbook.");
+  assert.equal(unfit("12345", 5, "Forge"), "");
+  assert.equal(unfit("123456", 5, "Forge"), "That is too long for one comment on Forge.");
+  // A character is one however many units the browser keeps it in.
+  assert.equal(unfit("\u{1f98a}".repeat(5), 5, "Forge"), "");
+});
+
+test("a reply that is empty or too long is refused before the post", () => {
+  for (const text of ["", " \n\t "]) assert.equal(unfitReply(text, 5), "There is nothing to reply.");
+  assert.equal(unfitReply("123456", 5), "A reply is at most 5 characters.");
+  assert.equal(unfitReply("\n 12345 \n", 5), "");
+  assert.equal(unfitReply("\u{1f98a}".repeat(5), 5), "");
+});
+
+test("only an answer with every part is the page's own", () => {
+  const parts = Object.fromEntries(PARTS.map((name) => [name, "<p></p>"]));
+  assert.equal(whole({ parts }), true);
+  for (const name of PARTS) assert.equal(whole({ parts: { ...parts, [name]: undefined } }), false, name);
+  for (const v of [null, undefined, "<html>", 1, {}, { parts: null }, { parts: "x" }]) assert.equal(whole(v), false, JSON.stringify(v));
+});
+
+// The sentences are industry's own.
+test("an answer that says what became of the press gets no doubt after it", () => {
+  for (const told of [
+    "The press is done, but the ticket could not be shown again. Load the page again.",
+    "The comment is posted, but the ticket could not be shown again.",
+    "Your sign-in ended before it was known whether all of this was done. Sign in again, and look at the ticket before you press again.",
+    "It is not known whether this was done. Look before you press again.",
+    "It is not known yet whether the comment is posted: it is still on its way. Look at the logbook before you add it again.",
+    "It is not known how much of this was done. Look at the ticket before you press again.",
+  ]) {
+    assert.equal(unsure(told), told);
+    assert.equal(doubt(told), told);
+  }
+  assert.equal(unsure("The press is done"), "The press is done.");
+  // Only an answer that begins with it says that the press is done.
+  assert.match(unsure("Nobody knows if The press is done."), /done\. It is not known whether this was done/);
+});
+
+test("a doubt and a refused stream follow the reason as a sentence of their own", () => {
+  assert.ok(doubt("sign in first").startsWith("sign in first. Your comment may be on the ticket already"));
+  assert.ok(doubt("No answer came.").startsWith("No answer came. Your"));
+  assert.equal(unsure("no answer"), "no answer. It is not known whether this was done: look at the ticket before you press again.");
+  // "Not known" in the words of another program is no doubt of the press.
+  assert.match(unsure("The code host did not answer: name not known."), /not known\. It is not known whether this was done/);
+  assert.match(doubt("The code host did not answer: name not known."), /not known\. Your comment may be on the ticket already/);
+  assert.match(parted("sign in first", true), /this tab keeps it/);
+  assert.match(parted("sign in first", false), /Copy it before you leave/);
+});
+
+test("what the tab kept is read back for its own account only, and nothing of the old form", () => {
+  const tries = [{ text: "a", key: "k", unsure: true }];
+  const none = { text: "", tries: [] };
+  const kept = stored(JSON.stringify({ account: "4711", text: "a", tries }));
+  assert.deepEqual(draftOf(kept, "4711"), { text: "a", tries });
+  assert.deepEqual(draftOf(kept, "4712"), none);
+  for (const bad of [null, "", "{", "null", "[]", '{"account":"4711"}', '{"account":"4711","text":1,"tries":[]}', '{"login":"4711","text":"a","tries":[]}']) assert.deepEqual(draftOf(stored(bad), "4711"), none, String(bad));
+  assert.deepEqual(draftOf(stored('{"account":"4711","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "4711"), { text: "a", tries: [] });
+});
+
+test("a pressed text is kept with at most one other, one in doubt before one refused", () => {
+  const [a, b, c] = [true, false, true].map((unsure, i) => ({ text: "abc"[i], key: "k" + i, unsure }));
+  assert.deepEqual(openTries([], a), [a]);
+  assert.deepEqual(openTries([a], a), [a]);
+  assert.deepEqual(openTries([a, b], c), [a, c]);
+  assert.deepEqual(openTries([a, c], b), [c, b]);
+  assert.deepEqual(openTries([a, c], a), [c, a]);
+});
+
+test("a key is a new word each time, within the workshop's 200 bytes", () => {
+  const some = new Set(Array.from({ length: 100 }, newKey));
+  assert.equal(some.size, 100);
+  for (const key of some) assert.match(key, /^log-[0-9a-f]{32}$/);
 });
 
 test("a press's data reads as its body, and one that does not is refused", () => {

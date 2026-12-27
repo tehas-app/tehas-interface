@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+# Copyright 2026 Jani Tarvainen
+# SPDX-License-Identifier: Apache-2.0
+"""The laws of verify.sh's skips and of test-browser.sh.
+
+Each script runs as a copy in a folder of its own, with programs of the test's
+making first on its PATH, so nothing is built and nothing is fetched.
+"""
+import hashlib
+import io
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+STUB = "#!/bin/sh\nexit 0\n"
+
+
+class Scripts(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="gate-"))
+        self.addCleanup(shutil.rmtree, self.root)
+        (self.root / "scripts").mkdir()
+        (self.root / "bin").mkdir()
+
+    def program(self, name, text, folder="bin"):
+        path = self.root / folder / name
+        path.write_text(text)
+        path.chmod(0o755)
+
+    def run_it(self, script, **env):
+        path = f"{self.root / 'bin'}:{os.environ['PATH']}"
+        base = {k: v for k, v in os.environ.items() if k != "GATE_STRICT"}
+        return subprocess.run(
+            [self.root / "scripts" / script], capture_output=True, text=True, timeout=60,
+            env=base | {"PATH": path, "HOME": str(self.root)} | env)
+
+
+class Skips(Scripts):
+    """A gate whose every step passes, but for what cargo says."""
+
+    def gate(self, cargo, **env):
+        shutil.copy(HERE / "verify.sh", self.root / "scripts")
+        self.program("check-generic.sh", STUB, "scripts")
+        for name in ("architecture.py", "collect_changelog_test.py", "verify_test.py"):
+            (self.root / "scripts" / name).write_text("")
+        (self.root / "sync.toml").write_text("")
+        (self.root / "prototype/oracle").mkdir(parents=True)
+        (self.root / "prototype/oracle/package.json").write_text("{}")
+        (self.root / "crates/a/assets").mkdir(parents=True)
+        (self.root / "crates/a/assets/a.test.js").write_text("")
+        for name in ("node", "npm"):
+            self.program(name, STUB)
+        self.program("cargo", f"#!/bin/sh\n{cargo}\nexit 0\n")
+        return self.run_it("verify.sh", **env)
+
+    # As cargo's harness prints it: the test's own line falls into another's.
+    TEST = """[ "$1" = test ] && [ "$2" = --workspace ] && {
+      printf 'test one ... SKIPPED the page: no browser\\nok\\n' >&2; echo 'test result: ok.'; }"""
+    TYPES = """[ "$2" = web ] && echo 'SKIPPED the type check: no tsc'"""
+
+    def test_a_whole_run_passes_strict(self):
+        got = self.gate("", GATE_STRICT="1")
+        self.assertEqual((got.returncode, "SKIPPED" in got.stdout), (0, False), got.stdout)
+
+    def test_a_skipped_test_is_named_and_passes(self):
+        for cargo, said in ((self.TEST, "SKIPPED the page: no browser"),
+                            (self.TYPES, "SKIPPED the type check: no tsc")):
+            for strict in ({}, {"GATE_STRICT": "0"}):
+                with self.subTest(said=said, strict=strict):
+                    self.setUp()
+                    got = self.gate(cargo, **strict)
+                    self.assertEqual(got.returncode, 0, got.stdout)
+                    self.assertIn(said, got.stdout)
+                    self.assertNotIn("FAIL", got.stdout)
+
+    def test_a_skipped_test_fails_strict_and_is_named(self):
+        for cargo, step, said in (
+                (self.TEST, "tests (cargo test)", "SKIPPED the page: no browser"),
+                (self.TYPES, "the generated assets (cargo xtask web check)",
+                 "SKIPPED the type check: no tsc")):
+            with self.subTest(said=said):
+                self.setUp()
+                got = self.gate(cargo, GATE_STRICT="1")
+                self.assertEqual(got.returncode, 1, got.stdout)
+                self.assertIn(f"FAIL  {step}\n", got.stdout)
+                self.assertIn(said, got.stdout)
+                self.assertEqual(got.stdout.count("FAIL"), 1, got.stdout)
+
+    def test_every_skip_is_named_however_many(self):
+        many = """[ "$1$2" = test--workspace ] && seq -f "SKIPPED page %g: x" 100 199"""
+        got = self.gate(many, GATE_STRICT="1")
+        self.assertEqual(got.returncode, 1)
+        self.assertEqual(len(re.findall(r"SKIPPED page \d+", got.stdout)), 100)
+
+    def test_a_test_that_fails_says_why_strict(self):
+        broken = """[ "$1" = test ] && { echo 'SKIPPED a: x'; echo 'it broke'; exit 101; }"""
+        got = self.gate(broken, GATE_STRICT="1")
+        self.assertEqual(got.returncode, 1)
+        self.assertIn("it broke", got.stdout)
+
+
+class Browser(Scripts):
+    """The script with the sum of a small archive in place of the browser's."""
+
+    TEXT = (HERE / "test-browser.sh").read_text()
+    VERSION = re.search(r"^version=(\S+)$", TEXT, re.M)[1]
+
+    def fetch(self, says=None, other=b""):
+        says = says or f"Google Chrome for Testing {self.VERSION} "
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as archive:
+            for name, mode in (("chrome", 0o755), ("chrome_crashpad_handler", 0o755), ("ABOUT", 0o644)):
+                entry = zipfile.ZipInfo(f"chrome-linux64/{name}")
+                entry.external_attr = (0o100000 | mode) << 16
+                archive.writestr(entry, f"#!/bin/sh\necho '{says}'\n")
+        text, changed = re.subn(r"(?m)^sha256=[0-9a-f]{64}$",
+                                "sha256=" + hashlib.sha256(packed.getvalue()).hexdigest(), self.TEXT)
+        self.assertEqual(changed, 1, "one sha256, in full")
+        self.program("test-browser.sh", text, "scripts")
+        (self.root / "sent").write_bytes(packed.getvalue() + other)
+        self.program("curl", f"""#!/bin/sh
+for last; do :; done
+echo "$last" >> '{self.root}/asked'
+while [ "$1" != -o ]; do shift; done
+cp '{self.root}/sent' "$2"
+""")
+        return self.run_it("test-browser.sh")
+
+    def kept(self):
+        return sorted(p.name for p in (self.root / ".cache/tehas-interface-chrome").iterdir())
+
+    def test_it_fetches_a_whole_browser_once_and_prints_its_path(self):
+        for _ in range(2):
+            got = self.fetch()
+            self.assertEqual(got.returncode, 0, got.stderr)
+            path = Path(got.stdout.removesuffix("\n"))
+            # The tests tell a whole browser from the headless shell by its path.
+            self.assertEqual(path.parts[-3:], (self.VERSION, "chrome-linux64", "chrome"))
+            self.assertNotIn("headless", str(path.relative_to(self.root)))
+            for name, runs in (("chrome", True), ("chrome_crashpad_handler", True), ("ABOUT", False)):
+                self.assertEqual(os.access(path.with_name(name), os.X_OK), runs, name)
+        self.assertEqual((self.root / "asked").read_text().splitlines(), [
+            "https://storage.googleapis.com/chrome-for-testing-public/"
+            f"{self.VERSION}/linux64/chrome-linux64.zip"])
+        self.assertEqual(self.kept(), [self.VERSION])
+
+    def test_another_archive_is_refused_and_not_kept(self):
+        got = self.fetch(other=b"x")
+        self.assertNotEqual(got.returncode, 0)
+        self.assertEqual((got.stdout, self.kept()), ("", []))
+
+    def test_a_browser_of_another_version_is_refused_and_not_kept(self):
+        got = self.fetch(says="Google Chrome for Testing 1.2.3.4")
+        self.assertNotEqual(got.returncode, 0)
+        self.assertEqual((got.stdout, self.kept()), ("", []))
+
+
+if __name__ == "__main__":
+    unittest.main()

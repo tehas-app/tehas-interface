@@ -3,7 +3,7 @@
 # signed or published (the plan, section 4.5). tehas-industry takes its
 # crates pinned by tag, and Cargo.lock records the commit, so a moved tag
 # fails --locked there: tags are never moved, and each goes out on
-# tehas-pm7's go (AGENTS.md, Releasing the Interface).
+# the programme manager's go (AGENTS.md, Releasing the Interface).
 #
 # A tag is vX.Y.Z, or a pre-release vX.Y.Z-alpha.N, vX.Y.Z-beta.N or
 # vX.Y.Z-rc.N. A pre-release is published as a GitHub pre-release and
@@ -11,9 +11,18 @@
 # first release is v2.3.0, with tehas-factory 2.3 and tehas-industry 2.3.
 #
 # The gate runs strict (GATE_STRICT=1): a step that scripts/verify.sh
-# would skip, because its file is not here yet, fails the release. At an
+# would skip, because its file is not here yet, fails the release, and so
+# does a test that finds no browser or other tool to run with. At an
 # rc or the final, the property tests also run at their larger numbers.
 # The release body is the tag's section of CHANGELOG.md.
+#
+# Two jobs: `gate` checks the tag and then the code with read rights, and
+# `publish` checks the tag again and publishes the release on a machine of its
+# own once the gate passed. Each looks first where the tag stands and who
+# pushed it, and that its checkout is the run's commit; `publish` asks GitHub
+# for the tag's commit once more right before it publishes. A final is the
+# latest release unless one of a higher version is published.
+# crates/pages/tests/it/workflows.rs holds their form.
 #
 # Written by a person: CI files are protected (gate files, AGENTS.md).
 name: release
@@ -25,7 +34,7 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
 permissions:
-  contents: write
+  contents: read
 defaults:
   run:
     shell: bash
@@ -33,10 +42,11 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
-  release:
+  gate:
     # The org's runner: cargo, bash, git, jq, curl and python3, no sudo.
     runs-on: [self-hosted, tehas]
-    environment: release
+    permissions:
+      contents: read
     timeout-minutes: 60
     env:
       TAG: ${{ github.ref_name }}
@@ -44,6 +54,101 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          # The whole history, so origin/main is here for the next step.
+          fetch-depth: 0
+      - name: the tag is a commit on main, or an alpha, a beta or a patch of an older minor on its minor's branch, pushed by an admin of the repository
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # An rc and a final stand on main. A patch of an older minor, once
+          # main is on a later one, stands on its minor's branch: main holds
+          # a tag of a higher minor by then, an alpha or a beta too, and the
+          # patch holds the last published final of its own. An alpha or a
+          # beta may stand on the branch where its minor is made. The branch
+          # is named vX.Y after the minor. A branch that is not there refuses
+          # the tag.
+          # show-ref takes the full name alone: without it a tag that is itself
+          # named refs/remotes/origin/vX.Y, or refs/tags/vX.Y.Z, would be taken
+          # for the branch or the tag that is missing.
+          # On main and on a branch alike, the commit of a tag holds no tag
+          # of a higher minor than the tag's own.
+          line=${TAG%%-*}
+          line=${line%.*}
+          refuse() {
+            echo "$TAG is not on main, nor an alpha, a beta or a patch of an older minor on $line: $(git rev-parse HEAD)" >&2
+            exit 1
+          }
+          plain() { # git that reads the commits themselves, and nothing kept beside them
+            GIT_GRAFT_FILE=/dev/null git --no-replace-objects -c core.commitGraph=false -c advice.graftFileDeprecated=false "$@"
+          }
+          github() { # curl with the token, which it reads from standard input
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" | curl -q -sS -K - "$@"
+          }
+          finals() { # the published finals of the repository, one a line
+            local got n=1 page=0
+            while [ "$n" != 0 ]; do
+              page=$((page + 1))
+              got=$(github -f --retry 3 --max-time 60 -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$REPO/releases?per_page=100&page=$page") || return 1
+              jq -e 'type == "array" and all(.[]; (.draft | type) == "boolean" and (.prerelease | type) == "boolean" and (.tag_name | type) == "string")' \
+                <<<"$got" >/dev/null || return 1
+              jq -r '.[] | select((.draft or .prerelease) | not) | .tag_name' <<<"$got" || return 1
+              n=$(jq length <<<"$got") || return 1
+            done
+          }
+          later() { # REF: a tag of a higher minor that REF holds, at whatever stage, or nothing
+            local tag tags
+            tags=$(plain tag --merged "$1") || return 1
+            while read -r tag; do
+              if [[ $tag =~ ^v$n\.$n\.$n(-.+)?$ ]] &&
+                ((BASH_REMATCH[1] > major || (BASH_REMATCH[1] == major && BASH_REMATCH[2] > minor))); then
+                echo "$tag"
+                return
+              fi
+            done <<<"$tags"
+          }
+          n='(0|[1-9][0-9]{0,8})'
+          [[ $TAG =~ ^v$n\.$n\.$n(-(alpha|beta|rc)\.[0-9]+)?$ ]] || refuse
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]} stage=${BASH_REMATCH[5]}
+          over=$(later HEAD) || { echo "cannot read the tags that the commit of $TAG holds; nothing was published" >&2; exit 1; }
+          [ -z "$over" ] || {
+            echo "$TAG is of an older minor than $over, which its commit holds; tag a patch of v$major.$minor on a commit of $line that holds no tag of a later minor: $(git rev-parse HEAD)" >&2
+            exit 1
+          }
+          if ! plain merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            plain show-ref --verify --quiet "refs/remotes/origin/$line" || refuse
+            plain merge-base --is-ancestor HEAD "refs/remotes/origin/$line" || refuse
+            if [ "$stage" != alpha ] && [ "$stage" != beta ]; then
+              [ "$patch" != 0 ] && [ -n "$(later refs/remotes/origin/main)" ] || refuse
+              all=$(finals) || { echo "cannot read the published releases; nothing was published" >&2; exit 1; }
+              last=$(grep -E "^v$major\.$minor\.[0-9]+$" <<<"$all" | grep -vxF -- "$TAG" | sort -V | tail -n 1) || last=
+              [ -n "$last" ] && plain show-ref --verify --quiet "refs/tags/$last" &&
+                plain merge-base --is-ancestor "refs/tags/$last^{commit}" HEAD || {
+                echo "$TAG does not hold the last published final of v$major.$minor (${last:-there is none}): $(git rev-parse HEAD)" >&2
+                [ -z "$last" ] || echo "merge the tag $last into $line, not main, and tag the next version" >&2
+                plain tag --list "v$major.$minor.*" | grep -E "^v$major\.$minor\.[0-9]+$" | grep -vxF -- "$TAG" |
+                  grep -vxF -- "$all" | sed 's/$/ is not published/' >&2 || true
+                exit 1
+              }
+            fi
+          fi
+          case $ACTOR in '' | *'[bot]') echo "$TAG was pushed by '$ACTOR', not by a person" >&2; exit 1 ;; esac
+          role=$(github -f --max-time 60 -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/collaborators/$ACTOR/permission" | jq -r .permission) || role=
+          [ "$role" = admin ] || { echo "$TAG was pushed by $ACTOR, who is not an admin of $REPO" >&2; exit 1; }
+      - name: the commit is the one the run is of
+        run: |
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "the checkout is $(git rev-parse HEAD), the run is of $GITHUB_SHA" >&2; exit 1; }
+      - name: the tag is the workspace version
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          # The workspace version is the one thing every crate inherits:
+          # the version line of [workspace.package] in the root manifest.
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
+          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
+          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
       - name: the tehas-industry checkout for the sync check
         run: |
           # cargo xtask sync check (A9) reads tehas-industry at the tag
@@ -60,28 +165,6 @@ jobs:
             git -C "$dir" fetch --quiet --tags origin || true
           fi
           echo "INDUSTRY_CHECKOUT=$dir" >> "$GITHUB_ENV"
-      - name: the tag is the workspace version
-        run: |
-          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
-          # The workspace version is the one thing every crate inherits:
-          # the version line of [workspace.package] in the root manifest.
-          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
-          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
-          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
-          if [[ $TAG == *-* ]]; then
-            echo "PRERELEASE=true" >>"$GITHUB_ENV"
-            echo "MAKE_LATEST=false" >>"$GITHUB_ENV"
-          else
-            echo "PRERELEASE=false" >>"$GITHUB_ENV"
-            echo "MAKE_LATEST=true" >>"$GITHUB_ENV"
-          fi
-          # An rc and the final run the property tests at their larger
-          # numbers; an alpha and a beta run them at their small ones.
-          if [[ $TAG == *-rc.* || $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "LARGE=true" >>"$GITHUB_ENV"
-          else
-            echo "LARGE=false" >>"$GITHUB_ENV"
-          fi
       - name: the cargo build kept between runs
         run: |
           dir=$HOME/.cache/tehas-interface-target/$RUNNER_NAME
@@ -101,7 +184,7 @@ jobs:
             mkdir -p "$root"
             find "$root" -maxdepth 1 -name '.new.*' -mmin +120 -exec rm -rf {} +
             new=$(mktemp -d "$root/.new.XXXXXX")
-            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+            curl -q -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
               -o "$new/node.tar.xz" \
               "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz"
             echo "$NODE_SHA256  $new/node.tar.xz" | sha256sum -c -
@@ -116,34 +199,25 @@ jobs:
           fi
           test "$("$bin" --version)" = "v$NODE_VERSION"
           echo "$dir/bin" >> "$GITHUB_PATH"
-      - name: the browser and the type checker the pages' tests need
+      - name: the browser the page tests run in
+        run: |
+          # The version, its sha256 and the fetch are the script's, for this
+          # workflow and verify.yml alike. Named in INDUSTRY_TEST_BROWSER, so
+          # the tests must run: a browser that will not start fails this step.
+          bin=$(scripts/test-browser.sh)
+          "$bin" --version
+          echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
+      - name: the type checker the pages' scripts pass
         env:
-          BROWSER_VERSION: 157.0.8103.50
-          BROWSER_SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+          # The same pair verify.yml installs.
           TSC_VERSION: 7.0.2
           TSC_SHA256: 7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3
         run: |
-          # The same two tools verify.yml installs, under the same cache
-          # roots: the release gate runs what the pull-request gate runs.
-          dir=$HOME/.cache/tehas-interface-browser/$BROWSER_VERSION
-          bin=$dir/chrome-headless-shell-linux64/chrome-headless-shell
-          if [ ! -x "$bin" ]; then
-            rm -rf "$dir" && mkdir -p "$dir"
-            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
-              -o "$dir/shell.zip" \
-              "https://storage.googleapis.com/chrome-for-testing-public/$BROWSER_VERSION/linux64/chrome-headless-shell-linux64.zip"
-            echo "$BROWSER_SHA256  $dir/shell.zip" | sha256sum -c -
-            python3 -m zipfile -e "$dir/shell.zip" "$dir"
-            chmod +x "$bin"
-            rm -f "$dir/shell.zip"
-          fi
-          "$bin" --version
-          echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV"
           dir=$HOME/.cache/tehas-interface-tsc/$TSC_VERSION
           bin=$dir/package/lib/tsc
           if [ ! -x "$bin" ]; then
             rm -rf "$dir" && mkdir -p "$dir"
-            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+            curl -q -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
               -o "$dir/tsc.tgz" \
               "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-$TSC_VERSION.tgz"
             echo "$TSC_SHA256  $dir/tsc.tgz" | sha256sum -c -
@@ -160,7 +234,9 @@ jobs:
           # Without it the test returns at once and passes having run nothing.
           INDUSTRY_PROPERTY_RUNS: release
         run: |
-          if [ "$LARGE" != true ]; then
+          # An rc and the final run the property tests at their larger
+          # numbers; an alpha and a beta run them at their small ones.
+          if ! [[ $TAG == *-rc.* || $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "small numbers at $TAG: the gate above ran them"
             exit 0
           fi
@@ -169,11 +245,144 @@ jobs:
           # starts at the tag attempt.
           cargo test -p tehas-interface-pages --test it --locked \
             islands::the_property_files_run_at_their_larger_numbers
+      - name: every entry of the changelog is in its section
+        # An entry still in changelog.d/ is one the section lacks.
+        run: python3 -I scripts/collect_changelog.py --check
+  publish:
+    # A GitHub-hosted machine of its own, gone after the job. The image gives
+    # bash, git, sed, awk, jq and curl. The job runs no program of the
+    # repository: it reads the version and the changelog, and publishes.
+    needs: gate
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The whole history, so origin/main is here for the next step.
+          fetch-depth: 0
+      - name: the tag is a commit on main, or an alpha, a beta or a patch of an older minor on its minor's branch, pushed by an admin of the repository
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # An rc and a final stand on main. A patch of an older minor, once
+          # main is on a later one, stands on its minor's branch: main holds
+          # a tag of a higher minor by then, an alpha or a beta too, and the
+          # patch holds the last published final of its own. An alpha or a
+          # beta may stand on the branch where its minor is made. The branch
+          # is named vX.Y after the minor. A branch that is not there refuses
+          # the tag.
+          # show-ref takes the full name alone: without it a tag that is itself
+          # named refs/remotes/origin/vX.Y, or refs/tags/vX.Y.Z, would be taken
+          # for the branch or the tag that is missing.
+          # On main and on a branch alike, the commit of a tag holds no tag
+          # of a higher minor than the tag's own.
+          line=${TAG%%-*}
+          line=${line%.*}
+          refuse() {
+            echo "$TAG is not on main, nor an alpha, a beta or a patch of an older minor on $line: $(git rev-parse HEAD)" >&2
+            exit 1
+          }
+          plain() { # git that reads the commits themselves, and nothing kept beside them
+            GIT_GRAFT_FILE=/dev/null git --no-replace-objects -c core.commitGraph=false -c advice.graftFileDeprecated=false "$@"
+          }
+          github() { # curl with the token, which it reads from standard input
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" | curl -q -sS -K - "$@"
+          }
+          finals() { # the published finals of the repository, one a line
+            local got n=1 page=0
+            while [ "$n" != 0 ]; do
+              page=$((page + 1))
+              got=$(github -f --retry 3 --max-time 60 -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$REPO/releases?per_page=100&page=$page") || return 1
+              jq -e 'type == "array" and all(.[]; (.draft | type) == "boolean" and (.prerelease | type) == "boolean" and (.tag_name | type) == "string")' \
+                <<<"$got" >/dev/null || return 1
+              jq -r '.[] | select((.draft or .prerelease) | not) | .tag_name' <<<"$got" || return 1
+              n=$(jq length <<<"$got") || return 1
+            done
+          }
+          later() { # REF: a tag of a higher minor that REF holds, at whatever stage, or nothing
+            local tag tags
+            tags=$(plain tag --merged "$1") || return 1
+            while read -r tag; do
+              if [[ $tag =~ ^v$n\.$n\.$n(-.+)?$ ]] &&
+                ((BASH_REMATCH[1] > major || (BASH_REMATCH[1] == major && BASH_REMATCH[2] > minor))); then
+                echo "$tag"
+                return
+              fi
+            done <<<"$tags"
+          }
+          n='(0|[1-9][0-9]{0,8})'
+          [[ $TAG =~ ^v$n\.$n\.$n(-(alpha|beta|rc)\.[0-9]+)?$ ]] || refuse
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]} stage=${BASH_REMATCH[5]}
+          over=$(later HEAD) || { echo "cannot read the tags that the commit of $TAG holds; nothing was published" >&2; exit 1; }
+          [ -z "$over" ] || {
+            echo "$TAG is of an older minor than $over, which its commit holds; tag a patch of v$major.$minor on a commit of $line that holds no tag of a later minor: $(git rev-parse HEAD)" >&2
+            exit 1
+          }
+          if ! plain merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            plain show-ref --verify --quiet "refs/remotes/origin/$line" || refuse
+            plain merge-base --is-ancestor HEAD "refs/remotes/origin/$line" || refuse
+            if [ "$stage" != alpha ] && [ "$stage" != beta ]; then
+              [ "$patch" != 0 ] && [ -n "$(later refs/remotes/origin/main)" ] || refuse
+              all=$(finals) || { echo "cannot read the published releases; nothing was published" >&2; exit 1; }
+              last=$(grep -E "^v$major\.$minor\.[0-9]+$" <<<"$all" | grep -vxF -- "$TAG" | sort -V | tail -n 1) || last=
+              [ -n "$last" ] && plain show-ref --verify --quiet "refs/tags/$last" &&
+                plain merge-base --is-ancestor "refs/tags/$last^{commit}" HEAD || {
+                echo "$TAG does not hold the last published final of v$major.$minor (${last:-there is none}): $(git rev-parse HEAD)" >&2
+                [ -z "$last" ] || echo "merge the tag $last into $line, not main, and tag the next version" >&2
+                plain tag --list "v$major.$minor.*" | grep -E "^v$major\.$minor\.[0-9]+$" | grep -vxF -- "$TAG" |
+                  grep -vxF -- "$all" | sed 's/$/ is not published/' >&2 || true
+                exit 1
+              }
+            fi
+          fi
+          case $ACTOR in '' | *'[bot]') echo "$TAG was pushed by '$ACTOR', not by a person" >&2; exit 1 ;; esac
+          role=$(github -f --max-time 60 -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/collaborators/$ACTOR/permission" | jq -r .permission) || role=
+          [ "$role" = admin ] || { echo "$TAG was pushed by $ACTOR, who is not an admin of $REPO" >&2; exit 1; }
+      - name: the commit is the one the run is of
+        run: |
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "the checkout is $(git rev-parse HEAD), the run is of $GITHUB_SHA" >&2; exit 1; }
+      - name: the tag is the workspace version
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          # The workspace version is the one thing every crate inherits:
+          # the version line of [workspace.package] in the root manifest.
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\([^"]*\)"$/\1/p' | head -1)
+          [ -n "$version" ] || { echo "no version under [workspace.package] in Cargo.toml" >&2; exit 1; }
+          [ "v$version" = "$TAG" ] || { echo "the workspace is $version, the tag is $TAG" >&2; exit 1; }
+          if [[ $TAG == *-* ]]; then
+            echo "PRERELEASE=true" >>"$GITHUB_ENV"
+            echo "MAKE_LATEST=false" >>"$GITHUB_ENV"
+          else
+            echo "PRERELEASE=false" >>"$GITHUB_ENV"
+            echo "MAKE_LATEST=true" >>"$GITHUB_ENV"
+          fi
       - name: publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          github() { # curl with the token, which it reads from standard input
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" | curl -q -sS -K - "$@"
+          }
+          # The tag names the commit of this run, asked of GitHub right before
+          # the one request that makes the release and publishes it.
+          same() { # WORDS: what to say when it does not
+            local at
+            at=$(github -f --retry 3 --max-time 60 -H "Accept: application/vnd.github.sha" \
+              "https://api.github.com/repos/$REPO/commits/refs/tags/$TAG") || at=unknown
+            [[ $at =~ ^[0-9a-f]{40}$ ]] || at=unknown
+            [ "$at" = "$GITHUB_SHA" ] || { echo "the commit of $TAG is $at, the run is of $GITHUB_SHA; $1" >&2; exit 1; }
+          }
           # The body is the tag's CHANGELOG.md section, from its heading
           # to the next one. A tag with no section there is a tag that
           # forgot its changelog: it fails.
@@ -184,9 +393,33 @@ jobs:
             inbody {print}
           ' CHANGELOG.md)
           [ -n "$body" ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          finals() { # the published finals of the repository, one a line
+            local got n=1 page=0
+            while [ "$n" != 0 ]; do
+              page=$((page + 1))
+              got=$(github -f --retry 3 --max-time 60 -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$REPO/releases?per_page=100&page=$page") || return 1
+              jq -e 'type == "array" and all(.[]; (.draft | type) == "boolean" and (.prerelease | type) == "boolean" and (.tag_name | type) == "string")' \
+                <<<"$got" >/dev/null || return 1
+              jq -r '.[] | select((.draft or .prerelease) | not) | .tag_name' <<<"$got" || return 1
+              n=$(jq length <<<"$got") || return 1
+            done
+          }
+          # The latest release is the final of the highest version: a patch
+          # such as v1.0.3 after v2.0.0 leaves it as it is.
+          if [ "$MAKE_LATEST" = true ]; then
+            all=$(finals) || { echo "cannot read the published releases; nothing was published" >&2; exit 1; }
+            now=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$all" | sort -V | tail -n 1) || now=
+            newest=$(printf '%s\n' "$now" "$TAG" | sort -V | tail -n 1)
+            if [ "$newest" != "$TAG" ]; then
+              echo "latest stays $now, newer than $TAG"
+              MAKE_LATEST=false
+            fi
+          fi
           api=https://api.github.com/repos/$REPO
-          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          json=(-H "Accept: application/vnd.github+json")
           payload=$(jq -n --arg tag "$TAG" --argjson pre "$PRERELEASE" --arg latest "$MAKE_LATEST" --arg body "$body" \
             '{tag_name: $tag, name: $tag, draft: false, prerelease: $pre, make_latest: $latest, body: $body}')
-          curl -fsS "${auth[@]}" -X POST "$api/releases" -d "$payload" >/dev/null
+          same "nothing was published"
+          github -f "${json[@]}" -X POST "$api/releases" -d "$payload" >/dev/null
           echo "published $TAG"

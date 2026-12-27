@@ -1,37 +1,41 @@
 // The ticket page in Solid. The server renders every part of the page
 // (src/ticket_parts.rs) and its skeleton (ticket.html); its one event
-// stream, followed with the kit's stream, sends each part as HTML in an
+// stream (page-stream.render.js) sends each part as HTML in an
 // event named after it, only when it changed, and the page puts it in place
-// with `Swap.part`. What the page
-// adds is its own state, in one store: which form of the chat is open, what
-// the person is typing and the files they chose, the press on its way, what
-// a refusal said, the status box and the switch between chat and logbook. A
-// press is an action that shows its busy sign at once and draws only the
-// parts the server answers with, never a guess. The server checks every
-// press again, so a greyed button is a courtesy, not the rule.
+// with `Swap.part`. What the page adds is its own state, in one store:
+// which form of the activity is open, the press on its way, what a refusal
+// said, the status box and the switch between activity and logbook; what the
+// person is typing stays in the logbook's own box, and in this tab's storage
+// until it is posted, so a sign-in that ended does not lose it. A reply to the
+// planner stays in its form until it is taken. A press is an action that
+// shows its busy sign at once and draws only the parts the server answers
+// with, never a guess. The server checks every press again, so a greyed
+// button is a courtesy, not the rule.
 //
-// The parts the page makes itself (the chosen files, the "Add to logbook"
-// dialog, a failure's line) are drawn here in Solid, their text bound as
-// text. The page renders no Markdown itself.
+// The one part the page makes itself, a failure's line, is drawn here in
+// Solid, its text bound as text; so is, by hand, the line over a page that
+// stands though its stream is not open (`stand`, `off`). The page renders no Markdown itself.
 import {
-  For,
   action,
   createEffect,
   createOptimistic,
   createRoot,
-  createSignal,
   createStore,
   flush,
   html,
   onCleanup,
-  render,
 } from "../../../vendor/tehas/host/fun/kit/vendor/solid.js";
 import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
-import { stream } from "../../../vendor/tehas/host/fun/kit/stream.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { HIDE_KEY, PARTS, SEND, refusal, size, takeFiles, took, when } from "./industry-ticket.model.js";
-import { call, events, pressBody } from "./industry-ticket.wire.js";
+import { ADD, doubt, draftOf, FOR_THIS, HIDE_KEY, MOVED, MOVED_AGAIN, NO_ANSWER, NONE_WAITS, NOT_OURS, openTries, parted, PARTS, refusal, REPLY, REPLY_STAYS, SEEN, took, unfit, unfitReply, unsure, when, whole } from "./industry-ticket.model.js";
+import { call, newKey, pressBody, stored } from "./industry-ticket.wire.js";
+import { pageAccount } from "./page-press.wire.js";
+import { offWords } from "./page-stream.model.js";
+import { follow as followStream } from "./page-stream.render.js";
+
+// What a page that was drawn says while its stream is not open.
+const STALE = "This ticket is not up to date.";
 
 function readHidden(local) {
   try {
@@ -45,6 +49,33 @@ function writeHidden(local, hidden) {
     if (local) local.setItem(HIDE_KEY, hidden ? "1" : "0");
   } catch (_) {
     // Not kept: the choice holds on this page only.
+  }
+}
+
+// Where this tab keeps what is written in the box of the ticket at `base`.
+const draftKey = (base) => "tehas.ticket.draft:" + base;
+
+// What this tab kept of the box of one ticket, for the person of `account`.
+// Another person's is dropped, not only passed over.
+function readDraft(session, key, account) {
+  try {
+    const text = session ? session.getItem(key) : null;
+    const draft = draftOf(stored(text), account);
+    if (text && !draft.text && !draft.tries.length) session.removeItem(key);
+    return draft;
+  } catch (_) {
+    return draftOf(null, account);
+  }
+}
+function writeDraft(session, key, account, text, tries) {
+  try {
+    if (!session) return false;
+    if (text || tries.length) session.setItem(key, JSON.stringify({ account, text, tries }));
+    else session.removeItem(key);
+    return true;
+  } catch (_) {
+    // No storage, or it is full: the text is in the box only.
+    return false;
   }
 }
 
@@ -77,19 +108,6 @@ function retime(within, now) {
   for (const t of within.querySelectorAll("[data-when]")) t.textContent = when(Number(t.dataset.when), Date.now());
 }
 
-// A file's bytes as base64, by the browser's own reader.
-function base64(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const url = String(r.result || "");
-      resolve(url.slice(url.indexOf(",") + 1));
-    };
-    r.onerror = () => reject(new Error(file.name + " could not be read."));
-    r.readAsDataURL(file);
-  });
-}
-
 /**
  * The page on `deps.root`, in a Solid root of its own for the page's life.
  * `stop` disposes it, its stream with it.
@@ -105,35 +123,53 @@ function page(deps) {
   const factory = root.dataset.factory;
   const issue = root.dataset.issue;
   const base = root.dataset.api || "/api/" + encodeURIComponent(factory) + "/ticket/" + encodeURIComponent(issue);
-  // `chat` is the chat part as the server last rendered it, drawn again
+  // `chat` is the activity part as the server last rendered it, drawn again
   // with the page's state on it; `open` the form the person opened:
-  // "hold".
+  // "hold" or "reply"; `said` a refused press's words, `unposted` those of a comment
+  // not surely posted, `ended` those of a refused stream while the box
+  // holds a text.
   const [s, set] = createStore({
     shown: false,
     chat: /** @type {string | null} */ (null),
     show: "chat",
     open: /** @type {string | null} */ (null),
     said: "",
-    draft: "",
+    unposted: "",
+    ended: "",
     statusHidden: readHidden(deps.local),
-    files: /** @type {File[]} */ ([]),
   });
-  // One press at a time. While it is on its way the chat's buttons grey
+  // One press at a time. While it is on its way the page's buttons grey
   // out and the one pressed, named by its label, turns.
   const [pending, setPending] = createOptimistic(/** @type {string | null} */ (null));
-  // Not drawn: the disposer of the stream's root while the page follows
-  // it, and the page's nodes while a failure stands in their place.
-  let following = null;
+  // Not drawn: what stops the stream while the page follows it, and the
+  // page's nodes while a failure stands in their place.
+  let following = /** @type {{ stop: () => void } | null} */ (null);
   let kept = null;
+  // The reply's own box from the first time it is there, moved into each form
+  // the server renders, and the question its words are for as the form names it. `warned` is the
+  // question that the person has been told of and has not said yes to.
+  const reply = { box: /** @type {HTMLTextAreaElement | null} */ (null), to: "", warned: "" };
+  // What this tab kept of the logbook's box: the text that waits for its
+  // first box, and the texts pressed and not known to be posted, each with
+  // its key (`openTries`). One key belongs to one text. A page with nobody
+  // signed in, or with no number of their account, has nothing of it, and
+  // leaves what is kept as it is: the person may be about to sign in again.
+  const account = pageAccount();
+  const session = account ? deps.session : null;
+  const draft = readDraft(session, draftKey(base), account);
+  // The page is held by the browser and keeps no more.
+  let gone = false;
   // The page's clock, in seconds; a test may stand in for it.
   const clock = deps.now || (() => Math.floor(Date.now() / 1000));
   const narrow = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
   if (typeof window !== "undefined") {
     const onResize = () => placeBox(root, narrow());
     window.addEventListener("resize", onResize);
+    window.addEventListener("pagehide", onHide);
     const ticking = setInterval(() => retime(root, clock()), 30000);
     onCleanup(() => {
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pagehide", onHide);
       clearInterval(ticking);
     });
   }
@@ -149,15 +185,38 @@ function page(deps) {
       d.said = "";
     });
     for (const name of PARTS) if (typeof parts[name] === "string") part(name, parts[name]);
+    // The workshop answers again after it refused the stream.
+    if (s.ended) {
+      stand("");
+      follow();
+    }
   }
 
-  // A press of the chat: `after` closes the open form when the server took
-  // it ("hold" closes only the hold form).
-  const pressing = action(async function* (/** @type {string} */ label, /** @type {string} */ path, /** @type {import("./industry-ticket.wire.js").PressBody} */ body, /** @type {true | "hold"} */ after) {
+  // A 409 says that the ticket is no longer what the page showed: the page
+  // follows it anew, which sends every part again. The sentence stays, and
+  // the line of a stream that had ended goes.
+  const changed = (e) => {
+    if (e.status !== 409) return;
+    if (s.ended) stand("");
+    follow();
+  };
+
+  // A press of the activity: `after` closes the open form when the server took
+  // it ("hold" closes only the hold form, "reply" takes the words out of the
+  // reply's too). A refusal is said as it is; after
+  // anything else the press may have been done, and the page says so.
+  const pressing = action(async function* (/** @type {string} */ label, /** @type {string} */ path, /** @type {import("./industry-ticket.wire.js").PressBody} */ body, /** @type {true | "hold" | "reply"} */ after) {
     setPending(label);
     try {
       const v = yield post(path, body);
-      if (after === true || (after === "hold" && s.open === "hold")) {
+      if (!whole(v)) {
+        set((d) => {
+          d.said = unsure(NOT_OURS);
+        });
+        return;
+      }
+      if (after === "reply" && reply.box) reply.box.value = "";
+      if (after === true || after === s.open) {
         set((d) => {
           d.open = null;
         });
@@ -165,32 +224,87 @@ function page(deps) {
       take(v);
     } catch (e) {
       set((d) => {
-        d.said = e.message;
+        d.said = e.refused ? e.message : unsure(e.status ? e.message : NO_ANSWER);
       });
+      changed(e);
     }
   });
   const press = (body, label) => go(() => pressing(label, "/act", body, "hold"));
 
-  // The text and the files stay in the box, locked, until the server has
-  // them: on a failure they are still there to send again.
-  const saying = action(async function* (text) {
-    setPending(SEND);
+  // Keeps what the box holds and the tries in this tab, and answers whether
+  // it could.
+  function keep() {
+    if (gone) return false;
+    return writeDraft(session, draftKey(base), account, bookBox()?.value ?? draft.text, draft.tries);
+  }
+
+  // A page that the browser holds for back and forward has no words in it: when it is
+  // shown again (page-held.js) it may be another person's.
+  function onHide(e) {
+    if (!e.persisted) return;
+    // What the box holds is kept since it was written.
+    gone = true;
+    draft.text = "";
+    draft.tries = [];
+    for (const box of root.querySelectorAll("textarea, input")) /** @type {HTMLInputElement} */ (box).value = "";
+    if (reply.box) reply.box.value = "";
+  }
+
+  // The person emptied the box: what was tried goes with it, key and
+  // warning. The same words written after that are a new comment. One posted
+  // twice can be seen; one taken for a repeat would be lost unseen.
+  function forget() {
+    draft.tries = [];
+    set((d) => {
+      d.unposted = "";
+    });
+  }
+
+  // The text stays in the box, locked, until the page has its own answer that
+  // it is posted. A refusal is said as it is; after anything else, now or at
+  // an earlier press of the same text, the comment may be there, and the
+  // page says so. A further press of the text has the same key.
+  const adding = action(async function* (/** @type {HTMLTextAreaElement} */ box, /** @type {string} */ text) {
+    setPending(ADD);
+    const tried = draft.tries.find((t) => t.text === text) || { text, key: newKey(), unsure: false };
+    draft.tries = openTries(draft.tries, tried);
+    const before = tried.unsure;
+    // Kept as unsure while it is on its way: the page may be left before the
+    // answer.
+    tried.unsure = true;
+    keep();
+    let words = "";
     try {
-      const files = [];
-      for (const f of s.files) files.push({ name: f.name, data: yield base64(f) });
-      const v = yield post("/say", files.length ? { text, files } : { text });
-      set((d) => {
-        d.draft = "";
-        d.files = [];
-      });
-      take(v);
+      const v = yield post("/act", { kind: "log", text, key: tried.key });
+      if (whole(v)) {
+        draft.tries = [];
+        box.value = "";
+        take(v);
+      } else words = doubt(NOT_OURS);
     } catch (e) {
-      set((d) => {
-        d.said = e.message;
-      });
+      if (e.refused) tried.unsure = before;
+      words = tried.unsure ? doubt(e.status ? e.message : NO_ANSWER) : e.message;
+      changed(e);
     }
+    keep();
+    set((d) => {
+      d.unposted = words;
+    });
   });
-  const say = (text) => go(() => saying(text));
+
+  // Posts what the box holds as a comment. One that cannot be sent is said
+  // and stays.
+  function add() {
+    const box = bookBox();
+    if (!box || pending()) return;
+    const text = box.value.trim();
+    const why = unfit(text, Number(box.dataset.max), document.body.dataset.adapter || "");
+    set((d) => {
+      d.unposted = why;
+    });
+    flush();
+    if (!why) return go(() => adding(box, text));
+  }
 
   // One press at a time, and its busy sign shows before the next event is
   // handled.
@@ -203,122 +317,134 @@ function page(deps) {
     return p;
   }
 
-  // Opens a form of the chat, or closes it with null.
+  // Opens a form of the activity, or closes it with null.
   function open(which) {
     set((d) => {
       d.open = which;
     });
     flush();
-    const at = root.querySelector('.tk-chat [data-form="' + which + '"] input');
-    if (at) at.focus();
+    const at = root.querySelector('.tk-chat [data-form="' + which + '"]')?.querySelector("input, textarea");
+    if (at) /** @type {HTMLElement} */ (at).focus();
   }
 
-  // The files chosen for the next message, each with its size and a button
-  // that takes it off. Drawn once; each chat drawn again takes this list in
-  // place of the server's empty one.
-  const shelf = document.createElement("div");
-  render(
-    () => html`<ul class="tk-files" aria-label="Files to send" hidden=${() => s.files.length === 0}><${For} each=${() => s.files}>${(f, i) =>
-      html`<li><span class="tk-chip-name">${f.name}</span><span class="tk-chip-size">${size(f.size)}</span><button
-          type="button"
-          data-unattach=${() => String(i())}
-          aria-label=${"Take off " + f.name}
-          disabled=${() => Boolean(pending())}
-        >×</button></li>`}<//></ul>`,
-    shelf,
+  // The logbook's box, in the logbook in place now.
+  const bookBox = () => /** @type {HTMLTextAreaElement | null} */ (root.querySelector(".tk-logbook .tk-row textarea"));
+
+  // What the server or the page said of a press, under `pane`'s controls.
+  function say(pane, words) {
+    const said = /** @type {HTMLElement | null} */ (pane.querySelector(".tk-said"));
+    if (!said) return;
+    said.textContent = words;
+    said.hidden = !words;
+  }
+
+  // The page's state on the logbook's box: read only while a press is on its
+  // way, not disabled, so it keeps its focus and its text. The button stays
+  // shut where the server shut it.
+  function drawBox() {
+    const pane = root.querySelector(".tk-logbook");
+    const box = bookBox();
+    if (!pane || !box) return;
+    const busyWith = pending();
+    const mine = busyWith === ADD;
+    box.readOnly = Boolean(busyWith);
+    const button = /** @type {HTMLButtonElement | null} */ (pane.querySelector("[data-add]"));
+    if (button) button.disabled = Boolean(busyWith) || button.dataset.shut !== undefined;
+    for (const e of [box, button]) {
+      if (mine) e?.setAttribute("aria-busy", "true");
+      else e?.removeAttribute("aria-busy");
+    }
+    say(pane, [s.unposted, s.ended].filter(Boolean).join(" "));
+  }
+  createEffect(
+    () => [s.unposted, s.ended, pending()],
+    () => drawBox(),
   );
-  const files = shelf.firstElementChild;
 
-  // "Add to logbook": the message in a dialog to read and edit before it
-  // posts, so the person can say why above an answer of the assistant. The
-  // dialog lives outside the page's parts: a fresh chat from the stream
-  // redraws the chat, not what the person is writing.
-  function openLog(row, original, mine) {
-    const host = document.createElement("div");
-    (root.ownerDocument || document).body.append(host);
-    let dispose = () => {};
-    let closed = false;
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      const dlg = host.querySelector("dialog");
-      if (dlg && dlg.open) dlg.close();
-      dispose();
-      host.remove();
-    };
-    dispose = render(() => LogDialog({ row, original, mine, close }), host);
-    const dlg = /** @type {HTMLDialogElement} */ (host.querySelector("dialog"));
-    if (typeof dlg.showModal === "function") dlg.showModal();
-    else dlg.setAttribute("open", "");
-    const text = /** @type {HTMLTextAreaElement} */ (dlg.querySelector("textarea"));
-    text.focus();
-    text.setSelectionRange(0, 0);
-    text.scrollTop = 0;
+  const written = () => Boolean(reply.box?.value.trim());
+
+  // The page's state on the reply's form. Its words go to the question they
+  // were written for: when another waits, they are sent only once the person
+  // has said so. A press meant for one question is no yes to the next: when it
+  // changes again under the warning, the first press only takes note of it. A
+  // reply that the server shuts says why.
+  function drawReply() {
+    const form = /** @type {HTMLFormElement | null} */ (root.querySelector('[data-form="reply"]'));
+    if (!form || !reply.box) return;
+    const now = form.dataset.question || "";
+    if (!written()) {
+      reply.to = now;
+      reply.warned = "";
+    }
+    const none = form.dataset.gone !== undefined;
+    // A view that could not name the question says nothing of another one. But
+    // words that are for no known question do not go once one was warned of:
+    // the warning stays, and is answered when a view names the question.
+    const unnamed = now === "" && reply.to === "" && reply.warned !== "";
+    const moved = !none && (unnamed || (now !== "" && now !== reply.to));
+    if (moved && !form.hidden && !reply.warned) reply.warned = now;
+    const again = moved && !unnamed && !form.hidden && now !== reply.warned;
+    const send = /** @type {HTMLButtonElement} */ (form.querySelector('[type="submit"]'));
+    const shut = !none && send.dataset.shut !== undefined;
+    const says = [none ? NONE_WAITS : "", moved ? (again ? MOVED_AGAIN : MOVED) : "", shut ? send.title : ""].filter(Boolean).join(" ");
+    const note = /** @type {HTMLElement} */ (form.querySelector("[data-moved]"));
+    /** @type {HTMLElement} */ (note.querySelector("span")).textContent = says;
+    const renew = /** @type {HTMLElement} */ (note.querySelector("[data-renew]"));
+    renew.hidden = !moved || unnamed;
+    renew.textContent = again ? SEEN : FOR_THIS;
+    note.hidden = !says;
+    send.disabled = Boolean(pending()) || none || moved || shut;
+    reply.box.readOnly = Boolean(pending());
   }
 
-  function LogDialog(props) {
-    const [said, setSaid] = createSignal("");
-    const [posting, setPosting] = createOptimistic(false);
-    /** @type {HTMLTextAreaElement} */
-    let text;
-    const note = props.mine
-      ? "It posts to #" + issue + " on GitHub as you."
-      : "These are the assistant's words. Add yours above them or change them: it posts to #" + issue + " on GitHub as you.";
-    // True when the comment is posted: the dialog closes then.
-    const posted = action(async function* () {
-      setPosting(true);
-      try {
-        take(yield post("/act", { kind: "log", row: props.row, text: text.value }));
-        return true;
-      } catch (e) {
-        setSaid(e.message);
-        return false;
-      }
-    });
-    const onSubmit = async (ev) => {
-      ev.preventDefault();
-      if (!text.value.trim()) {
-        setSaid("There is nothing to add to the logbook.");
-        return;
-      }
-      setSaid("");
-      const p = posted();
+  // Sends what the reply's form holds. Words that cannot be sent are said and
+  // stay.
+  function answer() {
+    const box = reply.box;
+    if (!box) return;
+    const why = unfitReply(box.value, Number(box.dataset.max));
+    if (why) {
+      set((d) => {
+        d.said = why;
+      });
       flush();
-      if (await p) props.close();
-    };
-    return html`<dialog class="tk-dlg" aria-label="Add to logbook" onClose=${(e) => props.close(e)}><form
-        class="tk-dlg-form"
-        onSubmit=${onSubmit}
-      ><h2>Add to logbook</h2><p class="tk-hint">${note}</p><textarea
-          class="tk-dlg-text"
-          rows="12"
-          aria-label="The comment to post"
-          ref=${(e) => {
-            text = e;
-            e.value = props.original;
-          }}
-        ></textarea><p class="tk-said" role="alert">${said}</p><div class="tk-dlg-row"><button
-            type="button"
-            class="quiet"
-            onClick=${(e) => props.close(e)}
-          >Cancel</button><button
-            type="submit"
-            disabled=${posting}
-            aria-busy=${() => (posting() ? "true" : undefined)}
-          >Post to #${issue}</button></div></form></dialog>`;
+      return;
+    }
+    const body = { kind: "reply", text: box.value.trim(), ...(reply.to ? { question: Number(reply.to) } : {}) };
+    go(() => pressing(REPLY, "/act", body, "reply"));
   }
 
-  // The chat, put in place again from what the server last rendered, with
-  // the page's state on it; where the person was in it and what they were
-  // typing stay.
+  // The activity, put in place again from what the server last rendered, with
+  // the page's state on it; where the person was in it stays.
   function draw() {
     if (s.chat === null) return;
     const old = root.querySelector(".tk-thread");
     const atEnd = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 8;
-    const focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.tagName : null;
+    const typed = s.open ? root.querySelector('.tk-chat [data-form="' + s.open + '"] input') : null;
+    const replying = root.querySelector('.tk-chat [data-form="reply"]');
+    // Where the person was, if the swap takes the focus away: a button of the
+    // reply's form by what it does, "" for the box and the rest.
+    const at = document.activeElement;
+    const lost = Boolean(at?.closest(".tk-chat"));
+    const button = ["[type=submit]", "[data-renew]", "[data-close]"].find((b) => at?.matches('[data-form="reply"] ' + b));
     const pane = Swap.part(root, "chat", s.chat);
     if (!pane) return;
     retime(pane, clock());
+    // The reply's box goes over with its words. An open form with words in it
+    // stays also when the server offers none.
+    const offered = pane.querySelector('[data-form="reply"]');
+    const blank = /** @type {HTMLTextAreaElement | null} */ (offered && offered.querySelector("textarea"));
+    if (!reply.box) reply.box = blank;
+    else if (blank) blank.replaceWith(reply.box);
+    else if (replying && s.open === "reply" && written()) {
+      /** @type {HTMLElement} */ (replying).dataset.gone = "";
+      // Its buttons are the ones a press shut, not fresh ones.
+      for (const b of replying.querySelectorAll("button")) {
+        b.disabled = false;
+        b.removeAttribute("aria-busy");
+      }
+      pane.querySelector(".tk-compose .tk-said")?.before(replying);
+    }
     // A form the workshop does not offer now is not there to open.
     const open = s.open && pane.querySelector('[data-form="' + s.open + '"]') ? s.open : null;
     if (open !== s.open) {
@@ -328,63 +454,34 @@ function page(deps) {
     }
     const forms = /** @type {NodeListOf<HTMLElement>} */ (pane.querySelectorAll("[data-form]"));
     for (const f of forms) f.hidden = f.dataset.form !== open;
-    const box = /** @type {HTMLTextAreaElement | null} */ (pane.querySelector(".tk-row textarea"));
-    if (box) {
-      const asks = box.dataset.ask;
-      box.placeholder = asks;
-      box.setAttribute("aria-label", asks);
-      box.value = s.draft;
-    }
-    const list = pane.querySelector(".tk-files");
-    if (list) list.replaceWith(files);
-    const said = /** @type {HTMLElement | null} */ (pane.querySelector(".tk-said"));
-    if (said) {
-      said.textContent = s.said;
-      said.hidden = !s.said;
-    }
+    say(pane, s.said);
     const busyWith = pending();
     if (busyWith) {
       for (const b of pane.querySelectorAll("button")) {
         b.disabled = true;
         if (b.textContent === busyWith) b.setAttribute("aria-busy", "true");
       }
-      const input = /** @type {HTMLInputElement | null} */ (pane.querySelector(".tk-file-input"));
-      if (input) input.disabled = true;
-      // Read only, not disabled: the box keeps its focus and its text.
-      if (box) {
-        box.readOnly = true;
-        if (busyWith === SEND) box.setAttribute("aria-busy", "true");
-      }
     }
+    drawReply();
     const thread = pane.querySelector(".tk-thread");
     if (thread && atEnd) thread.scrollTop = thread.scrollHeight;
-    if (focused === "TEXTAREA" && box) box.focus();
-    const input = open ? pane.querySelector('[data-form="' + open + '"] input') : null;
-    if (input) /** @type {HTMLInputElement} */ (input).focus();
+    // The open form's own input goes over, with what is typed in it. It takes
+    // the focus, but never from the logbook's box.
+    if (open === "reply" && lost) {
+      const back = /** @type {HTMLButtonElement | null} */ (button ? pane.querySelector('[data-form="reply"] ' + button) : null);
+      if (back && !back.disabled && !back.hidden) back.focus();
+      else reply.box?.focus();
+    }
+    const fresh = open ? pane.querySelector('[data-form="' + open + '"] input') : null;
+    if (fresh && typed) fresh.replaceWith(typed);
+    const input = typed && fresh ? typed : fresh;
+    if (input && document.activeElement !== bookBox()) /** @type {HTMLInputElement} */ (input).focus();
     busy();
   }
   createEffect(
-    () => [s.chat, s.open, s.said, pending(), s.files.length],
+    () => [s.chat, s.open, s.said, pending()],
     () => draw(),
   );
-
-  // Files chosen, dropped or pasted, as the server will check them.
-  function attach(list) {
-    const input = /** @type {HTMLInputElement | null} */ (root.querySelector(".tk-file-input"));
-    if (!input || pending()) return;
-    const rules = {
-      accept: input.accept.split(","),
-      max: Number(input.dataset.max),
-      count: Number(input.dataset.count),
-      total: Number(input.dataset.total),
-    };
-    const { taken, said } = takeFiles([...s.files], Array.from(list), rules);
-    set((d) => {
-      d.files = taken;
-      d.said = said;
-    });
-    flush();
-  }
 
   // Whether the page still waits for a part of a full view.
   function busy() {
@@ -418,6 +515,8 @@ function page(deps) {
       });
       return;
     }
+    const box = name === "logbook" ? bookBox() : null;
+    const writing = box !== null && document.activeElement === box;
     const fresh = Swap.part(root, name, markup);
     if (!fresh) return;
     set((d) => {
@@ -429,10 +528,29 @@ function page(deps) {
     if (name === "logbook") {
       const tab = root.querySelector('.tk-switch [data-show="logbook"]');
       if (tab) tab.textContent = "Logbook (" + (Number(fresh.dataset.count) || 0) + ")";
+      // The box itself goes over to the fresh logbook, with what the person
+      // was typing and where they were in it.
+      if (box) bookBox()?.replaceWith(box);
+      else refill();
+      if (writing) box.focus();
+      drawBox();
     }
   }
 
-  // The switch between chat and logbook, which shows on a phone. It is the
+  // The first box of the page gets the text this tab kept, and its doubt
+  // where the text may be posted already.
+  function refill() {
+    const box = bookBox();
+    if (!box || !draft.text) return;
+    box.value = draft.text;
+    if (draft.tries.some((t) => t.unsure && t.text === draft.text.trim())) {
+      set((d) => {
+        d.unposted = doubt(NO_ANSWER);
+      });
+    }
+  }
+
+  // The switch between activity and logbook, which shows on a phone. It is the
   // server's skeleton, never drawn again.
   createEffect(
     () => s.show,
@@ -445,12 +563,49 @@ function page(deps) {
     },
   );
 
-  // A failure takes the page's place; the page's nodes are kept, and the
-  // next part puts them back.
+  // The line above a page that stands though its stream was refused, its
+  // words also under the box; "" takes it away.
+  function stand(words) {
+    root.querySelector(".tk-error")?.remove();
+    if (words) {
+      const line = document.createElement("p");
+      line.className = "tk-error";
+      line.setAttribute("role", "alert");
+      line.textContent = words;
+      root.prepend(line);
+    }
+    set((d) => {
+      d.ended = words;
+    });
+  }
+
+  // The line above a page that is not up to date while its stream is asked for
+  // again. It stands there empty from the start, as a screen reader may miss one
+  // that comes with its words. "" empties it. Said once, however many tries give
+  // the same words.
+  const offLine = document.createElement("p");
+  offLine.className = "tk-off";
+  offLine.setAttribute("role", "status");
+  root.prepend(offLine);
+  function off(words) {
+    if (offLine.textContent !== words) offLine.textContent = words;
+  }
+
+  // Why no part is there yet, in the page's place; the page's nodes are kept,
+  // and the first part puts them back. Tries that give the same words say them
+  // once.
   function fail(message) {
+    if (kept && root.querySelector(".tk-error")?.textContent === message) return;
     root.removeAttribute("aria-busy");
     if (!kept) kept = [...root.childNodes];
     root.replaceChildren(/** @type {Node} */ (html`<p class="tk-error" role="alert">${message}</p>`));
+  }
+
+  // The page stands after its stream has ended, with what is typed in it.
+  function parting(why) {
+    const besides = written() ? REPLY_STAYS : "";
+    if (bookBox()?.value.trim()) return stand(parted(offWords(STALE, "ended", why, null), keep()) + besides);
+    stand(offWords(STALE, "ended", why, besides ? null : "") + besides);
   }
   function restore() {
     if (!kept) return;
@@ -458,35 +613,39 @@ function page(deps) {
     kept = null;
   }
 
-  // Follows the ticket's stream (kit/stream.js), in a root of its own so a
-  // refusal ends it. The server sends each part as HTML in an event of its
+  // Follows the ticket's stream (page-stream.render.js) until a refusal or its
+  // last word ends it. The server sends each part as HTML in an event of its
   // name, the first view at once, and `failed` when it could not build the
-  // first. The kit connects again when the stream ends or breaks, slower
-  // each time, and ends it on a refusal (industry-ticket.wire.js). A
-  // refusal (sign in, no such ticket) is shown in the server's words; a
-  // server failure before any view is shown and tried again.
+  // first. Before a view a failure is said in the server's words, in the
+  // page's place; after one the page stands, and a line over it says that it is
+  // not up to date, and why.
   function follow() {
     unfollow();
-    createRoot((dispose) => {
-      following = dispose;
-      const live = stream(base + "/events", { ...events(), on: onEvent });
-      createEffect(
-        () => live.error(),
-        (e) => {
-          const { status, data } = /** @type {{ status?: number, data?: unknown }} */ (e || {});
-          if (!status) return;
-          if (status < 500) {
-            unfollow();
-            fail(refusal(status, data));
-          } else if (!s.shown) fail(refusal(status, data));
-        },
-      );
-    });
+    following = followStream(base + "/events", { on: onEvent, heard });
   }
   function unfollow() {
-    const dispose = following;
+    following?.stop();
     following = null;
-    if (dispose) dispose();
+    off("");
+  }
+
+  /** @param {import("./page-stream.render.js").Heard} now @param {unknown} why */
+  function heard(now, why) {
+    if (now === "open") return off("");
+    if (now === "late") return s.shown ? off(offWords(STALE, now, why)) : undefined;
+    const { status = 0, data } = /** @type {{ status?: number, data?: unknown }} */ (why || {});
+    if (now === "waits") {
+      if (s.shown) off(offWords(STALE, now, why));
+      else fail(offWords("This ticket cannot be read now.", now, why));
+      return;
+    }
+    unfollow();
+    if (now === "last") {
+      const words = String(why) || "The ticket could not be read.";
+      if (s.shown) stand(words);
+      else fail(words);
+    } else if (s.shown) parting(why);
+    else if (status) fail(refusal(status, data));
   }
 
   // One event of the stream, its data read as JSON by the kit: one that does
@@ -497,41 +656,36 @@ function page(deps) {
     } else if (e.type === "failed" && !s.shown) fail((e.data && e.data.error) || "The ticket could not be read.");
   }
 
-  function send() {
-    const box = /** @type {HTMLTextAreaElement | null} */ (root.querySelector(".tk-row textarea"));
-    const t = box ? box.value.trim() : "";
-    if ((t || s.files.length) && !pending()) say(t);
-  }
-
-  // What a button of the chat does, from its data attributes.
+  // What a button of the activity does, from its data attributes.
   function clicked(b) {
     const d = b.dataset;
     if (d.press !== undefined) {
       const parsed = pressBody(d.press);
       if (!parsed) return;
       press(parsed.body, b.textContent);
+    } else if (d.renew !== undefined) {
+      const now = b.closest("[data-question]")?.dataset.question || "";
+      const noted = now !== reply.warned;
+      reply.warned = noted ? now : "";
+      if (!noted) reply.to = now;
+      drawReply();
+      if (!noted) reply.box?.focus();
     } else if (d.open !== undefined) open(d.open);
     else if (d.close !== undefined) open(null);
-    else if (d.send !== undefined) send();
-    else if (d.attach !== undefined) {
-      const input = /** @type {HTMLInputElement | null} */ (root.querySelector(".tk-file-input"));
-      if (input) input.click();
-    } else if (d.unattach !== undefined) {
-      set((st) => {
-        st.files.splice(Number(d.unattach), 1);
-      });
-      flush();
-    } else if (d.log !== undefined) openLog(Number(d.log), d.text || "", d.mine !== undefined);
   }
 
   function submitted(form) {
+    if (form.dataset.form === "reply") {
+      if (!form.querySelector('[type="submit"]').disabled) answer();
+      return;
+    }
     const input = form.querySelector("input");
     const reason = input ? input.value : "";
     if (form.dataset.form === "hold") press({ kind: "hold", reason }, "Hold");
   }
 
   // The skeleton is the server's (ticket.html); its switch, the status
-  // box's button and the chat's buttons and forms are the page's
+  // box's button and the parts' buttons and forms are the page's
   // behaviour, on whichever part is in place now.
   for (const b of root.querySelectorAll(".tk-switch [data-show]")) {
     b.addEventListener("click", () => {
@@ -557,8 +711,20 @@ function page(deps) {
       showStatus();
       return;
     }
+    const adds = e.target instanceof Element ? e.target.closest("[data-add]") : null;
+    if (adds && root.contains(adds)) {
+      add();
+      return;
+    }
     const b = inChat(e, "button");
     if (b && !b.disabled && b.type !== "submit") clicked(b);
+  });
+  root.addEventListener("input", (e) => {
+    if (e.target === reply.box) drawReply();
+    const box = bookBox();
+    if (!box || e.target !== box) return;
+    if (!box.value.trim()) forget();
+    keep();
   });
   root.addEventListener("submit", (e) => {
     const form = inChat(e, "form[data-form]");
@@ -566,41 +732,6 @@ function page(deps) {
     e.preventDefault();
     if (!pending()) submitted(form);
   });
-  root.addEventListener("input", (e) => {
-    if (inChat(e, ".tk-row textarea")) {
-      const value = /** @type {HTMLTextAreaElement} */ (e.target).value;
-      set((d) => {
-        d.draft = value;
-      });
-    }
-  });
-  root.addEventListener("change", (e) => {
-    const input = /** @type {HTMLInputElement | null} */ (inChat(e, ".tk-file-input"));
-    if (!input || !input.files) return;
-    attach(input.files);
-    input.value = "";
-  });
-  // Files dropped on the chat, or pasted into its box, as if chosen.
-  root.addEventListener("dragover", (e) => {
-    if (inChat(e, ".tk-chat") && root.querySelector(".tk-file-input")) e.preventDefault();
-  });
-  root.addEventListener("drop", (e) => {
-    if (!inChat(e, ".tk-chat") || !e.dataTransfer || !e.dataTransfer.files.length) return;
-    e.preventDefault();
-    attach(e.dataTransfer.files);
-  });
-  root.addEventListener("paste", (e) => {
-    if (inChat(e, ".tk-row textarea") && e.clipboardData && e.clipboardData.files.length && root.querySelector(".tk-file-input")) {
-      e.preventDefault();
-      attach(e.clipboardData.files);
-    }
-  });
-  root.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && inChat(e, ".tk-row textarea")) {
-      e.preventDefault();
-      send();
-    }
-  });
   follow();
-  return { state: s, press, say };
+  return { state: s, press, add };
 }

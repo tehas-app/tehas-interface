@@ -22,7 +22,7 @@
   #report { font: 13px/1.5 monospace; padding: 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 </head>
-<body>
+<body data-adapter="Forge">
 <header class="topbar">
   <a class="mark" href="/"><img src="favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="tehas-logotype.svg" alt="tehas" width="92" height="26"><small>acme-web</small></a>
   <nav class="links tk-links"><span class="who">jules</span><form class="signout"><button type="button">Sign out</button></form></nav>
@@ -32,6 +32,8 @@
 <script src="ticket.parts.test.js"></script>
 <script type="module">
 import { Ticket } from "./ticket.js";
+import { answers, onlyText, shows } from "../tests/marked_answers.mjs";
+import { streamChecks, testClock } from "../tests/stream_checks.mjs";
 
 // A stand-in for the server: routes answer what a test set, and every
 // request is kept.
@@ -42,8 +44,8 @@ function fakeServer(routes) {
     calls.push({ method, url, body: opts.body, opts });
     const answer = routes[method + " " + url];
     if (!answer) return new Response(JSON.stringify({ status: 404, title: "no route" }), { status: 404 });
-    const [status, body] = typeof answer === "function" ? await answer() : answer;
-    return new Response(JSON.stringify(body), { status });
+    const [status, body] = typeof answer === "function" ? await answer(opts) : answer;
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   };
   return { fetch, calls, posts: (path) => calls.filter((c) => c.method === "POST" && c.url === path) };
 }
@@ -75,7 +77,7 @@ function fakeStreams() {
       },
     };
     all.push(s);
-    return { s, response: new Response(body, { status: 200 }) };
+    return { s, response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }) };
   }
   return { open, all };
 }
@@ -118,14 +120,11 @@ function main(data) {
 const settle = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)));
 const BASE = "/api/acme-web/ticket/398";
 
-const LONG = "A very long word: " + "x".repeat(300) + " and a long line of words that goes on and on past the edge of any phone.";
-// The person's message in the chat of the view "base".
-const SAID = "Should this wait for #423? " + LONG;
 
 // A browser's storage that keeps what is set, for one test.
 function memoryStorage() {
   const m = new Map();
-  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
 }
 
 // The page, opened: its stream's first events are the view `name`, none
@@ -133,14 +132,15 @@ function memoryStorage() {
 // `stream` answers the stream's request instead, when given: a
 // [status, body] of a refusal (a string body is sent as it is), or a
 // function called on each request that returns one, an Error to fail as
-// the network fails, or null to answer with the stream.
-async function page(name, routes, local, stream) {
+// the network fails, or null to answer with the stream. `session` is the
+// tab's storage, a new one unless given, and `login` the person.
+async function page(name, routes, local, stream, session = memoryStorage(), login = "jules", account = login && "of " + login) {
   const stage = document.getElementById("stage");
   stage.replaceChildren();
-  const root = main({ factory: "acme-web", issue: "398", login: "jules" });
+  const root = main({ factory: "acme-web", issue: "398", login, ...(account && { account }) });
   stage.append(root);
   const same = name ? answer(name) : [500, { status: 500, title: "no view" }];
-  const server = fakeServer(Object.assign({ ["POST " + BASE + "/act"]: same, ["POST " + BASE + "/say"]: same }, routes || {}));
+  const server = fakeServer(Object.assign({ ["POST " + BASE + "/act"]: same }, routes || {}));
   const streams = fakeStreams();
   const fetch = (url, opts = {}) => {
     if (url !== BASE + "/events") return server.fetch(url, opts);
@@ -153,7 +153,7 @@ async function page(name, routes, local, stream) {
     if (name) s.view(name);
     return Promise.resolve(response);
   };
-  const t = open(fetch, { root, now: () => NOW, local: local || memoryStorage() });
+  const t = open(fetch, { root, now: () => NOW, local: local || memoryStorage(), session });
   await settle();
   return { root, server, streams, t };
 }
@@ -177,19 +177,22 @@ function assert(ok, what) {
   if (!ok) throw new Error(what);
 }
 
-// The window's timers `scale` times faster, each wait of a second or more
-// kept in `waits` but the kit's 30 s bound on an answer: the stream's waits
-// before it asks again. `all` keeps the bound too. `real` waits real time.
+// The window's timers `scale` times faster, each wait of a second or more kept
+// in `all`, and in `waits` the stream's before it asks again: not the kit's 30 s
+// bound on an answer, nor the 2 s and 5 s after which a stream is late. The
+// page's share of each wait is the least, 3/4. `real` waits real time.
 function fastClock(scale = 20) {
   const real = window.setTimeout;
+  const random = Math.random;
+  Math.random = () => 0;
   const waits = [];
   const all = [];
   window.setTimeout = (fn, ms = 0, ...rest) => {
     if (ms >= 1000) all.push(ms);
-    if (ms >= 1000 && ms !== 30000) waits.push(ms);
+    if (ms >= 1000 && ![2000, 5000, 30000].includes(ms)) waits.push(ms);
     return real(fn, ms >= 100 ? ms / scale : ms, ...rest);
   };
-  return { waits, all, real: (ms) => new Promise((r) => real(r, ms)), restore: () => (window.setTimeout = real) };
+  return { waits, all, real: (ms) => new Promise((r) => real(r, ms)), restore: () => ((window.setTimeout = real), (Math.random = random)) };
 }
 
 // The page hidden, as a tab in the background, until `show` is called.
@@ -209,12 +212,17 @@ check("text_is_not_html", async () => {
   assert(!window.pwned, "markup ran");
 });
 
-check("the_logbook_has_no_box_and_no_buttons", async () => {
+check("the_logbook_has_one_box_and_one_button", async () => {
   const { root } = await page("base");
   const book = root.querySelector(".tk-logbook");
   assert(book, "no logbook");
-  assert(book.querySelectorAll("button, textarea, input, form, select").length === 0, "the logbook has a control");
   assert(book.querySelectorAll("li").length === 3, "not every entry is listed");
+  assert(book.querySelectorAll("textarea").length === 1, "not one box");
+  const buttons = book.querySelectorAll("button");
+  assert(buttons.length === 1 && buttons[0].textContent === "Add to logbook", "not one Add to logbook");
+  assert(!root.querySelector(".tk-chat textarea"), "a box beside the logbook's");
+  const says = book.querySelector(".tk-hint").textContent;
+  assert(says === "It posts a comment to #398 on GitHub as you.", says);
 });
 
 // The server renders the logbook, its Markdown by the one renderer
@@ -234,220 +242,444 @@ check("the_logbook_shows_the_markdown_the_server_rendered", async () => {
   assert(entry.textContent.includes("<img"), "the markup is not shown as text");
 });
 
-// The open "Add to logbook" dialog, or null.
-const dialog = () => document.querySelector("dialog.tk-dlg");
-
-check("add_to_logbook_posts_the_row", async () => {
-  const { root, server } = await page("base");
-  const log = root.querySelector(".tk-log");
-  assert(log && !log.disabled, "no Add to logbook on the message");
-  log.click();
-  await settle();
-  assert(server.posts(BASE + "/act").length === 0, "posted before the dialog");
-  const d = dialog();
-  assert(d && d.open, "no dialog");
-  const text = d.querySelector("textarea");
-  assert(text.value === SAID, "the dialog does not hold the message");
-  d.querySelector("button[type=submit]").click();
-  await settle();
-  const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1, "posted " + posts.length);
-  assert(posts[0].body === JSON.stringify({ kind: "log", row: 7, text: SAID }), posts[0].body);
-  assert(!dialog(), "the dialog stayed open");
-  const pressed = root.querySelectorAll(".tk-filed");
-  assert(pressed.length === 1 && pressed[0].textContent === "In the logbook as jules", "the logged bubble does not say so");
+// The logbook's box, its button and what a refusal said, as they are now.
+const adding = (root) => ({
+  box: root.querySelector(".tk-logbook textarea"),
+  button: root.querySelector(".tk-logbook [data-add]"),
+  said: root.querySelector(".tk-logbook .tk-said"),
 });
 
-check("an_answer_is_edited_in_the_dialog_before_it_posts", async () => {
-  const MD = "Four things are **missing**.";
-  const { root, server, streams } = await page("answers", { ["POST " + BASE + "/act"]: answer("answers_posted") });
-  const buttons = root.querySelectorAll(".tk-msg.them .tk-log");
-  assert(buttons.length === 1, "a log button on " + buttons.length + " answers, not only the one that may go");
-  assert(root.querySelector(".tk-msg.them strong"), "the answer's Markdown is not as the server rendered it");
-  buttons[0].click();
+check("the_box_posts_its_text_once_and_is_locked_on_the_way", async () => {
+  let release = null;
+  const gate = new Promise((r) => (release = r));
+  const { root, server, streams } = await page("base", { ["POST " + BASE + "/act"]: async () => { await gate; return answer("base"); } });
+  const { box, button } = adding(root);
+  box.value = "  First line, see #423\n\n<b>second</b>\n";
+  button.click();
+  button.click();
   await settle();
-  const d = dialog();
-  assert(d && d.open, "no dialog");
-  const text = d.querySelector("textarea");
-  assert(text.value === MD, "the dialog does not hold the answer as Markdown");
-  assert(text.selectionStart === 0 && document.activeElement === text, "the caret is not at the top");
-  assert(d.textContent.includes("assistant's words"), "the dialog does not say whose words these are");
-  // A fresh view from the stream does not wipe what the person writes.
-  text.value = "Asked what is missing:\n\n" + text.value;
-  streams.all[0].view("answers_running");
-  await settle();
-  assert(dialog() === d && text.value.startsWith("Asked what is missing:"), "a fresh view wiped the dialog");
-  d.querySelector("button[type=submit]").click();
-  await settle();
-  const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1, "posted " + posts.length);
-  assert(posts[0].body === JSON.stringify({ kind: "log", row: 9, text: "Asked what is missing:\n\n" + MD }), posts[0].body);
-  assert(!dialog(), "the dialog stayed open");
-  const filed = root.querySelector(".tk-msg.them .tk-filed");
-  assert(filed && filed.textContent === "In the logbook as jules", "the posted answer does not say so");
+  const now = adding(root);
+  assert(now.box.readOnly && now.box.getAttribute("aria-busy") === "true", "the box is open while the text goes");
+  assert(now.box.value.includes("First line"), "the text left the box before the server had it");
+  assert(now.button.disabled && now.button.getAttribute("aria-busy") === "true", "the button does not turn");
+  assert([...root.querySelectorAll(".tk-chat button")].every((b) => b.disabled), "a press is open while the text goes");
+  now.button.click();
+  // A fresh logbook on the way changes nothing of it.
+  streams.all[0].view("markdown");
+  assert(await eventually(() => root.querySelectorAll(".tk-logbook .tk-book > li").length === 1), "no fresh logbook came");
+  assert(adding(root).box.readOnly && adding(root).button.disabled, "a fresh logbook unlocked the box");
+  assert(adding(root).box.value.includes("First line"), "a fresh logbook wiped the box");
+  release();
+  assert(await eventually(() => !adding(root).box.readOnly), "the box stayed locked");
+  const after = adding(root);
+  assert(after.box.value === "" && !after.box.hasAttribute("aria-busy") && !after.button.disabled, "the posted text is still there, or the box is shut");
+  assert(!shown(after.said), "words of a refusal with none");
+  const posts = server.calls.filter((c) => c.method === "POST");
+  assert(posts.length === 1 && posts[0].url === BASE + "/act", "posts: " + posts.map((c) => c.url).join(" "));
+  const { key } = JSON.parse(posts[0].body);
+  assert(/^log-[0-9a-f]{32}$/.test(key), "the key: " + key);
+  assert(posts[0].body === '{"kind":"log","text":"First line, see #423\\n\\n<b>second</b>","key":"' + key + '"}', posts[0].body);
 });
 
-check("a_cancelled_dialog_posts_nothing", async () => {
-  const { root, server } = await page("base");
-  root.querySelector(".tk-log").click();
+check("a_refused_text_stays_in_the_box_with_the_reason", async () => {
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  adding(root).box.value = "Try this";
+  adding(root).button.click();
   await settle();
-  const d = dialog();
-  [...d.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click();
-  await settle();
-  assert(!dialog(), "the dialog stayed");
-  assert(server.posts(BASE + "/act").length === 0, "Cancel posted");
-});
-
-check("a_refused_post_keeps_the_dialog_and_its_text", async () => {
-  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "That message is in the logbook already." }] });
-  root.querySelector(".tk-log").click();
-  await settle();
-  const d = dialog();
-  d.querySelector("textarea").value = "edited";
-  d.querySelector("button[type=submit]").click();
-  await settle();
+  const { box, button, said } = adding(root);
   assert(server.posts(BASE + "/act").length === 1, "nothing was sent");
-  assert(dialog() === d && d.open, "the dialog closed on a refusal");
-  assert(d.querySelector("textarea").value === "edited", "the text was lost");
-  assert(d.textContent.includes("in the logbook already"), "the refusal is not shown");
-  // Gone now, not when its close event comes: the next check finds its own.
-  d.close();
-  d.remove();
+  assert(!box.readOnly && box.value === "Try this" && !button.disabled, "the text is gone or locked");
+  assert(said.textContent === "A cycle runs on it." && !said.hidden, "no word why: " + said.textContent);
+  assert(!root.querySelector(".tk-chat .tk-said").textContent, "the refusal is said at the presses too");
 });
 
-check("a_blank_dialog_posts_nothing", async () => {
-  const { root, server } = await page("base");
-  root.querySelector(".tk-log").click();
-  await settle();
-  const d = dialog();
-  d.querySelector("textarea").value = "   ";
-  d.querySelector("button[type=submit]").click();
-  await settle();
-  assert(server.posts(BASE + "/act").length === 0, "a blank comment was sent");
-  assert(d.textContent.includes("nothing to add"), "no word why");
-  d.close();
-  d.remove();
-});
+// What the box says when the comment may be there already.
+const DOUBT = " Your comment may be on the ticket already: look at the logbook before you add it again.";
 
-check("a_locked_ticket_offers_no_logging", async () => {
-  const { root, server } = await page("locked");
-  assert(root.querySelector(".tk-banner.lock"), "no lock line");
-  assert(root.querySelector(".tk-log").disabled, "Add to logbook is open");
-  for (const b of root.querySelectorAll(".tk-quick button")) assert(b.disabled, b.textContent + " is open");
-  root.querySelector(".tk-row textarea").value = "How is it going?";
-  root.querySelector(".tk-row button").click();
-  await settle();
-  assert(server.posts(BASE + "/say").length === 1, "talking is shut too");
-});
-
-check("the_box_is_locked_while_a_message_goes", async () => {
-  let release = null;
-  const gate = new Promise((r) => (release = r));
-  const { root, server } = await page("base", { ["POST " + BASE + "/say"]: async () => { await gate; return answer("base"); } });
-  const box = root.querySelector(".tk-row textarea");
-  box.value = "How is it going?";
+// Writes in the box as a person does.
+function write(root, text) {
+  const { box } = adding(root);
+  box.value = text;
   box.dispatchEvent(new Event("input", { bubbles: true }));
-  root.querySelector(".tk-row button").click();
-  await settle();
-  const sending = root.querySelector(".tk-row textarea");
-  assert(server.posts(BASE + "/say").length === 1, "the message did not go");
-  assert(sending.readOnly && sending.getAttribute("aria-busy") === "true", "the box is open while it goes");
-  assert(sending.value === "How is it going?", "the text left the box before the server had it");
-  release();
-  await settle();
-  const after = root.querySelector(".tk-row textarea");
-  assert(!after.readOnly && !after.hasAttribute("aria-busy"), "the box stayed locked");
-  assert(after.value === "", "the sent text is still in the box");
-});
-
-check("a_message_that_fails_stays_in_the_box", async () => {
-  const { root } = await page("base", { ["POST " + BASE + "/say"]: [502, { status: 502, title: "the model did not answer" }] });
-  const box = root.querySelector(".tk-row textarea");
-  box.value = "Try this";
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-  root.querySelector(".tk-row button").click();
-  await settle();
-  const after = root.querySelector(".tk-row textarea");
-  assert(!after.readOnly && after.value === "Try this", "the text is gone or locked");
-  assert(root.querySelector(".tk-said").textContent.includes("did not answer"), "no word why");
-});
-
-// Files put on the box's input, as a person choosing them does.
-function choose(root, files) {
-  const input = root.querySelector(".tk-file-input");
-  const dt = new DataTransfer();
-  for (const f of files) dt.items.add(f);
-  input.files = dt.files;
-  input.dispatchEvent(new Event("change", { bubbles: true }));
 }
+// Presses Add to logbook and waits until the box is open again.
+async function add(root) {
+  adding(root).button.click();
+  assert(adding(root).box.readOnly, "nothing was pressed");
+  assert(await eventually(() => !adding(root).box.readOnly), "the box stayed locked");
+}
+const lost = () => { throw new TypeError("Failed to fetch"); };
+const keys = (server) => server.posts(BASE + "/act").map((c) => JSON.parse(c.body).key);
 
-// The chosen files are the page's own list, drawn in Solid: a fresh chat
-// from the stream takes the same list in place, with the files still on it.
-check("chosen_files_stay_when_a_fresh_chat_comes", async () => {
-  const { root, streams } = await page("attached");
-  choose(root, [new File(["hello"], "notes.md")]);
-  const list = root.querySelector(".tk-files");
-  assert(list.querySelectorAll("li").length === 1 && !list.hidden, "the chosen file is not listed");
-  const pane = root.querySelector('[data-part="chat"]');
-  // The same part again changes nothing; a part that differs is drawn.
-  streams.all[0].send("chat", PARTS.attached.chat + "\n");
-  assert(await eventually(() => root.querySelector('[data-part="chat"]') !== pane), "no fresh chat was drawn");
-  const after = root.querySelector(".tk-files");
-  assert(after === list, "the fresh chat drew another list");
-  assert(after.querySelectorAll("li").length === 1 && after.textContent.includes("notes.md"), "the chosen file is gone");
+check("a_lost_answer_says_the_comment_may_be_there_and_the_next_press_has_its_key", async () => {
+  let reply = lost;
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: () => reply() });
+  write(root, "Try this");
+  await add(root);
+  assert(adding(root).said.textContent === "No answer came." + DOUBT && !adding(root).said.hidden, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this", "the text is gone");
+  // Another press that went through says nothing of the comment.
+  reply = () => answer("base");
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  assert(adding(root).said.textContent.endsWith(DOUBT), "another press took the warning away");
+  // A refusal now says nothing of the first press either.
+  reply = () => [401, { status: 401, title: "sign in first" }];
+  await add(root);
+  assert(adding(root).said.textContent === "sign in first." + DOUBT, adding(root).said.textContent);
+  write(root, "Try thiz");
+  await add(root);
+  assert(adding(root).said.textContent === "sign in first", adding(root).said.textContent);
+  // The first text again, then once more after it was posted.
+  write(root, "Try this");
+  reply = () => answer("base");
+  await add(root);
+  assert(adding(root).box.value === "" && adding(root).said.hidden, "the posted text or its warning stands");
+  write(root, "Try this");
+  await add(root);
+  const [first, , second, other, third, fresh] = keys(server);
+  assert(first && first === second && first === third, "one text had two keys: " + keys(server));
+  assert(other && other !== first, "a changed text kept the key");
+  assert(fresh && fresh !== first && fresh !== other, "a posted text's key was used again");
 });
 
-check("files_are_chosen_listed_taken_off_and_sent", async () => {
-  let release = null;
-  const gate = new Promise((r) => (release = r));
-  const { root, server } = await page("attached", { ["POST " + BASE + "/say"]: async () => { await gate; return answer("attached"); } });
-  assert(root.querySelector(".tk-attach"), "no Attach button");
-  assert(root.querySelectorAll(".tk-file").length === 2, "the sent files are not chips");
-  choose(root, [new File(["hello"], "notes.md"), new File(["x"], "spare.txt")]);
-  const chips = root.querySelectorAll(".tk-files li");
-  assert(chips.length === 2 && !root.querySelector(".tk-files").hidden, "the chosen files are not listed");
-  assert(chips[0].textContent.includes("notes.md") && chips[0].textContent.includes("5 B"), chips[0].textContent);
-  root.querySelector('.tk-files [data-unattach="1"]').click();
-  assert(root.querySelectorAll(".tk-files li").length === 1, "a file was not taken off");
-  root.querySelector(".tk-row button[data-send]").click();
-  // The files are read before the message goes, on the runner's own time:
-  // wait for the post, never a fixed while. A post still to come would
-  // land in the next check's fetch.
-  assert(await eventually(() => server.posts(BASE + "/say").length > 0), "nothing was sent");
-  assert(root.querySelector(".tk-file-input").disabled, "files can be chosen while a message goes");
-  assert(root.querySelector(".tk-files button").disabled, "a file can be taken off while it goes");
-  const posts = server.posts(BASE + "/say");
-  assert(posts.length === 1, "sent more than once");
-  const body = JSON.parse(posts[0].body);
-  assert(body.text === "" && body.files.length === 1 && body.files[0].name === "notes.md" && atob(body.files[0].data) === "hello", posts[0].body);
-  release();
-  assert(
-    await eventually(() => root.querySelector(".tk-files").hidden && !root.querySelector(".tk-file-input").disabled),
-    "the sent files stayed"
-  );
+check("a_refused_text_keeps_its_key", async () => {
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  write(root, "Try this");
+  await add(root);
+  await add(root);
+  assert(adding(root).said.textContent === "A cycle runs on it.", adding(root).said.textContent);
+  assert(keys(server).length === 2 && keys(server)[0] === keys(server)[1], "keys: " + keys(server));
+  // Nor has a 503 that says why posted anything.
+  const busy = await page("base", { ["POST " + BASE + "/act"]: [503, { status: 503, title: "Nothing was done." }] });
+  write(busy.root, "Try this");
+  await add(busy.root);
+  assert(adding(busy.root).said.textContent === "Nothing was done.", adding(busy.root).said.textContent);
 });
 
-check("a_file_the_chat_does_not_take_is_refused_before_sending", async () => {
-  const { root, server } = await page("attached");
-  choose(root, [new File(["MZ"], "setup.exe"), new File(["ok"], "fine.csv")]);
-  assert(root.querySelectorAll(".tk-files li").length === 1, "the refused file was listed");
-  const said = root.querySelector(".tk-said");
-  assert(!said.hidden && said.textContent.includes("setup.exe: this kind of file is not taken."), said.textContent);
-  assert(server.posts(BASE + "/say").length === 0, "something was sent");
+check("an_answer_that_is_not_the_page_s_own_empties_nothing", async () => {
+  const some = { ...PARTS.base };
+  delete some.logbook;
+  const not = "The answer was not this page's own, as when your sign-in has ended.";
+  for (const [reply, why] of [
+    [[200, "<!doctype html><title>Sign in</title>"], not],
+    [[200, ""], not],
+    [[200, {}], not],
+    [[200, { parts: some }], not],
+    [[502, { status: 502, title: "GitHub did not answer" }], "GitHub did not answer."],
+    [[504, "<h1>Gateway timeout</h1>"], "The server answered 504."],
+    [[403, "<h1>Forbidden</h1>"], "The server answered 403."],
+    [[503, ""], "The server answered 503."],
+  ]) {
+    const { root } = await page("base", { ["POST " + BASE + "/act"]: reply });
+    write(root, "Try this");
+    await add(root);
+    assert(adding(root).box.value === "Try this", "the text is gone after " + JSON.stringify(reply));
+    assert(adding(root).said.textContent === why + DOUBT, adding(root).said.textContent);
+  }
 });
 
-check("files_that_fail_stay_to_send_again", async () => {
-  const { root } = await page("attached", { ["POST " + BASE + "/say"]: [400, { status: 400, title: "shot.png: could not be read: OCR found no text in the image" }] });
-  choose(root, [new File(["\x89PNG"], "shot.png")]);
-  root.querySelector(".tk-row button[data-send]").click();
-  // As above: the refusal comes after the file is read and sent.
-  assert(await eventually(() => root.querySelector(".tk-said").textContent.includes("OCR found no text")), "no word why");
-  assert(root.querySelectorAll(".tk-files li").length === 1, "the file is gone");
+// The sign-in ends while a person writes: the stream, asked again after it
+// ended, is refused.
+check("a_refused_stream_leaves_the_text_and_a_new_sign_in_finds_it", async () => {
+  const clock = fastClock();
+  try {
+    const session = memoryStorage();
+    let n = 0;
+    const refusedLater = () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]);
+    const { root, streams } = await page("base", {}, null, refusedLater, session);
+    write(root, "half a thought");
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    const says = "This ticket is not up to date. You are signed out. Your text is still in the logbook's box, and this tab keeps it for when you have loaded the page again.";
+    assert(root.querySelector(".tk-error").textContent === says, root.querySelector(".tk-error").textContent);
+    assert(root.contains(adding(root).box) && adding(root).box.value === "half a thought" && !adding(root).box.readOnly, "the text is gone");
+    assert(adding(root).said.textContent === says && !adding(root).said.hidden, "the box does not say why");
+    const again = await page("base", {}, null, null, session);
+    assert(adding(again.root).box.value === "half a thought", "the text is gone after the sign-in");
+    assert(adding(again.root).said.hidden, "a text never pressed is said to be posted");
+    await add(again.root);
+    assert(!session.m.size, "a posted text is still kept");
+  } finally {
+    clock.restore();
+  }
 });
 
-check("without_the_assistant_the_box_takes_no_files", async () => {
-  const { root } = await page("base");
-  assert(!root.querySelector(".tk-file-input") && !root.querySelector(".tk-attach"), "files are offered with no one to read them");
+check("a_refused_stream_keeps_the_page_that_was_shown", async () => {
+  const clock = fastClock();
+  try {
+    let n = 0;
+    const { root, streams } = await page("base", {}, null, () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]));
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Load the page again.", root.querySelector(".tk-error").textContent);
+    assert(root.querySelector(".tk-head h1") && adding(root).box && !offOf(root), "the page is gone, or it says it twice");
+  } finally {
+    clock.restore();
+  }
+});
+
+check("without_storage_a_refused_stream_says_to_copy_the_text", async () => {
+  const clock = fastClock();
+  try {
+    const blocked = () => { throw new Error("blocked"); };
+    let n = 0;
+    const { root, streams } = await page("base", {}, null, () => (n++ === 1 ? [401, { status: 401, title: "sign in first" }] : null), { getItem: blocked, setItem: blocked, removeItem: blocked });
+    write(root, "half a thought");
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Your text is still in the logbook's box. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    // Signed in elsewhere, the next press goes through: the page follows again.
+    await add(root);
+    assert(!root.querySelector(".tk-error") && adding(root).said.hidden, "the refusal stands after an answer");
+    assert(await eventually(() => streams.all.length === 2), "the stream was not asked again");
+  } finally {
+    clock.restore();
+  }
+});
+
+check("a_page_left_before_the_answer_keeps_the_text_its_key_and_the_warning", async () => {
+  const session = memoryStorage();
+  const first = await page("base", { ["POST " + BASE + "/act"]: () => new Promise(() => {}) }, null, null, session);
+  write(first.root, "Try this");
+  adding(first.root).button.click();
+  await settle();
+  const again = await page("base", {}, null, null, session);
+  assert(adding(again.root).box.value === "Try this", "the text is gone");
+  assert(adding(again.root).said.textContent === "No answer came." + DOUBT, adding(again.root).said.textContent);
+  await add(again.root);
+  assert(keys(first.server)[0] === keys(again.server)[0], "another key after a reload");
+});
+
+check("another_person_does_not_get_the_text", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session);
+  write(first.root, "half a thought");
+  assert(session.m.size === 1, "the text is not kept");
+  const other = await page("base", {}, null, null, session, "robin");
+  assert(adding(other.root).box.value === "" && !session.m.size, "another person's text");
+});
+
+// What is kept goes by the account: another one of the same login gets nothing, and
+// the same one has it under another login. What was kept in the old form goes.
+check("the_kept_text_goes_by_the_account_and_not_by_the_login", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session, "person-1", "4711");
+  write(first.root, "half a thought");
+  const renamed = await page("base", {}, null, null, session, "person-9", "4711");
+  assert(adding(renamed.root).box.value === "half a thought", "gone under a new login");
+  const unknown = await page("base", {}, null, null, session, "person-1", "");
+  assert(adding(unknown.root).box.value === "" && session.m.size === 1, "a page without the number has it, or drops it");
+  write(unknown.root, "of no number");
+  assert(![...session.m.values()].join().includes("of no number"), "kept without a number");
+  const other = await page("base", {}, null, null, session, "person-1", "4712");
+  assert(adding(other.root).box.value === "" && !session.m.size, "another account of the same login has it");
+  const key = "tehas.ticket.draft:" + BASE;
+  session.setItem(key, JSON.stringify({ login: "person-1", text: "of old", tries: [] }));
+  const old = await page("base", {}, null, null, session, "person-1", "4711");
+  assert(adding(old.root).box.value === "" && !session.m.size, "the old form is handed over");
+});
+
+// A public repository's page is served signed out too, with no login: loading
+// it before the new sign-in costs the person nothing.
+check("a_signed_out_page_leaves_the_kept_text_to_its_person", async () => {
+  const session = memoryStorage();
+  const out = [401, { status: 401, title: "sign in first" }];
+  const first = await page("base", { ["POST " + BASE + "/act"]: lost }, null, null, session, "person-1");
+  write(first.root, "Try this");
+  await add(first.root);
+  const refused = await page("base", {}, null, out, session, "");
+  assert(await eventually(() => refused.root.querySelector(".tk-error")), "the refusal is not said");
+  assert(!refused.root.textContent.includes("Try this"), "the text is shown to nobody signed in");
+  // One whose stream is served has a box: nothing kept is in it, and what is
+  // written there does not take the kept text's place.
+  const open = await page("base", {}, null, null, session, "");
+  assert(adding(open.root).box.value === "" && adding(open.root).said.hidden, "the text is shown to nobody signed in");
+  write(open.root, "from nobody");
+  write(open.root, "");
+  const again = await page("base", {}, null, null, session, "person-1");
+  assert(adding(again.root).box.value === "Try this", "the text is gone: " + adding(again.root).box.value);
+  assert(adding(again.root).said.textContent === "No answer came." + DOUBT, "the warning is gone: " + adding(again.root).said.textContent);
+  await add(again.root);
+  assert(keys(first.server)[0] === keys(again.server)[0], "another key after the sign-in");
+});
+
+// A page that the browser holds for back and forward may come again before another
+// person: no box of it has words, and the logbook's are kept for their own.
+check("a_page_that_is_held_has_no_words", async () => {
+  const session = memoryStorage();
+  const { root, streams } = await page("reply", {}, null, null, session, "person-1", "4711");
+  write(root, "for the logbook");
+  await reply(root, "a reply");
+  const boxes = () => [...root.querySelectorAll("textarea, input")];
+  assert(boxes().length >= 2, "not every box is there: " + boxes().length);
+  for (const box of boxes()) if (!box.value) box.value = "a reason";
+  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+  assert(boxes().every((b) => b.value), "emptied though it is not held");
+  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  assert(boxes().every((b) => b.value === ""), "held with " + boxes().map((b) => b.value));
+  streams.all[0].view("reply");
+  await settle();
+  assert(boxes().every((b) => b.value === ""), "drawn again with " + boxes().map((b) => b.value));
+  write(root, "");
+  const again = await page("base", {}, null, null, session, "person-1", "4711");
+  assert(adding(again.root).box.value === "for the logbook", "not kept: " + adding(again.root).box.value);
+});
+
+// Words in a closed form, whose box is not on the page while the server offers none.
+check("a_held_page_has_no_words_in_a_box_that_is_put_away", async () => {
+  for (const held of [false, true]) {
+    const { root, streams } = await page("reply", {}, null, null, memoryStorage(), "person-1", "4711");
+    await reply(root, "a reply");
+    replying(root).form.querySelector("[data-close]").click();
+    await settle();
+    streams.all[0].view("running");
+    await settle();
+    assert(!root.querySelector('[data-form="reply"]'), "the form is still there");
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: held }));
+    streams.all[0].view("reply");
+    await settle();
+    assert(replying(root).box.value === (held ? "" : "a reply"), held + ": " + replying(root).box.value);
+  }
+});
+
+check("another_person_after_a_signed_out_page_gets_nothing", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session, "person-1");
+  write(first.root, "half a thought");
+  await page("base", {}, null, [401, { status: 401, title: "sign in first" }], session, "");
+  assert(session.m.size === 1, "the signed-out page dropped the text");
+  const other = await page("base", {}, null, null, session, "person-2");
+  assert(adding(other.root).box.value === "" && !session.m.size, "another person's text");
+});
+
+check("a_reload_while_somebody_types_keeps_the_text", async () => {
+  const session = memoryStorage();
+  const first = await page("base", {}, null, null, session);
+  write(first.root, "half a tho");
+  write(first.root, "half a thought\n");
+  const again = await page("base", {}, null, null, session);
+  assert(adding(again.root).box.value === "half a thought\n", "the text is gone: " + adding(again.root).box.value);
+  assert(adding(again.root).said.hidden, "a text never pressed is said to be posted");
+});
+
+check("a_text_written_again_in_an_emptied_box_is_a_new_one", async () => {
+  let reply = lost;
+  const session = memoryStorage();
+  const { root, server, streams } = await page("base", { ["POST " + BASE + "/act"]: () => reply() }, null, null, session);
+  write(root, "Try this");
+  await add(root);
+  // A redraw is not an emptying.
+  streams.all[0].send("logbook", PARTS.markdown.logbook);
+  assert(await eventually(() => root.querySelectorAll(".tk-logbook .tk-book > li").length === 1), "no fresh logbook came");
+  await add(root);
+  write(root, "");
+  await settle();
+  assert(adding(root).said.hidden && !session.m.size, "the warning or the key outlived the text");
+  write(root, "Try this");
+  reply = () => [409, { status: 409, title: "A cycle runs on it." }];
+  await add(root);
+  assert(adding(root).said.textContent === "A cycle runs on it.", "the new text has the old one's warning: " + adding(root).said.textContent);
+  const [first, second, fresh] = keys(server);
+  assert(first === second, "a redraw changed the key");
+  assert(fresh !== first, "the same words written again have the old key");
+});
+
+check("at_most_two_pressed_texts_are_kept_and_none_after_a_post", async () => {
+  let reply = lost;
+  const session = memoryStorage();
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: () => reply() }, null, null, session);
+  const kept = () => JSON.parse([...session.m.values()][0]).tries.map((t) => t.text).join(",");
+  for (const text of ["one", "two", "three"]) {
+    write(root, text);
+    await add(root);
+  }
+  assert(kept() === "two,three", "kept: " + kept());
+  reply = () => answer("base");
+  await add(root);
+  assert(!session.m.size, "a try is kept for a text that is not in the box");
+  write(root, "two");
+  await add(root);
+  assert(keys(server)[1] !== keys(server)[4], "an old text's key was used after a post");
+});
+
+check("adding_and_a_redraw_keep_a_hold_reason_and_the_place_in_the_box", async () => {
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  await settle();
+  root.querySelector('[data-form="hold"] input').value = "waits for the spec";
+  if (!shown(adding(root).box)) root.querySelectorAll(".tk-switch button")[1].click();
+  write(root, "Try this");
+  await add(root);
+  const reason = () => root.querySelector('[data-form="hold"] input');
+  assert(!root.querySelector('[data-form="hold"]').hidden && reason().value === "waits for the spec", "Add took the reason");
+  adding(root).box.focus();
+  streams.all.at(-1).send("chat", PARTS.locked.chat);
+  assert(await eventually(() => root.querySelector(".tk-banner.lock")), "the activity did not come");
+  assert(reason().value === "waits for the spec", "a redraw took the reason");
+  assert(document.activeElement === adding(root).box, "the reason took the focus from the box");
+  root.querySelector('[data-form="hold"] [data-close]').click();
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  assert(reason().value === "", "Not now kept the reason");
+});
+
+check("an_empty_or_too_long_text_posts_nothing", async () => {
+  const { root, server } = await page("base");
+  const { box, button, said } = adding(root);
+  for (const [text, why] of [
+    ["", "There is nothing to add to the logbook."],
+    [" \n\t ", "There is nothing to add to the logbook."],
+    ["x".repeat(60001), "That is too long for one comment on Forge."],
+  ]) {
+    box.value = text;
+    button.click();
+    await settle();
+    assert(server.calls.filter((c) => c.method === "POST").length === 0, "sent " + text.length + " characters");
+    assert(said.textContent === why, said.textContent);
+    assert(box.value === text && !box.readOnly, "the text is gone or locked");
+  }
+  box.value = "x".repeat(60000);
+  button.click();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 1, "the longest text was not sent");
+});
+
+check("enter_writes_a_line_and_posts_nothing", async () => {
+  const { root, server } = await page("base");
+  const { box } = adding(root);
+  box.value = "half a thought";
+  const e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  assert(box.dispatchEvent(e), "Enter is taken from the box");
+  await settle();
+  assert(server.posts(BASE + "/act").length === 0, "Enter posted");
+});
+
+check("a_locked_ticket_shuts_the_box_s_button", async () => {
+  const { root, server, streams } = await page("locked");
+  assert(root.querySelector(".tk-banner.lock"), "no lock line");
+  for (const b of root.querySelectorAll(".tk-quick button")) assert(b.disabled, b.textContent + " is open");
+  const { box, button } = adding(root);
+  assert(button.disabled && button.title.includes("until it stops"), "Add to logbook is open, or says no reason");
+  box.value = "How is it going?";
+  button.click();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 0, "posted while the work runs");
+  // The work stops: the text is still there, and the button opens.
+  streams.all[0].view("base");
+  assert(await eventually(() => !adding(root).button.disabled), "the button stayed shut");
+  assert(adding(root).box.value === "How is it going?", "the text was lost");
+});
+
+// Rows of the chat that 2.3 dropped stay in the store: none is drawn, and
+// the page holds nothing that only they had.
+check("rows_of_the_dropped_kinds_are_not_drawn", async () => {
+  const { root } = await page("old_rows");
+  const rows = [...root.querySelectorAll(".tk-thread > *")];
+  assert(rows.length === 2, "rows " + rows.length + ": " + root.querySelector(".tk-thread").textContent);
+  assert(!root.querySelector(".tk-chat").textContent.includes("OLD"), "an old row is drawn");
+  assert(!root.querySelector("input[type=file]"), "a file can be chosen");
+  const none = await page("only_old_rows");
+  assert(none.root.querySelector(".tk-thread").textContent === "No presses and no history yet.", none.root.querySelector(".tk-thread").textContent);
 });
 
 check("the_waits_line_links_its_tickets", async () => {
@@ -481,7 +713,234 @@ check("a_refused_press_says_why", async () => {
   assert(shown(said) && said.textContent === "A cycle runs on it.", "the refusal is not shown");
 });
 
-check("a_press_on_its_way_greys_the_chat", async () => {
+// Whatever a press is answered, its words are text, at the presses and at the
+// logbook's box. Parts that come with a refusal are not looked at.
+check("what_a_press_is_answered_is_text", async () => {
+  const pressed = {
+    press: [(root) => root.querySelector('.tk-quick button[data-kind="top"]').click(), ".tk-chat .tk-said"],
+    comment: [(root) => { write(root, "Try this"); adding(root).button.click(); }, ".tk-logbook .tk-said"],
+  };
+  for (const [what, [press, where]] of Object.entries(pressed)) {
+    for (const [status, body] of answers()) {
+      const of = what + " " + status;
+      const parts = status === 200 ? undefined : Object.fromEntries(["head", "progress", "chat", "logbook"].map((n) => [n, '<div data-part="' + n + '">' + body.title + "</div>"]));
+      const { root } = await page("base", { ["POST " + BASE + "/act"]: [status, { ...body, parts }] });
+      press(root);
+      const said = () => root.querySelector(where)?.textContent ?? "";
+      assert(await eventually(said), of + ": nothing is said");
+      // Another page's good answer is none of this page's, whatever it says.
+      if (status !== 200) shows(of, said(), "title");
+      await onlyText(of);
+    }
+  }
+});
+
+// The ticket changed while the page showed it: the page says why the press was
+// not taken and follows the ticket anew, which brings every part.
+check("a_press_that_came_too_late_says_why_and_draws_the_page_anew", async () => {
+  const { root, streams } = await page("question", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "Another question is asked by now." }] });
+  root.querySelector(".tk-question .tk-choice").click();
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  assert(streams.all[0].opts.signal.aborted, "the first stream is still followed");
+  streams.all[1].view("base");
+  assert(await eventually(() => !root.querySelector(".tk-question")), "the page is not drawn anew");
+  const said = root.querySelector(".tk-chat .tk-said");
+  assert(shown(said) && said.textContent === "Another question is asked by now.", said.textContent);
+  // A refusal that is not of the ticket's state leaves the stream alone.
+  const other = await page("base", { ["POST " + BASE + "/act"]: [403, { status: 403, title: "Not yours." }] });
+  other.root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  assert(other.root.querySelector(".tk-chat .tk-said").textContent === "Not yours.", "the refusal is not said as it is");
+  assert(other.streams.all.length === 1, "followed anew after a 403");
+  const busy = await page("base", { ["POST " + BASE + "/act"]: [503, { status: 503, title: "Nothing was done." }] });
+  busy.root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  assert(busy.root.querySelector(".tk-chat .tk-said").textContent === "Nothing was done.", "a 503 that says why is in doubt");
+});
+
+check("a_press_that_may_have_been_done_says_to_look_first", async () => {
+  const LOOK = " It is not known whether this was done: look at the ticket before you press again.";
+  for (const [reply, why] of [
+    [[500, { status: 500, title: "It broke" }], "It broke."],
+    [[502, { status: 502, title: "The code host did not answer." }], "The code host did not answer."],
+    [[503, ""], "The server answered 503."],
+    [[501, ""], "The server answered 501."],
+    [[504, "<h1>Gateway timeout</h1>"], "The server answered 504."],
+    [lost, "No answer came."],
+    [[200, "<!doctype html><title>Sign in</title>"], "The answer was not this page's own, as when your sign-in has ended."],
+  ]) {
+    const { root, server } = await page("base", { ["POST " + BASE + "/act"]: reply });
+    root.querySelector('.tk-quick button[data-kind="top"]').click();
+    const said = () => root.querySelector(".tk-chat .tk-said");
+    assert(await eventually(() => said().textContent), "nothing is said after " + why);
+    assert(shown(said()) && said().textContent === why + LOOK, said().textContent);
+    assert(server.posts(BASE + "/act").length === 1, "it pressed again by itself");
+  }
+});
+
+// One page through each kind of answer, one after the other: a doubt that the
+// answer says itself is not said again, a press that is done is not in doubt, a refusal after it says nothing of a
+// doubt, and a 409 has the page drawn anew under its own sentence.
+check("each_answer_of_a_press_is_said_as_what_it_is", async () => {
+  const known = "It is not known whether this was done. Look before you press again.";
+  const none = "The site's pages are not served yet.";
+  const asked = "Another question is asked by now.";
+  const done = "The press is done, but the ticket could not be shown again. Load the page again.";
+  const replies = [[504, known], [502, done], [501, none], [502, "The code host did not answer."], [409, asked]];
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: () => {
+    const [status, title] = replies.shift();
+    return [status, { status, title }];
+  } });
+  streams.all[0].send("failed", { error: "Too large.", last: true });
+  assert(await eventually(() => root.querySelector(".tk-error")), "the last word is not said");
+  const said = () => root.querySelector(".tk-chat .tk-said").textContent;
+  for (const words of [known, done, none, "The code host did not answer. It is not known whether this was done: look at the ticket before you press again.", asked]) {
+    root.querySelector('.tk-quick button[data-kind="top"]').click();
+    assert(await eventually(() => said() === words), said());
+    assert(streams.all.length === (words === asked ? 2 : 1), "streams after: " + words);
+  }
+  assert(await eventually(() => !root.querySelector(".tk-error")), "the line of the ended stream stays");
+  streams.all[1].view("question");
+  assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
+  assert(said() === asked, said());
+});
+
+// The logbook's box says no more than the answer does, and keeps the text.
+check("a_comment_that_is_posted_is_not_in_doubt", async () => {
+  const posted = "The comment is posted, but the ticket could not be shown again.";
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [502, { status: 502, title: posted }] });
+  write(root, "Try this");
+  await add(root);
+  assert(adding(root).said.textContent === posted, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this", "the text is gone");
+  await add(root);
+  assert(keys(server).at(-1) === keys(server).at(-2), "another key");
+});
+
+// The page's own server has no answer for a press yet: nothing was done, and
+// neither the presses nor the logbook's box says otherwise.
+check("a_press_that_is_not_served_yet_did_nothing", async () => {
+  const title = "the site's pages are not served yet";
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: [501, { status: 501, title }] });
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  const said = root.querySelector(".tk-chat .tk-said");
+  assert(await eventually(() => root.querySelector(".tk-chat .tk-said").textContent === title), said.textContent);
+  write(root, "Try this");
+  await add(root);
+  assert(adding(root).said.textContent === title, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this", "the text is gone");
+  await add(root);
+  assert(keys(server).at(-1) === keys(server).at(-2), "another key");
+});
+
+check("a_comment_that_came_too_late_draws_the_page_anew_and_keeps_its_key", async () => {
+  const { root, server, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "A cycle runs on it." }] });
+  write(root, "Try this");
+  await add(root);
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  assert(streams.all[0].opts.signal.aborted, "the first stream is still followed");
+  streams.all[1].view("question");
+  assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
+  assert(adding(root).box.value === "Try this" && adding(root).said.textContent === "A cycle runs on it.", "the text or the sentence is gone");
+  await add(root);
+  assert(keys(server)[0] === keys(server)[1], "another key");
+});
+
+check("a_page_followed_anew_no_longer_says_that_it_ended", async () => {
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "Another question is asked by now." }] });
+  streams.all[0].send("failed", { error: "Too large.", last: true });
+  assert(await eventually(() => root.querySelector(".tk-error")), "the last word is not said");
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  assert(await eventually(() => !root.querySelector(".tk-error")), "the line stands over a page that is followed");
+  assert(!adding(root).said.textContent, "it is still said under the box");
+  assert(root.querySelector(".tk-chat .tk-said").textContent === "Another question is asked by now.", "the sentence is gone");
+});
+
+check("an_answer_that_is_not_the_page_s_own_leaves_the_hold_reason", async () => {
+  const { root } = await page("base", { ["POST " + BASE + "/act"]: [200, {}] });
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  await settle();
+  root.querySelector('[data-form="hold"] input').value = "waits for the spec";
+  root.querySelector('[data-form="hold"]').requestSubmit();
+  assert(await eventually(() => root.querySelector(".tk-chat .tk-said").textContent), "nothing is said");
+  const form = root.querySelector('[data-form="hold"]');
+  assert(shown(form) && form.querySelector("input").value === "waits for the spec", "the reason is gone");
+});
+
+// The page is followed anew after a 409, and the new stream is refused with
+// nothing written: what became of the press stands in the page, under the refusal.
+check("a_refused_stream_after_a_press_that_came_too_late_keeps_its_sentence", async () => {
+  let n = 0;
+  const later = () => (++n === 2 ? [403, { status: 403, title: "You may not read this." }] : null);
+  const { root } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "You are person-2 now." }] }, null, later);
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this. Load the page again to ask once more.", root.querySelector(".tk-error").textContent);
+  const said = root.querySelector(".tk-chat .tk-said");
+  assert(shown(said) && said.textContent === "You are person-2 now.", "what became of the press is gone: " + said.textContent);
+});
+
+// Once the ticket has come again, a later refusal is said alone.
+check("a_refusal_long_after_a_press_says_nothing_of_it", async () => {
+  let n = 0;
+  const later = () => (++n === 3 ? [403, { status: 403, title: "You may not read this." }] : null);
+  const { root, streams } = await page("base", { ["POST " + BASE + "/act"]: [409, { status: 409, title: "Changed." }] }, null, later);
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  assert(await eventually(() => streams.all.length === 2), "the ticket is not followed anew");
+  streams.all[1].view("question");
+  assert(await eventually(() => root.querySelector(".tk-question")), "the page is not drawn anew");
+  streams.all[1].end();
+  assert(await eventually(() => root.querySelector(".tk-error"), 4000), "the refusal is not said");
+  assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You may not read this. Load the page again to ask once more.", root.querySelector(".tk-error").textContent);
+});
+
+// The page was drawn for person-1 and the browser's session is person-2's by
+// now: the server refuses, as it compares the two. Nothing is posted, the page
+// says who is signed in, and what was typed stays (tehas-app/tehas-interface#149).
+const NOT_YOU = "You are signed in as person-2 now, so nothing was posted. Load the page again to go on as person-2.";
+const asPerson2 = (opts) => {
+  const named = opts.headers["x-industry-login"];
+  return named && named.toLowerCase() !== "person-2" ? [409, { status: 409, title: NOT_YOU }] : answer("base");
+};
+
+check("no_press_of_a_page_is_made_as_another_person", async () => {
+  const session = memoryStorage();
+  const { root, server } = await page("base", { ["POST " + BASE + "/act"]: asPerson2 }, null, null, session, "person-1");
+  const posts = () => server.posts(BASE + "/act");
+  root.querySelector('.tk-quick button[data-kind="top"]').click();
+  await settle();
+  const said = () => root.querySelector(".tk-chat .tk-said");
+  assert(shown(said()) && said().textContent === NOT_YOU, "the page does not say it: " + said().textContent);
+  root.querySelector('.tk-quick button[data-kind="hold"]').click();
+  await settle();
+  const reason = () => root.querySelector('[data-form="hold"] input');
+  reason().value = "waits for the spec";
+  root.querySelector('[data-form="hold"]').requestSubmit();
+  await settle();
+  assert(said().textContent === NOT_YOU && reason().value === "waits for the spec", "the reason is gone");
+  write(root, "Try this");
+  await add(root);
+  // Not posted for sure: there is no doubt in what the box says.
+  assert(adding(root).said.textContent === NOT_YOU, adding(root).said.textContent);
+  assert(adding(root).box.value === "Try this" && !adding(root).box.readOnly, "the text is gone or locked");
+  assert(JSON.parse([...session.m.values()][0]).tries.every((t) => !t.unsure), "the comment counts as maybe posted");
+  assert(posts().length === 3, "it pressed again by itself: " + posts().length);
+  assert(posts().every((p) => p.opts.headers["x-industry-login"] === "person-1"), "a press names nobody");
+});
+
+check("a_press_in_other_letters_or_for_nobody_is_taken", async () => {
+  for (const login of ["Person-2", ""]) {
+    const { root, server } = await page("base", { ["POST " + BASE + "/act"]: asPerson2 }, null, null, memoryStorage(), login);
+    write(root, "Try this");
+    await add(root);
+    assert(adding(root).box.value === "" && adding(root).said.hidden, "refused for " + JSON.stringify(login));
+    const { headers } = server.posts(BASE + "/act")[0].opts;
+    assert(headers["x-industry-login"] === (login || undefined), JSON.stringify(headers));
+  }
+});
+
+check("a_press_on_its_way_greys_the_page", async () => {
   let done = null;
   const { root } = await page("base", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r(answer("base")))) });
   root.querySelector('.tk-quick button[data-kind="top"]').click();
@@ -489,10 +948,418 @@ check("a_press_on_its_way_greys_the_chat", async () => {
   const top = root.querySelector('.tk-quick button[data-kind="top"]');
   assert(top.disabled && top.getAttribute("aria-busy") === "true", "the pressed button does not turn");
   assert([...root.querySelectorAll(".tk-chat button")].every((b) => b.disabled), "a button stays open while a press is on its way");
+  assert(adding(root).button.disabled && adding(root).box.readOnly && !adding(root).box.hasAttribute("aria-busy"), "the logbook's box is open while a press is on its way");
   done();
   await settle();
   assert(!root.querySelector('.tk-quick button[data-kind="top"]').disabled, "the buttons stay grey after the answer");
   assert(root.querySelector('.tk-quick button[data-kind="start"]').disabled, "a barred button opened");
+});
+
+// An answer to a question: until it has come back no button of the page presses
+// again, also not on a page drawn in the meantime.
+check("no_second_press_goes_out_before_the_answer", async () => {
+  let done = null;
+  const { root, server, streams } = await page("question", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r(answer("question")))) });
+  const choice = () => root.querySelector(".tk-question .tk-choice");
+  const again = () => {
+    choice().click();
+    for (const b of root.querySelectorAll('.tk-quick button:not([data-kind="hold"])')) b.click();
+  };
+  choice().click();
+  again();
+  await settle();
+  assert(choice().disabled && choice().getAttribute("aria-busy") === "true", "the pressed button is on");
+  again();
+  streams.all[0].view("question");
+  await settle();
+  await settle();
+  assert(choice().disabled, "a redraw put the button on");
+  again();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 1, "presses: " + server.posts(BASE + "/act").length);
+  done();
+  assert(await eventually(() => !choice().disabled), "the button stays off after the answer");
+  choice().click();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 2, "no press after the answer");
+  done();
+  await settle();
+});
+
+// The reply to the planner: its form, its box, its button and what is said.
+const replying = (root) => ({
+  form: root.querySelector('[data-form="reply"]'),
+  box: root.querySelector('[data-form="reply"] textarea'),
+  send: root.querySelector('[data-form="reply"] [type="submit"]'),
+  note: root.querySelector('[data-form="reply"] [data-moved]'),
+  renew: root.querySelector('[data-form="reply"] [data-renew]'),
+  said: root.querySelector(".tk-chat .tk-compose > .tk-said"),
+});
+// Opens the form as a person does, and writes `text`.
+async function reply(root, text) {
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  replying(root).box.value = text;
+  replying(root).box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const NOW_ANOTHER = "The question that waits now may not be the one you wrote these words for. Read it before you send them.";
+const texts = (server) => server.posts(BASE + "/act").map((c) => c.body);
+
+check("a_reply_is_written_in_its_form_and_goes_with_its_question", async () => {
+  const { root, server } = await page("reply", { ["POST " + BASE + "/act"]: answer("base") });
+  assert(!shown(replying(root).form), "the form shows before the button is pressed");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(server.posts(BASE + "/act").length === 0, "sent without words");
+  const { box, send, note } = replying(root);
+  assert(shown(box) && document.activeElement === box, "the words are not asked for");
+  assert(box.getAttribute("aria-label") === "What do you reply to the planner?" && box.rows > 1, "no label, or one line");
+  assert(!shown(note) && !send.disabled, "a warning with no reason");
+  const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  assert(box.dispatchEvent(enter), "Enter is taken from the box");
+  box.value = "  One, see #423\n\n<b>two</b>\n";
+  send.click();
+  await settle();
+  assert(texts(server).length === 1 && texts(server)[0] === JSON.stringify({ kind: "reply", text: "One, see #423\n\n<b>two</b>", question: 31 }), texts(server).join(" "));
+  assert(!shown(replying(root).form), "the form stays after the reply is taken");
+  assert(!root.querySelector("b b, .tk-thread b"), "markup ran");
+});
+
+check("a_taken_reply_leaves_an_empty_form", async () => {
+  const { root } = await page("reply");
+  await reply(root, "One");
+  replying(root).send.click();
+  await settle();
+  assert(!shown(replying(root).form), "the form stays open");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(shown(replying(root).box) && replying(root).box.value === "" && !replying(root).box.readOnly, "the old words are there");
+});
+
+check("a_reply_that_is_empty_or_too_long_is_not_sent", async () => {
+  const { root, server } = await page("reply");
+  for (const [text, why] of [
+    ["", "There is nothing to reply."],
+    [" \n ", "There is nothing to reply."],
+    ["x".repeat(4001), "A reply is at most 4000 characters."],
+  ]) {
+    if (!shown(replying(root).form)) await reply(root, text);
+    replying(root).box.value = text;
+    replying(root).send.click();
+    await settle();
+    assert(!texts(server).length, "sent " + text.length + " characters");
+    assert(shown(replying(root).said) && replying(root).said.textContent === why, replying(root).said.textContent);
+    assert(shown(replying(root).box) && replying(root).box.value === text, "the words are gone");
+  }
+  replying(root).box.value = "\u{1f98a}".repeat(4000);
+  replying(root).send.click();
+  await settle();
+  assert(texts(server).length === 1, "the longest reply was not sent");
+});
+
+check("a_reply_that_was_not_taken_stays_in_its_form", async () => {
+  const LOOK = " It is not known whether this was done: look at the ticket before you press again.";
+  for (const [status, says] of [
+    [[403, { status: 403, title: "Not yours." }], "Not yours."],
+    [[409, { status: 409, title: "The ticket has moved." }], "The ticket has moved."],
+    [[503, { status: 503, title: "Nothing was done." }], "Nothing was done."],
+    [[501, { status: 501, title: "the site's pages are not served yet" }], "the site's pages are not served yet"],
+    [[502, { status: 502, title: "It broke" }], "It broke." + LOOK],
+    [lost, "No answer came." + LOOK],
+    [[200, "<!doctype html>"], "The answer was not this page's own, as when your sign-in has ended." + LOOK],
+  ]) {
+    const { root, server } = await page("reply", { ["POST " + BASE + "/act"]: status });
+    await reply(root, "One\ntwo");
+    replying(root).send.click();
+    assert(await eventually(() => replying(root).said.textContent === says), says + ": " + replying(root).said.textContent);
+    assert(await eventually(() => !replying(root).box.readOnly), "the box stays shut");
+    assert(shown(replying(root).box) && replying(root).box.value === "One\ntwo", "the words are gone after " + says);
+    assert(texts(server).length === 1 && !replying(root).send.disabled, "sent again, or cannot be");
+  }
+});
+
+check("a_reply_on_its_way_shuts_its_form", async () => {
+  let done = null;
+  const { root, server, streams } = await page("reply", { ["POST " + BASE + "/act"]: () => new Promise((r) => (done = () => r([403, { status: 403, title: "No." }]))) });
+  await reply(root, "One");
+  replying(root).send.click();
+  await settle();
+  const shut = () => replying(root).box.readOnly && replying(root).send.disabled && replying(root).send.getAttribute("aria-busy") === "true";
+  assert(shut(), "the form is open while the reply goes");
+  streams.all[0].send("chat", PARTS.reply_barred.chat);
+  await settle();
+  await settle();
+  assert(shut(), "a redraw opened it");
+  replying(root).send.click();
+  replying(root).form.requestSubmit();
+  await settle();
+  assert(texts(server).length === 1, "sent twice");
+  done();
+  assert(await eventually(() => !replying(root).box.readOnly), "the box stays shut");
+  assert(replying(root).send.disabled && replying(root).send.title === "Not just now.", "the button the server shut is open");
+});
+
+check("a_redraw_keeps_the_reply_and_the_place_in_it", async () => {
+  const { root, streams } = await page("reply");
+  await reply(root, "One two");
+  const box = replying(root).box;
+  box.setSelectionRange(3, 3);
+  streams.all[0].send("chat", PARTS.reply_barred.chat);
+  assert(await eventually(() => replying(root).send.disabled), "the activity did not come");
+  assert(replying(root).box.value === "One two" && document.activeElement === replying(root).box, "the words or the focus are gone");
+  assert(replying(root).box.selectionStart === 3, "the place is lost");
+  const { note, renew } = replying(root);
+  assert(shown(note) && note.textContent.trim().startsWith("Not just now."), "why it is shut is not said: " + note.textContent);
+  assert(!shown(renew) && note.querySelector("span").textContent === "Not just now.", "another question is said for the same one");
+  // Not now closes it, and the words are there when it opens again.
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => !replying(root).send.disabled), "the button stays shut");
+  assert(!shown(replying(root).note), "it still says that the reply is shut");
+  replying(root).form.querySelector("[data-close]").click();
+  await settle();
+  assert(!shown(replying(root).form), "Not now leaves it open");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(shown(replying(root).box) && replying(root).box.value === "One two", "the words are gone");
+});
+
+// The words were written for one question and another waits by now: they go to
+// it only once the person has said so.
+check("old_words_go_to_another_question_only_when_the_person_says_so", async () => {
+  const refused = [409, { status: 409, title: "Another question waits now." }];
+  let says = () => refused;
+  const { root, server, streams } = await page("reply", { ["POST " + BASE + "/act"]: () => says() });
+  await reply(root, "Old words");
+  replying(root).send.click();
+  assert(await eventually(() => streams.all.length === 2), "not followed anew");
+  streams.all[1].view("reply_next");
+  assert(await eventually(() => shown(replying(root).note)), "the other question is not said");
+  const { note, send, renew, said, form, box } = replying(root);
+  assert(note.querySelector("span").textContent === NOW_ANOTHER && note.getAttribute("role") === "alert", note.textContent);
+  assert(said.textContent === "Another question waits now." && box.value === "Old words", "the sentence or the words are gone");
+  assert(send.disabled, "the words can be sent unseen");
+  send.click();
+  form.requestSubmit();
+  await settle();
+  assert(texts(server).length === 1, "sent unseen");
+  // A later redraw does not take the warning away.
+  streams.all[1].send("chat", PARTS.reply_unread.chat);
+  streams.all[1].send("chat", PARTS.reply_next.chat);
+  await settle();
+  await settle();
+  assert(shown(replying(root).note), "a redraw took the warning away");
+  replying(root).renew.click();
+  assert(!shown(replying(root).note) && !replying(root).send.disabled && document.activeElement === replying(root).box, "the form does not open again");
+  assert(shown(renew) === false, "the button stays");
+  says = () => answer("base");
+  replying(root).send.click();
+  await settle();
+  assert(texts(server)[1] === JSON.stringify({ kind: "reply", text: "Old words", question: 32 }), texts(server)[1]);
+});
+
+// The question changes under the warning, and changes again: a press made for
+// one is not taken for the next. With the mouse, and with a key, which presses
+// what has the focus.
+const AGAIN = "The question has changed again. Read the one that waits now before you send your words.";
+const asks = (id) => PARTS.reply_next.chat.replace('data-question="32"', 'data-question="' + id + '"');
+check("a_press_on_the_warning_of_one_question_is_not_for_the_next", async () => {
+  for (const by of ["mouse", "key"]) {
+    const { root, server, streams } = await page("reply");
+    const press = () => {
+      const b = by === "key" ? document.activeElement : replying(root).renew;
+      assert(b === replying(root).renew, "the key presses " + b.tagName);
+      b.click();
+    };
+    const now = async (id) => {
+      streams.all[0].send("chat", asks(id));
+      assert(await eventually(() => replying(root).form.dataset.question === String(id)), "no redraw");
+    };
+    const words = () => replying(root).note.querySelector("span").textContent;
+    await reply(root, "One");
+    await now(32);
+    assert(words() === NOW_ANOTHER && replying(root).renew.textContent === "My words are for this question", words());
+    if (by === "key") replying(root).renew.focus();
+    await now(33);
+    assert(words() === AGAIN && replying(root).renew.textContent === "I have seen that it changed", words());
+    press();
+    replying(root).send.click();
+    replying(root).form.requestSubmit();
+    await settle();
+    assert(!texts(server).length, "sent to a question nobody said yes to");
+    assert(words() === NOW_ANOTHER && shown(replying(root).renew), "the first press opened the form");
+    // The same question drawn again asks for nothing new.
+    streams.all[0].send("chat", asks(33) + " ");
+    await settle();
+    await settle();
+    assert(words() === NOW_ANOTHER, words());
+    // One that waits for a while in between is not forgotten.
+    await now(34);
+    streams.all[0].send("chat", PARTS.reply_unread.chat);
+    await settle();
+    await now(33);
+    assert(words() === NOW_ANOTHER, words());
+    if (by === "key") replying(root).renew.focus();
+    press();
+    assert(!shown(replying(root).note) && document.activeElement === replying(root).box, "the form does not open");
+    // After the yes another question is warned of as the first was.
+    await now(35);
+    assert(words() === NOW_ANOTHER, words());
+    replying(root).renew.click();
+    replying(root).send.click();
+    await settle();
+    assert(JSON.parse(texts(server)[0]).question === 35, texts(server)[0]);
+  }
+});
+
+// A press is on its way with words in the form, and no reply is offered by the
+// time its answer comes: the form still closes, and keeps its words.
+check("a_form_that_stays_with_no_question_can_be_closed_after_a_press", async () => {
+  let done = null;
+  const { root, streams } = await page("reply", { ["POST " + BASE + "/act"]: () => new Promise((_, no) => (done = () => no(new TypeError("Failed to fetch")))) });
+  await reply(root, "One");
+  replying(root).send.click();
+  await settle();
+  const close = () => replying(root).form.querySelector("[data-close]");
+  streams.all[0].send("chat", PARTS.base.chat);
+  await settle();
+  await settle();
+  assert(close().disabled && replying(root).send.disabled, "a button is on while the reply goes");
+  done();
+  assert(await eventually(() => !replying(root).box.readOnly && !close().disabled), "Not now stays shut");
+  assert(!replying(root).send.hasAttribute("aria-busy") && replying(root).send.disabled, "Send reply turns, or is on");
+  assert(replying(root).box.value === "One", "the words are gone");
+  write(root, "Try this");
+  adding(root).button.click();
+  await settle();
+  done();
+  assert(await eventually(() => !adding(root).box.readOnly), "the logbook stays shut");
+  assert(await eventually(() => !close().disabled), "Not now stays shut after the logbook's press");
+  close().click();
+  await settle();
+  assert(!replying(root).form, "it does not close");
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => replying(root).form), "no reply is offered");
+  root.querySelector('.tk-quick button[data-kind="reply"]').click();
+  await settle();
+  assert(replying(root).box.value === "One", "the words did not come back");
+});
+
+check("a_redraw_leaves_the_focus_where_it_was", async () => {
+  const { root, streams } = await page("reply");
+  await reply(root, "One");
+  let n = 0;
+  const redraw = async () => {
+    const { form } = replying(root);
+    streams.all[0].send("chat", PARTS.reply.chat + " ".repeat(++n));
+    assert(await eventually(() => replying(root).form !== form), "no redraw");
+  };
+  // Beside the activity: the logbook in a wide window, the switch on a phone.
+  const beside = [() => adding(root).box, () => root.querySelector('.tk-switch [data-show="chat"]')].filter((at) => shown(at()));
+  assert(beside.length, "nothing beside the activity");
+  for (const at of [() => replying(root).send, () => replying(root).form.querySelector("[data-close]"), () => replying(root).box, ...beside]) {
+    at().focus();
+    assert(document.activeElement === at(), "it takes no focus");
+    await redraw();
+    assert(document.activeElement === at(), "the focus went to " + document.activeElement.tagName);
+  }
+  // From a button that is shut now it goes to the box.
+  replying(root).send.focus();
+  streams.all[0].send("chat", PARTS.reply_barred.chat);
+  assert(await eventually(() => replying(root).send.disabled), "not shut");
+  assert(document.activeElement === replying(root).box, "the focus is lost");
+});
+
+// The words were written while no question could be read. One that was warned
+// of and cannot be read any more still wants its yes.
+check("a_warning_stays_when_its_question_cannot_be_read_any_more", async () => {
+  const { root, server, streams } = await page("reply_unread");
+  await reply(root, "One");
+  const warned = async (markup, id) => {
+    streams.all[0].send("chat", markup);
+    assert(await eventually(() => replying(root).form.dataset.question === id), "no redraw");
+    assert(replying(root).note.querySelector("span").textContent === NOW_ANOTHER && shown(replying(root).note), "no warning for " + (id || "none"));
+    assert(shown(replying(root).renew) === Boolean(id), "a yes to " + (id || "none"));
+    assert(replying(root).send.disabled, "the words can be sent");
+    replying(root).send.click();
+    replying(root).form.requestSubmit();
+    await settle();
+    assert(!texts(server).length, "sent " + texts(server)[0]);
+  };
+  await warned(PARTS.reply_next.chat, "32");
+  await warned(PARTS.reply_unread.chat, "");
+  await warned(PARTS.reply_next.chat, "32");
+  replying(root).renew.click();
+  replying(root).send.click();
+  await settle();
+  assert(texts(server)[0] === JSON.stringify({ kind: "reply", text: "One", question: 32 }), texts(server)[0]);
+});
+
+check("words_written_anew_are_for_the_question_that_waits", async () => {
+  const { root, server, streams } = await page("reply");
+  await reply(root, "Old words");
+  streams.all[0].send("chat", PARTS.reply_next.chat);
+  assert(await eventually(() => shown(replying(root).note)), "the other question is not said");
+  await reply(root, "");
+  assert(!shown(replying(root).note) && !replying(root).send.disabled, "an empty box is warned of");
+  await reply(root, "New words");
+  assert(!shown(replying(root).note), "new words are warned of");
+  streams.all[0].send("chat", asks(33));
+  assert(await eventually(() => shown(replying(root).note)), "the next question is not said");
+  assert(replying(root).note.querySelector("span").textContent === NOW_ANOTHER, "an old warning is counted");
+  replying(root).renew.click();
+  replying(root).send.click();
+  await settle();
+  assert(JSON.parse(texts(server)[0]).question === 33, texts(server)[0]);
+});
+
+// The view could not name the question: the words still go to the one they were
+// written for, and the server compares.
+check("a_question_that_was_not_read_changes_nothing_of_a_reply", async () => {
+  const { root, server, streams } = await page("reply");
+  await reply(root, "One");
+  streams.all[0].send("chat", PARTS.reply_unread.chat);
+  assert(await eventually(() => replying(root).form.dataset.question === ""), "the activity did not come");
+  assert(!shown(replying(root).note), "another question is said");
+  replying(root).send.click();
+  await settle();
+  assert(JSON.parse(texts(server)[0]).question === 31, texts(server)[0]);
+  const none = await page("reply_unread");
+  await reply(none.root, "One");
+  replying(none.root).send.click();
+  await settle();
+  assert(texts(none.server)[0] === JSON.stringify({ kind: "reply", text: "One" }), texts(none.server)[0]);
+});
+
+check("a_reply_stays_when_no_question_waits_any_more", async () => {
+  const { root, server, streams } = await page("reply");
+  await reply(root, "One");
+  for (const view of ["base", "waits"]) {
+    streams.all[0].send("chat", PARTS[view].chat);
+    assert(await eventually(() => shown(replying(root).note)), "nothing is said on " + view);
+    assert(replying(root).note.querySelector("span").textContent === "No reply can be sent just now. Your words stay here.", replying(root).note.textContent);
+    assert(shown(replying(root).box) && replying(root).box.value === "One" && !shown(replying(root).renew), "the words are gone");
+    assert(replying(root).send.disabled, "it can be sent");
+    await settle();
+  }
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => !replying(root).send.disabled), "the form stays shut");
+  assert(!shown(replying(root).note) && replying(root).box.value === "One" && root.querySelectorAll('[data-form="reply"]').length === 1, "not the one form again");
+  assert(!texts(server).length, "sent by itself");
+});
+
+check("a_refused_stream_leaves_the_reply", async () => {
+  const clock = fastClock();
+  try {
+    let n = 0;
+    const { root, streams } = await page("reply", {}, null, () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]));
+    await reply(root, "One");
+    streams.all[0].end();
+    assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Your reply is still in its form. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    assert(shown(replying(root).box) && replying(root).box.value === "One", "the reply is gone");
+  } finally {
+    clock.restore();
+  }
 });
 
 check("a_question_is_answered_by_its_buttons", async () => {
@@ -502,33 +1369,33 @@ check("a_question_is_answered_by_its_buttons", async () => {
   buttons[0].click();
   await settle();
   const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1 && posts[0].body === JSON.stringify({ issue: 398, choice: "update", by: "jules" }), JSON.stringify(posts));
+  assert(posts.length === 1 && posts[0].body === JSON.stringify({ issue: 398, choice: "update", by: "jules", question: 31 }), JSON.stringify(posts));
   const barred = await page("question_barred");
   assert(barred.root.querySelector(".tk-question .tk-choice").disabled, "a barred answer can be pressed");
-});
-
-check("the_assistant_answers_and_its_proposal_is_a_press", async () => {
-  const { root, server } = await page("assistant");
-  const them = root.querySelector(".tk-msg.them:not(.tk-opening)");
-  assert(them && them.textContent.includes("<b>bold</b>"), "the answer is not shown as text");
-  assert(them.querySelector('a[href="423"]'), "the answer's #423 is not a link");
-  assert(!them.querySelector(".tk-log"), "an answer can be added to the logbook");
-  assert(root.querySelector(".tk-thinking"), "no sign that the assistant is answering");
-  const buttons = root.querySelectorAll(".tk-propose button");
-  assert(buttons.length === 2, "proposals " + buttons.length);
-  assert(buttons[1].disabled && buttons[1].title === "It is assigned already.", "a refused proposal can be pressed");
-  buttons[0].click();
-  await settle();
-  const posts = server.posts(BASE + "/act");
-  assert(posts.length === 1 && posts[0].body === JSON.stringify({ kind: "plan" }), JSON.stringify(posts));
-  const wide = document.documentElement.scrollWidth;
-  assert(wide <= window.innerWidth, "the page is " + wide + "px wide in a " + window.innerWidth + "px window");
 });
 
 check("times_are_said_by_the_page", async () => {
   const { root } = await page("base");
   const times = [...root.querySelectorAll(".tk-chat [data-when]")];
-  assert(times.length === 3 && times.every((t) => t.textContent !== ""), "a time in the chat is not said");
+  assert(times.length === 2 && times.every((t) => t.textContent !== ""), "a time in the activity is not said");
+});
+
+check("a_last_word_of_the_stream_is_said_and_the_page_asks_no_more", async () => {
+  const clock = fastClock();
+  try {
+    for (const view of ["base", null]) {
+      const { root, streams } = await page(view);
+      streams.all[0].send("failed", { error: "Too large.", last: true });
+      streams.all[0].end();
+      assert(await eventually(() => root.querySelector(".tk-error")), "it is not said");
+      assert(root.querySelector(".tk-error").textContent === "Too large.", root.textContent);
+      assert(!view || root.querySelector(".tk-chat .tk-quick"), "the page that was shown is gone");
+      await clock.real(300);
+      assert(streams.all.length === 1, "it asks again");
+    }
+  } finally {
+    clock.restore();
+  }
 });
 
 check("the_stream_redraws_the_page", async () => {
@@ -539,19 +1406,26 @@ check("the_stream_redraws_the_page", async () => {
   assert(root.querySelector(".tk-state").textContent === "Being worked on", "the stream did not redraw");
 });
 
-check("the_stream_redraws_the_chat_and_keeps_the_draft", async () => {
+check("the_stream_redraws_both_panes_and_keeps_the_draft", async () => {
   const { root, streams } = await page("base");
-  const box = root.querySelector(".tk-row textarea");
-  box.focus();
-  box.value = "half a thought";
-  box.dispatchEvent(new Event("input", { bubbles: true }));
   root.querySelector('.tk-quick button[data-kind="hold"]').click();
   await settle();
+  const box = root.querySelector(".tk-logbook textarea");
+  if (!shown(box)) root.querySelectorAll(".tk-switch button")[1].click();
+  await settle();
+  box.focus();
+  box.value = "half a thought";
+  box.setSelectionRange(4, 4);
+  streams.all[0].send("logbook", PARTS.markdown.logbook);
+  assert(await eventually(() => root.querySelectorAll(".tk-logbook .tk-book > li").length === 1), "the logbook did not come");
+  const after = root.querySelector(".tk-logbook textarea");
+  assert(after.value === "half a thought", "the draft was lost");
+  assert(document.activeElement === after && after.selectionStart === 4, "the person lost their place in the box");
   streams.all[0].send("chat", PARTS.locked.chat);
   await settle();
-  assert(root.querySelector(".tk-banner.lock"), "the chat did not come");
-  assert(root.querySelector(".tk-row textarea").value === "half a thought", "the draft was lost");
-  assert(shown(root.querySelector('[data-form="hold"]')), "the open form closed");
+  assert(root.querySelector(".tk-banner.lock"), "the activity did not come");
+  assert(root.querySelector(".tk-logbook textarea").value === "half a thought", "the draft was lost");
+  assert(!root.querySelector('[data-form="hold"]').hidden, "the open form closed");
 });
 
 check("one_request_opens_the_page", async () => {
@@ -599,15 +1473,15 @@ check("a_server_failure_before_any_view_is_said_and_tried_again", async () => {
   let n = 0;
   const { root, server } = await page("base", {}, null, () => (n++ === 0 ? [503, { status: 503, title: "the store is busy" }] : null));
   assert(await eventually(() => root.querySelector(".tk-error")), "no failure: " + root.textContent);
-  assert(root.querySelector(".tk-error").textContent === "the store is busy", root.textContent);
+  assert(root.querySelector(".tk-error").textContent === "This ticket cannot be read now. The store is busy. The page keeps trying.", root.textContent);
   assert(await eventually(() => root.querySelector(".tk-head h1")), "the view after the failure did not draw");
   assert(!root.querySelector(".tk-error"), "the failure stays over the view");
   assert(server.calls.filter((c) => c.url === BASE + "/events").length === 2, "requests: " + server.calls.length);
 });
 
-// The stream waits as the page waited before the kit: 2 s after a
-// request that failed, then 4 s, and 1 s after a stream the server ended.
-check("a_failed_or_ended_stream_waits_as_before", async () => {
+// The page's share of 2 s after a request that failed, then of 4 s, and of 2 s
+// after a stream the server ended.
+check("a_failed_or_ended_stream_waits_longer_after_each_failure", async () => {
   const clock = fastClock();
   try {
     let n = 0;
@@ -616,18 +1490,15 @@ check("a_failed_or_ended_stream_waits_as_before", async () => {
     assert(await eventually(() => root.querySelector(".tk-head h1")), "the view after two failures did not draw");
     streams.all[0].end();
     assert(await eventually(() => streams.all.length === 2), "the ended stream was not asked again");
-    assert(JSON.stringify(clock.waits) === "[2000,4000,1000]", "waits: " + JSON.stringify(clock.waits));
+    assert(JSON.stringify(clock.waits) === "[1500,3000,1500]", "waits: " + JSON.stringify(clock.waits));
   } finally {
     clock.restore();
   }
 });
 
-// The waits of origin/main's ticket.js, its own reader before the kit: a
-// stream that ends or breaks is asked again after 1 s, and a failed
-// request after 2 s, then 4 s, from 2 s again after any stream that
-// opened. Before the kit's `broken: "end"` the kit waited 4 s after an
-// end and a failure, and 2 s after a break.
-check("the_waits_match_before_the_kit", async () => {
+// A stream that ends or breaks is asked again after the first wait, and so is
+// the first request that fails after it.
+check("an_open_stream_starts_the_waits_anew", async () => {
   const clock = fastClock();
   try {
     let n = 0;
@@ -638,25 +1509,23 @@ check("the_waits_match_before_the_kit", async () => {
     await settle();
     streams.all[1].break();
     assert(await eventually(() => streams.all.length === 3), "the stream was not asked again after a break and a failure");
-    assert(JSON.stringify(clock.waits) === "[1000,2000,4000,1000,2000]", "waits: " + JSON.stringify(clock.waits));
+    assert(JSON.stringify(clock.waits) === "[1500,1500,3000,1500,1500]", "waits: " + JSON.stringify(clock.waits));
   } finally {
     clock.restore();
   }
 });
 
-// Failures in a row wait no longer than 30 s, as before the kit. Each
-// request also sets the kit's 30 s limit on an answer, so the waits are
-// every second timer.
+// Failures in a row wait no longer than the page's share of 30 s. Each request
+// also sets the kit's 30 s limit on an answer.
 check("failures_wait_no_longer_than_30_s", async () => {
   const clock = fastClock(200);
   try {
     let n = 0;
     const { streams } = await page("base", {}, null, () => (n++ < 7 ? new TypeError("Failed to fetch") : null));
     assert(await eventually(() => streams.all.length === 1), "the stream did not open after seven failures");
-    const limits = clock.all.filter((_, i) => i % 2 === 0);
-    const waits = clock.all.filter((_, i) => i % 2 === 1);
-    assert(limits.length === 8 && limits.every((ms) => ms === 30000), "timers: " + JSON.stringify(clock.all));
-    assert(JSON.stringify(waits) === "[2000,4000,8000,16000,30000,30000,30000]", "waits: " + JSON.stringify(waits));
+    const limits = clock.all.filter((ms) => ms === 30000);
+    assert(limits.length === 8, "timers: " + JSON.stringify(clock.all));
+    assert(JSON.stringify(clock.waits) === "[1500,3000,6000,12000,22500,22500,22500]", "waits: " + JSON.stringify(clock.waits));
   } finally {
     clock.restore();
   }
@@ -703,7 +1572,7 @@ check("a_press_asks_as_before", async () => {
   const [act] = server.posts(BASE + "/act");
   assert(act, "no press");
   const o = act.opts;
-  assert(o.method === "POST" && JSON.stringify(o.headers) === JSON.stringify({ "content-type": "application/json" }), JSON.stringify(o.headers));
+  assert(o.method === "POST" && JSON.stringify(o.headers) === JSON.stringify({ "content-type": "application/json", "x-industry-login": "jules", "x-industry-account": "of jules" }), JSON.stringify(o.headers));
   assert(o.credentials === undefined, "credentials: " + o.credentials);
   assert(act.body === JSON.stringify(JSON.parse(act.body)) && JSON.parse(act.body).kind === "top", act.body);
 });
@@ -719,7 +1588,7 @@ check("no_sideways_scroll_at_this_width", async () => {
   assert(wide <= window.innerWidth, "the page is " + wide + "px wide in a " + window.innerWidth + "px window");
 });
 
-check("a_phone_switches_chat_and_logbook", async () => {
+check("a_phone_switches_activity_and_logbook", async () => {
   const { root } = await page("base");
   const phone = window.matchMedia("(max-width: 900px)").matches;
   const chat = root.querySelector(".tk-chat");
@@ -729,33 +1598,11 @@ check("a_phone_switches_chat_and_logbook", async () => {
     assert(chat.getBoundingClientRect().top === book.getBoundingClientRect().top, "not side by side");
     return;
   }
-  assert(getComputedStyle(book).display === "none", "the phone shows the logbook under the chat");
+  assert(getComputedStyle(book).display === "none", "the phone shows the logbook under the activity");
   root.querySelectorAll(".tk-switch button")[1].click();
   await settle();
-  assert(getComputedStyle(root.querySelector(".tk-chat")).display === "none", "the switch did not hide the chat");
+  assert(getComputedStyle(root.querySelector(".tk-chat")).display === "none", "the switch did not hide the activity");
   assert(getComputedStyle(root.querySelector(".tk-logbook")).display !== "none", "the switch did not show the logbook");
-});
-
-// ---- a proposed change ----
-
-// The buttons named `text` that show.
-function buttonsNamed(root, text) {
-  return [...root.querySelectorAll("button")].filter((b) => b.textContent === text && shown(b));
-}
-
-// The page offers neither Withdraw nor "Change it".
-check("withdraw_and_change_are_not_shown", async () => {
-  const { root } = await page("edits_saved");
-  assert(buttonsNamed(root, "Withdraw").length === 0, "Withdraw is shown");
-  assert(buttonsNamed(root, "Change it").length === 0, "Change it is shown");
-});
-
-check("a_saved_or_locked_change_cannot_be_saved", async () => {
-  const { root } = await page("edits_saved");
-  const cards = root.querySelectorAll(".tk-edit");
-  assert(cards.length === 2, "cards " + cards.length);
-  assert(!cards[0].querySelector("button") && cards[0].textContent.includes("Saved to GitHub."), "a saved change can be saved again");
-  assert(cards[1].querySelector("button").disabled, "a change can be saved from this page");
 });
 
 // ---- the progress line ----
@@ -783,12 +1630,12 @@ function boxInCard(root) {
   return box;
 }
 
-check("the_progress_line_sits_above_chat_and_logbook", async () => {
+check("the_progress_line_sits_above_activity_and_logbook", async () => {
   const { root } = await page("production");
   const line = root.querySelector(".tk-progress");
   assert(line, "no progress line");
   const kids = [...root.children];
-  assert(kids.indexOf(line) < kids.indexOf(root.querySelector(".tk-grid")), "the line is not above the chat and the logbook");
+  assert(kids.indexOf(line) < kids.indexOf(root.querySelector(".tk-grid")), "the line is not above the activity and the logbook");
   const names = [...line.querySelectorAll(".tk-sn b")].map((b) => b.textContent);
   assert(JSON.stringify(names) === JSON.stringify(["Idea", "In line", "Blueprint", "Production", "Review", "Shipped"]), names.join(","));
   noScroll();
@@ -992,6 +1839,182 @@ check("storage_that_throws_hides_the_box_and_still_toggles", async () => {
   assert(!statusParts(root).box.hidden, "the box does not show without storage");
   button.click();
   assert(statusParts(root).box.hidden, "the box does not hide again without storage");
+});
+
+// What the line of a page that is not up to date says, or "".
+const offOf = (root) => root.querySelector(".tk-off")?.textContent || "";
+
+// The ticket opened anew, each request for its stream answered by `answer`.
+async function failing(clock, answer) {
+  const server = { asks: 0 };
+  const root = main({ factory: "acme-web", issue: "398", login: "jules" });
+  document.getElementById("stage").replaceChildren(root);
+  open(() => ((server.asks += 1), answer()), { root, now: () => NOW, local: memoryStorage(), session: memoryStorage() });
+  await clock.settle();
+  return { root, server };
+}
+const down = () => Promise.reject(new TypeError("Failed to fetch"));
+
+check("a_failure_before_any_view_is_said_once_however_often_it_comes", async () => {
+  const clock = testClock();
+  let seen = null;
+  let said = 0;
+  try {
+    const no = [
+      [() => Promise.resolve(new Response(JSON.stringify({ title: "Not now." }), { status: 502 })), "This ticket cannot be read now. Not now. The page keeps trying."],
+      [down, "This ticket cannot be read now. The server could not be reached. The page keeps trying."],
+      [
+        () => Promise.resolve(new Response(JSON.stringify({ title: "No more live pages can be open for you just now. Close one." }), { status: 429 })),
+        "This ticket cannot be read now. No more live pages can be open for you just now. Close one. The page keeps trying.",
+      ],
+    ];
+    for (const [answer, words] of no) {
+      said = 0;
+      seen = new MutationObserver((all) => all.forEach((m) => (said += m.addedNodes.length)));
+      seen.observe(document.getElementById("stage"), { childList: true, subtree: true });
+      const { root, server } = await failing(clock, answer);
+      assert(root.querySelector(".tk-error")?.textContent === words, "not said: " + root.textContent);
+      await clock.settle();
+      const first = said;
+      await clock.advance(20 * 60000);
+      assert(server.asks > 20, "asked " + server.asks + " times");
+      assert(said === first && root.querySelectorAll('[role="alert"]').length === 1, "said again: " + (said - first) + " more");
+      seen.disconnect();
+    }
+    // Other words are said.
+    let answer = no[0][0];
+    const { root } = await failing(clock, () => answer());
+    answer = down;
+    await clock.advance(5000);
+    assert(root.querySelector(".tk-error").textContent === no[1][1], "the old words stand: " + root.textContent);
+  } finally {
+    seen?.disconnect();
+    clock.restore();
+  }
+});
+
+check("a_stopped_page_asks_no_more_though_it_rested", async () => {
+  const clock = testClock();
+  const show = hidePage();
+  try {
+    const { server } = await failing(clock, down);
+    await clock.advance(120000);
+    const n = server.asks;
+    opened.stop();
+    await clock.advance(60 * 60000);
+    show();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await clock.settle();
+    assert(n >= 4 && server.asks === n, "asked " + n + " times, then " + (server.asks - n) + " more");
+  } finally {
+    show();
+    clock.restore();
+  }
+});
+
+check("the_line_of_an_old_page_stands_empty_before_its_words", async () => {
+  const { root, streams } = await page("base");
+  const line = root.querySelector('.tk-off[role="status"]');
+  assert(line && line.textContent === "" && line.offsetHeight === 0, "no empty line, or one that takes room");
+  streams.all[0].break();
+  assert(await eventually(() => line.textContent), "nothing said");
+  assert(root.querySelector(".tk-off") === line && shown(line), "another line, or not in view");
+});
+
+// The ticket's stream through an outage, a sign-out and a refusal
+// (tests/stream_checks.mjs).
+const following = streamChecks({
+  start: async (answer) => {
+    const root = main({ factory: "acme-web", issue: "398", login: "jules" });
+    document.getElementById("stage").replaceChildren(root);
+    open((_url, init) => answer(init), { root, now: () => NOW, local: memoryStorage(), session: memoryStorage() });
+    const line = () => {
+      const lines = [...root.querySelectorAll(".tk-off, .tk-error")].filter((l) => l.textContent);
+      assert(lines.length < 2, "it is said twice: " + lines.map((l) => l.textContent).join(" "));
+      return lines[0] || null;
+    };
+    return { line };
+  },
+  stop: () => opened.stop(),
+  stale: "This ticket is not up to date.",
+  view: events("base").map(([name, data]) => "event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n").join(""),
+});
+for (const [name, fn] of Object.entries(following)) check(name, fn);
+// The shell's bar, as every page has it.
+const part = (tag, className, ...inner) => {
+  const el = Object.assign(document.createElement(tag), { className });
+  el.append(...inner);
+  return el;
+};
+
+// The view's element as the vendored plugin-view.js leaves it in each state.
+// tests/it/pages.rs holds the names used here to that file.
+check("a_view_in_the_shells_bar_keeps_one_place", () => {
+  const nav = part("nav", "shell-nav", part("a", "shell-nav-btn", "Industry"));
+  const bar = part("header", "shell-bar", nav);
+  document.body.prepend(bar);
+  try {
+    const empty = bar.getBoundingClientRect().height;
+    const note = (text) => part("p", "tehas-plugin-view-note", text);
+    const newer = part("div", "tehas-plugin-view-reload", part("p", "", "A newer version is ready."), part("button", "", "Reload"));
+    const frame = () => {
+      const el = document.createElement("iframe");
+      Object.assign(el.style, { border: "0", width: "100%", height: "100%" });
+      return el;
+    };
+    const hidden = note("");
+    hidden.hidden = true;
+    for (const [state, seen, ...inner] of [
+      ["loading", "0", frame(), note("Loading the view of abcdefghijkl.")],
+      ["ready", "1", frame(), hidden],
+      ["ready", "1", frame(), hidden, newer],
+      ["failed", null, note("The view of abcdefghijkl did not load.")],
+    ]) {
+      const view = part("tehas-plugin-view", "shell-nav-view", ...inner);
+      view.setAttribute("data-tehas-state", state);
+      nav.append(view);
+      const size = (el) => el.getBoundingClientRect().width + " by " + el.getBoundingClientRect().height;
+      assert(bar.getBoundingClientRect().height === empty, state + ": the bar is " + size(bar) + " and was " + empty + " high");
+      assert(size(view) === "160 by 40", state + ": the place is " + size(view));
+      for (const el of inner) {
+        if (el === hidden) {
+          assert(el.getClientRects().length === 0, state + ": the note is seen");
+          continue;
+        }
+        assert(size(el) === "160 by 40", state + ": " + el.className + " is " + size(el));
+        assert(el.tagName === "IFRAME" || (el.scrollWidth <= 160 && el.scrollHeight <= 40), state + ": the words take " + el.scrollWidth + " by " + el.scrollHeight);
+        if (el.tagName === "IFRAME") assert(getComputedStyle(el).opacity === seen, state + ": the frame's opacity is not " + seen);
+      }
+      view.remove();
+    }
+  } finally {
+    bar.remove();
+  }
+});
+
+check("the_name_of_an_annex_stands_under_its_title", () => {
+  const nav = part("nav", "shell-nav", part("a", "shell-nav-btn", "Industry"));
+  const bar = part("header", "shell-bar", nav);
+  document.body.prepend(bar);
+  try {
+    const box = (el) => el.getBoundingClientRect();
+    const empty = box(bar).height;
+    const wide = "Chat" + "\u2003".repeat(18) + "\u00b7";
+    const titles = ["Memos", wide, "W".repeat(24)].map((t) => part("span", "", t));
+    for (const title of [...titles, part("tehas-plugin-view", "shell-nav-view")]) {
+      const name = part("small", "shell-nav-of", "from green");
+      const framed = title.className === "shell-nav-view";
+      const entry = part(framed ? "span" : "a", framed ? "shell-nav-framed" : "shell-nav-btn", title, " ", name);
+      nav.append(entry);
+      const of = title.textContent.slice(0, 5) + ": ";
+      assert(box(name).top >= box(title).bottom, of + "the name begins at " + box(name).top + ", the title ends at " + box(title).bottom);
+      assert(box(name).left === box(title).left, of + "the name is at " + box(name).left + ", the title at " + box(title).left);
+      assert(box(name).bottom <= box(bar).bottom && box(bar).height === empty, of + "the bar is " + box(bar).height + " and was " + empty + " high");
+      entry.remove();
+    }
+  } finally {
+    bar.remove();
+  }
 });
 
 (async () => {

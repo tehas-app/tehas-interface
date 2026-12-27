@@ -8,7 +8,7 @@
 //! adds one small script to the head of each test page as it serves it. That script waits
 //! for the verdict in the title and posts it, with the page's report, back to
 //! the runner. A page that never gives one fails at the time limit, with the
-//! errors it threw.
+//! errors it threw, what the browser wrote and whether it still ran.
 //!
 //! The browser runs in real time, not in virtual time: the pages wait on
 //! animation frames, which `--virtual-time-budget` does not run.
@@ -20,24 +20,26 @@
 //!
 //! The browser is `INDUSTRY_TEST_BROWSER` (a path) when it is set, and then
 //! it must run: a browser that is not there, will not start or ends before
-//! the verdict fails the test. The verify workflow (verify.yml, on every pull
-//! request and on main) always sets it to the browser it installs, as it
-//! names its `tsc` in `INDUSTRY_TSC`, so there the pages run or the gate
-//! fails. Otherwise it is the first of the usual names on `PATH`. With
+//! the verdict fails the test. Both workflows (verify.yml, on every pull
+//! request and on main, and release.yml, before a tag's release) set it to
+//! the browser that `scripts/test-browser.sh` fetches, as they name their
+//! `tsc` in `INDUSTRY_TSC`, so there the pages run or the gate fails.
+//! Otherwise it is the first of the usual names on `PATH`. With
 //! neither, the pages are skipped, and said so on the test's stderr past
 //! cargo's capture and in the GitHub Actions job summary: a machine without
-//! a browser, such as a laptop, still runs the rest of the gate. The release
-//! workflow (release.yml) runs the gate again and installs no browser, so
-//! there the pages are skipped this way: the gate a release passes is not
-//! whole until release.yml installs and names the same browser.
+//! a browser, such as a laptop, still runs the rest of the gate. With
+//! `GATE_STRICT=1`, as in both workflows, scripts/verify.sh fails on it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use super::bound::bound;
 
 /// How long a page may take to give its verdict. The slowest page passes in
 /// a few seconds; the rest is room for a loaded runner.
@@ -142,11 +144,12 @@ pub fn open_page(page: &str, width: u32, height: u32) -> Option<Verdict> {
         if left.is_zero() {
             break None;
         }
-        if let Ok(Some(status)) = child.try_wait() {
+        if child.ended().is_some() {
             stop(&mut child);
             panic!(
-                "{} ended ({status}) before {page} gave a verdict; errors: {errors:?}",
-                browser.display()
+                "{} ended before {page} gave a verdict; errors: {errors:?}\n{}",
+                browser.display(),
+                child.told()
             );
         }
         match server
@@ -158,10 +161,11 @@ pub fn open_page(page: &str, width: u32, height: u32) -> Option<Verdict> {
             Err(_) => {}
         }
     };
+    let told = child.told();
     stop(&mut child);
     let Some(text) = verdict else {
         panic!(
-            "{page} gave no verdict in {}s; errors it threw: {errors:?}",
+            "{page} gave no verdict in {}s; errors it threw: {errors:?}\n{told}",
             LIMIT.as_secs()
         );
     };
@@ -175,7 +179,7 @@ pub fn open_page(page: &str, width: u32, height: u32) -> Option<Verdict> {
 /// Tells that `page` did not run. Straight to stderr, not through
 /// `eprintln!`, which cargo's test harness keeps for failing tests only; and
 /// to the job summary in GitHub Actions, which shows on a green run too.
-fn skipped(page: &str) {
+pub fn skipped(page: &str) {
     let line = format!(
         "SKIPPED {page}: no headless browser, so this page did not run and the gate \
          is not whole. Install Chromium or Chrome (one of {} on PATH) or name one in \
@@ -229,8 +233,38 @@ pub fn find_browser() -> Option<PathBuf> {
     })
 }
 
-fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Child {
-    Command::new(browser)
+/// How much of what a browser wrote is kept, in bytes: the last of it.
+const WROTE: usize = 4000;
+
+/// A browser that was started, with the last of what it wrote on its stderr.
+pub struct Browser {
+    child: Child,
+    wrote: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Browser {
+    /// How it ended, or None while it runs.
+    pub fn ended(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().ok().flatten()
+    }
+
+    /// Whether it still runs, and what it wrote, for a test that fails.
+    pub fn told(&mut self) -> String {
+        let state = match self.ended() {
+            Some(status) => format!("the browser had ended ({status})"),
+            None => "the browser still ran".to_owned(),
+        };
+        let wrote = self.wrote.lock().unwrap();
+        match String::from_utf8_lossy(&wrote).trim() {
+            "" => format!("{state} and wrote nothing"),
+            words => format!("{state}; the last it wrote:\n{words}"),
+        }
+    }
+}
+
+pub fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Browser {
+    // It ends with this test, also when the test is killed.
+    let mut child = bound(browser)
         .args([
             "--headless",
             // The pages are the workspace's own, served on 127.0.0.1; runners
@@ -246,16 +280,32 @@ fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Child {
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         // Its own group, so stopping it stops the processes it starts.
         .process_group(0)
         .spawn()
-        .unwrap_or_else(|e| panic!("cannot start {}: {e}", browser.display()))
+        .unwrap_or_else(|e| panic!("cannot start {}: {e}", browser.display()));
+    let mut from = child.stderr.take().expect("the browser's stderr");
+    let wrote = Arc::new(Mutex::new(Vec::new()));
+    let kept = Arc::clone(&wrote);
+    // Read as it comes, so the browser never waits for a full pipe. It ends
+    // with the last process that holds the pipe.
+    std::thread::spawn(move || {
+        let mut part = [0; 1024];
+        while let Ok(n @ 1..) = from.read(&mut part) {
+            let mut kept = kept.lock().unwrap();
+            kept.extend_from_slice(&part[..n]);
+            let over = kept.len().saturating_sub(WROTE);
+            kept.drain(..over);
+        }
+    });
+    Browser { child, wrote }
 }
 
 /// Ends the browser and every process of its group: TERM first, so it removes
 /// its temporary profile, then KILL.
-fn stop(child: &mut Child) {
+pub fn stop(browser: &mut Browser) {
+    let child = &mut browser.child;
     let group = format!("-{}", child.id());
     let _ = Command::new("kill")
         .args(["-TERM", "--", &group])

@@ -2,11 +2,12 @@
 # The gate of this repository: what must pass before a change is proposed
 # (docs/plans/2026-12-13-implementation.md section 4.5).
 #
-#   scripts/verify.sh    the format (rustfmt), the lints (clippy, every
+#   scripts/verify.sh    the name lint (scripts/check-generic.sh), the
+#                        format (rustfmt), the lints (clippy, every
 #                        warning an error), every test of the workspace,
 #                        the node tests of the assets and their tests,
 #                        the generated assets (cargo xtask web check),
-#                        the vendored tehas front (cargo xtask tehas
+#                        the vendored tehas files (cargo xtask tehas
 #                        check), the sync against the recorded industry
 #                        tag (cargo xtask sync check), the architecture
 #                        test (scripts/architecture.py) and the prototype
@@ -14,22 +15,23 @@
 #
 # A step whose file does not exist yet is skipped with a line that names
 # the ticket that brings it: the crates join with A2 to A7 and A9, the
-# architecture test with A8, the oracle with A7. While the placeholder
-# xtask (A1) answers an xtask step, that step reads as a skip too: the
-# stub says so on its line, and this script sees the line. A real step
-# whose target folder is not in the repository yet prints a line with
+# architecture test with A8, the oracle with A7. An xtask step whose
+# target folder is not in the repository yet prints a line with
 # XTASK-SKIP (A3's protocol: web and types wait for crates/pages/assets,
 # which A5 brings), and this script counts that line as a skip as well.
-# With GATE_STRICT=1 a skip line is a failure: the release workflow sets
-# it, so no tag goes out while any step is still a stub or missing.
+# A test that cannot run for want of a browser or another tool passes with a
+# line that starts with SKIPPED, and this script prints that line.
+# With GATE_STRICT=1 either skip is a failure: both workflows set it, so
+# nothing is merged or tagged on a step or a test that did not run. The browser
+# is the one INDUSTRY_TEST_BROWSER names; scripts/test-browser.sh fetches it.
 #
 # Needs cargo with rustfmt and clippy, and node once the assets' tests are
 # here (A6): the workflow puts a pinned node on the PATH, and a test that
 # cannot run its node fails rather than skips. Cargo fetches the crates
 # the first time it builds. Prints one line per step.
 #
-# The property tests run at their small numbers here; the release gate
-# runs them at their larger numbers (the release workflow, A0).
+# The property tests run at their small numbers with the node tests, and at
+# the larger number each names in a step of their own, as in industry's gate.
 #
 # Exit: 0 everything passed or was a declared skip, 1 a step failed.
 set -uo pipefail
@@ -39,11 +41,51 @@ cd "$root" || exit 1
 failed=0
 strict=${GATE_STRICT:-0}
 
+no_skip="did not run, and GATE_STRICT=1 allows no skip:"
+
+# Runs a command. Where no skip is allowed it fails when a test of it says that it
+# did not run, and prints those tests alone: every other one passed.
+whole() { # command...
+  local out rc=0 skips
+  out=$("$@" 2>&1) || rc=$?
+  skips=$(printf '%s\n' "$out" | grep -ao 'SKIPPED .*' | sort -u)
+  if [ "$strict" = 1 ] && [ "$rc" = 0 ] && [ -n "$skips" ]; then
+    printf '%s\n%s\n' "$no_skip" "$skips"
+    return 1
+  fi
+  printf '%s\n' "$out"
+  return "$rc"
+}
+
+# What a step that failed says: its last lines, or each test that did not run.
+ending() { # output
+  if [[ $1 == "$no_skip"* ]]; then printf '%s\n' "$1"; else printf '%s\n' "$1" | tail -n 40; fi
+}
+
 step() { # name command...
   local name=$1 out
   shift
+  set -- whole "$@"
   if out=$("$@" 2>&1); then
     echo "ok    $name"
+    # What a test says that it did not run, for want of a browser or another tool.
+    printf '%s\n' "$out" | grep -o 'SKIPPED .*' | sed 's/^/      /'
+  else
+    echo "FAIL  $name"
+    ending "$out" | sed 's/^/      /'
+    failed=1
+  fi
+}
+
+# The name lint says when it has no private list and read the addresses alone.
+# That is a note beside its ok and no skip: the list is never in the
+# repository, so a checkout without it is a whole one.
+names_step() { # name command...
+  local name=$1 out note
+  shift
+  if out=$("$@" 2>&1); then
+    note=$(printf '%s\n' "$out" | grep "names not checked" | head -n 1)
+    echo "ok    $name${note:+ (note: $note)}"
   else
     echo "FAIL  $name"
     printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
@@ -63,24 +105,34 @@ skip() { # name reason
 xtask_step() { # name command...
   local name=$1 out rc
   shift
-  out=$("$@" 2>&1) && rc=0 || rc=1
+  out=$(whole "$@" 2>&1) && rc=0 || rc=1
   if [ "$rc" -ne 0 ]; then
     echo "FAIL  $name"
-    printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
+    ending "$out" | sed 's/^/      /'
     failed=1
-  elif printf '%s' "$out" | grep -q "the A1 stub answers"; then
-    skip "$name" "the placeholder xtask answers for it; A3 and A9 make it real"
   elif printf '%s' "$out" | grep -q "XTASK-SKIP"; then
     skip "$name" "$(printf '%s\n' "$out" | grep "XTASK-SKIP" | head -n 1)"
   else
     echo "ok    $name"
+    printf '%s\n' "$out" | grep -o 'SKIPPED .*' | sed 's/^/      /'
   fi
 }
 
+names_step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
 step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
   cargo clippy --workspace --all-targets --locked -- -D warnings
 step "tests (cargo test)" cargo test --workspace --all-targets --locked
+# Each property of the page models' tests at the larger number it names. The
+# runner takes only this word for the setting and refuses any other.
+step "the changelog's collector (scripts/collect_changelog_test.py)" \
+  python3 -I scripts/collect_changelog_test.py
+step "this gate's skips and its browser (scripts/verify_test.py)" \
+  python3 -I scripts/verify_test.py
+step "the property tests at their larger numbers (node)" \
+  env INDUSTRY_PROPERTY_RUNS=release \
+  cargo test -q -p tehas-interface-pages --test it --locked \
+  islands::the_property_files_run_at_their_larger_numbers
 
 # The node tests of the assets and their tests (A6 moves them in; A10's
 # wizard tests join with its ticket).
@@ -95,7 +147,7 @@ else
 fi
 
 xtask_step "the generated assets (cargo xtask web check)" cargo xtask web check
-xtask_step "the vendored tehas front (cargo xtask tehas check)" cargo xtask tehas check
+xtask_step "the vendored tehas files (cargo xtask tehas check)" cargo xtask tehas check
 # The sync against the industry tag recorded in sync.toml (A9): the tag
 # is read there, the checkout is the sibling clone, or INDUSTRY_CHECKOUT
 # where CI keeps one.
@@ -112,7 +164,7 @@ else
 fi
 if [ -f prototype/oracle/package.json ]; then
   step "the prototype oracle (prototype/oracle)" \
-    bash -c 'cd prototype/oracle && npm ci --silent && npm test'
+    bash -c 'cd prototype/oracle && npm ci --silent && npm run --silent test:both'
 else
   skip "the prototype oracle" "prototype/ is not here yet; A7 brings it"
 fi

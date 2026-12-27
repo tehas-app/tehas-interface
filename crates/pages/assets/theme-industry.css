@@ -51,3 +51,55 @@ button[aria-busy="true"]::after {
 .shell-user { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--bar-text); white-space: nowrap; }
 .shell-user i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--stage-proto-soft); color: var(--stage-proto); }
 @media (max-width: 900px) { .shell-bar { gap: 16px; padding: 0 16px; } .shell-mark .shell-logo { width: 32px; height: 32px; } .shell-mark .shell-wordmark { height: 20px; } }
+
+/* Whose an annex's entry is, so that it is not taken for one of the core's. The
+   name stands under the title, and both begin at one place: however wide the
+   title is, the name is seen with it. */
+.shell-nav-of { font-size: 11px; font-weight: 500; line-height: 1.4; color: inherit; white-space: nowrap; }
+.shell-nav-btn:has(.shell-nav-of), .shell-nav-framed { flex-direction: column; align-items: flex-start; gap: 0; }
+.shell-nav-framed { display: flex; flex: none; color: var(--bar-quiet); }
+/* A plugin's view in the bar has one place, whether it loads, is there or did not
+   load, so the bar keeps its height. What it says of itself stands in that place.
+   Its frame is not seen before the view answers: an empty frame, and the
+   browser's own page for a site that is down, can be white in a dark bar. */
+.shell-nav-view { position: relative; flex: none; display: block; width: 160px; height: 40px; overflow: hidden; }
+.shell-nav-view iframe { display: block; }
+.shell-nav-view:not([data-tehas-state="ready"]) iframe { opacity: 0; }
+.shell-nav-view .tehas-plugin-view-note, .shell-nav-view .tehas-plugin-view-reload { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; margin: 0; background: var(--bar); color: var(--bar-quiet); font-size: 12px; line-height: 1.3; }
+.shell-nav-view .tehas-plugin-view-reload p { margin: 0; }
+.shell-nav-view .tehas-plugin-view-reload button { flex: none; padding: 2px 6px; font-size: 11px; }
+
+/* Why a press of a framed view did nothing, said by the page and not the frame. */
+.shell-said { margin: 0; padding: 9px 28px; background: var(--stage-stop-soft); color: var(--text); overflow-wrap: anywhere; }
+.shell-said[hidden] { display: none; }
+
+/* That the menu may miss factories, since industry was slow to answer. */
+.shell-few { margin: 0; padding: 9px 28px; background: var(--surface-quiet); color: var(--text); overflow-wrap: anywhere; }
+/* What there is to say of the tabs, and why the chat cannot be read just now,
+   between its log and its box. */
+.note.lost, .note.of-tabs { margin: 0 20px 10px; }
+.note.lost:empty, .note.of-tabs:empty { margin: 0; padding: 0; border: 0; }
+/* The tab the address named, once it is there. */
+.tab-come { color: var(--text-cool); font-weight: 600; }
+
+/* Why the numbers are not up to date just now. */
+.usage-note:empty { padding: 0; border: 0; }
+
+/* Why the ticket's page is not up to date just now, in view over all of it. */
+.tk-off { position: sticky; top: 8px; z-index: 5; margin-bottom: 16px; padding: 9px 16px; border: var(--edge) solid var(--rule); border-radius: var(--radius); background: var(--stage-review-soft); color: var(--text); font-size: max(var(--type-small), 13px); overflow-wrap: anywhere; }
+.tk-off:empty { position: static; margin: 0; padding: 0; border: 0; }
+
+/* A view an annex's embedded plugin opens as a page (#2587): one frame the
+   size of the page below the bar. The element sizes its frame to itself. */
+.plugin-page { display: block; padding: 0; }
+.plugin-page-view { display: block; width: 100%; height: calc(100dvh - 64px); min-height: 320px; }
+
+/* What a factory holds for a person: a row for each thing. The bar at its side ends with
+   the row, and stands where no text of a row comes. */
+.holds-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+.holds-list li { min-width: 0; padding-left: 12px; border-left: 3px solid; border-left-color: var(--line); overflow-wrap: anywhere; }
+.holds-list a { color: var(--text-cool); }
+.holds-why { color: var(--text-quiet); }
+.holds-list .holds-clear { margin-top: 4px; }
+.holds .quiet { margin: 0; overflow-wrap: anywhere; }
+.holds-list + .quiet, .holds-list li > .quiet { margin-top: 8px; }
