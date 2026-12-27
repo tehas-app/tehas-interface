@@ -60,6 +60,14 @@ repository.
    `.github/workflows/*`, `.pi/`) are the lead's, approved by the owner.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 
+## Front end
+
+Before you change a page or a view, and again in review, read the
+[Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) 1.x
+guides for the features you touch. Use existing code first, then what the
+browser has natively. It is coding rule R16 of tehas-standard, which has the details.
+Run its tool at an exact version, with `DISABLE_TELEMETRY=1`.
+
 ## Releasing the Interface
 
 A release is a tag `vX.Y.Z` or a pre-release `vX.Y.Z-alpha.N`,
