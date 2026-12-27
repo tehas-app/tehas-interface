@@ -19,6 +19,7 @@
 //   plugin-html:path   { path }                      a link to another path
 //   plugin-html:left-out { what }                    what the cleaning removed
 
+import { Kit } from "./kit.js";
 import { LIST } from "./plugin-html-list.pure.js";
 import { HTML_MAX, allowedValue, attributesOf, cssRefusal, elementName } from "./plugin-html.pure.js";
 import { pressArgs } from "./plugin-html.wire.js";
@@ -43,6 +44,7 @@ import "../../../vendor/dompurify/purify.js";
  * @typedef {{ getSelection?: () => Selection | null }} Selects
  */
 
+const { el } = Kit;
 const NATIVE = "setHTML" in Element.prototype;
 const PURIFY = {
   ALLOWED_TAGS: LIST.elements.map((e) => e.name),
@@ -92,9 +94,6 @@ FRAME.replaceSync(
   ":host{display:block}.box{contain:paint;overflow:clip;position:relative}.line{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin:0 0 .5rem;font-size:.85em}.note:empty,.leave[hidden]{display:none}.leave{overflow-wrap:anywhere}",
 );
 
-/** @param {string} tag @param {string} className */
-const made = (tag, className, text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
-
 export class PluginHtml extends HTMLElement {
   /** @type {Entry} */
   #entry = { label: "", acts: [] };
@@ -105,12 +104,12 @@ export class PluginHtml extends HTMLElement {
   #pressing = false;
   #stop = new AbortController();
   #sheet = new CSSStyleSheet();
-  #label = made("strong", "label");
+  #label = el("strong", { class: "label" });
   #time = document.createElement("time");
-  #note = made("span", "note");
-  #leave = made("p", "leave");
-  #box = made("div", "box");
-  #root = made("div", "view");
+  #note = el("span", { class: "note" });
+  #leave = el("p", { class: "leave" });
+  #box = el("div", { class: "box" });
+  #root = el("div", { class: "view" });
   /** @type {ShadowRoot} */
   #view;
 
@@ -120,7 +119,7 @@ export class PluginHtml extends HTMLElement {
     own.adoptedStyleSheets = [FRAME];
     this.#note.setAttribute("role", "status");
     this.#leave.hidden = true;
-    const line = made("p", "line");
+    const line = el("p", { class: "line" });
     line.append(this.#label, this.#time, this.#note);
     this.#box.append(this.#root);
     own.append(line, this.#leave, this.#box);

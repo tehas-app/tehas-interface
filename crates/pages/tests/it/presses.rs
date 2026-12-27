@@ -267,6 +267,11 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "shell-relay.wire.js: method: \"GET\",",
         // The view's own method, which the relay checks and hands on.
         "shell-relay.wire.js: export const METHOD_HEADER = \"x-industry-method\";",
+        // A plugin's picture: the page gives the address of the view's own file,
+        // or none, and the list names the element.
+        "plugin-html-list.pure.js: \"name\": \"img\",",
+        "plugin-html.render.js: const name = e.localName === \"img\" ? e.getAttribute(\"src\") : null;",
+        "plugin-html.render.js: for (const e of nodes.flatMap((n) => (n instanceof Element ? [n, ...n.querySelectorAll(\"img\")] : []))) this.#file(e);",
         "shell-relay.wire.js: const method = call?.method;",
         "shell-relay.wire.js: if (path === null || typeof method !== \"string\" || !METHODS.includes(method) || headers === null) return refused;",
         "shell-relay.wire.js: if (method === \"GET\") return refused;",

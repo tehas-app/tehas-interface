@@ -71,6 +71,12 @@ fn markup_goes_into_a_page_by_the_known_lines_alone() {
         "landing.js: flight.innerHTML = data.flight;",
         // The page itself, drawn anew.
         "page-seen.js: const page = new DOMParser().parseFromString(await answer.text(), \"text/html\");",
+        // A plugin's HTML, which no server of ours drew: cleaned by the
+        // browser against the standard's list, in a document that is not
+        // shown, and held to the list once more before a page has it.
+        // plugin-html.test.html runs the standard's hostile documents.
+        "plugin-html.render.js: const NATIVE = \"setHTML\" in Element.prototype;",
+        "plugin-html.render.js: cleans.setHTML(html, { sanitizer: new (cleaners().Sanitizer)(LIST) });",
         // The one place behind `Swap`.
         "swap.js: t.innerHTML = typeof markup === \"string\" ? markup : \"\";",
     ];
@@ -93,7 +99,8 @@ fn markup_goes_into_a_page_by_the_known_lines_alone() {
     }
     assert!(
         new.is_empty() && known.is_empty(),
-        "Add a line here only if what it puts in place is markup that a server drew.\n\
+        "Add a line here only if what it puts in place is markup that a server drew,\n\
+         or is cleaned as a plugin's HTML is.\n\
          new: {new:#?}\ngone: {known:#?}"
     );
 }

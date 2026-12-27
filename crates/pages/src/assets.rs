@@ -94,7 +94,7 @@ pub const PLUGIN_HTML_LIST_PURE_JS: &str = "/plugin-html-list.pure.f668cae7.js";
 /// `plugin-html.pure.js` as the pages name it.
 pub const PLUGIN_HTML_PURE_JS: &str = "/plugin-html.pure.14a431cd.js";
 /// `plugin-html.render.js` as the pages name it.
-pub const PLUGIN_HTML_RENDER_JS: &str = "/plugin-html.render.e3884c4d.js";
+pub const PLUGIN_HTML_RENDER_JS: &str = "/plugin-html.render.97ccfcc4.js";
 /// `plugin-html.wire.js` as the pages name it.
 pub const PLUGIN_HTML_WIRE_JS: &str = "/plugin-html.wire.af3f4c11.js";
 /// `plugin-view.js` as the pages name it.
@@ -768,7 +768,8 @@ pub const PLUGIN_HTML_PURE_JS_IMPORTS: [&str; 1] = ["/plugin-html-list.pure.js"]
 
 /// What `plugin-html.render.js` imports, by itself or through another script: its
 /// page preloads them.
-pub const PLUGIN_HTML_RENDER_JS_IMPORTS: [&str; 4] = [
+pub const PLUGIN_HTML_RENDER_JS_IMPORTS: [&str; 5] = [
+    "/kit.js",
     "/plugin-html-list.pure.js",
     "/plugin-html.pure.js",
     "/plugin-html.wire.js",
