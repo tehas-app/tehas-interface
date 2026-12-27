@@ -8,6 +8,7 @@ Changed 2026-12-24, in 1, 2.3, 2.5, 2.7 and 3.4: the calls of annexes and sender
 Changed 2026-12-24, in 2.4, 2.6, 2.7, 3.2, 3.3 and 3.5: whom the answers of all factories are for, and the word by which a page knows that they changed.
 Changed 2026-12-24, in 2.1, 2.4, 2.6 and 3.2: the table has the calls there are and no other, 14 says where it stops, what a 403 and what `unsure` say, and that the status document has a number of its own.
 Changed 2026-12-25, in 2.2 and 2.4: the colours of the models, beside 3. And in 2.3, 2.6 and 3.5: a press that names nobody, and the one answer of a press in doubt.
+Changed 2026-12-26, in 2.4, 2.6 and 2.7: what a factory holds for a person, 34.
 
 **Goal:** a design for the owner and tehas-pm7 to decide on. The Interface
 becomes a core package in the full sense: its own program and service on a
@@ -267,6 +268,7 @@ window as well.
 | 31 | | | unused: what signs for the door gets a number when it is built | |
 | 32 | `GET public/host/...` | | the bridge of a factory's dashboard, `/host/*` on the factory's own site, and no other of industry's public routes (2.5) | public |
 | 33 | `GET, POST, PUT, PATCH, DELETE relay/{annex}/{path}` (a stream with `Accept: text/event-stream`) | P | one call of a framed annex view (3.5) | new |
+| 34 | `GET f/{f}/held` | P | what the factory holds for a person, on its page; as below | new |
 
 An unused number is not given again.
 
@@ -279,6 +281,19 @@ A line of 14 and 15 may have a `state`. `not-answered` is a message of a program
 that a restart of the workshop left without an answer
 (tehas-app/tehas-industry#3367): the page says so below its words. A line without
 one, or with one that the page does not know, is drawn as a line of its kind.
+
+34 is for a person who may read the factory's repository and is one of its allowed
+labellers. Anybody else is refused, in the same words whatever the factory holds. The
+answer is `{"held":[{"issue","why","text","clear","cut"?}],"age","more"?}`: the rows in
+the factory's order, 200 at the most, `more` the number left out where there are more,
+and `age` the seconds since the factory's poll they are of. `clear` is a sentence that
+says what a person does about it, and no command, though it may name one. `cut` is
+`true` where it is not whole. A list that was not read, or a factory without a chat, is
+`{"held":null,"said"}`, with a sentence for the person. The page asks after it has
+loaded and every 30 seconds, and draws the texts as text, with one blank for a run of them.
+It offers nothing to copy or to run, and sends `clear` nowhere. For
+a refusal, a doubt, an industry without the call and an empty list it has no section
+and no word.
 
 2, 3, 4, 5, 6, 8, 9 and 30 are of all factories. Industry gives of them what the
 person of the call may read, and the program draws what it is given: it leaves
@@ -496,9 +511,11 @@ people).
   - 403, 404, 409, 423 (the control lock) and 429 pass to the page.
   - A 404 of the type `no-such-call`, or a 405, says that there is no such call. On
     9 to 17 it is a wrong answer and says nothing of the ticket or the chat: the
-    page has the line that industry is not answering.
+    page has the line that industry is not answering. On 34 it is the same answer, of
+    which the page says nothing.
   - A 403 is industry's last word: on 10 to 17 this person may not read the
-    repository, and on 18 and 20 to 24 they may not press this. Or the code host
+    repository, on 34 that or they are no allowed labeller of the factory, and on 18
+    and 20 to 24 they may not press this. Or the code host
     refuses the person the question itself, on 10 to 17, on 27 and on 4 for one
     factory. That is not always of the person alone: it says that the code host
     does not let this sign-in ask now. A refusal of the factory's app is a doubt, and so is a
@@ -512,7 +529,7 @@ people).
     reads as a refusal of the person. A 403 ends no sign-in. Where industry does not reach the
     code host for the factory, these reads answer 503 of the type `unavailable`. Both have
     the sentence of industry's own page. Where it could not be found out otherwise, the
-    answer is a 503 of the type `unsure`, on 10 to 17 and on 4 for one
+    answer is a 503 of the type `unsure`, on 10 to 17 and 34 and on 4 for one
     factory; or, where asking again does not help since the code host has no such
     account or the repository's name cannot be asked for, of the type
     `no-way-to-tell`, on all of these and on 27. It is a doubt and no refusal of the person: it
@@ -523,8 +540,8 @@ people).
     was not done. A text for the logbook that may have been posted before is told that
     instead. The program reads no type of a press's 503: each one with a title is
     told alike.
-  - The program waits ten seconds for the whole answer of a read (1 to 17, and
-    30), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
+  - The program waits ten seconds for the whole answer of a read (1 to 17, 30
+    and 34), and as long for a stream (4, 13 and 15) to begin; 2.4 names the limits
     of 18 to 29, and 3.5 those of 33. What has not come by then is no answer. A stream that has begun
     has no time limit of its own; those of 32 are in 2.7. How many reads go out at once,
     and how long an answer may be, is in 2.7.
@@ -532,7 +549,7 @@ people).
     not answering. Sign-in is never blocked by it (UI layer rule 4).
   - On 3 and 6 a 503 of the type `not-read-yet` is an answer: industry is there
     and has no good read yet (2.4). Any other 503 on them is the quiet above.
-  - On 9 to 17 a 503 with a JSON object as its body is a refusal, and so is any
+  - On 9 to 17 and 34 a 503 with a JSON object as its body is a refusal, and so is any
     other 5xx that is a problem with a title. Both pass to the page as the ones
     above do.
   - On 25 and 26 a 503 with a title is a refusal like a 4xx (3.2).
@@ -603,7 +620,7 @@ not known, in every share that this table gives one person. So a new login gives
 
 | What | Limit | At the limit |
 | --- | --- | --- |
-| Reads under way at once (1 to 17, and 30) | 128; 16 for one person; 64 for all who are not signed in | the next one waits for a place, 8 seconds at most in the share of a person and 2 among all, and then counts as not answered |
+| Reads under way at once (1 to 17, 30 and 34) | 128; 16 for one person; 64 for all who are not signed in | the next one waits for a place, 8 seconds at most in the share of a person and 2 among all, and then counts as not answered |
 | Connections of ended reads kept for the next | 32, for 30 seconds | closed; the program looks every 30 seconds, so within a minute |
 | The answer of a read | 64 MiB | it counts as an answer that does not read |
 | One event of a stream (its id, its name and its data together), and one line of it | 8 MiB | the events before it are handed on, and the stream ends as an answer that does not read, since the same event would come again |

@@ -17,8 +17,9 @@ const KEPT_SHORT: [u8; 5] = [2, 3, 4, 6, 10];
 /// no person (1, 5, 9, 30), hold what the code host itself shows (11, 12, 13),
 /// belong to the chat, whose readers industry knows (14 to 17), say in cells what
 /// industry made of the status it gives to the same caller (8), are about the
-/// caller alone (27), or are bytes that the program does not read (32, 33).
-const AS_THEY_ARE: [u8; 15] = [1, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 27, 30, 32, 33];
+/// caller alone (27), are bytes that the program does not read (32, 33), or are
+/// told by industry to a factory's labellers alone (34).
+const AS_THEY_ARE: [u8; 16] = [1, 5, 8, 9, 11, 12, 13, 14, 15, 16, 17, 27, 30, 32, 33, 34];
 
 /// What every planted word begins with.
 const WORD: &str = "who-";

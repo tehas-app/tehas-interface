@@ -109,6 +109,7 @@ pub(super) async fn start() -> Run {
         "lines",
         "queue",
         "waits",
+        "held",
     ] {
         let answer = Answer::json(&json!({"of": "acme"}));
         run.fake().record("GET", &of(rest), answer);

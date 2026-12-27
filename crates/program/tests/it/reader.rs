@@ -57,9 +57,10 @@ impl Followed {
     }
 
     /// Whether a signed-in person alone gets it, public or not: a ticket's
-    /// data, and the chat.
+    /// data, what a factory holds for a person, and the chat.
     fn wants_person(&self) -> bool {
-        self.of_the_chat() || matches!(self.handler, Handler::TicketJson | Handler::TicketEvents)
+        use Handler::{FactoryHeld, TicketEvents, TicketJson};
+        self.of_the_chat() || matches!(self.handler, TicketJson | TicketEvents | FactoryHeld)
     }
 
     /// Whether it is the factory's chat or a part of it, by its address: all of
@@ -88,7 +89,7 @@ fn followed() -> Vec<Followed> {
             }
         }
     }
-    assert_eq!(all.len(), 22, "a new one is held here by itself");
+    assert_eq!(all.len(), 23, "a new one is held here by itself");
     all
 }
 
@@ -200,7 +201,7 @@ async fn nobody_signed_in_reads_what_is_public_and_learns_nothing_else() {
     let (run, _) = signed_in().await;
     let chat = followed().iter().filter(|p| p.of_the_chat()).count();
     let shut = followed().iter().filter(|p| p.wants_person()).count();
-    assert_eq!((chat, shut), (6, 12), "the other ten are open");
+    assert_eq!((chat, shut), (6, 13), "the other ten are open");
     for page in followed() {
         let at = format!("{}{}", page.host, page.path);
         says(&run, "acme", "no");
@@ -374,7 +375,7 @@ async fn only_a_name_that_is_no_factory_is_the_page_s_to_answer() {
 }
 
 /// A factory whose repository industry does not know answers the people on its own
-/// list. They have its page, and are told of each other route that there is
+/// list. They have its page and what that asks for, and are told of each other route that there is
 /// nothing here, in the words of a path that names nothing, and never that it
 /// could not be found out. Another person meets the 403 of any other factory, and
 /// nobody the sign-in.
@@ -384,6 +385,9 @@ async fn a_factory_with_no_repository_is_there_for_those_on_its_list() {
     let known = json!({"factories": ["acme", "bare", "beta"],
         "repos": {"acme": "example/acme", "beta": "example/beta"}, "endpoints": []});
     run.fake().record("GET", "/v1/known", Answer::json(&known));
+    let no_chat = json!({"held": null, "said": "It is shown for a factory with a chat."});
+    run.fake()
+        .record("GET", "/v1/f/bare/held", Answer::json(&no_chat));
     let (mut there, mut nothing) = (Vec::new(), 0);
     for page in followed() {
         let Some(path) = page.of("bare") else {
@@ -412,7 +416,8 @@ async fn a_factory_with_no_repository_is_there_for_those_on_its_list() {
         assert_eq!((got.status, got.body.as_str()), (403, NOT_A_READER));
         hold_sign_in(&run.get(page.host, &path, None).await, &path);
     }
-    let of_the_page = ["", "/usage.json", "/live"].map(|at| format!("/factory/bare{at}"));
+    let of_the_page =
+        ["", "/usage.json", "/held.json", "/live"].map(|at| format!("/factory/bare{at}"));
     assert_eq!(there, of_the_page);
     assert!(nothing > 5, "only {nothing} routes say so");
     run.stop().await;
@@ -698,7 +703,7 @@ async fn a_program_with_a_key_is_told_nothing_of_it_either() {
 
 /// The calls of a factory, by their number: the site, the address there and the
 /// one at industry.
-const OF_A_FACTORY: [(u8, &str, &str, &str, &str); 14] = [
+const OF_A_FACTORY: [(u8, &str, &str, &str, &str); 15] = [
     (
         10,
         LANDING,
@@ -737,6 +742,7 @@ const OF_A_FACTORY: [(u8, &str, &str, &str, &str); 14] = [
     (22, CHAT, "POST", "/api/acme/waits", "waits"),
     (23, CHAT, "POST", "/api/acme/queue", "queue"),
     (24, CHAT, "POST", "/api/acme/control", "control"),
+    (34, LANDING, "GET", "/factory/acme/held.json", "held"),
 ];
 
 /// What industry could not find out stays a doubt on its way to the page, and is
@@ -747,7 +753,7 @@ async fn a_doubt_of_industry_s_is_no_refusal_of_the_person() {
     let (run, landing) = super::plans::start().await;
     let chat = run.session_on(CHAT, &landing).await;
     let numbers: Vec<u8> = OF_A_FACTORY.iter().map(|of| of.0).collect();
-    let all: Vec<u8> = (10..=24).filter(|n| *n != 19).collect();
+    let all: Vec<u8> = (10..=24).filter(|n| *n != 19).chain([34]).collect();
     assert_eq!(numbers, all);
     for (status, kind) in [(503, "unsure"), (403, "not-a-reader")] {
         let words = format!(

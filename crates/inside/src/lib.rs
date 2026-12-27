@@ -7,8 +7,9 @@
 //!
 //! Here are the reads, 1 to 17 (7 is unused), what a person presses, 18 and 20
 //! to 24 (19 is unused), the people's calls, 25 to 29, the annexes, 30, the
-//! byte-for-byte public family, 32, and the calls of a framed annex view, 33.
-//! [`CALLS`] lists them all. 31 is unused too.
+//! byte-for-byte public family, 32, the calls of a framed annex view, 33, and
+//! what a factory holds for a person, 34. [`CALLS`] lists them all. 31 is unused
+//! too.
 //!
 //! Every call that is answered once has a time limit here, so that no caller
 //! can forget it: ten seconds, five for the start of a sign-in (25) and for a

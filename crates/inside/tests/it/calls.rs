@@ -91,6 +91,7 @@ fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, A
         row!(33, relay(relayed(write(Method::PUT)), call)),
         row!(33, relay(relayed(write(Method::PATCH)), call)),
         row!(33, relay(relayed(write(Method::DELETE)), call)),
+        row!(34, held("acme", call)),
     ]
 }
 

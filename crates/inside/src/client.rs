@@ -4,7 +4,7 @@
 //! drift beside the types themselves — the drift risk is the fake's, and
 //! the design's N9 holds it to the real server's recordings.
 //!
-//! The reads 9 to 17 are the exception: a page's own script reads their
+//! The reads 9 to 17 and 34 are the exception: a page's own script reads their
 //! answers, so the client hands on the JSON industry wrote, unread but for
 //! being JSON, and the two streams event by event.
 //!
@@ -421,6 +421,14 @@ impl Inside {
     /// Endpoint 17, `GET f/{f}/waits`: what waits for a person.
     pub async fn waits(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
         self.of_factory("17 waits", factory, "waits", person_of(call), call)
+            .await
+    }
+
+    /// Endpoint 34, `GET f/{f}/held`: what a factory holds for a person, for
+    /// those of its labellers who may read its repository. Whoever else asks is
+    /// refused by industry, in the same words whatever it holds.
+    pub async fn held(&self, factory: &str, call: &Call) -> Result<Bytes, Error> {
+        self.of_factory("34 held", factory, "held", person_of(call), call)
             .await
     }
 

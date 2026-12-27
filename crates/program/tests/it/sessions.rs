@@ -1054,6 +1054,6 @@ async fn without_industry_s_word_every_page_asks_for_a_sign_in() {
             }
         }
     }
-    assert_eq!(followed, 22);
+    assert_eq!(followed, 23);
     seated.stop().await;
 }

@@ -97,6 +97,13 @@ async fn an_answer_under_way_at_a_sign_out_is_not_handed_over() {
             "/v1/f/acme/releases",
             milestones(),
         ),
+        (
+            "/factory/acme/held.json",
+            401,
+            200,
+            "/v1/f/acme/held",
+            milestones(),
+        ),
         // One that industry did not make.
         (
             DATA,

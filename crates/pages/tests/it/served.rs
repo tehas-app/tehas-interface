@@ -40,6 +40,7 @@ fn page(handler: Handler, login: Option<&str>, shell: Option<&Shell>) -> Option<
         | Handler::UsageJson
         | Handler::LandingLive
         | Handler::FactoryUsage
+        | Handler::FactoryHeld
         | Handler::FactoryLive
         | Handler::PressMilestone
         | Handler::MilestonesJson

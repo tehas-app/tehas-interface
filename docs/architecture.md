@@ -100,3 +100,43 @@ Two types do not, both in `crates/model/src/people.rs`:
 Industry and the program ship at one tag and refuse to run at two (the program
 plan, [section 2.6](plans/2026-12-15-interface-program.md)), so a new field
 cannot meet an old reader.
+
+### Repository, section 7: where a patch's tag stands
+
+The standard has a candidate and a final tagged on the default branch, patches
+too (std5 `repository.md`, section 7, "Where a tag stands").
+
+Here a patch of an older minor may be tagged on that minor's branch, named
+`vX.Y`, once the default branch holds a tag of a later minor, an alpha too. A
+fix for the older minor then has no other place to stand. The patch has the last
+published final of its minor among its ancestors, and its fixes are on the
+default branch too where they apply. The branch is protected as the default
+branch is: changes by reviewed pull request, no force push, no deletion. No
+patch is released from a branch that is not protected in this way.
+
+The release workflow checks the place from the tags, the published releases and
+the history. It cannot check the protection of the branch and of the `v*` tags,
+which are rules on the code host, nor that a fix is on the default branch as
+well. The person who approves the release does: they read `git log <last
+final>..<commit>`, and every commit in it came by a pull request they know.
+
+What ends the departure: an edition of the standard that allows this place.
+
+### Repository, section 8: build provenance
+
+The standard asks that a release workflow whose output a host trusts makes
+provenance of SLSA v1.1 Build Level 2 or better for it: signed, from a hosted
+build platform (std5 repository.md, section 8).
+
+No release carries provenance yet. A release of the Interface has no packages:
+it is its tag and its notes, and what uses it pins the tag's commit. Industry
+builds the Interface's crates and its program from that commit into its own
+packages.
+
+What this leaves uncovered: there is no statement, signed by the build platform,
+of which commit, which workflow and which machine a release went through. Who
+wants to know that must trust the project or run the checks again.
+
+What ends the departure: industry's release workflow makes this provenance for
+every package that a host installs, the Interface's program in it, and says how
+to check it. The ticket for it is tehas-app/tehas-factory#5950.

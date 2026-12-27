@@ -93,3 +93,13 @@ button[aria-busy="true"]::after {
    size of the page below the bar. The element sizes its frame to itself. */
 .plugin-page { display: block; padding: 0; }
 .plugin-page-view { display: block; width: 100%; height: calc(100dvh - 64px); min-height: 320px; }
+
+/* What a factory holds for a person: a row for each thing. The bar at its side ends with
+   the row, and stands where no text of a row comes. */
+.holds-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+.holds-list li { min-width: 0; padding-left: 12px; border-left: 3px solid; border-left-color: var(--line); overflow-wrap: anywhere; }
+.holds-list a { color: var(--text-cool); }
+.holds-why { color: var(--text-quiet); }
+.holds-list .holds-clear { margin-top: 4px; }
+.holds .quiet { margin: 0; overflow-wrap: anywhere; }
+.holds-list + .quiet, .holds-list li > .quiet { margin-top: 8px; }

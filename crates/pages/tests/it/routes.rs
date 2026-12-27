@@ -37,6 +37,10 @@ const GONE: [(Site, &str, &str); 3] = [
     (Site::Host, "POST", "/api/ticket/{}/say"),
 ];
 
+/// The route of the program's own, which industry's pages do not have: what a
+/// factory holds for a person.
+const OWN: (Site, &str, &str) = (Site::Landing, "GET", "/factory/{}/held.json");
+
 /// The recorded answer of the queue to a program with no sign-in. The table's
 /// queue is a person's.
 const QUEUE_FOR_NOBODY: &str = "chat queue millwright";
@@ -245,6 +249,7 @@ fn called(handler: Handler) -> &'static str {
         Handler::LandingLive => ".live_stream(None)",
         Handler::FactoryPage => ".factory_page(",
         Handler::FactoryUsage => ".factory_usage(",
+        Handler::FactoryHeld => panic!("no page of industry's asks for this"),
         Handler::FactoryLive => ".live_stream(Some(",
         Handler::MilestonesPage => "fn h_milestones_page(",
         Handler::MilestonesJson => ".milestones_json(",
@@ -296,7 +301,12 @@ fn the_table_names_the_routes_and_handlers_of_industrys_source() {
             }
             assert!(ours.insert(one), "{site:?} has {asked} twice");
         }
-        let industrys: BTreeSet<Asked> = industrys.into_keys().collect();
+        let mut industrys: BTreeSet<Asked> = industrys.into_keys().collect();
+        let (at, method, path) = OWN;
+        if at == site {
+            let own = (method.to_owned(), path.to_owned());
+            assert!(industrys.insert(own), "{path} is industry's too");
+        }
         assert_eq!(ours, industrys, "{site:?}: ours, then industry's");
     }
 }
@@ -334,8 +344,8 @@ fn follows(site: Site, parts: &[&str]) -> bool {
     }
 }
 
-/// Each `GET` of industry's read gate follows its repository and nothing else
-/// does.
+/// Each `GET` of industry's read gate follows its repository, and so does the
+/// program's own, and nothing else does.
 #[test]
 fn what_the_read_gate_answers_follows_its_repository() {
     let get = Methods::from_iter([Method::Get]);
@@ -345,7 +355,8 @@ fn what_the_read_gate_answers_follows_its_repository() {
             let is = &route.registration;
             let path = is.prefix.as_str();
             let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-            let gate = is.methods == get && follows(site, &parts);
+            let own = route.handler == Handler::FactoryHeld;
+            let gate = is.methods == get && (follows(site, &parts) || own);
             let word = is.audience == Audience::FollowsRepository;
             assert_eq!(word, gate, "{site:?} {}", asked(is));
             seen += usize::from(word);
@@ -353,7 +364,7 @@ fn what_the_read_gate_answers_follows_its_repository() {
             assert!(!word || site == Site::Host || is.prefix.names("factory"));
         }
     }
-    assert_eq!(seen, 22);
+    assert_eq!(seen, 23);
 }
 
 /// A press is a person's: no route but a `GET` is open to more than the
@@ -710,6 +721,11 @@ fn each_recorded_answer_is_a_route_or_left_out() {
             (Site::Landing, Handler::Room, "GET /room"),
             (Site::Landing, Handler::ChatRedirect, "GET /chat"),
             (Site::Landing, Handler::ChatRedirect, "GET /chat/{factory}"),
+            (
+                Site::Landing,
+                Handler::FactoryHeld,
+                "GET /factory/{factory}/held.json"
+            ),
             (Site::Landing, Handler::ViewPage, "GET /v/{part}/{view}"),
             (
                 Site::Landing,

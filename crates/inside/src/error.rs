@@ -18,7 +18,7 @@ pub enum Error {
     /// the call died before an answer, or industry answered 5xx — 503
     /// among them (the design's 2.6). The page is then drawn plain, with
     /// this line, and sign-in is never blocked by it (UI layer rule 4).
-    /// The reads whose answers go through as industry wrote them (9 to 17)
+    /// The reads whose answers go through as industry wrote them (9 to 17, and 34)
     /// tell some apart, since a page's script reads them: a 503 that says why
     /// in JSON, and any other 5xx that is a problem with a title, is a
     /// [`Problem`](Error::Problem).

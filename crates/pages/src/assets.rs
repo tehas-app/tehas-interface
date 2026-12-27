@@ -17,6 +17,12 @@ const CSS: &str = "text/css; charset=utf-8";
 pub const CHAT_CSS: &str = "/chat.29f2b6ee.css";
 /// `chat.js` as the pages name it.
 pub const CHAT_JS: &str = "/chat.d2ec679b.js";
+/// `factory-holds.js` as the pages name it.
+pub const FACTORY_HOLDS_JS: &str = "/factory-holds.b0556158.js";
+/// `factory-holds.model.js` as the pages name it.
+pub const FACTORY_HOLDS_MODEL_JS: &str = "/factory-holds.model.8284c51b.js";
+/// `factory-holds.render.js` as the pages name it.
+pub const FACTORY_HOLDS_RENDER_JS: &str = "/factory-holds.render.c33f2e9c.js";
 /// `features.pure.js` as the pages name it.
 pub const FEATURES_PURE_JS: &str = "/features.pure.50957497.js";
 /// `feed.js` as the pages name it.
@@ -58,7 +64,7 @@ pub const KIT_CSS: &str = "/kit.2c23133c.css";
 /// `kit.js` as the pages name it.
 pub const KIT_JS: &str = "/kit.444b2e6b.js";
 /// `landing.js` as the pages name it.
-pub const LANDING_JS: &str = "/landing.5750d2a4.js";
+pub const LANDING_JS: &str = "/landing.98a74e54.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.8032b217.js";
 /// `milestones.js` as the pages name it.
@@ -102,14 +108,14 @@ pub const SWAP_JS: &str = "/swap.cf67970a.js";
 /// `theme-beesknees26.css` as the pages name it.
 pub const THEME_BEESKNEES26_CSS: &str = "/theme-beesknees26.b7015abb.css";
 /// `theme-industry.css` as the pages name it.
-pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.c3d4db1b.css";
+pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.60b1de0e.css";
 /// `ticket.css` as the pages name it.
 pub const TICKET_CSS: &str = "/ticket.0c39da2a.css";
 /// `ticket.js` as the pages name it.
 pub const TICKET_JS: &str = "/ticket.1cb4a386.js";
 
 /// Every file above, for the server.
-pub const FILES: [Asset; 47] = [
+pub const FILES: [Asset; 50] = [
     Asset {
         path: CHAT_CSS,
         kind: CSS,
@@ -119,6 +125,21 @@ pub const FILES: [Asset; 47] = [
         path: CHAT_JS,
         kind: JS,
         bytes: include_bytes!("../assets/chat.js"),
+    },
+    Asset {
+        path: FACTORY_HOLDS_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/factory-holds.js"),
+    },
+    Asset {
+        path: FACTORY_HOLDS_MODEL_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/factory-holds.model.js"),
+    },
+    Asset {
+        path: FACTORY_HOLDS_RENDER_JS,
+        kind: JS,
+        bytes: include_bytes!("../assets/factory-holds.render.js"),
     },
     Asset {
         path: FEATURES_PURE_JS,
@@ -349,7 +370,9 @@ pub const FILES: [Asset; 47] = [
 
 /// Each path a script imports another by, as a browser asks for it, and
 /// the file the server answers it with, under that plain name.
-pub const PLAIN: [(&str, &str); 30] = [
+pub const PLAIN: [(&str, &str); 32] = [
+    ("/factory-holds.model.js", FACTORY_HOLDS_MODEL_JS),
+    ("/factory-holds.render.js", FACTORY_HOLDS_RENDER_JS),
     ("/industry-chat-bar.js", INDUSTRY_CHAT_BAR_JS),
     ("/industry-chat-bar.model.js", INDUSTRY_CHAT_BAR_MODEL_JS),
     ("/industry-chat-bar.render.js", INDUSTRY_CHAT_BAR_RENDER_JS),
@@ -419,6 +442,22 @@ pub const CHAT_JS_IMPORTS: [&str; 24] = [
     "/vendor/tehas/host/fun/kit/stream.js",
     "/vendor/tehas/host/fun/kit/vendor/solid.js",
 ];
+
+/// What `factory-holds.js` imports, by itself or through another script: its
+/// page preloads them.
+pub const FACTORY_HOLDS_JS_IMPORTS: [&str; 7] = [
+    "/factory-holds.model.js",
+    "/factory-holds.render.js",
+    "/kit.js",
+    "/page-cover.render.js",
+    "/page-press.wire.js",
+    "/vendor/tehas/host/fun/kit/press.js",
+    "/vendor/tehas/host/fun/kit/request.js",
+];
+
+/// What `factory-holds.render.js` imports, by itself or through another script: its
+/// page preloads them.
+pub const FACTORY_HOLDS_RENDER_JS_IMPORTS: [&str; 2] = ["/factory-holds.model.js", "/kit.js"];
 
 /// What `feed.js` imports, by itself or through another script: its
 /// page preloads them.

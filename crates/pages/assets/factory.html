@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{{ crate::assets::CHAT_CSS }}">
 {% for path in crate::assets::LANDING_JS_IMPORTS %}<link rel="modulepreload" href="{{ path }}">
 {% endfor %}<script type="module" src="{{ crate::assets::LANDING_JS }}"></script>
+<script type="module" src="{{ crate::assets::FACTORY_HOLDS_JS }}"></script>
 </head>
 <body>
 {% include "shell-bar.html" %}
