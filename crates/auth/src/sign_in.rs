@@ -565,6 +565,22 @@ impl<E: Exchange> SignIn<E> {
         path: &str,
         headers: &HeaderMap,
     ) -> Option<Response<Out>> {
+        self.gate_back(site, path, path, headers)
+    }
+
+    /// [`SignIn::gate`], where the person comes back to `back` after the
+    /// sign-in: `path` with its query, as it was asked. One that
+    /// [`back_of`](auth::back_of) refuses is refused whole, and they come back
+    /// to `path` alone.
+    pub fn gate_back(
+        self: &Arc<Self>,
+        site: &Site,
+        path: &str,
+        back: &str,
+        headers: &HeaderMap,
+    ) -> Option<Response<Out>> {
+        let is_back = auth::back_of(Some(back)) == back;
+        let back = if is_back { back } else { path };
         let auth = self.auth();
         let cookie = cookies_in(headers);
         let cookie = cookie.as_deref();
@@ -583,14 +599,14 @@ impl<E: Exchange> SignIn<E> {
         }
         if *site == Site::Chat || host {
             // Signed in on the landing site is signed in here.
-            let asked = auth.ask(&here, &auth::back_of(Some(path)), self.now());
+            let asked = auth.ask(&here, &auth::back_of(Some(back)), self.now());
             return Some(kept_by_nobody(match asked {
                 Ok(s) if host => redirect(&s.url, &[auth::host_site_nonce_cookie(&here, &s.nonce)]),
                 Ok(s) => redirect(&s.url, &[auth::nonce_cookie(&here, &s.nonce)]),
                 Err(e) => error(StatusCode::SERVICE_UNAVAILABLE, &e),
             }));
         }
-        let href = format!("/auth/signin?back={}", auth::form(path));
+        let href = format!("/auth/signin?back={}", auth::form(back));
         let shell = (self.given.bar)(path);
         Some(page(pages::signin(&href, Some(&shell))))
     }

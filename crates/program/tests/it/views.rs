@@ -448,7 +448,7 @@ impl Got {
 
     /// The `Set-Cookie` of `name` with its attributes cut away, as the
     /// pages tests read one; empty when the answer brings no such cookie.
-    fn cookie(&self, name: &str) -> String {
+    pub(super) fn cookie(&self, name: &str) -> String {
         for (n, value) in &self.headers {
             if n == "set-cookie" {
                 let (pair, _) = value.split_once(';').unwrap_or((value.as_str(), ""));

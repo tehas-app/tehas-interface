@@ -14,7 +14,6 @@
 //!   with ([`SignIn::gate`]).
 //! - [`SiteSessions`] is the same sessions for the server crate's router and
 //!   its door.
-//! - [`presence`] says who is at a factory chat's controls.
 //!
 //! # What industry hands in
 //!
@@ -82,7 +81,6 @@ mod auth;
 mod marks;
 pub mod names;
 pub mod places;
-pub mod presence;
 mod seams;
 mod secret;
 mod secrets;

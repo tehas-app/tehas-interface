@@ -7,7 +7,8 @@
 // said, the status box and the switch between activity and logbook; what the
 // person is typing stays in the logbook's own box, and in this tab's storage
 // until it is posted, so a sign-in that ended does not lose it. A reply to the
-// planner stays in its form until it is taken. A press is an action that
+// planner and the reason for a hold stay in their forms and in that storage
+// until they are taken. A press is an action that
 // shows its busy sign at once and draws only the parts the server answers
 // with, never a guess. The server checks every press again, so a greyed
 // button is a courtesy, not the rule.
@@ -28,7 +29,7 @@ import {
 import { resetPage } from "../../../vendor/tehas/host/fun/kit/state.js";
 import { Kit } from "./kit.js";
 import { Swap } from "./swap.js";
-import { ADD, doubt, draftOf, FOR_THIS, HIDE_KEY, MOVED, MOVED_AGAIN, NO_ANSWER, NONE_WAITS, NOT_OURS, openTries, parted, PARTS, refusal, REPLY, REPLY_STAYS, SEEN, took, unfit, unfitReply, unsure, when, whole } from "./industry-ticket.model.js";
+import { ADD, doubt, draftOf, FOR_THIS, HIDE_KEY, MOVED, MOVED_AGAIN, NO_ANSWER, NONE_WAITS, NOT_OURS, openTries, parted, PARTS, refusal, REPLY, REPLY_KEPT, REPLY_STAYS, SEEN, took, unfit, unfitReply, unsure, when, whole } from "./industry-ticket.model.js";
 import { call, newKey, pressBody, stored } from "./industry-ticket.wire.js";
 import { pageAccount } from "./page-press.wire.js";
 import { offWords } from "./page-stream.model.js";
@@ -52,8 +53,9 @@ function writeHidden(local, hidden) {
   }
 }
 
-// Where this tab keeps what is written in the box of the ticket at `base`.
-const draftKey = (base) => "tehas.ticket.draft:" + base;
+// Where this tab keeps what is written in the logbook's box of the ticket at
+// `base`, or in its form `form` of the activity.
+const draftKey = (base, form = "") => "tehas.ticket.draft:" + base + (form && ":" + form);
 
 // What this tab kept of the box of one ticket, for the person of `account`.
 // Another person's is dropped, not only passed over.
@@ -67,10 +69,10 @@ function readDraft(session, key, account) {
     return draftOf(null, account);
   }
 }
-function writeDraft(session, key, account, text, tries) {
+function writeDraft(session, key, account, text, tries, to = "") {
   try {
     if (!session) return false;
-    if (text || tries.length) session.setItem(key, JSON.stringify({ account, text, tries }));
+    if (text || tries.length) session.setItem(key, JSON.stringify({ account, text, tries, ...(to && { to }) }));
     else session.removeItem(key);
     return true;
   } catch (_) {
@@ -157,6 +159,11 @@ function page(deps) {
   const account = pageAccount();
   const session = account ? deps.session : null;
   const draft = readDraft(session, draftKey(base), account);
+  // The words of the activity's two forms, as they are kept there too.
+  const words = {
+    reply: readDraft(session, draftKey(base, "reply"), account),
+    hold: readDraft(session, draftKey(base, "hold"), account),
+  };
   // The page is held by the browser and keeps no more.
   let gone = false;
   // The page's clock, in seconds; a test may stand in for it.
@@ -216,6 +223,7 @@ function page(deps) {
         return;
       }
       if (after === "reply" && reply.box) reply.box.value = "";
+      if (body.kind === "hold" || body.kind === "reply") keepForm(body.kind, "");
       if (after === true || after === s.open) {
         set((d) => {
           d.open = null;
@@ -238,13 +246,21 @@ function page(deps) {
     return writeDraft(session, draftKey(base), account, bookBox()?.value ?? draft.text, draft.tries);
   }
 
+  // Keeps `text`, what the box of the activity's form `form` holds, in this tab,
+  // a reply with the question it is for, and answers whether it could.
+  function keepForm(/** @type {"reply" | "hold"} */ form, /** @type {string} */ text) {
+    if (gone) return false;
+    words[form].text = text;
+    return writeDraft(session, draftKey(base, form), account, text, [], form === "reply" ? reply.to : "");
+  }
+
   // A page that the browser holds for back and forward has no words in it: when it is
   // shown again (page-held.js) it may be another person's.
   function onHide(e) {
     if (!e.persisted) return;
     // What the box holds is kept since it was written.
     gone = true;
-    draft.text = "";
+    draft.text = words.reply.text = words.hold.text = "";
     draft.tries = [];
     for (const box of root.querySelectorAll("textarea, input")) /** @type {HTMLInputElement} */ (box).value = "";
     if (reply.box) reply.box.value = "";
@@ -410,6 +426,7 @@ function page(deps) {
       flush();
       return;
     }
+    keepForm("reply", box.value);
     const body = { kind: "reply", text: box.value.trim(), ...(reply.to ? { question: Number(reply.to) } : {}) };
     go(() => pressing(REPLY, "/act", body, "reply"));
   }
@@ -434,8 +451,14 @@ function page(deps) {
     // stays also when the server offers none.
     const offered = pane.querySelector('[data-form="reply"]');
     const blank = /** @type {HTMLTextAreaElement | null} */ (offered && offered.querySelector("textarea"));
-    if (!reply.box) reply.box = blank;
-    else if (blank) blank.replaceWith(reply.box);
+    if (!reply.box) {
+      reply.box = blank;
+      // The first box gets the words this tab kept, for the question they were for.
+      if (blank && words.reply.text) {
+        blank.value = words.reply.text;
+        reply.to = words.reply.to || "";
+      }
+    } else if (blank) blank.replaceWith(reply.box);
     else if (replying && s.open === "reply" && written()) {
       /** @type {HTMLElement} */ (replying).dataset.gone = "";
       // Its buttons are the ones a press shut, not fresh ones.
@@ -445,6 +468,8 @@ function page(deps) {
       }
       pane.querySelector(".tk-compose .tk-said")?.before(replying);
     }
+    const reason = /** @type {HTMLInputElement | null} */ (pane.querySelector('[data-form="hold"] input'));
+    if (reason) reason.value = words.hold.text;
     // A form the workshop does not offer now is not there to open.
     const open = s.open && pane.querySelector('[data-form="' + s.open + '"]') ? s.open : null;
     if (open !== s.open) {
@@ -603,7 +628,7 @@ function page(deps) {
 
   // The page stands after its stream has ended, with what is typed in it.
   function parting(why) {
-    const besides = written() ? REPLY_STAYS : "";
+    const besides = !written() ? "" : keepForm("reply", reply.box?.value ?? "") ? REPLY_KEPT : REPLY_STAYS;
     if (bookBox()?.value.trim()) return stand(parted(offWords(STALE, "ended", why, null), keep()) + besides);
     stand(offWords(STALE, "ended", why, besides ? null : "") + besides);
   }
@@ -667,11 +692,18 @@ function page(deps) {
       const now = b.closest("[data-question]")?.dataset.question || "";
       const noted = now !== reply.warned;
       reply.warned = noted ? now : "";
-      if (!noted) reply.to = now;
+      if (!noted) {
+        reply.to = now;
+        keepForm("reply", reply.box?.value ?? "");
+      }
       drawReply();
       if (!noted) reply.box?.focus();
     } else if (d.open !== undefined) open(d.open);
-    else if (d.close !== undefined) open(null);
+    else if (d.close !== undefined) {
+      // Not now takes the reason for a hold away, and leaves a reply.
+      if (b.closest('[data-form="hold"]')) keepForm("hold", "");
+      open(null);
+    }
   }
 
   function submitted(form) {
@@ -681,7 +713,10 @@ function page(deps) {
     }
     const input = form.querySelector("input");
     const reason = input ? input.value : "";
-    if (form.dataset.form === "hold") press({ kind: "hold", reason }, "Hold");
+    if (form.dataset.form === "hold") {
+      keepForm("hold", reason);
+      press({ kind: "hold", reason }, "Hold");
+    }
   }
 
   // The skeleton is the server's (ticket.html); its switch, the status
@@ -720,7 +755,12 @@ function page(deps) {
     if (b && !b.disabled && b.type !== "submit") clicked(b);
   });
   root.addEventListener("input", (e) => {
-    if (e.target === reply.box) drawReply();
+    if (reply.box && e.target === reply.box) {
+      drawReply();
+      keepForm("reply", reply.box.value);
+    }
+    const reason = /** @type {HTMLInputElement | null} */ (inChat(e, '[data-form="hold"] input'));
+    if (reason) keepForm("hold", reason.value);
     const box = bookBox();
     if (!box || e.target !== box) return;
     if (!box.value.trim()) forget();
