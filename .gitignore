@@ -11,3 +11,5 @@
 __pycache__/
 # The node oracle's installs, from prototype/oracle (A7).
 prototype/oracle/node_modules/
+# The installs of scripts/view-browsers.
+scripts/view-browsers/node_modules/

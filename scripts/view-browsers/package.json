@@ -1,0 +1,9 @@
+{
+  "name": "tehas-interface-view-browsers",
+  "private": true,
+  "type": "module",
+  "description": "Runs the test pages of the views in Firefox and WebKit. The gate runs them in Chrome.",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
