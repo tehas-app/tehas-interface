@@ -622,11 +622,18 @@ sha256 = "33d2072c48ee3859c13c04e2c156ef270a871aa30ca5d42f5e716310c33fb8c6"
 mode = "verbatim"
 
 [[file]]
+industry = "prototype/oracle/enforcement"
+here = "prototype/oracle/enforcement"
+sha256 = "b5ea375becd3088862c16fc97fe379532c583079829fcf1fdcb549e6808262fb"
+mode = "edited"
+reason = "a red run fails the gate here"
+
+[[file]]
 industry = "prototype/oracle/oracle.config.js"
 here = "prototype/oracle/oracle.config.js"
 sha256 = "16fefd48fec162881fa3def9f103de042366bf5e926894a51e931834e5cc7a8f"
 mode = "edited"
-reason = "the built run starts the program of this repository over its made-up industry (crates/program/examples/oracle)"
+reason = "the built run starts the program of this repository over its made-up industry (crates/program/examples/oracle), and a scenario is told which of the two it runs on"
 
 [[file]]
 industry = "prototype/oracle/package-lock.json"
@@ -638,14 +645,15 @@ mode = "verbatim"
 industry = "prototype/oracle/package.json"
 here = "prototype/oracle/package.json"
 sha256 = "2497c1f825c39d19981e7d006de3ce2312c6c09dd508a69c31fdd74fc5e67c94"
-mode = "verbatim"
+mode = "edited"
+reason = "its description says that the scenarios run on the pages that this repository's program serves"
 
 [[file]]
 industry = "prototype/oracle/scenarios.js"
 here = "prototype/oracle/scenarios.js"
 sha256 = "642a6e1caa09e4b17300ba8172dbc5c6d2be83f30da44c420cec915e2cc60ff3"
 mode = "edited"
-reason = "the checks of the achievements panel left out of three scenarios (tehas-app/tehas-industry#3128), and a ticket's activity and logbook box checked in place of its chat (tehas-app/tehas-industry#3129); the room's stub names no annex (tehas-app/tehas-interface#112); what the program's pages have is checked on them too, and what they have not is named with its reason; a program's message that a restart left without an answer says so (tehas-app/tehas-industry#3367); an annex's entry in the bar has the annex's name under it (tehas-app/tehas-interface#116)"
+reason = "the checks of the achievements panel left out of three scenarios (tehas-app/tehas-industry#3128), and a ticket's activity and logbook box checked in place of its chat (tehas-app/tehas-industry#3129); the room's stub names no annex (tehas-app/tehas-interface#112); what the program's pages have is checked on them too, and what they have not is named with its reason; a program's message that a restart left without an answer says so (tehas-app/tehas-industry#3367); an annex's entry in the bar has the annex's name under it (tehas-app/tehas-interface#116); the whole bar is compared, for each of the two"
 
 [[file]]
 industry = "prototype/oracle/built-page.js"

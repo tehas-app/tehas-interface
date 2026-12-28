@@ -24,7 +24,7 @@ pub const FACTORY_HOLDS_MODEL_JS: &str = "/factory-holds.model.8284c51b.js";
 /// `factory-holds.render.js` as the pages name it.
 pub const FACTORY_HOLDS_RENDER_JS: &str = "/factory-holds.render.c33f2e9c.js";
 /// `features.pure.js` as the pages name it.
-pub const FEATURES_PURE_JS: &str = "/features.pure.23759535.js";
+pub const FEATURES_PURE_JS: &str = "/features.pure.7305bccc.js";
 /// `feed.js` as the pages name it.
 pub const FEED_JS: &str = "/feed.7f9c4e66.js";
 /// `flags.pure.js` as the pages name it.

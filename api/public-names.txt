@@ -6,8 +6,10 @@
 # A placeholder is written <like-this>. A route that takes GET takes HEAD where
 # the program answers one. crates/program/tests/it/public_names.rs holds this
 # file to what the program answers.
+header x-industry-account
 header x-industry-framed
 header x-industry-method
+header x-industry-other-person
 header x-industry-relay
 route GET /auth/frame
 route GET /health

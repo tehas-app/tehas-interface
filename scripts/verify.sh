@@ -68,8 +68,9 @@ step() { # name command...
   set -- whole "$@"
   if out=$("$@" 2>&1); then
     echo "ok    $name"
-    # What a test says that it did not run, for want of a browser or another tool.
-    printf '%s\n' "$out" | grep -o 'SKIPPED .*' | sed 's/^/      /'
+    # What a test says that it did not run, for want of a browser or another tool,
+    # and how many of the prototype's scenarios ran.
+    printf '%s\n' "$out" | grep -oE 'SKIPPED .*|^oracle: .*' | sed 's/^/      /'
   else
     echo "FAIL  $name"
     ending "$out" | sed 's/^/      /'
@@ -118,6 +119,38 @@ xtask_step() { # name command...
   fi
 }
 
+# The prototype's scenarios, on the prototype and on the program's pages. The
+# runner ends well with no scenario at all, and counts one that is `designed`
+# in the prototype only with those that pass. So its last line is read: as many
+# as ORACLE_FLOOR have to have run on both. prototype/oracle/enforcement says
+# whether a red run fails the gate (std5 R15); without the file it does not.
+ORACLE_FLOOR=23
+oracle() {
+  local out setting=disabled all designed why
+  if [ -e prototype/oracle/enforcement ]; then setting=$(cat prototype/oracle/enforcement); fi
+  case $setting in
+    enforced | disabled) ;;
+    *)
+      echo "prototype/oracle/enforcement says neither enforced nor disabled: $setting"
+      return 1
+      ;;
+  esac
+  (cd prototype/oracle && npm ci --silent) || return 1
+  if ! out=$(cd prototype/oracle && npm run --silent test:both 2>&1); then
+    why="the scenarios are red"
+  elif ! [[ $out =~ (^|$'\n')all\ ([0-9]+)\ scenarios\ pass(\;\ ([0-9]+)\ designed[^$'\n']*)?($'\n'|$) ]]; then
+    why="the oracle did not say how many scenarios passed"
+  else
+    all=${BASH_REMATCH[2]} designed=${BASH_REMATCH[4]:-0}
+    out+=$'\n'"oracle: $((all - designed)) scenarios ran on both, $designed designed in the prototype only"
+    [ $((all - designed)) -ge "$ORACLE_FLOOR" ] || why="fewer than $ORACLE_FLOOR scenarios ran on both"
+  fi
+  printf '%s\n' "$out"
+  [ -n "${why:-}" ] || return 0
+  echo "oracle: $why ($setting)"
+  [ "$setting" = disabled ]
+}
+
 names_step "names and addresses (scripts/check-generic.sh)" scripts/check-generic.sh
 step "format (cargo fmt --check)" cargo fmt --all --check
 step "lints (cargo clippy -D warnings)" \
@@ -163,8 +196,7 @@ else
   skip "architecture" "scripts/architecture.py is not here yet; A8 brings it"
 fi
 if [ -f prototype/oracle/package.json ]; then
-  step "the prototype oracle (prototype/oracle)" \
-    bash -c 'cd prototype/oracle && npm ci --silent && npm run --silent test:both'
+  step "the prototype oracle (prototype/oracle)" oracle
 else
   skip "the prototype oracle" "prototype/ is not here yet; A7 brings it"
 fi

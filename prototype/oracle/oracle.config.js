@@ -13,6 +13,9 @@ export default {
   standIns: (w) => {
     w.confirm = () => true;
   },
+  // Which of the two a scenario runs on, for what rightly differs: "prototype"
+  // or "built".
+  methods: (_, target) => ({ target }),
   built: {
     // The pages answer under this base too, and at their own absolute paths,
     // which the links in the markup carry.

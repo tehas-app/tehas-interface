@@ -1,15 +1,16 @@
-//! The flag values the pages take. Interface reads no settings:
-//! industry reads `[flags]`, settles which features are on from
+//! The flag values the pages take. No program reads a `[flags]` table yet,
+//! and none hands a value in: no feature is unfinished. The first one with a
+//! flag brings the reading, which settles what is on from
 //! [`crate::features::REGISTRY`] and what a person set, and hands the answer
-//! in here (the plan's section 12.1). The scripts read the same answer from
-//! the shell's root element, with `assets/flags.pure.js`.
+//! in here. The scripts read the same answer from the shell's root element,
+//! with `assets/flags.pure.js`.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::features::{Feature, REGISTRY};
+use crate::features::{Declared, Feature, REGISTRY};
 
 /// Which features are on. A feature not named is off, so the default is
 /// every feature off. Written as the list of the names that are on; a name
@@ -32,25 +33,23 @@ impl FromIterator<Feature> for Flags {
     }
 }
 
-/// Each feature with `on` or `off`, as `data-flags` carries them:
-/// `the-feature=off,other-feature=on,...`; nothing, while the record is
-/// empty.
+/// Each feature that has a flag, with `on` or `off`, as `data-flags` carries
+/// them: `the-feature=off,other-feature=on,...`; nothing, while no feature is
+/// unfinished.
 impl fmt::Display for Flags {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, declared) in REGISTRY.iter().enumerate() {
+        let flagged = REGISTRY.iter().filter(|d| d.state.has_flag());
+        for (i, Declared { name, .. }) in flagged.enumerate() {
             let comma = if i == 0 { "" } else { "," };
-            let is = if self.on(declared.feature) {
-                "on"
-            } else {
-                "off"
-            };
-            write!(f, "{comma}{}={is}", declared.feature.name())?;
+            let on = self.0.iter().any(|feature| feature.name() == *name);
+            let is = if on { "on" } else { "off" };
+            write!(f, "{comma}{name}={is}")?;
         }
         Ok(())
     }
 }
 
-/// What industry hands the shell for the pages' scripts. The shell writes it
+/// What the shell is handed for the pages' scripts. The shell writes it
 /// on its root element ([`crate::pages::Shell::handing`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandIn {

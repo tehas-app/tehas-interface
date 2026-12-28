@@ -41,6 +41,12 @@ run side by side.
 What the pages do not have yet is a scenario named with `designed(name,
 reason, fn)`: it runs on the prototype alone, and the run says the reason.
 
+When a run is red, cure the page. For a change of design, change the prototype
+and the pages together. The gate runs both (`scripts/verify.sh`), and is red too
+when fewer scenarios ran on both than the number written there, or the run does
+not say how many. Raise that number with each new scenario. `oracle/enforcement`
+says that a red run fails the gate.
+
 `oracle/kit/` is the oracle kit, vendored byte for byte from
 tehas-standard's `tools/oracle` at
 [a main commit](https://github.com/tehas-app/tehas-standard/tree/b7a2243a5cf1e71e0737d651f4a3a91aadbefd61/tools/oracle)

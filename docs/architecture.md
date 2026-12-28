@@ -9,49 +9,50 @@ standard it follows, std5.
 
 ### C11, items 2 and 3: the registry and the flags without tehas-flags
 
-tehas-flags has no published package and no repository CI can fetch. Until
-its packages exist both items are SHOULD, and item 3 lets a part use code of
-its own on three conditions: it keeps every other item of C11, it passes
-tehas-flags' shared cases (`cases/cases.json`) with that code, and it lists
-the departure here. Here:
+tehas-flags has a public repository
+([tehas-app/tehas-flags](https://github.com/tehas-app/tehas-flags)) and the
+tag v0.1.0, and no package in crates.io, npm or PyPI. Until its packages exist
+both items are SHOULD. A part may pin the tag, or use code of its own on three
+conditions: it keeps every other item of C11, it passes tehas-flags' shared
+cases (`cases/cases.json`) with that code, and it lists the departure here.
+This repository uses code of its own:
 
 - **The record** is as C11 has it: `.tehas/features.toml`, written by the
   standard's `feature` jig from one spec per feature in
-  `.tehas/jigs/specs/feature/`.
+  `.tehas/jigs/specs/feature/`. It holds one feature, `ui-program`: the
+  program people meet, shipped, in place of `tehas-industry:web-server` (C12).
 - **The registries**, `crates/pages/src/features.rs` and
   `crates/pages/assets/features.pure.js`, are written from the same specs by
   a jig of this repository, `.tehas/jigs/feature-registry`, not by
-  `tehas_flags generate`. `tehas-jig check` holds them to the specs. CI has
+  `tehas_flags generate`. They list every feature by its name, and have a typed
+  name only for one that is building or experimental, since only that one has a
+  flag. `tehas-jig check` holds them to the specs. CI has
   no tehas-jig, so `crates/pages/tests/it/flags.rs` holds both to the record.
-- **The flag values** are a small type, `flags::Flags`. Interface is a
-  library and reads no settings: industry reads `[flags]`, refuses what C11
-  refuses (a building feature turned on in a release, a value that is not
-  true or false), and hands in which features are on.
+- **The flag values** are a small type, `flags::Flags`. No program
+  reads a `[flags]` table yet, and none hands a value in: there is no
+  unfinished feature, so no page has `data-flags`. The first feature with a
+  flag brings the reading, with what C11 refuses (a building feature turned on
+  in a release, a value that is not true or false).
 
-- **The rules of an entry** (item 7) are checked by a cargo test,
-  `crates/pages/tests/it/feature_record.rs`, in place of `tehas_flags
-  check`: the same rules, and the form of `replaces` (C12). It fails once a
-  building feature's `retire-by` has passed, on any commit that is tested
-  after that day. N0 removed the five building features and their specs
-  (tehas-app/tehas-interface#103), so the record is empty: the machinery
-  stands ready for the next feature this repository takes, and an empty
-  record holds the tests.
+- **The rules of the record** (item 7, and C12 item 1) are checked by a cargo
+  test, `crates/pages/tests/it/feature_record.rs`, in place of `tehas_flags
+  check`. They are the rules of v0.1.0: the keys and the state of an entry,
+  what each state needs, the form of `replaces`, that an experimental feature
+  replaces nothing and that no two replace the same one, and that a name under
+  `[removed]` has its release and no entry. The test fails once an
+  unfinished feature's `retire-by` has passed, on any commit that is tested
+  after that day.
 
 **The shared cases are not run here.** Each hands over a program's `[flags]`
 table, or none, and expects the values, the warnings or the refusal.
-Interface has no code that reads one, so the cases are industry's to pass,
-with Interface's registry among those it reads (F1). Until F1 lands
-nobody passes them, and no setting turns a feature on.
+No program reads one yet, so nobody passes the cases, and no setting turns a
+feature on. The code that brings the reading passes them.
 
 Not done here meanwhile, as no feature needs it yet: the registries do not
-mark a retiring or retired feature deprecated, nor list the removed ones
-(item 8), and no test holds `[ratchet]` and `[removed]` (items 8 and 9). The
-first feature that retires, is removed or ships without a seam brings them.
+list the removed features. The first one that is removed brings that.
 
-It ends when tehas-flags is published and its record takes the key
-`replaces` (C12): the released 8fdc040 refuses it, the pending `replaces`
-branch takes it. Its generator then writes the registries, and the jig
-goes.
+It ends when this repository takes tehas-flags, at its tag or as packages. Its
+generator then writes the registries, and the jig goes.
 
 ### C7: a browser has a page in place of a problem
 

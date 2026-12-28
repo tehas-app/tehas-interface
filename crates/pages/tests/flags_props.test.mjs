@@ -12,8 +12,8 @@ import fc, { check } from "./fast_check.mjs";
 const NAMES = Object.values(FEATURE);
 // The five features N0 removed from the record (tehas-app/tehas-interface#103).
 // They are no features now: a flag naming one is off, and every property
-// below reads the same for a name the record does not hold — which is all
-// names, while the record holds none.
+// below reads the same for a name that has no flag, which is all names
+// while no feature is unfinished.
 const GONE = ["ui-door", "ui-files", "ui-router", "ui-signin", "ui-views"];
 const feature = fc.constantFrom(...NAMES, ...GONE);
 const flagsOf = (on) => NAMES.map((name) => `${name}=${on.has(name) ? "on" : "off"}`).join(",");
@@ -27,8 +27,9 @@ const api = fc.constantFrom("obeya", "view-list", "a2ui", "gateway", "2fa", "a--
 const apis = fc.uniqueArray(fc.tuple(api, part, part), { selector: ([name]) => name, maxLength: 4 });
 const apisOf = (list) => list.map(([name, major, minor]) => `${name}=${major}.${minor}`).join(",");
 
-test("the registry and the constants name the same features", () => {
-  assert.deepEqual(REGISTRY.map((f) => f.name), NAMES);
+test("the constants name the registry's unfinished features, and no other", () => {
+  const unfinished = REGISTRY.filter((f) => ["building", "experimental"].includes(f.state));
+  assert.deepEqual(NAMES, unfinished.map((f) => f.name));
 });
 
 test("a feature that needs no API is on exactly when its flag is", () => {
