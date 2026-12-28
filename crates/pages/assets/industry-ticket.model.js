@@ -63,7 +63,9 @@ export const NONE_WAITS = "No reply can be sent just now. Your words stay here."
 export const FOR_THIS = "My words are for this question";
 export const SEEN = "I have seen that it changed";
 
-// What a refused stream says besides while a reply is written.
+// What a refused stream says besides while a reply is written: that this tab's
+// storage has it too, or not.
+export const REPLY_KEPT = " Your reply is still in its form, and this tab keeps it for when you have loaded the page again.";
 export const REPLY_STAYS = " Your reply is still in its form. Copy it before you leave this page.";
 
 /**
@@ -142,16 +144,18 @@ export function openTries(tries, tried) {
 }
 
 /**
- * What the tab kept, read back: the text in the box and the tries. Nothing
- * when it is not a draft, or is not of `account`.
+ * What the tab kept, read back: the text in the box and the tries, and of a
+ * reply `to`, the question it was written for. Nothing when it is not a draft,
+ * or is not of `account`.
  * @param {unknown} stored @param {string} account
- * @returns {{ text: string, tries: Try[] }}
+ * @returns {{ text: string, tries: Try[], to?: string }}
  */
 export function draftOf(stored, account) {
-  const v = /** @type {{ account?: unknown, text?: unknown, tries?: unknown } | null} */ (stored && typeof stored === "object" ? stored : null);
+  const v = /** @type {{ account?: unknown, text?: unknown, tries?: unknown, to?: unknown } | null} */ (stored && typeof stored === "object" ? stored : null);
   if (!v || v.account !== account || typeof v.text !== "string" || !Array.isArray(v.tries)) return { text: "", tries: [] };
   const tries = v.tries.filter((t) => t && typeof t.text === "string" && typeof t.key === "string" && t.key);
-  return { text: v.text, tries: tries.map((t) => ({ text: t.text, key: t.key, unsure: t.unsure !== false })) };
+  const to = typeof v.to === "string" ? { to: v.to } : {};
+  return { text: v.text, tries: tries.map((t) => ({ text: t.text, key: t.key, unsure: t.unsure !== false })), ...to };
 }
 
 // Whether the box under the status is hidden, kept in the browser across

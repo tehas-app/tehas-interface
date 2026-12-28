@@ -212,6 +212,19 @@ impl Tables {
         })
     }
 
+    /// Where whoever has to sign in first for `request` comes back to. The page of a
+    /// view keeps its query, which names the factory it opens for. Every other
+    /// address comes back as its path alone.
+    pub(crate) fn way_back<'r>(&self, site: &Site, request: &'r Request) -> &'r str {
+        let uri = request.uri();
+        let route = self.of(site).and_then(|t| t.find("GET", uri.path()));
+        let of_a_view = route.is_some_and(|(route, _)| route.handler == Handler::ViewPage);
+        match uri.path_and_query() {
+            Some(whole) if of_a_view => whole.as_str(),
+            _ => uri.path(),
+        }
+    }
+
     /// Whether the request is for a route that takes a person's press: one that does
     /// more than read, and is not open to anybody as Sign out is.
     pub(crate) fn takes_press(&self, site: &Site, request: &Request) -> bool {
@@ -995,7 +1008,8 @@ pub(crate) async fn plugin_views(
         });
     };
     let call = call_of(Some(session));
-    let (read, known) = tokio::join!(crate::views::asked(state, &call), state.inside.known(&call));
+    let read = crate::views::asked_for_page(state, &call);
+    let (read, known) = tokio::join!(read, state.inside.known(&call));
     let (known, seen) = apart(known);
     let known = ok(known)?;
     let read = read?;

@@ -52,9 +52,9 @@ pub const INDUSTRY_CHAT_STATE_JS: &str = "/industry-chat.state.1b57c7a3.js";
 /// `industry-chat.wire.js` as the pages name it.
 pub const INDUSTRY_CHAT_WIRE_JS: &str = "/industry-chat.wire.46ec0188.js";
 /// `industry-ticket.model.js` as the pages name it.
-pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.1ddbbb92.js";
+pub const INDUSTRY_TICKET_MODEL_JS: &str = "/industry-ticket.model.dcaecfda.js";
 /// `industry-ticket.render.js` as the pages name it.
-pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.08d97abf.js";
+pub const INDUSTRY_TICKET_RENDER_JS: &str = "/industry-ticket.render.3f472191.js";
 /// `industry-ticket.wire.js` as the pages name it.
 pub const INDUSTRY_TICKET_WIRE_JS: &str = "/industry-ticket.wire.06bd40ea.js";
 /// `island.js` as the pages name it.
@@ -90,7 +90,7 @@ pub const PAGES_CSS: &str = "/pages.f1aa6cca.css";
 /// `parts.js` as the pages name it.
 pub const PARTS_JS: &str = "/parts.b3737527.js";
 /// `plugin-view.js` as the pages name it.
-pub const PLUGIN_VIEW_JS: &str = "/plugin-view.5a78034a.js";
+pub const PLUGIN_VIEW_JS: &str = "/plugin-view.794dce9d.js";
 /// `press.js` as the pages name it.
 pub const PRESS_JS: &str = "/press.aa2bb391.js";
 /// `request.js` as the pages name it.

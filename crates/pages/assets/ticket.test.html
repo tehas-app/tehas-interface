@@ -924,7 +924,7 @@ check("no_press_of_a_page_is_made_as_another_person", async () => {
   // Not posted for sure: there is no doubt in what the box says.
   assert(adding(root).said.textContent === NOT_YOU, adding(root).said.textContent);
   assert(adding(root).box.value === "Try this" && !adding(root).box.readOnly, "the text is gone or locked");
-  assert(JSON.parse([...session.m.values()][0]).tries.every((t) => !t.unsure), "the comment counts as maybe posted");
+  assert(JSON.parse(session.getItem("tehas.ticket.draft:" + BASE)).tries.every((t) => !t.unsure), "the comment counts as maybe posted");
   assert(posts().length === 3, "it pressed again by itself: " + posts().length);
   assert(posts().every((p) => p.opts.headers["x-industry-login"] === "person-1"), "a press names nobody");
 });
@@ -1355,10 +1355,202 @@ check("a_refused_stream_leaves_the_reply", async () => {
     await reply(root, "One");
     streams.all[0].end();
     assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
-    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Your reply is still in its form. Copy it before you leave this page.", root.querySelector(".tk-error").textContent);
+    assert(root.querySelector(".tk-error").textContent === "This ticket is not up to date. You are signed out. Your reply is still in its form, and this tab keeps it for when you have loaded the page again.", root.querySelector(".tk-error").textContent);
     assert(shown(replying(root).box) && replying(root).box.value === "One", "the reply is gone");
   } finally {
     clock.restore();
+  }
+});
+
+// The words of the activity's two forms, as this tab keeps them.
+const KEPT = "tehas.ticket.draft:" + BASE;
+const reasonOf = (root) => root.querySelector('[data-form="hold"] input');
+const opens = (root, kind) => root.querySelector('.tk-quick button[data-kind="' + kind + '"]').click();
+async function hold(root, text) {
+  opens(root, "hold");
+  await settle();
+  reasonOf(root).value = text;
+  reasonOf(root).dispatchEvent(new Event("input", { bubbles: true }));
+}
+const FORMS = {
+  reply: { view: "reply", write: reply, box: (root) => replying(root).box },
+  hold: { view: "base", write: hold, box: reasonOf },
+};
+const sends = async (root, kind) => {
+  root.querySelector('[data-form="' + kind + '"]').requestSubmit();
+  await settle();
+};
+
+check("the_words_of_a_form_stay_over_a_reload_until_they_are_taken", async () => {
+  for (const [kind, { view, write, box }] of Object.entries(FORMS)) {
+    const session = memoryStorage();
+    const first = await page(view, {}, null, null, session);
+    await write(first.root, "half a tho");
+    await write(first.root, "half a thought");
+    assert([...session.m.keys()].join() === KEPT + ":" + kind, kind + " is kept as " + [...session.m.keys()]);
+    const again = await page(view, {}, null, null, session);
+    assert(!shown(box(again.root)), kind + ": the form opened by itself");
+    opens(again.root, kind);
+    await settle();
+    assert(shown(box(again.root)) && box(again.root).value === "half a thought", kind + ": the words are gone");
+    if (kind === "reply") assert(!shown(replying(again.root).note), "a warning for the same question");
+    await sends(again.root, kind);
+    const sent = texts(again.server).map((t) => JSON.parse(t));
+    assert(sent.length === 1 && (sent[0].text || sent[0].reason) === "half a thought", JSON.stringify(sent));
+    assert(!session.m.size && box(again.root).value === "", kind + ": taken words are still there");
+    const last = await page(view, {}, null, null, session);
+    assert(box(last.root).value === "", kind + ": taken words come back");
+  }
+});
+
+check("the_words_of_a_form_that_were_not_taken_stay_over_a_reload", async () => {
+  for (const [kind, { view, write, box }] of Object.entries(FORMS)) {
+    for (const answer of [
+      [403, { status: 403, title: "Not yours." }],
+      [409, { status: 409, title: "The ticket has moved." }],
+      [502, { status: 502, title: "It broke" }],
+      [200, "<!doctype html>"],
+      lost,
+      () => new Promise(() => {}),
+    ]) {
+      const session = memoryStorage();
+      const first = await page(view, { ["POST " + BASE + "/act"]: answer }, null, null, session);
+      await write(first.root, "half a thought");
+      await sends(first.root, kind);
+      assert(texts(first.server).length === 1, kind + " was not sent");
+      const again = await page(view, {}, null, null, session);
+      assert(box(again.root).value === "half a thought", kind + ": the words are gone after " + answer);
+      await write(again.root, "");
+      assert(!session.m.size, kind + ": an emptied box is kept");
+    }
+  }
+});
+
+// By the account's number and the ticket, and nothing for or of nobody.
+check("the_words_of_a_form_are_for_one_account_and_one_ticket", async () => {
+  for (const [kind, { view, write, box }] of Object.entries(FORMS)) {
+    const session = memoryStorage();
+    const elsewhere = "tehas.ticket.draft:/api/acme-web/ticket/399:" + kind;
+    session.setItem(elsewhere, JSON.stringify({ account: "4711", text: "of another ticket", tries: [] }));
+    const first = await page(view, {}, null, null, session, "person-1", "4711");
+    assert(box(first.root).value === "", kind + ": another ticket's words");
+    await write(first.root, "half a thought");
+    const renamed = await page(view, {}, null, null, session, "person-9", "4711");
+    assert(box(renamed.root).value === "half a thought", kind + ": gone under a new login");
+    const nobody = await page(view, {}, null, null, session, "", "");
+    assert(box(nobody.root).value === "", kind + ": shown to nobody signed in");
+    await write(nobody.root, "from nobody");
+    assert(![...session.m.values()].join().includes("from nobody"), kind + ": kept for nobody");
+    assert(session.m.has(KEPT + ":" + kind), kind + ": a signed-out page dropped the words");
+    const other = await page(view, {}, null, null, session, "person-1", "4712");
+    assert(box(other.root).value === "" && !other.root.textContent.includes("half"), kind + ": another person's words");
+    assert([...session.m.keys()].join() === elsewhere, kind + ": another person's words are kept: " + [...session.m.keys()]);
+  }
+});
+
+check("a_kept_reply_goes_to_another_question_only_when_the_person_says_so", async () => {
+  const session = memoryStorage();
+  const first = await page("reply", {}, null, null, session);
+  await reply(first.root, "One");
+  const again = await page("reply_next", {}, null, null, session);
+  opens(again.root, "reply");
+  await settle();
+  assert(replying(again.root).box.value === "One", "the words are gone");
+  assert(shown(replying(again.root).note) && replying(again.root).note.querySelector("span").textContent === NOW_ANOTHER, "no warning");
+  assert(replying(again.root).send.disabled, "they can be sent to another question");
+  replying(again.root).renew.click();
+  await settle();
+  // What the person said is kept with the words.
+  const last = await page("reply_next", {}, null, null, session);
+  opens(last.root, "reply");
+  await settle();
+  assert(!shown(replying(last.root).note) && !replying(last.root).send.disabled, "it is asked again");
+  await sends(last.root, "reply");
+  assert(texts(last.server)[0] === JSON.stringify({ kind: "reply", text: "One", question: 32 }), texts(last.server)[0]);
+});
+
+check("a_kept_reply_waits_for_a_view_with_its_form", async () => {
+  const session = memoryStorage();
+  const first = await page("reply", {}, null, null, session);
+  await reply(first.root, "One");
+  const { root, streams } = await page("base", {}, null, null, session);
+  assert(!replying(root).form && session.m.size === 1, "the words are dropped");
+  streams.all[0].send("chat", PARTS.reply.chat);
+  assert(await eventually(() => replying(root).form), "the activity did not come");
+  assert(replying(root).box.value === "One", "the words are gone");
+});
+
+check("the_reason_for_a_hold_goes_with_not_now_and_stays_over_another_press", async () => {
+  const session = memoryStorage();
+  const { root } = await page("base", {}, null, null, session);
+  await hold(root, "waits for the spec");
+  opens(root, "top");
+  await settle();
+  assert(!shown(reasonOf(root)), "the form stays open");
+  opens(root, "hold");
+  await settle();
+  assert(reasonOf(root).value === "waits for the spec" && session.m.size === 1, "another press took the reason");
+  root.querySelector('[data-form="hold"] [data-close]').click();
+  await settle();
+  assert(reasonOf(root).value === "" && !session.m.size, "Not now kept the reason");
+});
+
+check("without_storage_the_words_of_a_form_are_kept_nowhere", async () => {
+  const clock = fastClock();
+  try {
+    const blocked = () => { throw new Error("blocked"); };
+    const session = { getItem: blocked, setItem: blocked, removeItem: blocked };
+    for (const none of [session, null]) {
+      for (const [kind, { view, write, box }] of Object.entries(FORMS)) {
+        const first = await page(view, {}, null, null, none);
+        await write(first.root, "half a thought");
+        assert(box(first.root).value === "half a thought", kind + ": the words are gone");
+        const again = await page(view, {}, null, null, none);
+        assert(box(again.root).value === "", kind + ": kept without storage");
+        await write(again.root, "half a thought");
+        await sends(again.root, kind);
+        assert(texts(again.server).length === 1 && box(again.root).value === "", kind + " was not taken");
+      }
+      let n = 0;
+      const { root, streams } = await page("reply", {}, null, () => (n++ === 0 ? null : [401, { status: 401, title: "sign in first" }]), none);
+      await reply(root, "One");
+      streams.all[0].end();
+      assert(await eventually(() => root.querySelector(".tk-error")), "the refusal is not said");
+      const said = root.querySelector(".tk-error").textContent;
+      assert(said.endsWith(" Your reply is still in its form. Copy it before you leave this page."), said);
+    }
+  } finally {
+    clock.restore();
+  }
+});
+
+// Held for back and forward, the page has none of the words, and the tab has them.
+check("the_words_of_a_form_are_kept_when_the_page_is_held", async () => {
+  for (const [kind, { view, write, box }] of Object.entries(FORMS)) {
+    const session = memoryStorage();
+    const { root, streams } = await page(view, {}, null, null, session);
+    await write(root, "half a thought");
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    streams.all[0].view(view);
+    await settle();
+    assert(box(root).value === "", kind + ": held with the words");
+    const again = await page(view, {}, null, null, session);
+    assert(box(again.root).value === "half a thought", kind + ": the words are gone");
+  }
+});
+
+// Another view draws the forms anew, or for the first time: a held page has no words for them.
+check("a_held_page_puts_no_kept_words_into_a_form_drawn_later", async () => {
+  for (const [kind, { view, write, box }] of Object.entries(FORMS)) {
+    for (const held of [false, true]) {
+      const session = memoryStorage();
+      await write((await page(view, {}, null, null, session)).root, "half a thought");
+      const { root, streams } = await page(kind === "hold" ? "base" : "running", {}, null, null, session);
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: held }));
+      streams.all[0].send("chat", PARTS[kind === "hold" ? "locked" : "reply"].chat);
+      assert(await eventually(() => (kind === "hold" ? root.querySelector(".tk-banner.lock") : box(root))), kind + ": the activity did not come");
+      assert(box(root).value === (held ? "" : "half a thought"), kind + ", held " + held + ": " + box(root).value);
+    }
   }
 });
 

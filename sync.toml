@@ -50,7 +50,8 @@ mode = "verbatim"
 industry = "vendor/tehas/PIN"
 here = "vendor/tehas/PIN"
 sha256 = "c0971f4f1c8c7843a3b5a47b2acfa665756cef9834be691a99dfd758588f9539"
-mode = "verbatim"
+mode = "edited"
+reason = "the release of tehas that the vendored files are from, v2.3.1"
 
 [[file]]
 industry = "vendor/tehas/host/release/minisign.pub"
@@ -110,7 +111,8 @@ mode = "verbatim"
 industry = "vendor/tehas/host/fun/kit/MANIFEST"
 here = "vendor/tehas/host/fun/kit/MANIFEST"
 sha256 = "b4ff79e51f4382ab26afaf53c627d7973f07dd91567712c061f6ef3ae793a8a1"
-mode = "verbatim"
+mode = "edited"
+reason = "the kit of tehas v2.3.1: the line of plugin-view.js"
 
 [[file]]
 industry = "vendor/tehas/host/fun/kit/events.js"
@@ -146,7 +148,8 @@ mode = "verbatim"
 industry = "vendor/tehas/host/fun/kit/plugin-view.js"
 here = "vendor/tehas/host/fun/kit/plugin-view.js"
 sha256 = "5a78034ab4a0a47a1c377949d8048961ef8706427aab901a2d3d8a30b117af94"
-mode = "verbatim"
+mode = "edited"
+reason = "the kit of tehas v2.3.1: what is sent to a plugin's view is held to its size limit in every case"
 
 [[file]]
 industry = "vendor/tehas/host/fun/kit/press.js"
@@ -764,13 +767,13 @@ industry = "crates/workshop/assets/industry-ticket.model.js"
 here = "crates/pages/assets/industry-ticket.model.js"
 sha256 = "5b81d57cadff3aec75fd860c0674d44ca9f9725cca548bf493ac5b22837d2f80"
 mode = "edited"
-reason = "the file rules, a file's size and the Send word of the ticket's chat are out, and what the logbook's box may send is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); what the page says of a press that may have been done (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108); what a tab keeps goes by the account's number"
+reason = "the file rules, a file's size and the Send word of the ticket's chat are out, and what the logbook's box may send is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); what the page says of a press that may have been done (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108); what a tab keeps goes by the account's number; the words of a reply and of the reason for a hold are kept in the tab as those of the box are"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.render.js"
 here = "crates/pages/assets/industry-ticket.render.js"
 sha256 = "a83adf40a051b48130cd6bdfb142b46b06113089d72598b15a26be49d5f57fa7"
 mode = "edited"
-reason = "the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); who is signed in is read by pageLogin (tehas-app/tehas-interface#149); after a press that came too late the ticket is followed anew, a press that may have been done is said to be so, and the stream has a last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108); the stream is followed by page-stream.render.js, the one way for every page, and a page that was shown stands and says that it is not up to date (tehas-app/tehas-interface#108); what a tab keeps goes by the account's number; a page that the browser holds has no words in its boxes"
+reason = "the ticket's chat is out, its box, files, dialog and drop and paste, and the logbook's box that posts a comment is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); who is signed in is read by pageLogin (tehas-app/tehas-interface#149); after a press that came too late the ticket is followed anew, a press that may have been done is said to be so, and the stream has a last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108); the stream is followed by page-stream.render.js, the one way for every page, and a page that was shown stands and says that it is not up to date (tehas-app/tehas-interface#108); what a tab keeps goes by the account's number; a page that the browser holds has no words in its boxes; the words of a reply and of the reason for a hold are kept in the tab as those of the box are"
 [[file]]
 industry = "crates/workshop/assets/industry-ticket.wire.js"
 here = "crates/pages/assets/industry-ticket.wire.js"
@@ -896,7 +899,7 @@ industry = "crates/workshop/assets/ticket.test.html"
 here = "crates/pages/assets/ticket.test.html"
 sha256 = "82f17cb84485af4bcd3b9e19de272a0a0e3822d818025418d63f3c6fe7986af9"
 mode = "edited"
-reason = "the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); the checks that no press is made as another person (tehas-app/tehas-interface#149); the checks of a press that came too late or may have been done, and of the stream's last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108); the checks of the stream that every page shares, and its waits; a page that was shown stands after a refusal (tehas-app/tehas-interface#108); the checks of the shell's bar are in, since this page runs at both widths (tehas-app/tehas-interface#116); a page that the browser holds has no words in its boxes"
+reason = "the checks of the ticket's chat are out, and those of the logbook's box are in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); the checks that no press is made as another person (tehas-app/tehas-interface#149); the checks of a press that came too late or may have been done, and of the stream's last word (tehas-app/tehas-interface#108); a reply to the planner has a form for its words (tehas-app/tehas-interface#108); the checks of the stream that every page shares, and its waits; a page that was shown stands after a refusal (tehas-app/tehas-interface#108); the checks of the shell's bar are in, since this page runs at both widths (tehas-app/tehas-interface#116); a page that the browser holds has no words in its boxes; the checks that the words of a reply and of the reason for a hold are kept in the tab"
 [[file]]
 industry = "crates/workshop/src/assets.rs"
 here = "crates/pages/src/assets.rs"
@@ -981,7 +984,7 @@ industry = "crates/workshop/tests/ticket_models.test.mjs"
 here = "crates/pages/tests/ticket_models.test.mjs"
 sha256 = "816b91cf3b0c990f161e243403911180cfd8c8aae75f190c5314039139914ede"
 mode = "edited"
-reason = "the run-instruction comment, crates/workshop to crates/pages; the tests of a file's size and of the file rules are out, and one of what the logbook's box may send is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146)"
+reason = "the run-instruction comment, crates/workshop to crates/pages; the tests of a file's size and of the file rules are out, and one of what the logbook's box may send is in (tehas-app/tehas-industry#3129); the text of the box stays until the page has its own answer, is kept in the tab, and goes with a key (tehas-app/tehas-interface#146); a test that a kept reply has its question"
 
 [[file]]
 industry = "crates/workshop/tests/it/browser.rs"
@@ -1640,12 +1643,6 @@ mode = "edited"
 reason = "names to crate::names, crate::secret and crate::secrets, and callback is here, which industry has in crates/site; Person is a login, industry's handle, the end of the sign-in at the provider and the account there where it is named, with no token or key, and there is no person_by_key; a session ends at that end or SESSION_MAX after the sign-in, a handed-on one too, and a use of one session is a use of its whole family; a sign-in under way is in its state and its cookie (marks.rs), so there is no table of them; each cookie has the __Host- name on every https site, and of two with one name neither counts, while a sign-out ends the session of each; the session's cookie lasts SESSION_MAX; only a space and a tab are left out around a pair; take opens a session only while one of the family lives, and sign_out and end_login end the family's hand-offs; end, dropped, sweep and alive say which handles are used no more; a person has the number of their sign-in, and end_login takes the person asked about and the time; no code, session, seat or challenge of a frame is made here, and Served stays in industry, which keeps them (tehas-app/tehas-interface#112); how many sessions there are, and which end for a new one, a hand-off or a signed-out, follows sections 2.6, 3.1 and 3.2 of the plan"
 
 [[file]]
-industry = "crates/workshop-auth/src/presence.rs"
-here = "crates/auth/src/presence.rs"
-sha256 = "feea65681b6656ef2d9f41b0f4e541790b57ccd5c717f8c7e8cc372dc9029d9f"
-mode = "verbatim"
-
-[[file]]
 industry = "crates/redact/src/secret.rs"
 here = "crates/auth/src/secret.rs"
 sha256 = "ab0bef9415fab74679fe3906ed462898b577ae01a60e94b2b812b3b8765f2476"
@@ -1698,7 +1695,7 @@ industry = "crates/workshop/src/web.rs"
 here = "crates/auth/src/sign_in.rs"
 sha256 = "11888aa79d57d8d773c09ec307c36131d67d8ff65dd0bd2260c7ae6be8d1fb00"
 mode = "edited"
-reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more; frame holds the shape of the origin and the challenge alone and asks Exchange for the code, which the session has to outlive; the sign-ins under way follow the program's own limits, section 2.7 of the plan; when a sign-in begins by itself is the program's own rule; and nobody keeps an answer of the finished table or of the gate's hand-off, but the tail's"
+reason = "Site, auth_router, the sign-in's handlers, gate_tail as gate, tail_here as here, person, check_origin, frame and finish_sign_in, over the seams in place of App; the site is handed in and not read from the Host header, the provider's link and trade are Exchange's, which waits for industry, with the check of the login and the keeping of the person's token; the nonce is set with the provider's address alone and dropped at the first way back of its own state; a failed sign-in is a page with a sentence and a link for a browser, and the step it was refused at goes to the caller's log; a sign-in that succeeds ends the session the browser brought; a cookie that is not ASCII is left out alone; the trade goes on when the browser has gone; and industry is told of each handle that is used no more; frame holds the shape of the origin and the challenge alone and asks Exchange for the code, which the session has to outlive; the sign-ins under way follow the program's own limits, section 2.7 of the plan; when a sign-in begins by itself is the program's own rule; and nobody keeps an answer of the finished table or of the gate's hand-off, but the tail's; gate_back is the gate with the address to come back to, a query with it"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/auth.rs"
@@ -1706,13 +1703,6 @@ here = "crates/auth/tests/it/auth.rs"
 sha256 = "4d882fc52ad4b50945c3ad4b509450185bb366bd7ab1c1733c82aaec5debf212"
 mode = "edited"
 reason = "use path workshop_auth:: to tehas_interface_auth::; of the tests of the person's token, its account, end and key, only that two browsers of a login are two sessions and that the end of a login ends them all; the states are read from the marks, not a table, the https cookies have their __Host- names, and the session's cookie lasts SESSION_MAX; of the tests of a frame's code and session, only that a challenge has its shape"
-
-[[file]]
-industry = "crates/workshop-auth/tests/it/presence.rs"
-here = "crates/auth/tests/it/presence.rs"
-sha256 = "7b72f0d3ba6de01e78e397e6dcdb2117c929452b37a6c539547c1b4528aeb1b4"
-mode = "edited"
-reason = "use path workshop_auth:: to tehas_interface_auth::, nothing else"
 
 [[file]]
 industry = "crates/workshop-auth/tests/it/secrets.rs"
