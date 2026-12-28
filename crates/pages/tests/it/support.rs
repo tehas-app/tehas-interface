@@ -18,6 +18,8 @@ pub mod line;
 pub mod named_files;
 #[path = "support/node.rs"]
 pub mod node;
+#[path = "support/own_browser.rs"]
+pub mod own_browser;
 
 /// The adapter the tests hand the pages, as industry hands in its shipped
 /// entry's ([`tehas_interface_pages::pages::set_adapter`]): the label a

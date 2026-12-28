@@ -16,9 +16,8 @@
 //! without it fails, and so does one that says something wrong.
 
 use std::io::Write;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -31,7 +30,7 @@ use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinSet;
 
-use super::bound::bound;
+use super::own_browser::{Profile, Started, start_browser};
 use super::press_in_a_browser::{read, write};
 use super::through_industry::{CHAT, LANDING, Run, handle, known};
 use super::until;
@@ -237,42 +236,13 @@ async fn carry(proxy: &Proxy, stream: TcpStream) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A browser of its own group, which ends with the test, also when that fails.
-struct Browser(Child);
-
-impl Browser {
-    /// With its log of the network in the new file `log`.
-    fn opens(browser: &Path, profile: &Path, log: &Path, what: &str) -> Browser {
-        let child = bound(browser)
-            .args(["--headless", "--no-sandbox", "--disable-gpu"])
-            .arg("--no-first-run")
-            .arg(format!("--user-data-dir={}", profile.display()))
-            .arg(format!("--log-net-log={}", log.display()))
-            .arg(what)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn();
-        Browser(child.expect("the browser starts"))
-    }
+/// A browser at `what`, with its log of the network in the new file `log`.
+fn opens(browser: &Path, profile: &Arc<Profile>, log: &Path, what: &str) -> Started {
+    let log = format!("--log-net-log={}", log.display());
+    start_browser(browser, profile, [&*log, what], Stdio::null())
 }
 
-impl Drop for Browser {
-    fn drop(&mut self) {
-        // The first of them alone, which writes its tabs down and ends the rest.
-        let own = self.0.id().to_string();
-        let _ = Command::new("kill").args(["-TERM", &own]).status();
-        let _ = self.0.wait();
-        let group = format!("-{own}");
-        let _ = Command::new("kill")
-            .args(["-KILL", "--", &group])
-            .stderr(Stdio::null())
-            .status();
-    }
-}
-
-/// The folder of the browser's own, which goes with the test.
+/// The folder of the browser's logs, which goes with the test.
 struct Folder(PathBuf);
 
 impl Drop for Folder {
@@ -483,13 +453,12 @@ async fn look(
             open.spawn(async move { carry(&proxy, stream).await });
         }
     });
-    let name = format!("another-account-{}-{port}", std::process::id());
-    let profile = Folder(std::env::temp_dir().join(name));
+    let profile = Profile::new();
     let site_here = format!("http://127.0.0.1:{port}");
     let address = format!("{site_here}{path}");
     *here.lock().expect("the address") = site_here;
     let first = logs.join("first");
-    let mut open = Some(Browser::opens(browser, &profile.0, &first, &address));
+    let mut open = Some(opens(browser, &profile, &first, &address));
     if way == Way::Always {
         // It is loaded anew once, shows the sentence alone, and rests.
         let (what, end) = next(&mut told, &at).await;
@@ -548,7 +517,7 @@ async fn look(
     if way == Way::Restored {
         let again = "--restore-last-session";
         let second = logs.join("second");
-        open = Some(Browser::opens(browser, &profile.0, &second, again));
+        open = Some(opens(browser, &profile, &second, again));
     }
     // A browser may hold a page that says `no-store` too.
     let mut again = next(&mut told, &at).await;

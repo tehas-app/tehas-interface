@@ -4,9 +4,8 @@
 //! sign-out alone names nobody. Without a browser it is not run, and `in_a_browser.rs`
 //! says so for all.
 
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,7 +18,7 @@ use tokio::sync::{Notify, Semaphore};
 use tokio::task::JoinSet;
 
 use super::another_account::parts;
-use super::bound::bound;
+use super::own_browser::{Profile, start_browser};
 use super::press_in_a_browser::{read, write};
 use super::through_industry::{CHAT, LANDING, Run, handle};
 
@@ -238,20 +237,11 @@ async fn look((_, site, path, held): Page, missing: &'static str, other: bool) -
         }
     });
     let browser = browser().expect("a browser");
-    let mut child = bound(&browser)
-        .args(["--headless", "--no-sandbox", "--disable-gpu"])
-        .arg(format!("http://127.0.0.1:{port}{path}"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .expect("the browser starts");
+    let page = format!("http://127.0.0.1:{port}{path}");
+    let open = start_browser(&browser, &Profile::new(), [page], Stdio::null());
     let ready = tokio::time::timeout(Duration::from_secs(20), proxy.ready.notified()).await;
     tokio::time::sleep(Duration::from_millis(2500)).await;
-    let group = format!("-{}", child.id());
-    let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
-    let _ = child.wait();
+    drop(open);
     listens.abort();
     let seen = run.fake().requests().into_iter();
     let presses = seen.filter(|s| s.path.starts_with("/v1/f/") && s.method != "GET");

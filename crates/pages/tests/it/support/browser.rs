@@ -21,8 +21,8 @@
 //! The browser is `INDUSTRY_TEST_BROWSER` (a path) when it is set, and then
 //! it must run: a browser that is not there, will not start or ends before
 //! the verdict fails the test. Both workflows (verify.yml, on every pull
-//! request and on main, and release.yml, before a tag's release) set it to
-//! the browser that `scripts/test-browser.sh` fetches, as they name their
+//! request, on main and on v2.4, and release.yml, before a tag's release) set
+//! it to the browser that `scripts/test-browser.sh` fetches, as they name their
 //! `tsc` in `INDUSTRY_TSC`, so there the pages run or the gate fails.
 //! Otherwise it is the first of the usual names on `PATH`. With
 //! neither, the pages are skipped, and said so on the test's stderr past
@@ -32,14 +32,13 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::bound::bound;
+use super::own_browser::{Profile, Started, start_browser};
 
 /// How long a page may take to give its verdict. The slowest page passes in
 /// a few seconds; the rest is room for a loaded runner.
@@ -238,14 +237,14 @@ const WROTE: usize = 4000;
 
 /// A browser that was started, with the last of what it wrote on its stderr.
 pub struct Browser {
-    child: Child,
+    started: Started,
     wrote: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Browser {
     /// How it ended, or None while it runs.
     pub fn ended(&mut self) -> Option<ExitStatus> {
-        self.child.try_wait().ok().flatten()
+        self.started.child.try_wait().ok().flatten()
     }
 
     /// Whether it still runs, and what it wrote, for a test that fails.
@@ -263,29 +262,16 @@ impl Browser {
 }
 
 pub fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Browser {
-    // It ends with this test, also when the test is killed.
-    let mut child = bound(browser)
-        .args([
-            "--headless",
-            // The pages are the workspace's own, served on 127.0.0.1; runners
-            // and containers often cannot give Chrome its sandbox.
-            "--no-sandbox",
-            "--disable-gpu",
-            "--disable-extensions",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--mute-audio",
-            &format!("--window-size={width},{height}"),
-            url,
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        // Its own group, so stopping it stops the processes it starts.
-        .process_group(0)
-        .spawn()
-        .unwrap_or_else(|e| panic!("cannot start {}: {e}", browser.display()));
-    let mut from = child.stderr.take().expect("the browser's stderr");
+    let window = format!("--window-size={width},{height}");
+    let more = [
+        "--disable-extensions",
+        "--no-default-browser-check",
+        "--mute-audio",
+        &window,
+        url,
+    ];
+    let mut started = start_browser(browser, &Profile::new(), more, Stdio::piped());
+    let mut from = started.child.stderr.take().expect("the browser's stderr");
     let wrote = Arc::new(Mutex::new(Vec::new()));
     let kept = Arc::clone(&wrote);
     // Read as it comes, so the browser never waits for a full pipe. It ends
@@ -299,30 +285,12 @@ pub fn launch(browser: &Path, url: &str, width: u32, height: u32) -> Browser {
             kept.drain(..over);
         }
     });
-    Browser { child, wrote }
+    Browser { started, wrote }
 }
 
-/// Ends the browser and every process of its group: TERM first, so it removes
-/// its temporary profile, then KILL.
+/// Ends the browser, and its folder goes when it is dropped.
 pub fn stop(browser: &mut Browser) {
-    let child = &mut browser.child;
-    let group = format!("-{}", child.id());
-    let _ = Command::new("kill")
-        .args(["-TERM", "--", &group])
-        .stderr(Stdio::null())
-        .status();
-    let until = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < until {
-        if let Ok(Some(_)) = child.try_wait() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &group])
-        .stderr(Stdio::null())
-        .status();
-    let _ = child.wait();
+    browser.started.end();
 }
 
 enum Post {
