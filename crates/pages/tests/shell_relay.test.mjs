@@ -190,6 +190,9 @@ test("a path the relay must refuse after one decode never reaches the network", 
   assert.deepEqual(await relay.request({ method: "GET", path: "x", framed: "../1" }), { why: "refused" });
   assert.deepEqual(await relay.request({ method: "TRACE", path: "x", framed: null }), { why: "refused" });
   assert.deepEqual(await relay.request({ method: "POST", path: "x", body: 1n, framed: null }), { why: "refused" });
+  // So is a body that JSON writes as nothing, and a read that has a body.
+  assert.deepEqual(await relay.request({ method: "POST", path: "x", body: undefined, framed: null }), { why: "refused" });
+  assert.deepEqual(await relay.request({ method: "GET", path: "x", body: { a: 1 }, framed: null }), { why: "refused" });
   assert.equal(f.calls.length, 0);
 });
 
