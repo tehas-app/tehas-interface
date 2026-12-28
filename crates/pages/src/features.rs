@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Feature {
     // @jig:begin variants
+    // ui-program is shipped: it has no flag, so no name here.
     // @jig:end variants
 }
 
@@ -18,6 +19,7 @@ impl Feature {
     pub fn name(self) -> &'static str {
         match self {
             // @jig:begin names
+            // ui-program is shipped: it has no flag, so no name here.
             // @jig:end names
         }
     }
@@ -53,5 +55,10 @@ pub struct Declared {
 /// names.
 pub const REGISTRY: &[Declared] = &[
     // @jig:begin registry
+    Declared {
+        name: "ui-program",
+        state: State::Shipped,
+        removal: None,
+    },
     // @jig:end registry
 ];

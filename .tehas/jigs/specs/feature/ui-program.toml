@@ -1,0 +1,5 @@
+added = "2026-12-28"
+description = "Interface's own program answers people's browsers: it signs a person in, serves the pages, and passes what they press on to Industry"
+name = "ui-program"
+replaces = "tehas-industry:web-server"
+state = "shipped"
