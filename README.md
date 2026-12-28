@@ -11,12 +11,10 @@ local socket, and has no setting, no secret and no store of its own.
 Industry pins Interface by tag; every setting and API stays
 Industry's.
 
-The first target is v2.3.0, released with the 2.3 set of tehas-factory
-and tehas-industry, through alphas, betas and release candidates to the
-final. The work runs in two windows: the mechanical copy (window A, this
-repository alone) and the 2.3 window, where Industry takes the
-pinned crates and deletes its own copy. The plans were written when this
-was the 2.2 line; a note at the top of each says what changed. See
+The first release is v2.3.0, with the 2.3 set of tehas-factory and
+tehas-industry. Industry takes the crates at that tag. The plans were
+written when this was the 2.2 line; a note at the top of each says what
+changed. See
 [the plan](docs/plans/2026-12-13-interface.md) and
 [the implementation plan](docs/plans/2026-12-13-implementation.md).
 

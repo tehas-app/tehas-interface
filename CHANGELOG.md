@@ -5,6 +5,27 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0] (2026-12-28)
+
+The first release of the Interface: the pages for people of a tehas industry, as a program of its own. It comes with industry 2.3.0, and only that pair fits together. It has the features of 2.3.0-rc.2; no line of the program has changed since, but the version. The API number is 2.
+
+**What was tried:** With the published 2.3.0-rc.2 of industry, by us and with nobody signed in: a new installation, an upgrade from industry 2.2.3, and the way back to it and up again. On 28 December 2026 one person went through the pages by hand, on a new installation of the published 2.3.0-rc.2 of industry. They signed in with GitHub, wrote in a factory's chat and had an answer, moved, held and released a ticket, added a line to its logbook, opened the page of the factory, the factory's Releases page and Obeya's room, and signed out. In that room a script then did under their sign-in what buttons there do: a ticket was filed, held, commented on, changed and moved, and a version bump opened its pull request; closing the ticket did not go, a known issue of industry. The model was a program with set answers, there and in our own runs.
+
+**Not tried:** In the round by hand nobody opened a factory's Milestones page outside Obeya's room, or pressed Start, Blueprint, Refine or Retry, replied to or answered a question of the planner, withdrew a ticket, took one off the queue, applied a plan of Auto release or released a prepared release. Nobody has tried a real model, a big project or an arm64 host.
+
+If you take it:
+
+- On a host there is nothing to do here. The program comes with industry's own release, and industry's page has the steps.
+- Whoever builds with the crates finds what changed in them below, under each version before this one.
+
+What does not work yet:
+
+- A ticket cannot be closed from its page or from Obeya, as in 2.2.3. The page says "GitHub refused it.", but GitHub was not asked, and nothing on the ticket changes. Close the ticket on GitHub.
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page is loaded again before they are sent.
+- Who opens the address of a view, such as Obeya's room, and has to sign in first comes back without its factory. Open the address once more.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
 ## [2.3.0-rc.2] (2026-12-27)
 
 The second release candidate of the Interface for 2.3. It has the features of
