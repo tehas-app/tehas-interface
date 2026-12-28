@@ -7,7 +7,7 @@ jig = "feature"
 version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "feature"
-sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sha256 = "341e7a2388daf5b0cb99ce74568f300105f785c5324721f659ff223eb97e0274"
 
 [[output]]
 path = ".tehas/jigs/jigs.toml"
@@ -25,7 +25,7 @@ jig = "feature-registry"
 version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "names"
-sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sha256 = "34ff551cfcc9c26c9fbd9f75597fe26d4683c60fc7ec85420c76d3a71dea58b8"
 
 [[output]]
 path = "crates/pages/assets/features.pure.js"
@@ -34,7 +34,7 @@ jig = "feature-registry"
 version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "registry"
-sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sha256 = "2f12d5d8e7413b5a12aaf0981a0469e2a06c95a7b5eb5b33f6ce470c0b49b944"
 
 [[output]]
 path = "crates/pages/src/features.rs"
@@ -43,7 +43,7 @@ jig = "feature-registry"
 version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "names"
-sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sha256 = "85ff74dc321b636816ba5000e619ff3660e9c8e1f367cb883f5d4a16a4459269"
 
 [[output]]
 path = "crates/pages/src/features.rs"
@@ -52,7 +52,7 @@ jig = "feature-registry"
 version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "registry"
-sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sha256 = "1ff4f615eb2ee75daff6c1e910d27325517634a83e9c9d6907013c8099537d23"
 
 [[output]]
 path = "crates/pages/src/features.rs"
@@ -61,7 +61,7 @@ jig = "feature-registry"
 version = "1"
 spec = ".tehas/jigs/specs/feature"
 region = "variants"
-sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+sha256 = "11109c91ca2c7bf86615abf42e646c634589e8aa41fcd316550edf918bff1469"
 
 [[output]]
 path = "docs/plans/2026-12-15-interface-program.md"
@@ -69,4 +69,4 @@ kind = "scaffold"
 jig = "record"
 version = "1"
 spec = ".tehas/jigs/specs/record/interface-program.toml"
-sha256 = "ebd51d4a8966e1f58d245aff044cabadaf31045efdc0ec85b3dac58b5eed6016"
+sha256 = "6763aab315936e23d24e0d424d4c22b92239bc18623dd259edda63ea28f8fb82"

@@ -1,3 +1,7 @@
+{% if state in ["building", "experimental"] %}
     /// {{ description }}
     #[serde(rename = {{ name | rust_str }})]
     {{ name | pascal }},
+{% else %}
+    // {{ name }} is {{ state }}: it has no flag, so no name here.
+{% endif %}

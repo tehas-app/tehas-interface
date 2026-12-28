@@ -1,1 +1,5 @@
+{% if state in ["building", "experimental"] %}
             Feature::{{ name | pascal }} => {{ name | rust_str }},
+{% else %}
+            // {{ name }} is {{ state }}: it has no flag, so no name here.
+{% endif %}
