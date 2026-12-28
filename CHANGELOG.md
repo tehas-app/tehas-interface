@@ -5,6 +5,43 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.0-rc.2] (2026-12-27)
+
+The second release candidate of the Interface for 2.3. It has the features of
+2.3.0-rc.1 and a little less code. The API number is 2, as in 2.3.0-rc.1.
+
+The program needs an industry that is built with this version: 2.3.0-rc.2 of industry.
+
+It is a candidate, for a test host. More tests follow before 2.3.0.
+
+**What was checked:** the automatic tests and the whole check of the repository pass. An
+upgrade from industry 2.2.3 to a build of 2.3.0-rc.2, with this program in it, is running
+on a throwaway virtual machine. Its result will stand on the
+[page of this release](https://github.com/tehas-app/tehas-interface/releases/tag/v2.3.0-rc.2).
+
+**Not tried yet with this version:** nobody has signed in through its pages or pressed a
+button on them, and the published package of industry was not used. What people did with
+2.3.0-rc.1 stands under that version in the
+[changelog](https://github.com/tehas-app/tehas-interface/blob/v2.3.0-rc.2/CHANGELOG.md).
+
+If you take it:
+
+- On a host there is nothing to do. The program comes with industry's own release, and
+  only that pair fits together.
+- Whoever builds with the crates finds what changed in them below.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the
+  Interface, the program stops at its start, with exit code 78.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page
+  is loaded again before they are sent.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- `landing_page` is out of the crate `tehas-interface-pages`; `landing` draws the page (tehas-app/tehas-interface#61).
+
 ## [2.3.0-rc.1] (2026-12-27)
 
 The first release candidate of the Interface for 2.3. It has the features of
