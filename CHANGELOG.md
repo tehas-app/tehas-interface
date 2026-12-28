@@ -5,6 +5,54 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.1] (2026-12-28)
+
+A patch of the Interface 2.3. It comes with industry 2.3.1, and only that pair fits together. The API number is 2, as in 2.3.0.
+
+**What was tried:** By our own tests, with the 2.3.1 of tehas-factory, of industry and of the Interface together, before any of them was published: industry's whole check with this Interface in it passed, its tests on the settings and the state of 2.1 and 2.2 among them. No person signed in or pressed a button in those tests. On a test machine, with the packages of industry and tehas-factory laid in by hand before they were published: industry up from the published 2.3.0 while a cycle worked, then the factory, one new ticket from its filing to its merged pull request, and both back to the published 2.3.0. One person signed in there on 2.3.1 and closed two tickets from Obeya's room, one as completed and one as not planned. The model was a program with set answers.
+
+**Not tried:** Nobody has replied to the planner, whose form changed in this version, or answered its question, pressed Start, Blueprint, Refine or Retry, withdrawn a ticket, taken one off the queue, applied a plan of Auto release or released a prepared release. The upgrade to 2.3.1 by its own download and signature, a real model, a big project and an arm64 host are not tried either.
+
+If you take it:
+
+- On a host there is nothing to do here. The program comes with industry's own release, and industry's page has the steps.
+- Whoever builds with the crates finds what changed in them below.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- When a page's question to industry about the annexes fails within a second, because the connection broke or industry had an error, the page asks once more. A good second answer brings the annexes' entries into the menu.
+- The module `presence` is out of the crate `tehas-interface-auth`. Nothing used it.
+- The crates: `gate` of the trait `Seats` in `tehas-interface-program` takes the address to come back to as well, and `SignIn::gate_back` in `tehas-interface-auth` is new.
+- The words of a reply to the planner and of the reason for a hold stay when the ticket's page is loaded again before they are sent. The browser's tab keeps them, for the one account and the one ticket. They go once the press was taken, and stay when it was refused or no answer came. After a press without an answer a page that was loaded again does not say that it may have been done: look at the ticket before you send the words again. Not now takes the reason for a hold away too. A reply that was written for another question than the one that waits still asks before it is sent. When the page is refused further news of the ticket, it says of a written reply whether the tab keeps it.
+- What is sent to a plugin's view is held to its size limit in every case: an output or an answer that cannot be measured is refused.
+- Whoever opens the page of an annex's view by its address and has to sign in first comes back to that address with its query, so the room of Obeya opens for the factory that the address names. A query that is no plain part of an address, or makes it longer than 512 characters, is left out.
+
+## [2.3.0] (2026-12-28)
+
+The first release of the Interface: the pages for people of a tehas industry, as a program of its own. It comes with industry 2.3.0, and only that pair fits together. It has the features of 2.3.0-rc.2; no line of the program has changed since, but the version. The API number is 2.
+
+**What was tried:** With the published 2.3.0-rc.2 of industry, by us and with nobody signed in: a new installation, an upgrade from industry 2.2.3, and the way back to it and up again. On 28 December 2026 one person went through the pages by hand, on a new installation of the published 2.3.0-rc.2 of industry. They signed in with GitHub, wrote in a factory's chat and had an answer, moved, held and released a ticket, added a line to its logbook, opened the page of the factory, the factory's Releases page and Obeya's room, and signed out. In that room a script then did under their sign-in what buttons there do: a ticket was filed, held, commented on, changed and moved, and a version bump opened its pull request; closing the ticket did not go, a known issue of industry. The model was a program with set answers, there and in our own runs.
+
+**Not tried:** In the round by hand nobody opened a factory's Milestones page outside Obeya's room, or pressed Start, Blueprint, Refine or Retry, replied to or answered a question of the planner, withdrew a ticket, took one off the queue, applied a plan of Auto release or released a prepared release. Nobody has tried a real model, a big project or an arm64 host.
+
+If you take it:
+
+- On a host there is nothing to do here. The program comes with industry's own release, and industry's page has the steps.
+- Whoever builds with the crates finds what changed in them below, under each version before this one.
+
+What does not work yet:
+
+- **A ticket cannot be closed from Obeya, as in 2.2.3.** Obeya says "GitHub refused it.", but GitHub was not asked, and nothing on the ticket changes. Close the ticket on GitHub. The ticket's own page has no button to close it.
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- Words in a reply to the planner, or as the reason for a hold, are gone when the page is loaded again before they are sent.
+- Who opens the address of a view, such as Obeya's room, and has to sign in first comes back without its factory. Open the address once more.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
 ## [2.3.0-rc.2] (2026-12-27)
 
 The second release candidate of the Interface for 2.3. It has the features of

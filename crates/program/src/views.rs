@@ -400,7 +400,32 @@ fn too_large(at: &Path) {
 /// None where it does not come. The views' pins are read at ask time, never kept
 /// from the start. The log says that it does not come ([`Said`]).
 pub(crate) async fn asked(state: &State, call: &Call) -> Result<Option<Read>, Error> {
-    match state.inside.annexes(call).await {
+    let answer = state.inside.annexes(call).await;
+    unless_signed_out(state, answer)
+}
+
+/// The same for a page, whose menu has the annexes' entries of this answer alone. A
+/// question that fails within [`AT_ONCE`], by a broken connection or a 5xx, is asked
+/// once more. One that took longer is not, so that no page waits for two long answers,
+/// and neither is one answered with a 4xx or with what does not read. The log hears of
+/// the last answer.
+pub(crate) async fn asked_for_page(state: &State, call: &Call) -> Result<Option<Read>, Error> {
+    let begun = Instant::now();
+    let mut answer = state.inside.annexes(call).await;
+    if matches!(answer, Err(Error::Quiet(_))) && begun.elapsed() < AT_ONCE {
+        answer = state.inside.annexes(call).await;
+    }
+    unless_signed_out(state, answer)
+}
+
+/// How soon a page's question about the annexes has failed for it to be asked again.
+const AT_ONCE: Duration = Duration::from_secs(1);
+
+fn unless_signed_out(
+    state: &State,
+    answer: Result<(Annexes, Seen), Error>,
+) -> Result<Option<Read>, Error> {
+    match answer {
         Err(out @ Error::SignedOut { .. }) => Err(out),
         answer => Ok(said(state, answer)),
     }

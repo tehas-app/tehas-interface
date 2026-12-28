@@ -12,7 +12,6 @@ mod host_site;
 mod kept;
 mod limits;
 mod places;
-mod presence;
 mod secrets;
 mod sign_in;
 mod snapshots;

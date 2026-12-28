@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tehas_interface_auth::{COOKIE, NONCE};
 use tehas_interface_fake_industry::Answer;
 use tehas_interface_pages::routes::{Site, core_routes};
 use tehas_interface_pages::{assets, pages};
@@ -969,6 +970,58 @@ async fn who_is_not_signed_in_learns_nothing_of_a_view() {
     }
     let asked = seated.fake.requests();
     assert!(!asked.iter().any(|a| a.path == "/v1/annexes"), "{asked:?}");
+    seated.stop().await;
+}
+
+/// Who opens the page of a view for a factory and has to sign in first comes
+/// back to that address, and the view is told its factory. Every other page
+/// comes back as its path.
+#[tokio::test]
+async fn the_address_of_a_view_keeps_its_query_over_a_sign_in() {
+    let d = TestDir::new("p231-back");
+    copy_in_manifest(d.path(), PAGE_VIEW);
+    let seated = Seated::start(d.path()).await;
+    let to_sign_in = |got: &Got| {
+        let html = got.text();
+        let rest = html.split_once("href=\"/auth/signin?back=").expect(&html).1;
+        let back = rest.split_once('"').expect("its end").0;
+        format!("/auth/signin?back={back}")
+    };
+    let page = "/v/green/main?factory=acme&x=%2F%2Fy";
+    let link = to_sign_in(&seated.get(LANDING, page, &[]).await);
+    let begun = seated.get(LANDING, &link, &[]).await;
+    let to = begun.header("location").expect("the provider");
+    assert!(!to.contains("acme"), "{to}");
+    let state = to.split_once("state=").expect("a state").1;
+    let state = state.split('&').next().unwrap_or_default();
+    let at = format!("/auth/callback?code=good&state={state}");
+    let nonce = begun.cookie(NONCE);
+    let got = seated.get(LANDING, &at, &[("cookie", &nonce)]).await;
+    assert_eq!(got.status, 303, "{}", got.text());
+    let own = format!("http://{LANDING}{page}");
+    assert_eq!(got.header("location"), Some(own.as_str()));
+    let cookie = got.cookie(COOKIE);
+    let got = seated.get(LANDING, page, &[("cookie", &cookie)]).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    assert!(got.text().contains(" part=\"acme\""), "{}", got.text());
+
+    for (path, query, back) in [
+        (
+            "/v/green/ghost",
+            "?factory=ghost",
+            "/v/green/ghost?factory=ghost",
+        ),
+        ("/v/green/main", "", "/v/green/main"),
+        ("/v/green/main", "?f=a\\b", "/v/green/main"),
+        ("/v/green/main/more", "?factory=acme", "/v/green/main/more"),
+        ("/room", "?factory=acme", "/room"),
+        ("/factory/ghost", "?factory=acme", "/factory/ghost"),
+    ] {
+        let got = seated.get(LANDING, &format!("{path}{query}"), &[]).await;
+        let back = tehas_interface_auth::form(back);
+        let link = format!("/auth/signin?back={back}");
+        assert_eq!(to_sign_in(&got), link, "{path}{query}");
+    }
     seated.stop().await;
 }
 

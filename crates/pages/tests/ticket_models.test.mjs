@@ -91,6 +91,13 @@ test("what the tab kept is read back for its own account only, and nothing of th
   assert.deepEqual(draftOf(stored('{"account":"4711","text":"a","tries":[null,{"text":"a"},{"text":"a","key":""}]}'), "4711"), { text: "a", tries: [] });
 });
 
+test("a kept reply has the question it was written for, as text or not at all", () => {
+  const kept = (more = {}) => draftOf(stored(JSON.stringify({ account: "4711", text: "a", tries: [], ...more })), "4711");
+  assert.deepEqual(kept({ to: "31" }), { text: "a", tries: [], to: "31" });
+  assert.deepEqual(kept({ to: 31 }), { text: "a", tries: [] });
+  assert.deepEqual(kept({}), { text: "a", tries: [] });
+});
+
 test("a pressed text is kept with at most one other, one in doubt before one refused", () => {
   const [a, b, c] = [true, false, true].map((unsure, i) => ({ text: "abc"[i], key: "k" + i, unsure }));
   assert.deepEqual(openTries([], a), [a]);
