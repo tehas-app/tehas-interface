@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Every feature of Interface.
+/// Every unfinished feature of Interface: only these have a flag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Feature {
     // @jig:begin variants
@@ -23,27 +23,34 @@ impl Feature {
     }
 }
 
-/// Where a feature is in its life (C11 item 7).
+/// Where a feature is in its life (C11 item 7). An unfinished one is off and
+/// has a flag; the others are on and have none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Building,
+    Experimental,
     Shipped,
     Retiring,
-    Retired,
+}
+
+impl State {
+    /// Whether a feature in this state has a flag.
+    pub fn has_flag(self) -> bool {
+        matches!(self, State::Building | State::Experimental)
+    }
 }
 
 /// What the record says of a feature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Declared {
-    pub feature: Feature,
+    pub name: &'static str,
     pub state: State,
-    /// On unless a person turns it off.
-    pub default: bool,
-    /// Retiring: the release that removes its flag.
+    /// Retiring: the major it goes in.
     pub removal: Option<&'static str>,
 }
 
-/// The registry, in the order of the names.
+/// The registry: every feature, with a flag or without, in the order of the
+/// names.
 pub const REGISTRY: &[Declared] = &[
     // @jig:begin registry
     // @jig:end registry

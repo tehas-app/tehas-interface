@@ -1,2 +1,6 @@
+{% if state in ["building", "experimental"] %}
   /** {{ description }} */
   {{ name | screaming }}: {{ name | ts_str }},
+{% else %}
+  // {{ name }} is {{ state }}: it has no flag, so no name here.
+{% endif %}

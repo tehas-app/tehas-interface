@@ -9,7 +9,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::features::{Feature, REGISTRY};
+use crate::features::{Declared, Feature, REGISTRY};
 
 /// Which features are on. A feature not named is off, so the default is
 /// every feature off. Written as the list of the names that are on; a name
@@ -32,19 +32,17 @@ impl FromIterator<Feature> for Flags {
     }
 }
 
-/// Each feature with `on` or `off`, as `data-flags` carries them:
-/// `the-feature=off,other-feature=on,...`; nothing, while the record is
-/// empty.
+/// Each feature that has a flag, with `on` or `off`, as `data-flags` carries
+/// them: `the-feature=off,other-feature=on,...`; nothing, while no feature is
+/// unfinished.
 impl fmt::Display for Flags {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (i, declared) in REGISTRY.iter().enumerate() {
+        let flagged = REGISTRY.iter().filter(|d| d.state.has_flag());
+        for (i, Declared { name, .. }) in flagged.enumerate() {
             let comma = if i == 0 { "" } else { "," };
-            let is = if self.on(declared.feature) {
-                "on"
-            } else {
-                "off"
-            };
-            write!(f, "{comma}{}={is}", declared.feature.name())?;
+            let on = self.0.iter().any(|feature| feature.name() == *name);
+            let is = if on { "on" } else { "off" };
+            write!(f, "{comma}{name}={is}")?;
         }
         Ok(())
     }

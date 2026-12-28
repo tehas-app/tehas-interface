@@ -22,8 +22,7 @@ fn toml(path: &str) -> DocumentMut {
     text.parse().unwrap()
 }
 
-/// The record as the registries say it: each feature's name, state, default
-/// and removal, in the order of the names.
+/// The record as the registries say it: each feature's name, state and removal, in the order of the names.
 fn record() -> Vec<Value> {
     let doc = toml(".tehas/features.toml");
     let features = doc.get("features").and_then(|f| f.as_table());
@@ -34,7 +33,6 @@ fn record() -> Vec<Value> {
             let mut v = json!({
                 "name": name,
                 "state": f["state"].as_str().unwrap(),
-                "default": f.get("default").is_some_and(|d| d.as_bool().unwrap()),
             });
             if let Some(removal) = f.get("removal") {
                 v["removal"] = json!(removal.as_str().unwrap());
@@ -46,14 +44,28 @@ fn record() -> Vec<Value> {
     out.into_iter().map(|(_, v)| v).collect()
 }
 
+/// The names of the record's unfinished features: the ones with a flag (C11).
+fn flagged() -> Vec<String> {
+    record()
+        .iter()
+        .filter(|f| ["building", "experimental"].contains(&f["state"].as_str().unwrap()))
+        .map(|f| f["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The typed name of each of them.
+fn typed() -> Vec<Feature> {
+    serde_json::from_value(json!(flagged())).unwrap()
+}
+
 fn declared(d: &Declared) -> Value {
     let state = match d.state {
         State::Building => "building",
+        State::Experimental => "experimental",
         State::Shipped => "shipped",
         State::Retiring => "retiring",
-        State::Retired => "retired",
     };
-    let mut v = json!({ "name": d.feature.name(), "state": state, "default": d.default });
+    let mut v = json!({ "name": d.name, "state": state });
     if let Some(removal) = d.removal {
         v["removal"] = json!(removal);
     }
@@ -82,21 +94,18 @@ fn the_rust_registry_is_the_records() {
     assert_eq!(have, record(), "run tehas-jig apply");
 }
 
-/// A feature the enum has and the record has not would be one a flag could
-/// turn on: serde names every variant when it refuses a name.
+/// A feature the enum has and the record does not hold as unfinished would be
+/// one a flag could turn on: serde names every variant when it refuses a name.
 #[test]
-fn the_rust_names_are_the_records_and_no_other_name_reads() {
+fn the_rust_names_are_the_unfinished_features_and_no_other_name_reads() {
     let refused = serde_json::from_str::<Feature>("\"no-such-feature\"")
         .unwrap_err()
         .to_string();
     let known: Vec<&str> = refused.split('`').skip(3).step_by(2).collect();
-    let names: Vec<Value> = record().iter().map(|f| f["name"].clone()).collect();
-    assert_eq!(json!(known), json!(names), "{refused}");
-    for d in REGISTRY {
-        assert_eq!(
-            serde_json::to_value(d.feature).unwrap(),
-            json!(d.feature.name())
-        );
+    assert_eq!(known, flagged(), "{refused}");
+    for (feature, name) in typed().into_iter().zip(flagged()) {
+        assert_eq!(serde_json::to_value(feature).unwrap(), json!(name));
+        assert_eq!(feature.name(), name);
     }
     assert!(serde_json::from_str::<Flags>("[\"no-such-feature\"]").is_err());
 }
@@ -110,14 +119,10 @@ fn the_javascript_registry_is_the_records() {
     ) else {
         return;
     };
-    let record = record();
-    assert_eq!(have["REGISTRY"], json!(record), "run tehas-jig apply");
-    let constants: serde_json::Map<String, Value> = record
+    assert_eq!(have["REGISTRY"], json!(record()), "run tehas-jig apply");
+    let constants: serde_json::Map<String, Value> = flagged()
         .iter()
-        .map(|f| {
-            let name = f["name"].as_str().unwrap();
-            (name.replace('-', "_").to_uppercase(), json!(name))
-        })
+        .map(|name| (name.replace('-', "_").to_uppercase(), json!(name)))
         .collect();
     assert_eq!(
         have["FEATURE"],
@@ -129,11 +134,8 @@ fn the_javascript_registry_is_the_records() {
 #[test]
 fn every_feature_is_off_until_it_is_handed_in_on() {
     let none = Flags::default();
-    assert!(REGISTRY.iter().all(|d| !none.on(d.feature)));
-    let off: Vec<String> = REGISTRY
-        .iter()
-        .map(|d| format!("{}=off", d.feature.name()))
-        .collect();
+    assert!(typed().into_iter().all(|feature| !none.on(feature)));
+    let off: Vec<String> = flagged().iter().map(|name| format!("{name}=off")).collect();
     assert_eq!(none.to_string(), off.join(","));
 }
 
@@ -308,7 +310,7 @@ fn the_scripts_read_what_the_shell_writes() {
          const [flags, apis, needs] = process.argv.slice(-3);\
          console.log(JSON.stringify(REGISTRY.map((f) => f.name)\
            .filter((name) => isOn({ flags, apis }, name, needs))));";
-    for on in REGISTRY.iter().map(|d| d.feature) {
+    for on in typed() {
         let handed = HandIn {
             flags: [on].into_iter().collect(),
             apis: "obeya=2.0,view-list=2.1".to_owned(),

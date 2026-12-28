@@ -4,7 +4,7 @@
 // jig .tehas/jigs/feature-registry; crates/pages/tests/it/flags.rs holds it
 // to the record. crates/pages/src/features.rs is the same in Rust.
 
-/** Each feature's name, as data-flags writes it. */
+/** The name of each unfinished feature, as data-flags writes it. Only these have a flag. */
 export const FEATURE = Object.freeze({
   // @jig:begin names
   // @jig:end names
@@ -12,7 +12,7 @@ export const FEATURE = Object.freeze({
 
 /** @typedef {typeof FEATURE[keyof typeof FEATURE]} FeatureName */
 
-/** What the record says of each, in the order of the names. */
+/** What the record says of every feature, with a flag or without, in the order of the names. */
 export const REGISTRY = Object.freeze([
   // @jig:begin registry
   // @jig:end registry
