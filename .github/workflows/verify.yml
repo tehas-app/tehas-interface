@@ -1,4 +1,4 @@
-# The gate, on every pull request and on main: scripts/verify.sh, which
+# The gate, on every pull request, on main and on v2.4: scripts/verify.sh, which
 # runs rustfmt, clippy, the workspace's tests, the node tests of the
 # assets, and the xtask checks (the generated assets, the vendored tehas
 # files, the sync). It runs strict, so nothing is skipped; release.yml runs
@@ -12,7 +12,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [main, v2.4]
 permissions:
   contents: read
 # A new push to a pull request cancels the run it supersedes. Runs on main
