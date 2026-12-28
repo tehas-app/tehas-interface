@@ -1,6 +1,6 @@
 // The test pages of the views, in Firefox and WebKit: the ways a browser cleans
 // and shows a plugin's HTML differ, and the gate (scripts/verify.sh) has Chrome
-// alone. The job `views` of .github/workflows/verify.yml runs it. By hand:
+// alone. The workflow .github/workflows/views.yml runs it. By hand:
 //
 //   cd scripts/view-browsers && npm ci --ignore-scripts
 //   npx playwright install firefox webkit && node run.mjs

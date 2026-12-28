@@ -1,0 +1,35 @@
+# The views' test pages in Firefox and WebKit, which clean and show a plugin's
+# HTML each in their own way. On GitHub's machine: WebKit needs system
+# libraries that the org's runner lacks and that only root can install. It
+# holds no secret and builds nothing.
+name: views
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: views-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  views:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.15.0
+      - name: Playwright, from its lock file
+        working-directory: scripts/view-browsers
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: its Firefox and WebKit, with their system libraries
+        working-directory: scripts/view-browsers
+        run: npx --no-install playwright install --with-deps firefox webkit
+      - name: the views' test pages
+        working-directory: scripts/view-browsers
+        run: node run.mjs
