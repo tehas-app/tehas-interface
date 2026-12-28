@@ -28,11 +28,11 @@ This repository uses code of its own:
   name only for one that is building or experimental, since only that one has a
   flag. `tehas-jig check` holds them to the specs. CI has
   no tehas-jig, so `crates/pages/tests/it/flags.rs` holds both to the record.
-- **The flag values** are a small type, `flags::Flags`. Interface is a
-  library and reads no settings: industry reads `[flags]`, refuses what C11
-  refuses (a building feature turned on in a release, a value that is not
-  true or false), and hands in which features are on. With no unfinished
-  feature there is none to hand in, and `data-flags` is empty.
+- **The flag values** are a small type, `flags::Flags`. No program
+  reads a `[flags]` table yet, and none hands a value in: there is no
+  unfinished feature, so no page has `data-flags`. The first feature with a
+  flag brings the reading, with what C11 refuses (a building feature turned on
+  in a release, a value that is not true or false).
 
 - **The rules of the record** (item 7, and C12 item 1) are checked by a cargo
   test, `crates/pages/tests/it/feature_record.rs`, in place of `tehas_flags
@@ -45,9 +45,8 @@ This repository uses code of its own:
 
 **The shared cases are not run here.** Each hands over a program's `[flags]`
 table, or none, and expects the values, the warnings or the refusal.
-Interface has no code that reads one, so the cases are industry's to pass,
-with Interface's registry among those it reads (F1). Until F1 lands
-nobody passes them, and no setting turns a feature on.
+No program reads one yet, so nobody passes the cases, and no setting turns a
+feature on. The code that brings the reading passes them.
 
 Not done here meanwhile, as no feature needs it yet: the registries do not
 list the removed features. The first one that is removed brings that.

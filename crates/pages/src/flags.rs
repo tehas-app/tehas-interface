@@ -1,8 +1,9 @@
-//! The flag values the pages take. Interface reads no settings:
-//! industry reads `[flags]`, settles which features are on from
+//! The flag values the pages take. No program reads a `[flags]` table yet,
+//! and none hands a value in: no feature is unfinished. The first one with a
+//! flag brings the reading, which settles what is on from
 //! [`crate::features::REGISTRY`] and what a person set, and hands the answer
-//! in here (the plan's section 12.1). The scripts read the same answer from
-//! the shell's root element, with `assets/flags.pure.js`.
+//! in here. The scripts read the same answer from the shell's root element,
+//! with `assets/flags.pure.js`.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -48,7 +49,7 @@ impl fmt::Display for Flags {
     }
 }
 
-/// What industry hands the shell for the pages' scripts. The shell writes it
+/// What the shell is handed for the pages' scripts. The shell writes it
 /// on its root element ([`crate::pages::Shell::handing`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandIn {
