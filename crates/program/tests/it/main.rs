@@ -19,6 +19,7 @@ mod holds;
 mod how_old;
 mod in_a_browser;
 mod lost_scripts;
+mod menu_again;
 mod named;
 #[path = "../../../pages/tests/it/support/named_files.rs"]
 mod named_files;

@@ -2,9 +2,12 @@
 //! and signing out: what industry's tests ask of its server, asked of the
 //! fake one.
 
+use axum::http::HeaderMap;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use tehas_interface_auth::{COOKIE, IDLE, NONCE, STATE_TTL, Site};
 
-use crate::{HANDLE, Provider, REFUSED, Rig, state_in, title};
+use crate::{Got, HANDLE, Provider, REFUSED, Rig, form, read, state_in, title};
 
 fn rig() -> Rig {
     Rig::new("http", "tehas")
@@ -128,6 +131,159 @@ async fn a_sign_in_comes_back_to_a_path_of_its_own_site() {
         assert_eq!(got.location(), format!("http://industry.tehas{to}"));
         assert_eq!(got.set().len(), 2, "the session and the spent nonce");
     }
+}
+
+/// What nobody signed in gets at `path` of `site`, who comes back to `back`.
+async fn gate_back(s: &Rig, site: Site, path: &str, back: &str) -> Got {
+    let got = s.sign_in.gate_back(&site, path, back, &HeaderMap::new());
+    read(got.expect("nobody is signed in")).await
+}
+
+/// The queries that the gate and the way back carry letter by letter.
+const QUERIES: [&str; 5] = [
+    "?factory=acme-web",
+    "?factory=acme-web&back=%2F%2Fevil.example&state=1",
+    "?to=https://evil.example//x&factory=a%0D%0Ab",
+    "?a=%zz&a=+&&=?/",
+    "?",
+];
+
+/// The page of the gate leads to the sign-in, and the sign-in back to the
+/// address with its query as it was asked.
+#[tokio::test]
+async fn a_query_comes_back_as_it_was_asked() {
+    let s = rig();
+    let path = "/v/obeya/room";
+    for query in QUERIES {
+        let back = format!("{path}{query}");
+        let page = gate_back(&s, Site::Industry, path, &back).await;
+        let link = format!("/auth/signin?back={}", form(&back));
+        assert!(page.body.contains(&format!("href=\"{link}\"")), "{query}");
+        let got = s.get("industry", &link, None).await;
+        let state = state_in(got.location());
+        let at = format!("/auth/callback?code=good&state={state}");
+        let got = s.get("industry", &at, Some(&got.cookie(NONCE))).await;
+        assert_eq!(got.location(), format!("http://industry.tehas{back}"));
+    }
+    // By the hand-off too.
+    let landing = s.landing("jules");
+    for query in QUERIES {
+        let back = format!("{path}{query}");
+        let asked = gate_back(&s, Site::Chat, path, &back).await;
+        assert_eq!(asked.path().split_once("?state=").unwrap().0, "/auth/pass");
+        let got = s.get("industry", &asked.path(), Some(&landing)).await;
+        let nonce = asked.cookie(NONCE);
+        let got = s.get("chat", &got.path(), Some(&nonce)).await;
+        assert_eq!(got.location(), format!("http://chat.tehas{back}"));
+    }
+}
+
+/// An address with a query that is no way back of ours. A refused one leads to
+/// the front page, its query with it.
+fn no_ways_back() -> Vec<(&'static str, String)> {
+    let long = "a".repeat(513 - "/v/obeya/room?f=".len());
+    vec![
+        ("two slashes", "//evil.example/x?factory=acme-web".into()),
+        ("a scheme", "https://evil.example/?factory=acme-web".into()),
+        ("a script", "javascript:alert(1)?factory=acme-web".into()),
+        ("a host", "evil.example/x?factory=acme-web".into()),
+        ("a query alone", "?factory=acme-web".into()),
+        ("a backslash", "/v/obeya/room?factory=a\\b".into()),
+        (
+            "a backslash first",
+            "/\\evil.example?factory=acme-web".into(),
+        ),
+        ("a line end", "/v/obeya/room?f=a\r\nset-cookie: a=b".into()),
+        ("a line feed", "/v/obeya/room?f=a\nb".into()),
+        ("a control character", "/v/obeya/room?f=a\u{1}b".into()),
+        ("a zero", "/v/obeya/room?f=a\0b".into()),
+        ("a delete", "/v/obeya/room?f=a\u{7f}b".into()),
+        ("a space", "/v/obeya/room?f=a b".into()),
+        ("no ASCII", "/v/obeya/room?f=\u{e4}".into()),
+        ("too long", format!("/v/obeya/room?f={long}")),
+    ]
+}
+
+#[tokio::test]
+async fn a_way_back_that_is_refused_is_refused_with_its_query() {
+    let s = rig();
+    for (what, back) in no_ways_back() {
+        let link = format!("/auth/signin?back={}", form(&back));
+        let got = s.get("industry", &link, None).await;
+        let state = state_in(got.location());
+        let at = format!("/auth/callback?code=good&state={state}");
+        let got = s.get("industry", &at, Some(&got.cookie(NONCE))).await;
+        assert_eq!(got.location(), "http://industry.tehas/", "{what}");
+    }
+    // One letter less is not too long.
+    let (_, long) = no_ways_back().pop().unwrap();
+    assert_eq!(long.len(), 513);
+    let link = format!("/auth/signin?back={}", form(&long[..512]));
+    let got = s.get("industry", &link, None).await;
+    let at = format!(
+        "/auth/callback?code=good&state={}",
+        state_in(got.location())
+    );
+    let got = s.get("industry", &at, Some(&got.cookie(NONCE))).await;
+    assert_eq!(got.path(), long[..512]);
+}
+
+/// The gate puts none of them on its page or into its cookie: the person comes
+/// back to the path that was asked for.
+#[tokio::test]
+async fn the_gate_leaves_out_a_query_that_is_no_way_back() {
+    let s = rig();
+    let path = "/v/obeya/room";
+    let landing = s.landing("jules");
+    for (what, back) in no_ways_back() {
+        let page = gate_back(&s, Site::Industry, path, &back).await;
+        let link = format!("href=\"/auth/signin?back={}\"", form(path));
+        assert!(page.body.contains(&link), "{what}: {}", page.body);
+        let asked = gate_back(&s, Site::Chat, path, &back).await;
+        let got = s.get("industry", &asked.path(), Some(&landing)).await;
+        let nonce = asked.cookie(NONCE);
+        let got = s.get("chat", &got.path(), Some(&nonce)).await;
+        assert_eq!(got.location(), format!("http://chat.tehas{path}"), "{what}");
+    }
+}
+
+/// The query stays between the browser and its site: the address of the
+/// provider and the one of the hand-off have the state alone, the session's
+/// cookie its id, and the log names steps. The nonce's cookie has the way back,
+/// under its mark, and nothing else.
+#[tokio::test]
+async fn a_query_goes_nowhere_but_back() {
+    let s = rig();
+    let back = "/v/obeya/room?factory=hush-web";
+    let holds = |cookie: &str| {
+        let (mark, path) = cookie.split_once('=').unwrap().1.split_once('.').unwrap();
+        assert!(mark.len() == 64 && mark.bytes().all(|b| b.is_ascii_hexdigit()));
+        String::from_utf8(URL_SAFE_NO_PAD.decode(path).unwrap()).unwrap()
+    };
+    let link = format!("/auth/signin?back={}", form(back));
+    let begun = s.get("industry", &link, None).await;
+    assert!(!begun.location().contains("hush"), "{}", begun.location());
+    assert!(!begun.location().contains("obeya"), "{}", begun.location());
+    assert_eq!(holds(&begun.cookie(NONCE)), back);
+    let at = |code: &str| {
+        let state = state_in(begun.location());
+        format!("/auth/callback?code={code}&state={state}")
+    };
+    let nonce = begun.cookie(NONCE);
+    let got = s.get("industry", &at("good"), Some(&nonce)).await;
+    let id = got.cookie(COOKIE);
+    let id = id.split_once('=').unwrap().1;
+    assert!(id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+    // The same way back again is refused, which the log has a line for.
+    let got = s.get("industry", &at("good"), Some(&nonce)).await;
+    assert_eq!(got.status, 400);
+    assert!(!got.body.contains("hush"), "{}", got.body);
+
+    let asked = gate_back(&s, Site::Chat, "/v/obeya/room", back).await;
+    assert!(!asked.location().contains("hush"), "{}", asked.location());
+    assert_eq!(holds(&asked.cookie(NONCE)), back);
+    let log = s.log.lock().unwrap().join(" ");
+    assert!(!log.is_empty() && !log.contains("hush"), "{log}");
 }
 
 #[tokio::test]

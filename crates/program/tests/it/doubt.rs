@@ -495,6 +495,16 @@ async fn walked(door: Door, row: &Row) {
         calls.sort();
         let mut headers = got.headers.clone();
         headers.retain(|(name, _)| name != "date");
+        let mut text = text;
+        if door == Door::View && what == SignIn {
+            // The way back is the address as the person asked it, and the name is
+            // nowhere else on the page. Its length and its tag are of that.
+            let back = format!("back={}\"", tehas_interface_auth::form(&path));
+            let there = (text.matches(&back).count(), text.matches(name).count());
+            assert_eq!(there, (1, 1), "{why}: {text}");
+            text = text.replace(&back, "back=~\"");
+            headers.retain(|(name, _)| name != "etag" && name != "content-length");
+        }
         told.push((what, took, (got.status, headers, text, calls)));
         if what == SignIn {
             cookie = seated.sign_in("good").await;

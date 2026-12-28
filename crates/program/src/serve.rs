@@ -656,7 +656,8 @@ fn gate(state: &State, site: &Site, seats: &Arc<dyn Seats>, request: &Request) -
     {
         return Some(to_its_own_name(state, site, request));
     }
-    seats.gate(&here, path, request.headers())
+    let back = state.tables.way_back(site, request);
+    seats.gate(&here, path, back, request.headers())
 }
 
 /// [`gated`], past the places: the gate, or what the page's repository asks for
