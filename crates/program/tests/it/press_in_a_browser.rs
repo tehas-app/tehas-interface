@@ -8,9 +8,8 @@
 //! `INDUSTRY_TEST_BROWSER`, as the pages' own tests are without one.
 
 use std::io::Result;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -22,8 +21,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinSet;
 
-use super::bound::bound;
 use super::chat;
+use super::own_browser::{Profile, start_browser};
 use super::through_industry::{CHAT, LANDING, Run, handle};
 
 /// The most presses until the browser sends one again.
@@ -251,17 +250,11 @@ async fn pressed(run: &Run, cookie: &str, page: Page, script: String, width: u32
             open.spawn(async move { carry(&proxy, stream).await });
         }
     });
-    let mut child = bound(Path::new(&browser))
-        .args(["--headless", "--no-sandbox", "--disable-gpu"])
-        .arg(format!("--window-size={width},844"))
-        .arg(format!("http://127.0.0.1:{port}{}", page.path))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        // Its own group, so that all its processes stop with it.
-        .process_group(0)
-        .spawn()
-        .expect("the browser starts");
+    let more = [
+        format!("--window-size={width},844"),
+        format!("http://127.0.0.1:{port}{}", page.path),
+    ];
+    let open = start_browser(Path::new(&browser), &Profile::new(), more, Stdio::null());
     let mut ids = Vec::new();
     let once = || proxied.presses.load(Ordering::SeqCst) == 1;
     let said = loop {
@@ -276,9 +269,7 @@ async fn pressed(run: &Run, cookie: &str, page: Page, script: String, width: u32
             _ => break format!("nothing: {ids:?}"),
         }
     };
-    let group = format!("-{}", child.id());
-    let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
-    let _ = child.wait();
+    drop(open);
     listens.abort();
     if once() {
         // Industry has it no more than once all the same.

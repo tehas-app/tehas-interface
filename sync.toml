@@ -1047,7 +1047,7 @@ industry = "crates/testing/src/browser.rs"
 here = "crates/pages/tests/it/support/browser.rs"
 sha256 = "ca42002e3268d7055949a86efd22e7bf4d6ca76fc079a3a3668d120d3ce39f79"
 mode = "edited"
-reason = "written here: the testing crate's headless-browser runner, brought in as a test-only module of the pages crate because the interface ships no testing crate (plan 4.4); a browser ends with its test, also when that is killed"
+reason = "written here: the testing crate's headless-browser runner, brought in as a test-only module of the pages crate because the interface ships no testing crate (plan 4.4); a browser ends with its test, also when that is killed, and has a folder of its own, by own_browser.rs"
 
 [[file]]
 industry = "crates/testing/src/node.rs"

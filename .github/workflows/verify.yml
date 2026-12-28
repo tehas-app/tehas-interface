@@ -15,8 +15,8 @@ on:
     branches: [main, v2.4]
 permissions:
   contents: read
-# A new push to a pull request cancels the run it supersedes. Runs on main
-# are never cancelled, so every commit on main gets a result.
+# A new push to a pull request cancels the run it supersedes. Runs on main and
+# on v2.4 are never cancelled, so every commit there gets a result.
 concurrency:
   group: verify-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

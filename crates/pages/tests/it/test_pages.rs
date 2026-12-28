@@ -4,7 +4,7 @@
 //! are.
 
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -73,6 +73,128 @@ fn what_a_browser_wrote_and_whether_it_runs_is_told() {
             "{told}"
         );
     }
+}
+
+/// A folder with the program `browser`, which is `script`.
+fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("a folder");
+    let browser = dir.join("browser");
+    std::fs::write(&browser, script).expect("the script");
+    let mode = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&browser, mode).expect("its mode");
+    (dir, browser)
+}
+
+/// A browser is told a folder of its own, which is there while it runs and goes after
+/// it: at the test's end, when the test fails, and when the browser does not end by
+/// itself. A script stands in for the browser: it writes down its arguments, and into
+/// its folder until it is ended.
+#[test]
+fn a_browser_has_a_folder_of_its_own_that_goes_after_it() {
+    for (name, on_term, fails) in [
+        ("ends", "exit 0", false),
+        ("fails", "exit 0", true),
+        ("stays", ":", false),
+    ] {
+        let script = format!(
+            "#!/bin/sh\ntrap '{on_term}' TERM\nfor a; do case $a in --user-data-dir=*) \
+             own=${{a#*=}};; esac; done\nmkdir -p \"$own\"\necho \"$own\" >\"$0.own\"\n\
+             while :; do echo a >\"$own/$$\"; sleep 0.02; done\n"
+        );
+        let (dir, browser) = stand_in(&format!("own-{name}"), &script);
+        let own = || std::fs::read_to_string(dir.join("browser.own")).unwrap_or_default();
+        let ran = std::panic::catch_unwind(|| {
+            let mut child = launch(&browser, "about:blank", 800, 600);
+            within("the browser names no folder", || own().ends_with('\n'));
+            assert!(Path::new(own().trim()).is_dir(), "{}", own());
+            assert!(!fails, "it fails");
+            stop(&mut child);
+        });
+        let own = PathBuf::from(own().trim());
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+        assert_eq!(ran.is_err(), fails, "{name}");
+        assert!(own.starts_with(std::env::temp_dir()), "{name}: {own:?}");
+        let whole = own.parent().expect("the folder of both");
+        assert_ne!(whole, std::env::temp_dir(), "{name}");
+        assert!(!whole.exists(), "{name}: {whole:?} stays");
+    }
+}
+
+/// A page run in a browser leaves nothing in the home and nothing in the temporary
+/// folder. This test runs itself once more, with an empty folder for each.
+#[test]
+fn a_browser_leaves_nothing_behind() {
+    const INNER: &str = "TEHAS_INTERFACE_TEST_LEAVES";
+    if std::env::var_os(INNER).is_some() {
+        run_page("crates/pages/tests/fixtures/pass.test.html", 800, 600);
+        return;
+    }
+    let Some(browser) = find_browser() else {
+        crate::support::browser::skipped("a_browser_leaves_nothing_behind");
+        return;
+    };
+    // Short names, as the browser's own folder has.
+    let [home, tmp] = ["h", "t"].map(|name| {
+        let folder = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir(&folder).expect("a folder");
+        folder
+    });
+    let out = Command::new(std::env::current_exe().expect("this test's program"))
+        .args(["--exact", "test_pages::a_browser_leaves_nothing_behind"])
+        .env(INNER, "1")
+        .env("INDUSTRY_TEST_BROWSER", browser)
+        .env("HOME", &home)
+        .env("TMPDIR", &tmp)
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("XDG_DATA_HOME")
+        .output()
+        .expect("it runs");
+    let left = [home, tmp].map(|folder| {
+        let left = files_in(&folder);
+        std::fs::remove_dir_all(&folder).expect("the folder goes");
+        left
+    });
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
+    assert!(
+        left.iter().all(Vec::is_empty),
+        "left in home and tmp: {left:?}"
+    );
+}
+
+/// What is in `folder`, three folders deep.
+fn files_in(folder: &Path) -> Vec<String> {
+    let out = Command::new("find")
+        .arg(folder)
+        .args(["-mindepth", "1", "-maxdepth", "3"])
+        .output()
+        .expect("find runs");
+    assert!(out.status.success(), "find failed");
+    let all = String::from_utf8_lossy(&out.stdout);
+    all.lines().map(str::to_owned).collect()
+}
+
+/// Every browser of the Rust code is started in one place, which gives it its folder.
+#[test]
+fn a_browser_is_started_in_one_place() {
+    let out = Command::new("git")
+        .args([
+            "grep",
+            "--untracked",
+            "-lFe",
+            concat!("--head", "less"),
+            "--",
+            "*.rs",
+        ])
+        .current_dir(workspace_root())
+        .output()
+        .expect("git runs");
+    let found = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(found.trim(), "crates/pages/tests/it/support/own_browser.rs");
 }
 
 /// A new page that no test opens would be another page the gate never runs.
@@ -214,8 +336,6 @@ fn within(what: &str, done: impl Fn() -> bool) {
 /// in for the browser, so none is needed.
 #[test]
 fn a_killed_test_takes_its_browser_with_it() {
-    use std::os::unix::fs::PermissionsExt;
-
     const INNER: &str = "TEHAS_INTERFACE_TEST_KILLED";
     if let Some(browser) = std::env::var_os(INNER) {
         let mut child = launch(Path::new(&browser), "about:blank", 800, 600);
@@ -233,13 +353,9 @@ fn a_killed_test_takes_its_browser_with_it() {
         let _ = std::io::stderr().write_all(line.as_bytes());
         return;
     }
-    let dir = std::env::temp_dir().join(format!("bound-{}", std::process::id()));
-    std::fs::create_dir(&dir).expect("a folder");
-    let (browser, id) = (dir.join("browser"), dir.join("id"));
-    let script = format!("#!/bin/sh\necho $$ >'{}'\nexec sleep 600\n", id.display());
-    std::fs::write(&browser, script).expect("the script");
-    let mode = std::fs::Permissions::from_mode(0o755);
-    std::fs::set_permissions(&browser, mode).expect("its mode");
+    let script = "#!/bin/sh\necho $$ >\"$0.id\"\nexec sleep 600\n";
+    let (dir, browser) = stand_in("bound", script);
+    let id = dir.join("browser.id");
     let me = std::env::current_exe().expect("this test's program");
     let mut again = bound(&me)
         .args([
@@ -247,6 +363,8 @@ fn a_killed_test_takes_its_browser_with_it() {
             "test_pages::a_killed_test_takes_its_browser_with_it",
         ])
         .env(INNER, &browser)
+        // The folder of a browser whose test is killed stays, so it is in this one.
+        .env("TMPDIR", &dir)
         .stdout(Stdio::null())
         .spawn()
         .expect("it does not run");
