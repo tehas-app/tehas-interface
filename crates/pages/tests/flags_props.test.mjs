@@ -104,6 +104,18 @@ test("an attribute that does not read is off for every feature", () => {
   );
 });
 
+// The feature asked about is on in every list here, so only the pair that
+// does not read can turn it off.
+test("one flag whose value is neither on nor off turns every feature off", () => {
+  const good = "a-feature=on";
+  assert.equal(isOn({ flags: good }, "a-feature"), true);
+  for (const value of ["", "ON", "true", "1", "on ", "offf"]) {
+    for (const flags of [`${good},other=${value}`, `other=${value},${good}`]) {
+      assert.equal(isOn({ flags }, "a-feature"), false, JSON.stringify(flags));
+    }
+  }
+});
+
 test("a name given twice is off, whichever way it is said", () => {
   check(
     fc.property(feature, fc.constantFrom("on", "off"), (name, again) => {

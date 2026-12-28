@@ -79,6 +79,20 @@ test("a list never reads what the view does not hold as its own", () => {
   assert.deepEqual(withOwn.loose.map((r) => [r.n, r.title]), [["__proto__", "Kept"]]);
 });
 
+test("an issue at work stays where it is in the queue, and its epic can still be moved", () => {
+  for (const state of ["Running", "Planning"]) {
+    const q = queue({ priority: [{ epic: 1 }], epics: [2], loose: [9, 10] });
+    q.view.epics[1].parts[0].state = state;
+    q.view.epics[2] = { epic: 2, title: "Search", parts: [item(4, "Index", state), item(5, "Rank", "CanStart")] };
+    q.view.loose[9].state = state;
+    const m = queueView(q, {}, web);
+    const fixed = (rows) => rows.map((r) => [r.kind, r.n, r.pill.kind, r.fixed]);
+    assert.deepEqual(fixed(m.prio), [["epic", 1, "run", false]], state);
+    assert.deepEqual(fixed(m.epics), [["epic", 2, "run", false]], state);
+    assert.deepEqual(fixed(m.epics[0].parts), [["issue", 4, "run", true], ["issue", 5, "go", false]], state);
+  }
+});
+
 test("a queue not read yet or paused says so", () => {
   assert.deepEqual(queueView(null, {}, web, "Forge").next, [{ text: "Reading the queue from Forge…" }]);
   const paused = queueView({ paused: "GitHub did not answer." }, {}, web);
