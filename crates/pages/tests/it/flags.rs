@@ -228,10 +228,12 @@ fn sha256(text: &str) -> String {
 /// script of a page that the browser held, an entry's annex, the line that says
 /// why a framed view's press was refused (tehas-app/tehas-interface#149), and the
 /// value and the line that say by which rights the page was drawn, the shell's bar
-/// is industry's file byte for byte, at the commit sync.toml names. B4 and B6
-/// prove the move on that.
+/// is industry's file byte for byte, as its v2.2.1 had it, the last release that
+/// was copied from before the file left industry. B4 and B6 prove the move on that.
 #[test]
 fn the_shells_bar_without_the_hand_in_is_industrys() {
+    const LAST_OF_INDUSTRY: &str =
+        "b213d7262449612262c5223509efc08f9726a142b316ef4af4974b377bac7b8f";
     let here = "crates/pages/assets/shell-bar.html";
     let hand_in = "{% if let Some(h) = &sh.handed %} data-flags=\"{{ h.flags }}\" \
                    data-apis=\"{{ h.apis }}\"{% endif %}";
@@ -273,13 +275,7 @@ fn the_shells_bar_without_the_hand_in_is_industrys() {
     let text = text.replacen(&annex[1], without[1], 1);
     let text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
     let sha = sha256(&text.replacen(line, "", 1));
-    let sync = toml("sync.toml");
-    let files = sync["file"].as_array_of_tables().unwrap();
-    let recorded = files
-        .iter()
-        .find(|f| f["here"].as_str() == Some(here))
-        .unwrap();
-    assert_eq!(recorded["sha256"].as_str(), Some(sha.as_str()));
+    assert_eq!(sha, LAST_OF_INDUSTRY);
 }
 
 #[test]
