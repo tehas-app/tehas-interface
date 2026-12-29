@@ -5,6 +5,44 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.4.0-alpha.1] (2026-12-29)
+
+The first alpha of the Interface 2.4, for those who build an industry with it. Do not run it on a host you need: 2.3 is the version for that. The program draws the pages of 2.3.1. The API number is 2, as in 2.3.1.
+
+**What is not met:** The aim of this alpha is an industry without page code of its own. Industry still has its old web server, which its tests alone reach, and it goes in a later step.
+
+**Upgrade steps:** None. No released industry comes with this version, and there is nothing to do on a host.
+
+**What was tried:** By our own tests, with a made-up industry, the pages and the served files held to a record byte for byte. Also with a real one: a commit of industry's 2.4 line was built with this version, and after small edits of four of its tests, each about the Interface's version or its lists, all tests of its workshop, of its pages and of its start of this program passed. In those tests the workshop and this program ran side by side, and made-up people signed in with a stand-in for GitHub.
+
+**Not tried:** No real run was made. This version was not on a host and in no new installation, and no person has signed in or pressed a button on it.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- An element shows the HTML that a plugin's run wrote (`plugin-html.render.js`). It
+  cleans the HTML with the browser's own `setHTML()`, or DOMPurify where a
+  browser has none, holds what is left to the HTML list of tehas-standard once
+  more, and shows it in a root of its own inside a box that clips. A new output
+  keeps the focus, the opened parts and the place, and waits while text is
+  selected. No page uses it yet.
+- The test pages of the views run in Firefox and WebKit too, in a job of their
+  own on each pull request.
+- The files that the jigs write, the Python scripts and the shell scripts are
+  checked on each pull request from a branch of this repository, in two jobs,
+  `jigs` and `types`.
+- The record of the files copied from industry, `sync.toml`, names industry 2.3.1. The
+  117 files that industry has no more are this repository's own.
+- The poll of an annex's view list reads the status of an answer before its body. An
+  error with a large body no longer takes the last good list away at once.
+- The crates: in `tehas-interface-pages` a `Declared` feature has a `name`, and no
+  `feature` and no `default`; of the states `Experimental` is new and `Retired` is
+  gone; `State::has_flag` is new.
+
 ## [2.3.1] (2026-12-28)
 
 A patch of the Interface 2.3. It comes with industry 2.3.1, and only that pair fits together. The API number is 2, as in 2.3.0.
