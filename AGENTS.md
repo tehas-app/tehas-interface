@@ -52,7 +52,9 @@ repository.
    it replaces; shipping the new one purges the old in the same release
    set (plan section 12). No release ever offers a person both sides.
 6. **The gate.** `scripts/verify.sh` must pass before a change is
-   proposed, and CI must be green on the pull request. One pull request
+   proposed, and CI must be green on the pull request. Two jobs beside
+   it: run `tehas-jig check`, and the last two steps of the workflow
+   `types.yml`, at the versions the workflows pin. One pull request
    per ticket; the ticket's "Done when" is its acceptance.
 7. **Nothing merges on its own.** Open a pull request and stop. Merges
    are the lead's; tags need the programme manager's go. Gate files (`AGENTS.md`,

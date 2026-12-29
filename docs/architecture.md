@@ -141,3 +141,23 @@ wants to know that must trust the project or run the checks again.
 What ends the departure: industry's release workflow makes this provenance for
 every package that a host installs, Interface's program in it, and says how
 to check it. The ticket for it is tehas-app/tehas-factory#5950.
+
+### Repository, section 3: the jobs `types` and `jigs`
+
+The standard has every module that a person writes checked by the one pinned
+checker of its language in a job named `types` (std5 `coding.md`, R12, and
+`repository.md`, section 3). Here the job checks the Python and the shell
+scripts. Like `verify` and `jigs`, it runs on a runner of our own, so it leaves
+out a pull request from a fork. Clippy, with every warning an error, and `tsc` over the pages' scripts
+run on the same pull requests, but in the job `verify`, as steps of
+`scripts/verify.sh`. A second run would build the workspace once more and find
+the same. This ends when the standard says that such a checker may stand in
+another job.
+
+The standard also has the jobs of a pull request run with no network. These two
+download their programs on each run: `jigs` the pinned `tehas-jig`, and `types`
+pip, mypy with what it needs, and shellcheck. Each is held to its sha256 before
+it runs, and none needs a token. `jigs` also fetches the standard's latest stamp,
+which has no sum, since this repository follows the line `std5`. It ends for the
+programs once the runners bring them, and for the stamp only if this repository
+freezes one.

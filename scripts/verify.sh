@@ -111,7 +111,7 @@ xtask_step() { # name command...
     echo "FAIL  $name"
     ending "$out" | sed 's/^/      /'
     failed=1
-  elif printf '%s' "$out" | grep -q "XTASK-SKIP"; then
+  elif grep -q "XTASK-SKIP" <<<"$out"; then
     skip "$name" "$(printf '%s\n' "$out" | grep "XTASK-SKIP" | head -n 1)"
   else
     echo "ok    $name"
