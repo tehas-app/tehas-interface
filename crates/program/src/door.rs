@@ -69,8 +69,9 @@ const PRESSES: Rule = Rule::of(256, 4).by_share_alone();
 /// 64 MiB. Nobody waits for one: no page asks for them by itself.
 const LINES: Rule = Rule::of(8, 2).by_share_alone();
 
-/// The live streams of signed-in people open at once. Nobody else can have one of
-/// these places, and the last quarter is for people who have none.
+/// The live streams of signed-in people open at once, fewer where the program serves
+/// few connections ([`streams_of`]). Nobody else can have one of these places, and the
+/// last quarter is for people who have none.
 const STREAMS: Rule = Rule::of(192, 24).by_share_alone();
 /// Those of visitors, beside them.
 const VISITORS_STREAMS: Rule = Rule::of(64, 12);
@@ -124,10 +125,24 @@ fn crowd_of(connections: usize) -> Rule {
     CROWD.with_line(part(CROWD.line), part(CROWD.line_share), CROWD.wait)
 }
 
+/// `streams`, one of the two rules of the live streams, where `connections` are
+/// served at once. A stream holds its connection for as long as it is open, so both
+/// rules together have three quarters of the connections at the most: where that is
+/// fewer than [`ALL_STREAMS`], each has as much less, and one's share too. But for the
+/// fewest connections, 16 to 19, of which at least three are left.
+fn streams_of(streams: Rule, connections: usize) -> Rule {
+    let room = (connections / 4 * 3).min(ALL_STREAMS);
+    let part = |n: usize| n * room / ALL_STREAMS;
+    // Of fewer than four no quarter is left for who has none.
+    Rule::of(part(streams.all).max(4), part(streams.share).max(1))
+}
+
 impl Door {
     /// The door of a program that serves `connections` at once.
     pub(crate) fn of(connections: usize) -> Door {
         let crowd = crowd_of(connections);
+        let streams = streams_of(STREAMS, connections).by_share_alone();
+        let visitors_streams = streams_of(VISITORS_STREAMS, connections);
         Door {
             visitors: Places::new(VISITORS),
             people: Places::new(PEOPLE),
@@ -137,8 +152,8 @@ impl Door {
             large_writes: Places::new(LARGE_WRITES),
             presses: Places::new(PRESSES),
             lines: Places::new(LINES),
-            streams: Places::new(STREAMS),
-            visitors_streams: Places::new(VISITORS_STREAMS),
+            streams: Places::new(streams),
+            visitors_streams: Places::new(visitors_streams),
         }
     }
 }
@@ -391,12 +406,18 @@ mod tests {
         assert_eq!(door.streams.taken() + door.visitors_streams.taken(), 0);
     }
 
-    /// A stream holds its connection. With 1024 open files the program serves 303, and
-    /// with every place of the people's and the visitors' streams taken 47 are left for
-    /// pages. A change of one of these numbers is to leave some.
+    /// A stream holds its connection. All the places of the people's and the visitors'
+    /// streams together leave a quarter of the connections for pages and presses, and of
+    /// the fewest at least three. A change of one of these numbers is to leave some.
     #[test]
     fn all_the_streams_leave_connections_for_pages() {
-        for (files, connections, left) in [(4096, 1536, 1280), (1024, 303, 47)] {
+        for (files, connections, left) in [
+            (4096, 1536, 1280),
+            (1024, 303, 79),
+            (900, 241, 61),
+            (600, 91, 26),
+            (100, 16, 3),
+        ] {
             assert_eq!(crate::listen::for_files(files), connections);
             let door = Door::of(connections);
             let mut held = Vec::new();
@@ -407,6 +428,47 @@ mod tests {
             }
             assert_eq!(connections.checked_sub(held.len()), Some(left), "{files}");
         }
+    }
+
+    /// The same for every number of connections that the program can serve, and nobody
+    /// is left without a share.
+    #[test]
+    fn at_every_number_of_connections_some_are_left() {
+        let fewest = crate::listen::for_files(0);
+        for connections in fewest..=CONNECTIONS {
+            let rules = [STREAMS, VISITORS_STREAMS].map(|r| streams_of(r, connections));
+            let all: usize = rules.iter().map(|r| r.all).sum();
+            assert!(
+                all <= ALL_STREAMS && all + 3 <= connections,
+                "{connections}: {all}"
+            );
+            assert!(
+                connections < 20 || all <= connections * 3 / 4,
+                "{connections}: {all}"
+            );
+            assert!(
+                rules.iter().all(|r| (1..=r.all).contains(&r.share)),
+                "{connections}"
+            );
+        }
+        assert_eq!(fewest, 16);
+    }
+
+    /// With the fewest connections too a person has a stream and a visitor has one, and
+    /// nobody has all.
+    #[test]
+    fn with_the_fewest_connections_each_kind_has_its_streams() {
+        let door = Door::of(crate::listen::for_files(0));
+        let mut held = Vec::new();
+        let one = person("person-1");
+        held.extend((0..50).map_while(|_| door.stream(Some(&one), &Who::Unnamed).ok()));
+        held.extend((0..50).map_while(|_| door.stream(None, &at(1)).ok()));
+        assert!((2..=6).contains(&held.len()), "{}", held.len());
+        assert!(
+            door.stream(Some(&person("person-2")), &Who::Unnamed)
+                .is_ok()
+        );
+        assert!(door.stream(None, &at(2)).is_ok());
     }
 
     /// The other way round: the people's streams, all of them, take none of the
@@ -681,12 +743,12 @@ mod tests {
             ("program/door.rs LINES", 0, signed_in),
             ("program/door.rs PEOPLE", 0, signed_in),
             ("program/door.rs PRESSES", 0, signed_in),
-            ("program/door.rs STREAMS", 0, signed_in),
             ("program/door.rs VIEW_READS", 0, signed_in),
             ("program/door.rs VIEW_WRITES", 0, signed_in),
             ("program/door.rs VISITORS", VISITORS.all, ""),
-            ("program/door.rs VISITORS_STREAMS", VISITORS_STREAMS.all, ""),
             ("program/door.rs crowd", CROWD.all, ""),
+            ("program/door.rs streams", 0, signed_in),
+            ("program/door.rs visitors_streams", VISITORS_STREAMS.all, ""),
             ("program/listen.rs most", 0, "all of the connections"),
             ("program/serve.rs passed::PLACES", passed::PLACES.all, ""),
         ]
