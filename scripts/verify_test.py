@@ -22,18 +22,18 @@ STUB = "#!/bin/sh\nexit 0\n"
 
 
 class Scripts(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="gate-"))
         self.addCleanup(shutil.rmtree, self.root)
         (self.root / "scripts").mkdir()
         (self.root / "bin").mkdir()
 
-    def program(self, name, text, folder="bin"):
+    def program(self, name: str, text: str, folder: str = "bin") -> None:
         path = self.root / folder / name
         path.write_text(text)
         path.chmod(0o755)
 
-    def run_it(self, script, **env):
+    def run_it(self, script: str, **env: str) -> subprocess.CompletedProcess[str]:
         path = f"{self.root / 'bin'}:{os.environ['PATH']}"
         base = {k: v for k, v in os.environ.items() if k != "GATE_STRICT"}
         return subprocess.run(
@@ -46,7 +46,8 @@ class Skips(Scripts):
 
     PASSED = "all 23 scenarios pass"
 
-    def gate(self, cargo, oracle=PASSED, setting="enforced\n", **env):
+    def gate(self, cargo: str, oracle: str = PASSED, setting: str | None = "enforced\n",
+             **env: str) -> subprocess.CompletedProcess[str]:
         shutil.copy(HERE / "verify.sh", self.root / "scripts")
         self.program("check-generic.sh", STUB, "scripts")
         for name in ("architecture.py", "collect_changelog_test.py", "verify_test.py"):
@@ -68,11 +69,11 @@ class Skips(Scripts):
       printf 'test one ... SKIPPED the page: no browser\\nok\\n' >&2; echo 'test result: ok.'; }"""
     TYPES = """[ "$2" = web ] && echo 'SKIPPED the type check: no tsc'"""
 
-    def test_a_whole_run_passes_strict(self):
+    def test_a_whole_run_passes_strict(self) -> None:
         got = self.gate("", GATE_STRICT="1")
         self.assertEqual((got.returncode, "SKIPPED" in got.stdout), (0, False), got.stdout)
 
-    def test_a_skipped_test_is_named_and_passes(self):
+    def test_a_skipped_test_is_named_and_passes(self) -> None:
         for cargo, said in ((self.TEST, "SKIPPED the page: no browser"),
                             (self.TYPES, "SKIPPED the type check: no tsc")):
             for strict in ({}, {"GATE_STRICT": "0"}):
@@ -83,7 +84,7 @@ class Skips(Scripts):
                     self.assertIn(said, got.stdout)
                     self.assertNotIn("FAIL", got.stdout)
 
-    def test_a_skipped_test_fails_strict_and_is_named(self):
+    def test_a_skipped_test_fails_strict_and_is_named(self) -> None:
         for cargo, step, said in (
                 (self.TEST, "tests (cargo test)", "SKIPPED the page: no browser"),
                 (self.TYPES, "the generated assets (cargo xtask web check)",
@@ -96,19 +97,19 @@ class Skips(Scripts):
                 self.assertIn(said, got.stdout)
                 self.assertEqual(got.stdout.count("FAIL"), 1, got.stdout)
 
-    def test_every_skip_is_named_however_many(self):
+    def test_every_skip_is_named_however_many(self) -> None:
         many = """[ "$1$2" = test--workspace ] && seq -f "SKIPPED page %g: x" 100 199"""
         got = self.gate(many, GATE_STRICT="1")
         self.assertEqual(got.returncode, 1)
         self.assertEqual(len(re.findall(r"SKIPPED page \d+", got.stdout)), 100)
 
-    def test_a_test_that_fails_says_why_strict(self):
+    def test_a_test_that_fails_says_why_strict(self) -> None:
         broken = """[ "$1" = test ] && { echo 'SKIPPED a: x'; echo 'it broke'; exit 101; }"""
         got = self.gate(broken, GATE_STRICT="1")
         self.assertEqual(got.returncode, 1)
         self.assertIn("it broke", got.stdout)
 
-    def test_the_oracle_wants_as_many_scenarios_as_its_floor(self):
+    def test_the_oracle_wants_as_many_scenarios_as_its_floor(self) -> None:
         step = "FAIL  the prototype oracle (prototype/oracle)\n"
         rest = " designed in the prototype only, not run on the built pages"
         for said, ran, code in ((self.PASSED, "23 scenarios ran on both, 0 designed", 0),
@@ -125,7 +126,7 @@ class Skips(Scripts):
                 self.assertIn(ran, got.stdout)
                 self.assertEqual(got.stdout.count("FAIL"), code, got.stdout)
 
-    def test_the_oracle_fails_the_gate_where_it_is_enforced(self):
+    def test_the_oracle_fails_the_gate_where_it_is_enforced(self) -> None:
         few = "all 1 scenarios pass"
         for setting, code in (("enforced\n", 1), ("disabled\n", 0), (None, 0), ("enforce\n", 1)):
             with self.subTest(setting=setting):
@@ -139,9 +140,11 @@ class Browser(Scripts):
     """The script with the sum of a small archive in place of the browser's."""
 
     TEXT = (HERE / "test-browser.sh").read_text()
-    VERSION = re.search(r"^version=(\S+)$", TEXT, re.M)[1]
+    FOUND = re.search(r"^version=(\S+)$", TEXT, re.M)
+    assert FOUND
+    VERSION = FOUND[1]
 
-    def fetch(self, says=None, other=b""):
+    def fetch(self, says: str | None = None, other: bytes = b"") -> subprocess.CompletedProcess[str]:
         says = says or f"Google Chrome for Testing {self.VERSION} "
         packed = io.BytesIO()
         with zipfile.ZipFile(packed, "w") as archive:
@@ -162,10 +165,10 @@ cp '{self.root}/sent' "$2"
 """)
         return self.run_it("test-browser.sh")
 
-    def kept(self):
+    def kept(self) -> list[str]:
         return sorted(p.name for p in (self.root / ".cache/tehas-interface-chrome").iterdir())
 
-    def test_it_fetches_a_whole_browser_once_and_prints_its_path(self):
+    def test_it_fetches_a_whole_browser_once_and_prints_its_path(self) -> None:
         for _ in range(2):
             got = self.fetch()
             self.assertEqual(got.returncode, 0, got.stderr)
@@ -180,12 +183,12 @@ cp '{self.root}/sent' "$2"
             f"{self.VERSION}/linux64/chrome-linux64.zip"])
         self.assertEqual(self.kept(), [self.VERSION])
 
-    def test_another_archive_is_refused_and_not_kept(self):
+    def test_another_archive_is_refused_and_not_kept(self) -> None:
         got = self.fetch(other=b"x")
         self.assertNotEqual(got.returncode, 0)
         self.assertEqual((got.stdout, self.kept()), ("", []))
 
-    def test_a_browser_of_another_version_is_refused_and_not_kept(self):
+    def test_a_browser_of_another_version_is_refused_and_not_kept(self) -> None:
         got = self.fetch(says="Google Chrome for Testing 1.2.3.4")
         self.assertNotEqual(got.returncode, 0)
         self.assertEqual((got.stdout, self.kept()), ("", []))

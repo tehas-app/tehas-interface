@@ -2060,13 +2060,15 @@ mode = "verbatim"
 industry = "scripts/collect_changelog.py"
 here = "scripts/collect_changelog.py"
 sha256 = "a51135a0a0cf4f338482352076ef72899ac28ea732a41c9263cd1f7cab25e8c6"
-mode = "verbatim"
+mode = "edited"
+reason = "its functions name their types, as industry's do from 2.4 on (tehas-app/tehas-interface#208)"
 
 [[file]]
 industry = "scripts/collect_changelog_test.py"
 here = "scripts/collect_changelog_test.py"
 sha256 = "12e1b2748f63a431aafdb17e125fc4c3b5e75368c6c35253ce9dac020e46bb95"
-mode = "verbatim"
+mode = "edited"
+reason = "its functions name their types, as industry's do from 2.4 on (tehas-app/tehas-interface#208)"
 
 [[file]]
 industry = ".pi/lean-test.sh"
@@ -2096,7 +2098,8 @@ mode = "verbatim"
 industry = "scripts/check-generic.sh"
 here = "scripts/check-generic.sh"
 sha256 = "d5a1dd3089230543b12dd2d02f6653afa7ea549299c05ae7d51b9a0470cfd51f"
-mode = "verbatim"
+mode = "edited"
+reason = "two greps read a here-string and no pipe, as industry's do from 2.4 on (tehas-app/tehas-interface#208)"
 
 [[file]]
 industry = ".tehas/architecture.toml"
