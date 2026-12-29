@@ -540,6 +540,39 @@ async fn what_is_sent_on_goes_by_the_scheme_and_port_of_the_own_address() {
     }
 }
 
+/// So do the landing page's links to the dashboards and to the chat, by the own name
+/// and by one of the proxy's.
+#[tokio::test]
+async fn the_landing_page_links_by_the_port_of_the_own_address() {
+    for (scheme, port) in [("http", ""), ("http", ":8490"), ("https", ":8443")] {
+        let run = Run::under(scheme, port).await;
+        run.fake().record("GET", "/v1/status", status());
+        let cookie = run.sign_in(LANDING).await;
+        let [address, word] = from_proxy("192.0.2.7");
+        let with = [("cookie", cookie.as_str()), address, word];
+        for name in [format!("{LANDING}{port}"), "industry.proxys".to_owned()] {
+            let got = ask(run.port, &name, "GET", "/", &with).await;
+            assert_eq!(got.status, 200, "{name}");
+            for link in [
+                format!("href=\"//acme.example{port}/\""),
+                format!("href=\"//chat.example{port}/#acme\""),
+            ] {
+                assert!(got.body.contains(&link), "{name}: {link}: {}", got.body);
+            }
+        }
+        run.stop().await;
+    }
+}
+
+/// The status of one factory with a chat.
+fn status() -> Answer {
+    let factory = json!({"name": "acme", "priority": "normal", "tag": "v2.4.0",
+        "installed": null, "running": 0, "cycles": null, "plan": null, "why": null,
+        "held": 0, "problem": null, "limit_at": null});
+    Answer::json(&json!({"api": 2, "at": 1, "pools": [
+        {"name": "main", "ceiling": 1, "max_wait": 60, "factories": [factory]}]}))
+}
+
 /// So it is for whoever is signed in by the other name when that ends: at a read of
 /// the page, or by a sign-out during the question who may read it.
 #[tokio::test]

@@ -48,7 +48,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, HOST, HeaderValue, IF_NONE_MATCH,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, HeaderValue, IF_NONE_MATCH,
     X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{Method, StatusCode};
@@ -83,7 +83,7 @@ use crate::reader::{May, awaited, may_read_on};
 use crate::rights::{Readable, Rights, apart};
 use crate::serve::State;
 use crate::sessions::call_of;
-use crate::sites::Site;
+use crate::sites::{Site, address_of};
 use crate::view_page::page_links;
 use crate::views::Read;
 use crate::visitor::noted;
@@ -263,11 +263,6 @@ pub(crate) async fn dispatch(
     let handler = route.handler;
     let binds: Vec<String> = binds.iter().map(|(_, bound)| (*bound).to_owned()).collect();
     let headers = request.headers();
-    let host = headers
-        .get(HOST)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("")
-        .to_owned();
     let if_none_match = headers.get(IF_NONE_MATCH).cloned();
     let last_event_id = headers
         .get("last-event-id")
@@ -277,7 +272,7 @@ pub(crate) async fn dispatch(
     let personal = person.is_some();
     let who = noted(&request);
     let answer = match handler {
-        Handler::Landing => landing(state, &path, session.as_ref(), &host).await,
+        Handler::Landing => landing(state, &path, session.as_ref()).await,
         Handler::Room => room(state, &path, session.as_ref()).await,
         Handler::UsageJson => usage_json(state, session.as_ref()).await,
         Handler::LandingLive => live_stream(state, None, last_event_id, session, &who).await,
@@ -387,7 +382,6 @@ async fn landing(
     state: &Arc<State>,
     path: &str,
     session: Option<&Session>,
-    host: &str,
 ) -> Result<Response, InsideError> {
     let login = login_of(session);
     let call = call_of(session);
@@ -434,7 +428,7 @@ async fn landing(
     let chats: Vec<String> = chats.cloned().collect();
     let opts = pages::Landing {
         now,
-        domain: domain_of(host),
+        domain: address_of(&state.origins, &Site::Landing).and_then(domain_of),
         usage: usage_body,
         activity,
         login: login.map(str::to_owned),
@@ -1349,11 +1343,12 @@ impl hyper::body::Body for Sse {
     }
 }
 
-/// The host the pages are built for, from the `Host` the request came
-/// with (industry's `domain_of`, whole): the first label off, the port
-/// kept, and nothing at all when the rest is no plain host name, so no
-/// link is made from a header that is odd.
-fn domain_of(host: &str) -> Option<String> {
+/// The domain of the sites, for the links of the landing page: `landing`, its own address as
+/// `hello` names it, without the scheme and the first label, and with the port where
+/// it has one. The `Host` of a request does not say it: behind the people's proxy it
+/// is the site's name alone. None where the rest is no plain host name.
+fn domain_of(landing: &str) -> Option<String> {
+    let (_, host) = landing.split_once("://")?;
     let (_, rest) = host.split_once('.')?;
     let name = host_name(rest);
     let port = &rest[name.len()..];
