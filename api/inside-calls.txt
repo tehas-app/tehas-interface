@@ -1,0 +1,2623 @@
+# The calls between industry and the Interface's program: one part a line, sorted.
+# From the first beta of a minor release on no line goes. What may be added:
+# a call; a part that a call carries, where industry passes over what it does not know;
+# a field, but not in what 26 and 27 answer, which refuse one they do not know.
+# A new kind of a field, and a new status or type of a call that is here, are changes.
+# crates/inside/tests/it/frozen.rs makes it and holds it.
+01 answers 200 application/json
+01 answers 200 application/json | field (all): always
+01 answers 200 application/json | field (all): object
+01 answers 200 application/json | field adapter.label: always
+01 answers 200 application/json | field adapter.label: text
+01 answers 200 application/json | field adapter.web_host: always
+01 answers 200 application/json | field adapter.web_host: text
+01 answers 200 application/json | field adapter: always
+01 answers 200 application/json | field adapter: object
+01 answers 200 application/json | field api: always
+01 answers 200 application/json | field api: whole number
+01 answers 200 application/json | field factories: always
+01 answers 200 application/json | field factories: list
+01 answers 200 application/json | field factories[]: always
+01 answers 200 application/json | field factories[]: text
+01 answers 200 application/json | field industry: always
+01 answers 200 application/json | field industry: text
+01 answers 200 application/json | field interface: always
+01 answers 200 application/json | field interface: text
+01 answers 200 application/json | field listen: always
+01 answers 200 application/json | field listen: text
+01 answers 200 application/json | field milestones: always
+01 answers 200 application/json | field milestones: list
+01 answers 200 application/json | field milestones[]: always
+01 answers 200 application/json | field milestones[]: text
+01 answers 200 application/json | field origins: always
+01 answers 200 application/json | field origins: list
+01 answers 200 application/json | field origins[].annex: text
+01 answers 200 application/json | field origins[].factory: text
+01 answers 200 application/json | field origins[].host: always
+01 answers 200 application/json | field origins[].host: text
+01 answers 200 application/json | field origins[].origin: always
+01 answers 200 application/json | field origins[].origin: text
+01 answers 200 application/json | field origins[].site: always
+01 answers 200 application/json | field origins[].site: annex-view
+01 answers 200 application/json | field origins[].site: chat
+01 answers 200 application/json | field origins[].site: factory
+01 answers 200 application/json | field origins[].site: host
+01 answers 200 application/json | field origins[].site: landing
+01 answers 200 application/json | field origins[]: always
+01 answers 200 application/json | field origins[]: object
+01 answers 200 application/json | field proxy.address: always
+01 answers 200 application/json | field proxy.address: text
+01 answers 200 application/json | field proxy.word: always
+01 answers 200 application/json | field proxy.word: text
+01 answers 200 application/json | field proxy: object
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): always
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): object
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: always
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: whole number
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: always
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: text
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: always
+01 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: text
+01 call GET /v1/hello
+01 carries header x-request-id
+02 answers 200 application/json
+02 answers 200 application/json | field (all): always
+02 answers 200 application/json | field (all): object
+02 answers 200 application/json | field annexes: always
+02 answers 200 application/json | field annexes: list
+02 answers 200 application/json | field api: always
+02 answers 200 application/json | field api: whole number
+02 answers 200 application/json | field at: always
+02 answers 200 application/json | field at: whole number
+02 answers 200 application/json | field disk: always
+02 answers 200 application/json | field disk: null
+02 answers 200 application/json | field features: always
+02 answers 200 application/json | field features: list
+02 answers 200 application/json | field lines: always
+02 answers 200 application/json | field lines: list
+02 answers 200 application/json | field lines[].factory: always
+02 answers 200 application/json | field lines[].factory: text
+02 answers 200 application/json | field lines[].problem: always
+02 answers 200 application/json | field lines[].problem: null
+02 answers 200 application/json | field lines[].record.at: always
+02 answers 200 application/json | field lines[].record.at: whole number
+02 answers 200 application/json | field lines[].record.factory: always
+02 answers 200 application/json | field lines[].record.factory: text
+02 answers 200 application/json | field lines[].record.fresh_for: always
+02 answers 200 application/json | field lines[].record.fresh_for: whole number
+02 answers 200 application/json | field lines[].record.holds.count: always
+02 answers 200 application/json | field lines[].record.holds.count: whole number
+02 answers 200 application/json | field lines[].record.holds.day: always
+02 answers 200 application/json | field lines[].record.holds.day: text
+02 answers 200 application/json | field lines[].record.holds: always
+02 answers 200 application/json | field lines[].record.holds: object
+02 answers 200 application/json | field lines[].record.queue.counts.can_start: always
+02 answers 200 application/json | field lines[].record.queue.counts.can_start: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.held: always
+02 answers 200 application/json | field lines[].record.queue.counts.held: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.in_review: always
+02 answers 200 application/json | field lines[].record.queue.counts.in_review: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.needs_approval: always
+02 answers 200 application/json | field lines[].record.queue.counts.needs_approval: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.running: always
+02 answers 200 application/json | field lines[].record.queue.counts.running: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.stuck: always
+02 answers 200 application/json | field lines[].record.queue.counts.stuck: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.waits: always
+02 answers 200 application/json | field lines[].record.queue.counts.waits: whole number
+02 answers 200 application/json | field lines[].record.queue.counts: always
+02 answers 200 application/json | field lines[].record.queue.counts: object
+02 answers 200 application/json | field lines[].record.queue.oldest_approval: always
+02 answers 200 application/json | field lines[].record.queue.oldest_approval: whole number
+02 answers 200 application/json | field lines[].record.queue.read_at: always
+02 answers 200 application/json | field lines[].record.queue.read_at: whole number
+02 answers 200 application/json | field lines[].record.queue.slots.allowed: always
+02 answers 200 application/json | field lines[].record.queue.slots.allowed: whole number
+02 answers 200 application/json | field lines[].record.queue.slots.busy: always
+02 answers 200 application/json | field lines[].record.queue.slots.busy: whole number
+02 answers 200 application/json | field lines[].record.queue.slots.lanes: always
+02 answers 200 application/json | field lines[].record.queue.slots.lanes: whole number
+02 answers 200 application/json | field lines[].record.queue.slots: always
+02 answers 200 application/json | field lines[].record.queue.slots: object
+02 answers 200 application/json | field lines[].record.queue: always
+02 answers 200 application/json | field lines[].record.queue: object
+02 answers 200 application/json | field lines[].record.shift.last_end: always
+02 answers 200 application/json | field lines[].record.shift.last_end: text
+02 answers 200 application/json | field lines[].record.shift.minutes: always
+02 answers 200 application/json | field lines[].record.shift.minutes: whole number
+02 answers 200 application/json | field lines[].record.shift.peak: always
+02 answers 200 application/json | field lines[].record.shift.peak: whole number
+02 answers 200 application/json | field lines[].record.shift.start_context: always
+02 answers 200 application/json | field lines[].record.shift.start_context: whole number
+02 answers 200 application/json | field lines[].record.shift.started: always
+02 answers 200 application/json | field lines[].record.shift.started: whole number
+02 answers 200 application/json | field lines[].record.shift: always
+02 answers 200 application/json | field lines[].record.shift: object
+02 answers 200 application/json | field lines[].record: always
+02 answers 200 application/json | field lines[].record: object
+02 answers 200 application/json | field lines[]: object
+02 answers 200 application/json | field liveness: always
+02 answers 200 application/json | field liveness: list
+02 answers 200 application/json | field pools: always
+02 answers 200 application/json | field pools: list
+02 answers 200 application/json | field pools[].ceiling: always
+02 answers 200 application/json | field pools[].ceiling: whole number
+02 answers 200 application/json | field pools[].factories: always
+02 answers 200 application/json | field pools[].factories: list
+02 answers 200 application/json | field pools[].factories[].alerts: always
+02 answers 200 application/json | field pools[].factories[].alerts: list
+02 answers 200 application/json | field pools[].factories[].blockers: always
+02 answers 200 application/json | field pools[].factories[].blockers: list
+02 answers 200 application/json | field pools[].factories[].cycles: always
+02 answers 200 application/json | field pools[].factories[].cycles: whole number
+02 answers 200 application/json | field pools[].factories[].held: always
+02 answers 200 application/json | field pools[].factories[].held: whole number
+02 answers 200 application/json | field pools[].factories[].installed: always
+02 answers 200 application/json | field pools[].factories[].installed: text
+02 answers 200 application/json | field pools[].factories[].name: always
+02 answers 200 application/json | field pools[].factories[].name: text
+02 answers 200 application/json | field pools[].factories[].plan: always
+02 answers 200 application/json | field pools[].factories[].plan: no
+02 answers 200 application/json | field pools[].factories[].plan: yes
+02 answers 200 application/json | field pools[].factories[].priority: always
+02 answers 200 application/json | field pools[].factories[].priority: text
+02 answers 200 application/json | field pools[].factories[].problem: always
+02 answers 200 application/json | field pools[].factories[].problem: null
+02 answers 200 application/json | field pools[].factories[].running: always
+02 answers 200 application/json | field pools[].factories[].running: whole number
+02 answers 200 application/json | field pools[].factories[].stuck: always
+02 answers 200 application/json | field pools[].factories[].stuck: no
+02 answers 200 application/json | field pools[].factories[].stuck: yes
+02 answers 200 application/json | field pools[].factories[].stuck_for: always
+02 answers 200 application/json | field pools[].factories[].stuck_for: whole number
+02 answers 200 application/json | field pools[].factories[].tag: always
+02 answers 200 application/json | field pools[].factories[].tag: text
+02 answers 200 application/json | field pools[].factories[].why: always
+02 answers 200 application/json | field pools[].factories[].why: text
+02 answers 200 application/json | field pools[].factories[]: always
+02 answers 200 application/json | field pools[].factories[]: object
+02 answers 200 application/json | field pools[].max_wait: always
+02 answers 200 application/json | field pools[].max_wait: whole number
+02 answers 200 application/json | field pools[].name: always
+02 answers 200 application/json | field pools[].name: text
+02 answers 200 application/json | field pools[].running: always
+02 answers 200 application/json | field pools[].running: whole number
+02 answers 200 application/json | field pools[]: object
+02 answers 200 application/json | header x-industry-seen: always
+02 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+02 answers 401 application/problem+json urn:tehas:industry:signed-out
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+02 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): always
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): object
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: always
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: whole number
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: always
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: text
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: always
+02 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: text
+02 call GET /v1/status
+02 carries header x-industry-person
+02 carries header x-request-id
+03 answers 200 application/json
+03 answers 200 application/json | field (all): always
+03 answers 200 application/json | field (all): object
+03 answers 200 application/json | field at: always
+03 answers 200 application/json | field at: text of a time
+03 answers 200 application/json | field behind_bytes: always
+03 answers 200 application/json | field behind_bytes: whole number
+03 answers 200 application/json | field by_issue.*.*.input: always
+03 answers 200 application/json | field by_issue.*.*.input: whole number
+03 answers 200 application/json | field by_issue.*.*.output: always
+03 answers 200 application/json | field by_issue.*.*.output: whole number
+03 answers 200 application/json | field by_issue.*.*: always
+03 answers 200 application/json | field by_issue.*.*: object
+03 answers 200 application/json | field by_issue.*: object
+03 answers 200 application/json | field by_issue: always
+03 answers 200 application/json | field by_issue: object
+03 answers 200 application/json | field colours.large: always
+03 answers 200 application/json | field colours.large: whole number
+03 answers 200 application/json | field colours.m: always
+03 answers 200 application/json | field colours.m: whole number
+03 answers 200 application/json | field colours: always
+03 answers 200 application/json | field colours: object
+03 answers 200 application/json | field days: always
+03 answers 200 application/json | field days: list
+03 answers 200 application/json | field days[].at: always
+03 answers 200 application/json | field days[].at: text
+03 answers 200 application/json | field days[].cached: always
+03 answers 200 application/json | field days[].cached: whole number
+03 answers 200 application/json | field days[].factory: always
+03 answers 200 application/json | field days[].factory: text
+03 answers 200 application/json | field days[].input: always
+03 answers 200 application/json | field days[].input: whole number
+03 answers 200 application/json | field days[].issue: always
+03 answers 200 application/json | field days[].issue: null
+03 answers 200 application/json | field days[].model: always
+03 answers 200 application/json | field days[].model: text
+03 answers 200 application/json | field days[].output: always
+03 answers 200 application/json | field days[].output: whole number
+03 answers 200 application/json | field days[].person: always
+03 answers 200 application/json | field days[].person: text
+03 answers 200 application/json | field days[].pool: always
+03 answers 200 application/json | field days[].pool: text
+03 answers 200 application/json | field days[].rate_sum: always
+03 answers 200 application/json | field days[].rate_sum: whole number
+03 answers 200 application/json | field days[].requests: always
+03 answers 200 application/json | field days[].requests: whole number
+03 answers 200 application/json | field days[].timed: always
+03 answers 200 application/json | field days[].timed: whole number
+03 answers 200 application/json | field days[].unknown: always
+03 answers 200 application/json | field days[].unknown: whole number
+03 answers 200 application/json | field days[]: always
+03 answers 200 application/json | field days[]: object
+03 answers 200 application/json | field first_error: always
+03 answers 200 application/json | field first_error: null
+03 answers 200 application/json | field hours: always
+03 answers 200 application/json | field hours: list
+03 answers 200 application/json | field hours[].at: always
+03 answers 200 application/json | field hours[].at: text
+03 answers 200 application/json | field hours[].cached: always
+03 answers 200 application/json | field hours[].cached: whole number
+03 answers 200 application/json | field hours[].factory: always
+03 answers 200 application/json | field hours[].factory: text
+03 answers 200 application/json | field hours[].input: always
+03 answers 200 application/json | field hours[].input: whole number
+03 answers 200 application/json | field hours[].issue: always
+03 answers 200 application/json | field hours[].issue: null
+03 answers 200 application/json | field hours[].model: always
+03 answers 200 application/json | field hours[].model: text
+03 answers 200 application/json | field hours[].output: always
+03 answers 200 application/json | field hours[].output: whole number
+03 answers 200 application/json | field hours[].person: always
+03 answers 200 application/json | field hours[].person: text
+03 answers 200 application/json | field hours[].pool: always
+03 answers 200 application/json | field hours[].pool: text
+03 answers 200 application/json | field hours[].rate_sum: always
+03 answers 200 application/json | field hours[].rate_sum: whole number
+03 answers 200 application/json | field hours[].requests: always
+03 answers 200 application/json | field hours[].requests: whole number
+03 answers 200 application/json | field hours[].timed: always
+03 answers 200 application/json | field hours[].timed: whole number
+03 answers 200 application/json | field hours[].unknown: always
+03 answers 200 application/json | field hours[].unknown: whole number
+03 answers 200 application/json | field hours[]: always
+03 answers 200 application/json | field hours[]: object
+03 answers 200 application/json | field in_flight: always
+03 answers 200 application/json | field in_flight: list
+03 answers 200 application/json | field in_flight[].factory: always
+03 answers 200 application/json | field in_flight[].factory: text
+03 answers 200 application/json | field in_flight[].model: always
+03 answers 200 application/json | field in_flight[].model: text
+03 answers 200 application/json | field in_flight[].person: always
+03 answers 200 application/json | field in_flight[].person: text
+03 answers 200 application/json | field in_flight[].pool: always
+03 answers 200 application/json | field in_flight[].pool: text
+03 answers 200 application/json | field in_flight[].requests: always
+03 answers 200 application/json | field in_flight[].requests: whole number
+03 answers 200 application/json | field in_flight[]: always
+03 answers 200 application/json | field in_flight[]: object
+03 answers 200 application/json | field last_5m: always
+03 answers 200 application/json | field last_5m: list
+03 answers 200 application/json | field last_5m[].cached: always
+03 answers 200 application/json | field last_5m[].cached: whole number
+03 answers 200 application/json | field last_5m[].factory: always
+03 answers 200 application/json | field last_5m[].factory: text
+03 answers 200 application/json | field last_5m[].input: always
+03 answers 200 application/json | field last_5m[].input: whole number
+03 answers 200 application/json | field last_5m[].model: always
+03 answers 200 application/json | field last_5m[].model: text
+03 answers 200 application/json | field last_5m[].output: always
+03 answers 200 application/json | field last_5m[].output: whole number
+03 answers 200 application/json | field last_5m[].person: always
+03 answers 200 application/json | field last_5m[].person: text
+03 answers 200 application/json | field last_5m[].pool: always
+03 answers 200 application/json | field last_5m[].pool: text
+03 answers 200 application/json | field last_5m[].rate_sum: always
+03 answers 200 application/json | field last_5m[].rate_sum: whole number
+03 answers 200 application/json | field last_5m[].requests: always
+03 answers 200 application/json | field last_5m[].requests: whole number
+03 answers 200 application/json | field last_5m[].timed: always
+03 answers 200 application/json | field last_5m[].timed: whole number
+03 answers 200 application/json | field last_5m[].unknown: always
+03 answers 200 application/json | field last_5m[].unknown: whole number
+03 answers 200 application/json | field last_5m[]: always
+03 answers 200 application/json | field last_5m[]: object
+03 answers 200 application/json | field last_60m: always
+03 answers 200 application/json | field last_60m: list
+03 answers 200 application/json | field last_60m[].cached: always
+03 answers 200 application/json | field last_60m[].cached: whole number
+03 answers 200 application/json | field last_60m[].factory: always
+03 answers 200 application/json | field last_60m[].factory: text
+03 answers 200 application/json | field last_60m[].input: always
+03 answers 200 application/json | field last_60m[].input: whole number
+03 answers 200 application/json | field last_60m[].model: always
+03 answers 200 application/json | field last_60m[].model: text
+03 answers 200 application/json | field last_60m[].output: always
+03 answers 200 application/json | field last_60m[].output: whole number
+03 answers 200 application/json | field last_60m[].person: always
+03 answers 200 application/json | field last_60m[].person: text
+03 answers 200 application/json | field last_60m[].pool: always
+03 answers 200 application/json | field last_60m[].pool: text
+03 answers 200 application/json | field last_60m[].rate_sum: always
+03 answers 200 application/json | field last_60m[].rate_sum: whole number
+03 answers 200 application/json | field last_60m[].requests: always
+03 answers 200 application/json | field last_60m[].requests: whole number
+03 answers 200 application/json | field last_60m[].timed: always
+03 answers 200 application/json | field last_60m[].timed: whole number
+03 answers 200 application/json | field last_60m[].unknown: always
+03 answers 200 application/json | field last_60m[].unknown: whole number
+03 answers 200 application/json | field last_60m[]: always
+03 answers 200 application/json | field last_60m[]: object
+03 answers 200 application/json | field live_at: always
+03 answers 200 application/json | field live_at: text of a time
+03 answers 200 application/json | field live_line.at: always
+03 answers 200 application/json | field live_line.at: text of a time
+03 answers 200 application/json | field live_line.in_flight: always
+03 answers 200 application/json | field live_line.in_flight: list
+03 answers 200 application/json | field live_line.in_flight[].factory: always
+03 answers 200 application/json | field live_line.in_flight[].factory: text
+03 answers 200 application/json | field live_line.in_flight[].model: always
+03 answers 200 application/json | field live_line.in_flight[].model: text
+03 answers 200 application/json | field live_line.in_flight[].person: always
+03 answers 200 application/json | field live_line.in_flight[].person: text
+03 answers 200 application/json | field live_line.in_flight[].pool: always
+03 answers 200 application/json | field live_line.in_flight[].pool: text
+03 answers 200 application/json | field live_line.in_flight[].requests: always
+03 answers 200 application/json | field live_line.in_flight[].requests: whole number
+03 answers 200 application/json | field live_line.in_flight[]: always
+03 answers 200 application/json | field live_line.in_flight[]: object
+03 answers 200 application/json | field live_line.live_at: always
+03 answers 200 application/json | field live_line.live_at: text of a time
+03 answers 200 application/json | field live_line.seconds.end: always
+03 answers 200 application/json | field live_line.seconds.end: text of a time
+03 answers 200 application/json | field live_line.seconds.rows: always
+03 answers 200 application/json | field live_line.seconds.rows: list
+03 answers 200 application/json | field live_line.seconds.rows[].factory: always
+03 answers 200 application/json | field live_line.seconds.rows[].factory: text
+03 answers 200 application/json | field live_line.seconds.rows[].model: always
+03 answers 200 application/json | field live_line.seconds.rows[].model: text
+03 answers 200 application/json | field live_line.seconds.rows[].person: always
+03 answers 200 application/json | field live_line.seconds.rows[].person: text
+03 answers 200 application/json | field live_line.seconds.rows[].pool: always
+03 answers 200 application/json | field live_line.seconds.rows[].pool: text
+03 answers 200 application/json | field live_line.seconds.rows[].tokens: always
+03 answers 200 application/json | field live_line.seconds.rows[].tokens: list
+03 answers 200 application/json | field live_line.seconds.rows[].tokens[]: always
+03 answers 200 application/json | field live_line.seconds.rows[].tokens[]: whole number
+03 answers 200 application/json | field live_line.seconds.rows[]: always
+03 answers 200 application/json | field live_line.seconds.rows[]: object
+03 answers 200 application/json | field live_line.seconds: always
+03 answers 200 application/json | field live_line.seconds: object
+03 answers 200 application/json | field live_line: object
+03 answers 200 application/json | field minutes: always
+03 answers 200 application/json | field minutes: list
+03 answers 200 application/json | field unreadable: always
+03 answers 200 application/json | field unreadable: whole number
+03 answers 200 application/json | header age: always
+03 answers 200 application/json | header age: whole seconds
+03 answers 200 application/json | header x-industry-read-failed: {at: whole number, kind: no-answer}
+03 answers 200 application/json | header x-industry-seen: always
+03 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+03 answers 401 application/problem+json urn:tehas:industry:signed-out
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+03 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): always
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): object
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: always
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: whole number
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: always
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: text
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: always
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: text
+03 answers 503 application/problem+json urn:tehas:industry:not-read-yet | header x-industry-read-failed: {at: whole number, kind: no-answer}
+03 call GET /v1/usage
+03 carries header x-industry-person
+03 carries header x-request-id
+04 answers 200 text/event-stream
+04 answers 200 text/event-stream | event second, (all): always
+04 answers 200 text/event-stream | event second, (all): object
+04 answers 200 text/event-stream | event second, an id: false
+04 answers 200 text/event-stream | event second, at: always
+04 answers 200 text/event-stream | event second, at: text of a time
+04 answers 200 text/event-stream | event second, in_flight: always
+04 answers 200 text/event-stream | event second, in_flight: list
+04 answers 200 text/event-stream | event second, in_flight[].factory: always
+04 answers 200 text/event-stream | event second, in_flight[].factory: text
+04 answers 200 text/event-stream | event second, in_flight[].model: always
+04 answers 200 text/event-stream | event second, in_flight[].model: text
+04 answers 200 text/event-stream | event second, in_flight[].person: always
+04 answers 200 text/event-stream | event second, in_flight[].person: text
+04 answers 200 text/event-stream | event second, in_flight[].pool: always
+04 answers 200 text/event-stream | event second, in_flight[].pool: text
+04 answers 200 text/event-stream | event second, in_flight[].requests: always
+04 answers 200 text/event-stream | event second, in_flight[].requests: whole number
+04 answers 200 text/event-stream | event second, in_flight[]: always
+04 answers 200 text/event-stream | event second, in_flight[]: object
+04 answers 200 text/event-stream | event second, live_at: always
+04 answers 200 text/event-stream | event second, live_at: text of a time
+04 answers 200 text/event-stream | event second, seconds.end: always
+04 answers 200 text/event-stream | event second, seconds.end: text of a time
+04 answers 200 text/event-stream | event second, seconds.rows: always
+04 answers 200 text/event-stream | event second, seconds.rows: list
+04 answers 200 text/event-stream | event second, seconds.rows[].factory: always
+04 answers 200 text/event-stream | event second, seconds.rows[].factory: text
+04 answers 200 text/event-stream | event second, seconds.rows[].model: always
+04 answers 200 text/event-stream | event second, seconds.rows[].model: text
+04 answers 200 text/event-stream | event second, seconds.rows[].person: always
+04 answers 200 text/event-stream | event second, seconds.rows[].person: text
+04 answers 200 text/event-stream | event second, seconds.rows[].pool: always
+04 answers 200 text/event-stream | event second, seconds.rows[].pool: text
+04 answers 200 text/event-stream | event second, seconds.rows[].tokens: always
+04 answers 200 text/event-stream | event second, seconds.rows[].tokens: list
+04 answers 200 text/event-stream | event second, seconds.rows[].tokens[]: always
+04 answers 200 text/event-stream | event second, seconds.rows[].tokens[]: whole number
+04 answers 200 text/event-stream | event second, seconds.rows[]: always
+04 answers 200 text/event-stream | event second, seconds.rows[]: object
+04 answers 200 text/event-stream | event second, seconds: always
+04 answers 200 text/event-stream | event second, seconds: object
+04 answers 200 text/event-stream | event seen, (all): always
+04 answers 200 text/event-stream | event seen, (all): object
+04 answers 200 text/event-stream | event seen, an id: false
+04 answers 200 text/event-stream | event seen, seen: always
+04 answers 200 text/event-stream | event seen, seen: whole <16 hex digits>
+04 answers 200 text/event-stream | header x-industry-seen: whole <16 hex digits>
+04 answers 401 application/problem+json urn:tehas:industry:signed-out
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+04 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+04 answers 403 application/problem+json urn:tehas:industry:forbidden
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+04 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+04 answers 404 application/problem+json urn:tehas:industry:not-found
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+04 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+04 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+04 answers 503 application/problem+json urn:tehas:industry:unsure
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+04 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+04 call GET /v1/live
+04 carries header accept
+04 carries header last-event-id
+04 carries header x-industry-person
+04 carries header x-request-id
+04 carries query factory
+05 answers 200 application/json
+05 answers 200 application/json | field (all): always
+05 answers 200 application/json | field (all): object
+05 answers 200 application/json | field endpoints: always
+05 answers 200 application/json | field endpoints: list
+05 answers 200 application/json | field factories: always
+05 answers 200 application/json | field factories: list
+05 answers 200 application/json | field factories[]: text
+05 answers 200 application/json | field repos.*: text
+05 answers 200 application/json | field repos: always
+05 answers 200 application/json | field repos: object
+05 answers 200 application/json | header x-industry-seen: always
+05 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+05 answers 401 application/problem+json urn:tehas:industry:signed-out
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+05 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+05 call GET /v1/known
+05 carries header x-industry-person
+05 carries header x-request-id
+06 answers 200 application/json
+06 answers 200 application/json | field (all): always
+06 answers 200 application/json | field (all): list
+06 answers 200 application/json | field [].at: always
+06 answers 200 application/json | field [].at: whole number
+06 answers 200 application/json | field [].detail: always
+06 answers 200 application/json | field [].detail: text
+06 answers 200 application/json | field [].factory: always
+06 answers 200 application/json | field [].factory: text
+06 answers 200 application/json | field [].issue: always
+06 answers 200 application/json | field [].issue: whole number
+06 answers 200 application/json | field [].seq: always
+06 answers 200 application/json | field [].seq: whole number
+06 answers 200 application/json | field [].verb: always
+06 answers 200 application/json | field [].verb: text
+06 answers 200 application/json | field []: object
+06 answers 200 application/json | header age: always
+06 answers 200 application/json | header age: whole seconds
+06 answers 200 application/json | header x-industry-read-failed: {at: whole number, kind: locked}
+06 answers 200 application/json | header x-industry-seen: always
+06 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+06 answers 401 application/problem+json urn:tehas:industry:signed-out
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+06 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): always
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): object
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: always
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: whole number
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: always
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: text
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: always
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: text
+06 answers 503 application/problem+json urn:tehas:industry:not-read-yet | header x-industry-read-failed: {at: whole number, kind: locked}
+06 call GET /v1/activity
+06 carries header x-industry-person
+06 carries header x-request-id
+08 answers 200 application/json
+08 answers 200 application/json | field (all): always
+08 answers 200 application/json | field (all): object
+08 answers 200 application/json | field columns: always
+08 answers 200 application/json | field columns: list
+08 answers 200 application/json | field columns[]: text
+08 answers 200 application/json | field head: always
+08 answers 200 application/json | field head: text
+08 answers 200 application/json | field rows: always
+08 answers 200 application/json | field rows: list
+08 answers 200 application/json | field rows[]: always
+08 answers 200 application/json | field rows[]: list
+08 answers 200 application/json | field rows[][]: always
+08 answers 200 application/json | field rows[][]: list
+08 answers 200 application/json | field rows[][]: text
+08 answers 200 application/json | field rows[][][]: list
+08 answers 200 application/json | field rows[][][][]: always
+08 answers 200 application/json | field rows[][][][]: no
+08 answers 200 application/json | field rows[][][][]: text
+08 answers 200 application/json | field rows[][][][]: yes
+08 answers 200 application/json | header x-industry-seen: always
+08 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+08 answers 401 application/problem+json urn:tehas:industry:signed-out
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+08 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): always
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field (all): object
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: always
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field status: whole number
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: always
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field title: text
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: always
+08 answers 503 application/problem+json urn:tehas:industry:not-read-yet | field type: text
+08 call GET /v1/line
+08 carries header x-industry-person
+08 carries header x-request-id
+09 answers 200 application/json
+09 answers 200 application/json | field (all): always
+09 answers 200 application/json | field (all): list
+09 answers 200 application/json | field [].name: always
+09 answers 200 application/json | field [].name: text
+09 answers 200 application/json | field [].origin: always
+09 answers 200 application/json | field [].origin: text
+09 answers 200 application/json | field [].repo: always
+09 answers 200 application/json | field [].repo: text
+09 answers 200 application/json | field [].tickets: always
+09 answers 200 application/json | field [].tickets: text
+09 answers 200 application/json | field [].waiting: always
+09 answers 200 application/json | field [].waiting: no
+09 answers 200 application/json | field [].waiting: yes
+09 answers 200 application/json | field []: always
+09 answers 200 application/json | field []: object
+09 answers 200 application/json | header x-industry-seen: always
+09 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+09 answers 401 application/problem+json urn:tehas:industry:sign-in
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+09 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+09 answers 401 application/problem+json urn:tehas:industry:signed-out
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+09 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+09 call GET /v1/factories
+09 carries header x-industry-person
+09 carries header x-request-id
+10 answers 200 application/json
+10 answers 200 application/json | field (all): always
+10 answers 200 application/json | field (all): object
+10 answers 200 application/json | field view.backlog: always
+10 answers 200 application/json | field view.backlog: null
+10 answers 200 application/json | field view.buttons.minor: always
+10 answers 200 application/json | field view.buttons.minor: text
+10 answers 200 application/json | field view.buttons.patch: always
+10 answers 200 application/json | field view.buttons.patch: text
+10 answers 200 application/json | field view.buttons: always
+10 answers 200 application/json | field view.buttons: object
+10 answers 200 application/json | field view.current.closed_issues: always
+10 answers 200 application/json | field view.current.closed_issues: whole number
+10 answers 200 application/json | field view.current.epics: always
+10 answers 200 application/json | field view.current.epics: list
+10 answers 200 application/json | field view.current.number: always
+10 answers 200 application/json | field view.current.number: whole number
+10 answers 200 application/json | field view.current.open_issues: always
+10 answers 200 application/json | field view.current.open_issues: whole number
+10 answers 200 application/json | field view.current.title: always
+10 answers 200 application/json | field view.current.title: text
+10 answers 200 application/json | field view.current.version: always
+10 answers 200 application/json | field view.current.version: text
+10 answers 200 application/json | field view.current: always
+10 answers 200 application/json | field view.current: object
+10 answers 200 application/json | field view.epics: always
+10 answers 200 application/json | field view.epics: list
+10 answers 200 application/json | field view.hand: always
+10 answers 200 application/json | field view.hand: no
+10 answers 200 application/json | field view.hand: yes
+10 answers 200 application/json | field view.later: always
+10 answers 200 application/json | field view.later: list
+10 answers 200 application/json | field view.latest: always
+10 answers 200 application/json | field view.latest: text
+10 answers 200 application/json | field view.next.closed_issues: always
+10 answers 200 application/json | field view.next.closed_issues: whole number
+10 answers 200 application/json | field view.next.epics: always
+10 answers 200 application/json | field view.next.epics: list
+10 answers 200 application/json | field view.next.number: always
+10 answers 200 application/json | field view.next.number: whole number
+10 answers 200 application/json | field view.next.open_issues: always
+10 answers 200 application/json | field view.next.open_issues: whole number
+10 answers 200 application/json | field view.next.title: always
+10 answers 200 application/json | field view.next.title: text
+10 answers 200 application/json | field view.next.version: always
+10 answers 200 application/json | field view.next.version: text
+10 answers 200 application/json | field view.next: always
+10 answers 200 application/json | field view.next: object
+10 answers 200 application/json | field view.own_releases: always
+10 answers 200 application/json | field view.own_releases: no
+10 answers 200 application/json | field view.own_releases: yes
+10 answers 200 application/json | field view.patch_holds: always
+10 answers 200 application/json | field view.patch_holds: list
+10 answers 200 application/json | field view.pending: always
+10 answers 200 application/json | field view.pending: null
+10 answers 200 application/json | field view.repo: always
+10 answers 200 application/json | field view.repo: text
+10 answers 200 application/json | field view.target: always
+10 answers 200 application/json | field view.target: null
+10 answers 200 application/json | field view: always
+10 answers 200 application/json | field view: object
+10 answers 401 application/problem+json urn:tehas:industry:sign-in
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+10 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+10 answers 401 application/problem+json urn:tehas:industry:signed-out
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+10 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+10 answers 403 application/problem+json urn:tehas:industry:forbidden
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+10 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+10 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+10 answers 404 application/problem+json urn:tehas:industry:not-found
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+10 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+10 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+10 answers 503 application/problem+json urn:tehas:industry:unsure
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+10 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+10 call GET /v1/f/{f}/milestones
+10 carries header x-industry-person
+10 carries header x-request-id
+11 answers 200 application/json
+11 answers 200 application/json | field (all): always
+11 answers 200 application/json | field (all): object
+11 answers 200 application/json | field view.backlog: always
+11 answers 200 application/json | field view.backlog: null
+11 answers 200 application/json | field view.buttons.minor: always
+11 answers 200 application/json | field view.buttons.minor: null
+11 answers 200 application/json | field view.buttons.patch: always
+11 answers 200 application/json | field view.buttons.patch: null
+11 answers 200 application/json | field view.buttons: always
+11 answers 200 application/json | field view.buttons: object
+11 answers 200 application/json | field view.current.closed_issues: always
+11 answers 200 application/json | field view.current.closed_issues: whole number
+11 answers 200 application/json | field view.current.epics: always
+11 answers 200 application/json | field view.current.epics: list
+11 answers 200 application/json | field view.current.number: always
+11 answers 200 application/json | field view.current.number: whole number
+11 answers 200 application/json | field view.current.open_issues: always
+11 answers 200 application/json | field view.current.open_issues: whole number
+11 answers 200 application/json | field view.current.title: always
+11 answers 200 application/json | field view.current.title: text
+11 answers 200 application/json | field view.current.version: always
+11 answers 200 application/json | field view.current.version: text
+11 answers 200 application/json | field view.current: always
+11 answers 200 application/json | field view.current: object
+11 answers 200 application/json | field view.epics: always
+11 answers 200 application/json | field view.epics: list
+11 answers 200 application/json | field view.hand: always
+11 answers 200 application/json | field view.hand: no
+11 answers 200 application/json | field view.hand: yes
+11 answers 200 application/json | field view.later: always
+11 answers 200 application/json | field view.later: list
+11 answers 200 application/json | field view.latest: always
+11 answers 200 application/json | field view.latest: text
+11 answers 200 application/json | field view.next.closed_issues: always
+11 answers 200 application/json | field view.next.closed_issues: whole number
+11 answers 200 application/json | field view.next.epics: always
+11 answers 200 application/json | field view.next.epics: list
+11 answers 200 application/json | field view.next.number: always
+11 answers 200 application/json | field view.next.number: whole number
+11 answers 200 application/json | field view.next.open_issues: always
+11 answers 200 application/json | field view.next.open_issues: whole number
+11 answers 200 application/json | field view.next.title: always
+11 answers 200 application/json | field view.next.title: text
+11 answers 200 application/json | field view.next.version: always
+11 answers 200 application/json | field view.next.version: text
+11 answers 200 application/json | field view.next: always
+11 answers 200 application/json | field view.next: object
+11 answers 200 application/json | field view.own_releases: always
+11 answers 200 application/json | field view.own_releases: no
+11 answers 200 application/json | field view.own_releases: yes
+11 answers 200 application/json | field view.patch_holds: always
+11 answers 200 application/json | field view.patch_holds: list
+11 answers 200 application/json | field view.pending: always
+11 answers 200 application/json | field view.pending: null
+11 answers 200 application/json | field view.repo: always
+11 answers 200 application/json | field view.repo: text
+11 answers 200 application/json | field view.target: always
+11 answers 200 application/json | field view.target: null
+11 answers 200 application/json | field view: always
+11 answers 200 application/json | field view: object
+11 answers 401 application/problem+json urn:tehas:industry:sign-in
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+11 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+11 answers 401 application/problem+json urn:tehas:industry:signed-out
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+11 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+11 answers 403 application/problem+json urn:tehas:industry:forbidden
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+11 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+11 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+11 answers 404 application/problem+json urn:tehas:industry:not-found
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+11 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+11 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+11 answers 503 application/problem+json urn:tehas:industry:unsure
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+11 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+11 call GET /v1/f/{f}/releases
+11 carries header x-industry-person
+11 carries header x-request-id
+12 answers 200 application/json
+12 answers 200 application/json | field (all): always
+12 answers 200 application/json | field (all): object
+12 answers 200 application/json | field actions: always
+12 answers 200 application/json | field actions: list
+12 answers 200 application/json | field actions[].enabled: always
+12 answers 200 application/json | field actions[].enabled: no
+12 answers 200 application/json | field actions[].enabled: yes
+12 answers 200 application/json | field actions[].kind: always
+12 answers 200 application/json | field actions[].kind: text
+12 answers 200 application/json | field actions[].text: always
+12 answers 200 application/json | field actions[].text: text
+12 answers 200 application/json | field actions[].why: always
+12 answers 200 application/json | field actions[].why: null
+12 answers 200 application/json | field actions[].why: text
+12 answers 200 application/json | field actions[]: always
+12 answers 200 application/json | field actions[]: object
+12 answers 200 application/json | field assistant.on: always
+12 answers 200 application/json | field assistant.on: no
+12 answers 200 application/json | field assistant.on: yes
+12 answers 200 application/json | field assistant.thinking: always
+12 answers 200 application/json | field assistant.thinking: no
+12 answers 200 application/json | field assistant.thinking: yes
+12 answers 200 application/json | field assistant: always
+12 answers 200 application/json | field assistant: object
+12 answers 200 application/json | field changes_unread: always
+12 answers 200 application/json | field changes_unread: no
+12 answers 200 application/json | field changes_unread: yes
+12 answers 200 application/json | field chat: always
+12 answers 200 application/json | field chat: list
+12 answers 200 application/json | field factory: always
+12 answers 200 application/json | field factory: text
+12 answers 200 application/json | field issue: always
+12 answers 200 application/json | field issue: whole number
+12 answers 200 application/json | field lock: always
+12 answers 200 application/json | field lock: null
+12 answers 200 application/json | field logbook: always
+12 answers 200 application/json | field logbook: list
+12 answers 200 application/json | field logbook[].at: always
+12 answers 200 application/json | field logbook[].at: whole number
+12 answers 200 application/json | field logbook[].html: always
+12 answers 200 application/json | field logbook[].html: text
+12 answers 200 application/json | field logbook[].id: always
+12 answers 200 application/json | field logbook[].id: text
+12 answers 200 application/json | field logbook[].kind: always
+12 answers 200 application/json | field logbook[].kind: text
+12 answers 200 application/json | field logbook[].more: always
+12 answers 200 application/json | field logbook[].more: whole number
+12 answers 200 application/json | field logbook[].text: always
+12 answers 200 application/json | field logbook[].text: text
+12 answers 200 application/json | field logbook[].url: always
+12 answers 200 application/json | field logbook[].url: text
+12 answers 200 application/json | field logbook[].who: always
+12 answers 200 application/json | field logbook[].who: text
+12 answers 200 application/json | field logbook[]: always
+12 answers 200 application/json | field logbook[]: object
+12 answers 200 application/json | field managed: always
+12 answers 200 application/json | field managed: no
+12 answers 200 application/json | field managed: yes
+12 answers 200 application/json | field pending: always
+12 answers 200 application/json | field pending: null
+12 answers 200 application/json | field progress.detail.ask: always
+12 answers 200 application/json | field progress.detail.ask: no
+12 answers 200 application/json | field progress.detail.ask: yes
+12 answers 200 application/json | field progress.detail.at: always
+12 answers 200 application/json | field progress.detail.at: whole number
+12 answers 200 application/json | field progress.detail.rows: always
+12 answers 200 application/json | field progress.detail.rows: list
+12 answers 200 application/json | field progress.detail.rows[]: always
+12 answers 200 application/json | field progress.detail.rows[]: list
+12 answers 200 application/json | field progress.detail.rows[][].kind: always
+12 answers 200 application/json | field progress.detail.rows[][].kind: text
+12 answers 200 application/json | field progress.detail.rows[][].text: always
+12 answers 200 application/json | field progress.detail.rows[][].text: text
+12 answers 200 application/json | field progress.detail.rows[][]: always
+12 answers 200 application/json | field progress.detail.rows[][]: object
+12 answers 200 application/json | field progress.detail.ticks: always
+12 answers 200 application/json | field progress.detail.ticks: null
+12 answers 200 application/json | field progress.detail.tone: always
+12 answers 200 application/json | field progress.detail.tone: text
+12 answers 200 application/json | field progress.detail: always
+12 answers 200 application/json | field progress.detail: object
+12 answers 200 application/json | field progress.stages: always
+12 answers 200 application/json | field progress.stages: list
+12 answers 200 application/json | field progress.stages[].fact.text: always
+12 answers 200 application/json | field progress.stages[].fact.text: text
+12 answers 200 application/json | field progress.stages[].fact: always
+12 answers 200 application/json | field progress.stages[].fact: object
+12 answers 200 application/json | field progress.stages[].key: always
+12 answers 200 application/json | field progress.stages[].key: text
+12 answers 200 application/json | field progress.stages[].mark: always
+12 answers 200 application/json | field progress.stages[].mark: text
+12 answers 200 application/json | field progress.stages[].name: always
+12 answers 200 application/json | field progress.stages[].name: text
+12 answers 200 application/json | field progress.stages[]: always
+12 answers 200 application/json | field progress.stages[]: object
+12 answers 200 application/json | field progress: always
+12 answers 200 application/json | field progress: object
+12 answers 200 application/json | field question: always
+12 answers 200 application/json | field question: null
+12 answers 200 application/json | field state.says: always
+12 answers 200 application/json | field state.says: text
+12 answers 200 application/json | field state.tone: always
+12 answers 200 application/json | field state.tone: text
+12 answers 200 application/json | field state: always
+12 answers 200 application/json | field state: object
+12 answers 200 application/json | field stop: always
+12 answers 200 application/json | field stop: null
+12 answers 200 application/json | field title: always
+12 answers 200 application/json | field title: text
+12 answers 200 application/json | field url: always
+12 answers 200 application/json | field url: text
+12 answers 200 application/json | field waits: always
+12 answers 200 application/json | field waits: null
+12 answers 200 application/json | field you: always
+12 answers 200 application/json | field you: text
+12 answers 401 application/problem+json urn:tehas:industry:sign-in
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+12 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+12 answers 401 application/problem+json urn:tehas:industry:signed-out
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+12 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+12 answers 403 application/problem+json urn:tehas:industry:forbidden
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+12 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+12 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+12 answers 404 application/problem+json urn:tehas:industry:not-found
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+12 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+12 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+12 answers 503 application/problem+json urn:tehas:industry:unsure
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+12 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+12 call GET /v1/f/{f}/ticket/{n}
+12 carries header x-industry-person
+12 carries header x-request-id
+13 answers 200 text/event-stream
+13 answers 200 text/event-stream | event chat, (all): always
+13 answers 200 text/event-stream | event chat, (all): text
+13 answers 200 text/event-stream | event chat, an id: false
+13 answers 200 text/event-stream | event failed, (all): always
+13 answers 200 text/event-stream | event failed, (all): object
+13 answers 200 text/event-stream | event failed, an id: false
+13 answers 200 text/event-stream | event failed, error: always
+13 answers 200 text/event-stream | event failed, error: text
+13 answers 200 text/event-stream | event failed, status: always
+13 answers 200 text/event-stream | event failed, status: whole number
+13 answers 200 text/event-stream | event head, (all): always
+13 answers 200 text/event-stream | event head, (all): text
+13 answers 200 text/event-stream | event head, an id: false
+13 answers 200 text/event-stream | event logbook, (all): always
+13 answers 200 text/event-stream | event logbook, (all): text
+13 answers 200 text/event-stream | event logbook, an id: false
+13 answers 200 text/event-stream | event progress, (all): always
+13 answers 200 text/event-stream | event progress, (all): text
+13 answers 200 text/event-stream | event progress, an id: false
+13 answers 401 application/problem+json urn:tehas:industry:sign-in
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+13 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+13 answers 401 application/problem+json urn:tehas:industry:signed-out
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+13 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+13 answers 403 application/problem+json urn:tehas:industry:forbidden
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+13 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+13 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+13 answers 404 application/problem+json urn:tehas:industry:not-found
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+13 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+13 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+13 answers 503 application/problem+json urn:tehas:industry:unsure
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+13 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+13 call GET /v1/f/{f}/ticket/{n}/events
+13 carries header accept
+13 carries header last-event-id
+13 carries header x-industry-person
+13 carries header x-request-id
+14 answers 200 application/json
+14 answers 200 application/json | field (all): always
+14 answers 200 application/json | field (all): list
+14 answers 200 application/json | field [].line.at: always
+14 answers 200 application/json | field [].line.at: whole number
+14 answers 200 application/json | field [].line.kind: always
+14 answers 200 application/json | field [].line.kind: text
+14 answers 200 application/json | field [].line.links: always
+14 answers 200 application/json | field [].line.links: list
+14 answers 200 application/json | field [].line.text: always
+14 answers 200 application/json | field [].line.text: text
+14 answers 200 application/json | field [].line: always
+14 answers 200 application/json | field [].line: object
+14 answers 200 application/json | field [].seq: always
+14 answers 200 application/json | field [].seq: whole number
+14 answers 200 application/json | field []: always
+14 answers 200 application/json | field []: object
+14 answers 401 application/problem+json urn:tehas:industry:sign-in
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+14 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+14 answers 401 application/problem+json urn:tehas:industry:signed-out
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+14 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+14 answers 403 application/problem+json urn:tehas:industry:forbidden
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+14 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+14 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+14 answers 404 application/problem+json urn:tehas:industry:not-found
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+14 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+14 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+14 answers 503 application/problem+json urn:tehas:industry:unsure
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+14 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+14 call GET /v1/f/{f}/lines
+14 carries header x-industry-person
+14 carries header x-request-id
+14 carries query after
+15 answers 200 text/event-stream
+15 answers 200 text/event-stream | event activity, (all): always
+15 answers 200 text/event-stream | event activity, (all): object
+15 answers 200 text/event-stream | event activity, an id: false
+15 answers 200 text/event-stream | event activity, issues: always
+15 answers 200 text/event-stream | event activity, issues: object
+15 answers 200 text/event-stream | event line, (all): always
+15 answers 200 text/event-stream | event line, (all): object
+15 answers 200 text/event-stream | event line, an id: true
+15 answers 200 text/event-stream | event line, line.at: always
+15 answers 200 text/event-stream | event line, line.at: whole number
+15 answers 200 text/event-stream | event line, line.kind: always
+15 answers 200 text/event-stream | event line, line.kind: text
+15 answers 200 text/event-stream | event line, line.links: always
+15 answers 200 text/event-stream | event line, line.links: list
+15 answers 200 text/event-stream | event line, line.text: always
+15 answers 200 text/event-stream | event line, line.text: text
+15 answers 200 text/event-stream | event line, line: always
+15 answers 200 text/event-stream | event line, line: object
+15 answers 200 text/event-stream | event line, seq: always
+15 answers 200 text/event-stream | event line, seq: whole number
+15 answers 200 text/event-stream | event presence, (all): always
+15 answers 200 text/event-stream | event presence, (all): object
+15 answers 200 text/event-stream | event presence, an id: false
+15 answers 200 text/event-stream | event presence, here: always
+15 answers 200 text/event-stream | event presence, here: whole number
+15 answers 200 text/event-stream | event presence, holder: always
+15 answers 200 text/event-stream | event presence, holder: null
+15 answers 200 text/event-stream | event presence, you: always
+15 answers 200 text/event-stream | event presence, you: text
+15 answers 200 text/event-stream | event queue, (all): always
+15 answers 200 text/event-stream | event queue, (all): object
+15 answers 200 text/event-stream | event queue, age: always
+15 answers 200 text/event-stream | event queue, age: whole number
+15 answers 200 text/event-stream | event queue, an id: false
+15 answers 200 text/event-stream | event queue, generatedAt: always
+15 answers 200 text/event-stream | event queue, generatedAt: text of a time
+15 answers 200 text/event-stream | event queue, held: always
+15 answers 200 text/event-stream | event queue, held: object
+15 answers 200 text/event-stream | event queue, next: always
+15 answers 200 text/event-stream | event queue, next: list
+15 answers 200 text/event-stream | event queue, next[]: always
+15 answers 200 text/event-stream | event queue, next[]: whole number
+15 answers 200 text/event-stream | event queue, order.epics: always
+15 answers 200 text/event-stream | event queue, order.epics: list
+15 answers 200 text/event-stream | event queue, order.loose: always
+15 answers 200 text/event-stream | event queue, order.loose: list
+15 answers 200 text/event-stream | event queue, order.loose[]: always
+15 answers 200 text/event-stream | event queue, order.loose[]: whole number
+15 answers 200 text/event-stream | event queue, order.priority: always
+15 answers 200 text/event-stream | event queue, order.priority: list
+15 answers 200 text/event-stream | event queue, order: always
+15 answers 200 text/event-stream | event queue, order: object
+15 answers 200 text/event-stream | event queue, paused: always
+15 answers 200 text/event-stream | event queue, paused: null
+15 answers 200 text/event-stream | event queue, view.epics: always
+15 answers 200 text/event-stream | event queue, view.epics: object
+15 answers 200 text/event-stream | event queue, view.loose.*.issue: always
+15 answers 200 text/event-stream | event queue, view.loose.*.issue: whole number
+15 answers 200 text/event-stream | event queue, view.loose.*.state: always
+15 answers 200 text/event-stream | event queue, view.loose.*.state: text
+15 answers 200 text/event-stream | event queue, view.loose.*.title: always
+15 answers 200 text/event-stream | event queue, view.loose.*.title: text
+15 answers 200 text/event-stream | event queue, view.loose.*: always
+15 answers 200 text/event-stream | event queue, view.loose.*: object
+15 answers 200 text/event-stream | event queue, view.loose: always
+15 answers 200 text/event-stream | event queue, view.loose: object
+15 answers 200 text/event-stream | event queue, view: always
+15 answers 200 text/event-stream | event queue, view: object
+15 answers 200 text/event-stream | event waits, (all): always
+15 answers 200 text/event-stream | event waits, (all): list
+15 answers 200 text/event-stream | event waits, [].issue: always
+15 answers 200 text/event-stream | event waits, [].issue: whole number
+15 answers 200 text/event-stream | event waits, [].link: always
+15 answers 200 text/event-stream | event waits, [].link: text
+15 answers 200 text/event-stream | event waits, [].options: always
+15 answers 200 text/event-stream | event waits, [].options: list
+15 answers 200 text/event-stream | event waits, [].options[]: always
+15 answers 200 text/event-stream | event waits, [].options[]: text
+15 answers 200 text/event-stream | event waits, [].question: always
+15 answers 200 text/event-stream | event waits, [].question: text
+15 answers 200 text/event-stream | event waits, [].waiting: always
+15 answers 200 text/event-stream | event waits, [].waiting: whole number
+15 answers 200 text/event-stream | event waits, []: always
+15 answers 200 text/event-stream | event waits, []: object
+15 answers 200 text/event-stream | event waits, an id: false
+15 answers 401 application/problem+json urn:tehas:industry:sign-in
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+15 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+15 answers 401 application/problem+json urn:tehas:industry:signed-out
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+15 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+15 answers 403 application/problem+json urn:tehas:industry:forbidden
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+15 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+15 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+15 answers 404 application/problem+json urn:tehas:industry:not-found
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+15 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+15 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+15 answers 503 application/problem+json urn:tehas:industry:unsure
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+15 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+15 call GET /v1/f/{f}/events
+15 carries header accept
+15 carries header last-event-id
+15 carries header x-industry-person
+15 carries header x-industry-viewer
+15 carries header x-request-id
+15 carries query after
+15 carries query tail
+16 answers 200 application/json
+16 answers 200 application/json | field (all): always
+16 answers 200 application/json | field (all): object
+16 answers 200 application/json | field age: always
+16 answers 200 application/json | field age: whole number
+16 answers 200 application/json | field generatedAt: always
+16 answers 200 application/json | field generatedAt: text of a time
+16 answers 200 application/json | field held: always
+16 answers 200 application/json | field held: object
+16 answers 200 application/json | field next: always
+16 answers 200 application/json | field next: list
+16 answers 200 application/json | field next[]: always
+16 answers 200 application/json | field next[]: whole number
+16 answers 200 application/json | field order.epics: always
+16 answers 200 application/json | field order.epics: list
+16 answers 200 application/json | field order.loose: always
+16 answers 200 application/json | field order.loose: list
+16 answers 200 application/json | field order.loose[]: always
+16 answers 200 application/json | field order.loose[]: whole number
+16 answers 200 application/json | field order.priority: always
+16 answers 200 application/json | field order.priority: list
+16 answers 200 application/json | field order: always
+16 answers 200 application/json | field order: object
+16 answers 200 application/json | field paused: always
+16 answers 200 application/json | field paused: null
+16 answers 200 application/json | field view.epics: always
+16 answers 200 application/json | field view.epics: object
+16 answers 200 application/json | field view.loose.*.issue: always
+16 answers 200 application/json | field view.loose.*.issue: whole number
+16 answers 200 application/json | field view.loose.*.state: always
+16 answers 200 application/json | field view.loose.*.state: text
+16 answers 200 application/json | field view.loose.*.title: always
+16 answers 200 application/json | field view.loose.*.title: text
+16 answers 200 application/json | field view.loose.*: always
+16 answers 200 application/json | field view.loose.*: object
+16 answers 200 application/json | field view.loose: always
+16 answers 200 application/json | field view.loose: object
+16 answers 200 application/json | field view: always
+16 answers 200 application/json | field view: object
+16 answers 401 application/problem+json urn:tehas:industry:sign-in
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+16 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+16 answers 401 application/problem+json urn:tehas:industry:signed-out
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+16 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+16 answers 403 application/problem+json urn:tehas:industry:forbidden
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+16 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+16 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+16 answers 404 application/problem+json urn:tehas:industry:not-found
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+16 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+16 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+16 answers 503 application/problem+json urn:tehas:industry:unsure
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+16 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+16 call GET /v1/f/{f}/queue
+16 carries header x-industry-person
+16 carries header x-request-id
+17 answers 200 application/json
+17 answers 200 application/json | field (all): always
+17 answers 200 application/json | field (all): list
+17 answers 200 application/json | field [].issue: always
+17 answers 200 application/json | field [].issue: whole number
+17 answers 200 application/json | field [].link: always
+17 answers 200 application/json | field [].link: text
+17 answers 200 application/json | field [].options: always
+17 answers 200 application/json | field [].options: list
+17 answers 200 application/json | field [].options[]: always
+17 answers 200 application/json | field [].options[]: text
+17 answers 200 application/json | field [].question: always
+17 answers 200 application/json | field [].question: text
+17 answers 200 application/json | field [].waiting: always
+17 answers 200 application/json | field [].waiting: whole number
+17 answers 200 application/json | field []: always
+17 answers 200 application/json | field []: object
+17 answers 401 application/problem+json urn:tehas:industry:sign-in
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+17 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+17 answers 401 application/problem+json urn:tehas:industry:signed-out
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+17 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+17 answers 403 application/problem+json urn:tehas:industry:forbidden
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+17 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+17 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+17 answers 404 application/problem+json urn:tehas:industry:not-found
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+17 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+17 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+17 answers 503 application/problem+json urn:tehas:industry:unsure
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+17 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+17 call GET /v1/f/{f}/waits
+17 carries header x-industry-person
+17 carries header x-request-id
+18 answers 200 application/json
+18 answers 200 application/json | field (all): always
+18 answers 200 application/json | field (all): object
+18 answers 200 application/json | field ok: always
+18 answers 200 application/json | field ok: no
+18 answers 200 application/json | field ok: yes
+18 answers 200 application/json | field said: always
+18 answers 200 application/json | field said: text
+18 answers 400 application/problem+json urn:tehas:industry:bad-request
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+18 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+18 answers 401 application/problem+json urn:tehas:industry:signed-out
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+18 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+18 answers 403 application/problem+json urn:tehas:industry:forbidden
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+18 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+18 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+18 answers 404 application/problem+json urn:tehas:industry:not-found
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+18 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+18 answers 409 application/problem+json urn:tehas:industry:conflict
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): always
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): object
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field status: always
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field status: whole number
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field title: always
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field title: text
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field type: always
+18 answers 409 application/problem+json urn:tehas:industry:conflict | field type: text
+18 answers 413 application/problem+json urn:tehas:industry:too-large
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): always
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): object
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field status: always
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field status: whole number
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field title: always
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field title: text
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field type: always
+18 answers 413 application/problem+json urn:tehas:industry:too-large | field type: text
+18 answers 503 application/problem+json urn:tehas:industry:unsure
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+18 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+18 call POST /v1/f/{f}/milestones
+18 carries header content-type
+18 carries header x-industry-person
+18 carries header x-request-id
+20 answers 200 application/json
+20 answers 200 application/json | field (all): always
+20 answers 200 application/json | field (all): object
+20 answers 200 application/json | field actions: always
+20 answers 200 application/json | field actions: list
+20 answers 200 application/json | field actions[].enabled: always
+20 answers 200 application/json | field actions[].enabled: no
+20 answers 200 application/json | field actions[].enabled: yes
+20 answers 200 application/json | field actions[].kind: always
+20 answers 200 application/json | field actions[].kind: text
+20 answers 200 application/json | field actions[].text: always
+20 answers 200 application/json | field actions[].text: text
+20 answers 200 application/json | field actions[].why: always
+20 answers 200 application/json | field actions[].why: null
+20 answers 200 application/json | field actions[].why: text
+20 answers 200 application/json | field actions[]: always
+20 answers 200 application/json | field actions[]: object
+20 answers 200 application/json | field assistant.on: always
+20 answers 200 application/json | field assistant.on: no
+20 answers 200 application/json | field assistant.on: yes
+20 answers 200 application/json | field assistant.thinking: always
+20 answers 200 application/json | field assistant.thinking: no
+20 answers 200 application/json | field assistant.thinking: yes
+20 answers 200 application/json | field assistant: always
+20 answers 200 application/json | field assistant: object
+20 answers 200 application/json | field changes_unread: always
+20 answers 200 application/json | field changes_unread: no
+20 answers 200 application/json | field changes_unread: yes
+20 answers 200 application/json | field chat: always
+20 answers 200 application/json | field chat: list
+20 answers 200 application/json | field chat[].at: always
+20 answers 200 application/json | field chat[].at: whole number
+20 answers 200 application/json | field chat[].id: always
+20 answers 200 application/json | field chat[].id: whole number
+20 answers 200 application/json | field chat[].kind: always
+20 answers 200 application/json | field chat[].kind: text
+20 answers 200 application/json | field chat[].logged: always
+20 answers 200 application/json | field chat[].logged: text
+20 answers 200 application/json | field chat[].text: always
+20 answers 200 application/json | field chat[].text: text
+20 answers 200 application/json | field chat[].who: always
+20 answers 200 application/json | field chat[].who: text
+20 answers 200 application/json | field chat[]: always
+20 answers 200 application/json | field chat[]: object
+20 answers 200 application/json | field factory: always
+20 answers 200 application/json | field factory: text
+20 answers 200 application/json | field issue: always
+20 answers 200 application/json | field issue: whole number
+20 answers 200 application/json | field lock: always
+20 answers 200 application/json | field lock: null
+20 answers 200 application/json | field logbook: always
+20 answers 200 application/json | field logbook: list
+20 answers 200 application/json | field logbook[].at: always
+20 answers 200 application/json | field logbook[].at: whole number
+20 answers 200 application/json | field logbook[].html: text
+20 answers 200 application/json | field logbook[].id: always
+20 answers 200 application/json | field logbook[].id: text
+20 answers 200 application/json | field logbook[].kind: always
+20 answers 200 application/json | field logbook[].kind: text
+20 answers 200 application/json | field logbook[].more: always
+20 answers 200 application/json | field logbook[].more: whole number
+20 answers 200 application/json | field logbook[].text: always
+20 answers 200 application/json | field logbook[].text: text
+20 answers 200 application/json | field logbook[].url: always
+20 answers 200 application/json | field logbook[].url: text
+20 answers 200 application/json | field logbook[].who: always
+20 answers 200 application/json | field logbook[].who: text
+20 answers 200 application/json | field logbook[]: always
+20 answers 200 application/json | field logbook[]: object
+20 answers 200 application/json | field managed: always
+20 answers 200 application/json | field managed: no
+20 answers 200 application/json | field managed: yes
+20 answers 200 application/json | field parts.chat: always
+20 answers 200 application/json | field parts.chat: text
+20 answers 200 application/json | field parts.head: always
+20 answers 200 application/json | field parts.head: text
+20 answers 200 application/json | field parts.logbook: always
+20 answers 200 application/json | field parts.logbook: text
+20 answers 200 application/json | field parts.progress: always
+20 answers 200 application/json | field parts.progress: text
+20 answers 200 application/json | field parts: always
+20 answers 200 application/json | field parts: object
+20 answers 200 application/json | field pending: always
+20 answers 200 application/json | field pending: null
+20 answers 200 application/json | field progress.detail.ask: always
+20 answers 200 application/json | field progress.detail.ask: no
+20 answers 200 application/json | field progress.detail.ask: yes
+20 answers 200 application/json | field progress.detail.at: always
+20 answers 200 application/json | field progress.detail.at: whole number
+20 answers 200 application/json | field progress.detail.rows: always
+20 answers 200 application/json | field progress.detail.rows: list
+20 answers 200 application/json | field progress.detail.rows[]: always
+20 answers 200 application/json | field progress.detail.rows[]: list
+20 answers 200 application/json | field progress.detail.rows[][].kind: always
+20 answers 200 application/json | field progress.detail.rows[][].kind: text
+20 answers 200 application/json | field progress.detail.rows[][].text: always
+20 answers 200 application/json | field progress.detail.rows[][].text: text
+20 answers 200 application/json | field progress.detail.rows[][]: always
+20 answers 200 application/json | field progress.detail.rows[][]: object
+20 answers 200 application/json | field progress.detail.ticks: always
+20 answers 200 application/json | field progress.detail.ticks: null
+20 answers 200 application/json | field progress.detail.tone: always
+20 answers 200 application/json | field progress.detail.tone: text
+20 answers 200 application/json | field progress.detail: always
+20 answers 200 application/json | field progress.detail: object
+20 answers 200 application/json | field progress.stages: always
+20 answers 200 application/json | field progress.stages: list
+20 answers 200 application/json | field progress.stages[].fact.text: always
+20 answers 200 application/json | field progress.stages[].fact.text: text
+20 answers 200 application/json | field progress.stages[].fact: always
+20 answers 200 application/json | field progress.stages[].fact: object
+20 answers 200 application/json | field progress.stages[].key: always
+20 answers 200 application/json | field progress.stages[].key: text
+20 answers 200 application/json | field progress.stages[].mark: always
+20 answers 200 application/json | field progress.stages[].mark: text
+20 answers 200 application/json | field progress.stages[].name: always
+20 answers 200 application/json | field progress.stages[].name: text
+20 answers 200 application/json | field progress.stages[]: always
+20 answers 200 application/json | field progress.stages[]: object
+20 answers 200 application/json | field progress: always
+20 answers 200 application/json | field progress: object
+20 answers 200 application/json | field question: always
+20 answers 200 application/json | field question: null
+20 answers 200 application/json | field state.says: always
+20 answers 200 application/json | field state.says: text
+20 answers 200 application/json | field state.tone: always
+20 answers 200 application/json | field state.tone: text
+20 answers 200 application/json | field state: always
+20 answers 200 application/json | field state: object
+20 answers 200 application/json | field stop: always
+20 answers 200 application/json | field stop: null
+20 answers 200 application/json | field title: always
+20 answers 200 application/json | field title: text
+20 answers 200 application/json | field url: always
+20 answers 200 application/json | field url: text
+20 answers 200 application/json | field waits: always
+20 answers 200 application/json | field waits: null
+20 answers 200 application/json | field you: always
+20 answers 200 application/json | field you: text
+20 answers 400 application/problem+json urn:tehas:industry:bad-request
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+20 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+20 answers 401 application/problem+json urn:tehas:industry:signed-out
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+20 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+20 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+20 answers 404 application/problem+json urn:tehas:industry:not-found
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+20 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+20 answers 413 application/problem+json urn:tehas:industry:too-large
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): always
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): object
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field status: always
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field status: whole number
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field title: always
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field title: text
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field type: always
+20 answers 413 application/problem+json urn:tehas:industry:too-large | field type: text
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field (all): always
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field (all): object
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field status: always
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field status: whole number
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field title: always
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field title: text
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field type: always
+20 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field type: text
+20 answers 503 application/problem+json urn:tehas:industry:unsure
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+20 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+20 call POST /v1/f/{f}/ticket/{n}/act
+20 carries header content-type
+20 carries header x-industry-person
+20 carries header x-request-id
+21 answers 200 application/json
+21 answers 200 application/json | field (all): always
+21 answers 200 application/json | field (all): object
+21 answers 200 application/json | field ok: always
+21 answers 200 application/json | field ok: no
+21 answers 200 application/json | field ok: yes
+21 answers 400 application/problem+json urn:tehas:industry:bad-request
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+21 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+21 answers 401 application/problem+json urn:tehas:industry:signed-out
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+21 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+21 answers 403 application/problem+json urn:tehas:industry:forbidden
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+21 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+21 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+21 answers 404 application/problem+json urn:tehas:industry:not-found
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+21 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+21 answers 413 application/problem+json urn:tehas:industry:too-large
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): always
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): object
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field status: always
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field status: whole number
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field title: always
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field title: text
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field type: always
+21 answers 413 application/problem+json urn:tehas:industry:too-large | field type: text
+21 answers 423 application/problem+json urn:tehas:industry:bad-request
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field (all): always
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field (all): object
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field holder: always
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field holder: text
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field status: always
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field title: always
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field title: text
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field type: always
+21 answers 423 application/problem+json urn:tehas:industry:bad-request | field type: text
+21 answers 503 application/problem+json urn:tehas:industry:unsure
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+21 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+21 call POST /v1/f/{f}/say
+21 carries header content-type
+21 carries header x-industry-person
+21 carries header x-industry-viewer
+21 carries header x-request-id
+22 answers 200 application/json
+22 answers 200 application/json | field (all): always
+22 answers 200 application/json | field (all): object
+22 answers 200 application/json | field ok: always
+22 answers 200 application/json | field ok: no
+22 answers 200 application/json | field ok: yes
+22 answers 400 application/problem+json urn:tehas:industry:bad-request
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+22 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+22 answers 401 application/problem+json urn:tehas:industry:signed-out
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+22 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+22 answers 403 application/problem+json urn:tehas:industry:forbidden
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+22 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+22 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+22 answers 404 application/problem+json urn:tehas:industry:not-found
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+22 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+22 answers 409 application/problem+json urn:tehas:industry:conflict
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): always
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): object
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field status: always
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field status: whole number
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field title: always
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field title: text
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field type: always
+22 answers 409 application/problem+json urn:tehas:industry:conflict | field type: text
+22 answers 413 application/problem+json urn:tehas:industry:too-large
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): always
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): object
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field status: always
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field status: whole number
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field title: always
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field title: text
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field type: always
+22 answers 413 application/problem+json urn:tehas:industry:too-large | field type: text
+22 answers 423 application/problem+json urn:tehas:industry:bad-request
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field (all): always
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field (all): object
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field holder: always
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field holder: text
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field status: always
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field title: always
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field title: text
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field type: always
+22 answers 423 application/problem+json urn:tehas:industry:bad-request | field type: text
+22 answers 503 application/problem+json urn:tehas:industry:unsure
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+22 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+22 call POST /v1/f/{f}/waits
+22 carries header content-type
+22 carries header x-industry-person
+22 carries header x-industry-viewer
+22 carries header x-request-id
+23 answers 200 application/json
+23 answers 200 application/json | field (all): always
+23 answers 200 application/json | field (all): object
+23 answers 200 application/json | field age: always
+23 answers 200 application/json | field age: whole number
+23 answers 200 application/json | field generatedAt: always
+23 answers 200 application/json | field generatedAt: text of a time
+23 answers 200 application/json | field held: always
+23 answers 200 application/json | field held: object
+23 answers 200 application/json | field next: always
+23 answers 200 application/json | field next: list
+23 answers 200 application/json | field next[]: always
+23 answers 200 application/json | field next[]: whole number
+23 answers 200 application/json | field order.epics: always
+23 answers 200 application/json | field order.epics: list
+23 answers 200 application/json | field order.loose: always
+23 answers 200 application/json | field order.loose: list
+23 answers 200 application/json | field order.loose[]: always
+23 answers 200 application/json | field order.loose[]: whole number
+23 answers 200 application/json | field order.priority: always
+23 answers 200 application/json | field order.priority: list
+23 answers 200 application/json | field order.priority[].issue: always
+23 answers 200 application/json | field order.priority[].issue: whole number
+23 answers 200 application/json | field order.priority[]: always
+23 answers 200 application/json | field order.priority[]: object
+23 answers 200 application/json | field order: always
+23 answers 200 application/json | field order: object
+23 answers 200 application/json | field paused: always
+23 answers 200 application/json | field paused: null
+23 answers 200 application/json | field view.epics: always
+23 answers 200 application/json | field view.epics: object
+23 answers 200 application/json | field view.loose.*.issue: always
+23 answers 200 application/json | field view.loose.*.issue: whole number
+23 answers 200 application/json | field view.loose.*.state: always
+23 answers 200 application/json | field view.loose.*.state: text
+23 answers 200 application/json | field view.loose.*.title: always
+23 answers 200 application/json | field view.loose.*.title: text
+23 answers 200 application/json | field view.loose.*: always
+23 answers 200 application/json | field view.loose.*: object
+23 answers 200 application/json | field view.loose: always
+23 answers 200 application/json | field view.loose: object
+23 answers 200 application/json | field view: always
+23 answers 200 application/json | field view: object
+23 answers 400 application/problem+json urn:tehas:industry:bad-request
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+23 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+23 answers 401 application/problem+json urn:tehas:industry:signed-out
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+23 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+23 answers 403 application/problem+json urn:tehas:industry:forbidden
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+23 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+23 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+23 answers 404 application/problem+json urn:tehas:industry:not-found
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+23 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+23 answers 409 application/problem+json urn:tehas:industry:conflict
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): always
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): object
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field status: always
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field status: whole number
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field title: always
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field title: text
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field type: always
+23 answers 409 application/problem+json urn:tehas:industry:conflict | field type: text
+23 answers 413 application/problem+json urn:tehas:industry:too-large
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): always
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): object
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field status: always
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field status: whole number
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field title: always
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field title: text
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field type: always
+23 answers 413 application/problem+json urn:tehas:industry:too-large | field type: text
+23 answers 423 application/problem+json urn:tehas:industry:bad-request
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field (all): always
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field (all): object
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field holder: always
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field holder: text
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field status: always
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field title: always
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field title: text
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field type: always
+23 answers 423 application/problem+json urn:tehas:industry:bad-request | field type: text
+23 answers 503 application/problem+json urn:tehas:industry:unsure
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+23 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+23 call POST /v1/f/{f}/queue
+23 carries header content-type
+23 carries header x-industry-person
+23 carries header x-industry-viewer
+23 carries header x-request-id
+24 answers 200 application/json
+24 answers 200 application/json | field (all): always
+24 answers 200 application/json | field (all): object
+24 answers 200 application/json | field holder: always
+24 answers 200 application/json | field holder: text
+24 answers 401 application/problem+json urn:tehas:industry:signed-out
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+24 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+24 answers 403 application/problem+json urn:tehas:industry:forbidden
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+24 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): always
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field (all): object
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: always
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field status: whole number
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: always
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field title: text
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: always
+24 answers 403 application/problem+json urn:tehas:industry:not-a-reader | field type: text
+24 answers 404 application/problem+json urn:tehas:industry:not-found
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+24 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+24 answers 503 application/problem+json urn:tehas:industry:unsure
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+24 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+24 call POST /v1/f/{f}/control
+24 carries header x-industry-person
+24 carries header x-industry-viewer
+24 carries header x-request-id
+25 answers 200 application/json
+25 answers 200 application/json | field (all): always
+25 answers 200 application/json | field (all): object
+25 answers 200 application/json | field url: always
+25 answers 200 application/json | field url: text
+25 answers 400 application/problem+json urn:tehas:industry:bad-request
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+25 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+25 call POST /v1/people/link
+25 carries field site
+25 carries field state
+25 carries header content-type
+25 carries header x-request-id
+26 answers 200 application/json
+26 answers 200 application/json | field (all): always
+26 answers 200 application/json | field (all): object
+26 answers 200 application/json | field account: always
+26 answers 200 application/json | field account: text
+26 answers 200 application/json | field ends_at: always
+26 answers 200 application/json | field ends_at: whole number
+26 answers 200 application/json | field handle: always
+26 answers 200 application/json | field handle: text
+26 answers 200 application/json | field login: always
+26 answers 200 application/json | field login: text
+26 answers 400 application/problem+json urn:tehas:industry:bad-request
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+26 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+26 answers 403 application/problem+json urn:tehas:industry:forbidden
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+26 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+26 call POST /v1/people/exchange
+26 carries field code
+26 carries field site
+26 carries header content-type
+26 carries header x-request-id
+27 answers 200 application/json
+27 answers 200 application/json | field (all): always
+27 answers 200 application/json | field (all): object
+27 answers 200 application/json | field reads: always
+27 answers 200 application/json | field reads: no
+27 answers 200 application/json | field reads: none
+27 answers 200 application/json | field reads: unsure
+27 answers 200 application/json | field reads: yes
+27 answers 401 application/problem+json urn:tehas:industry:signed-out
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+27 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+27 answers 403 application/problem+json urn:tehas:industry:forbidden
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+27 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): always
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field (all): object
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: always
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field status: whole number
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: always
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field title: text
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: always
+27 answers 503 application/problem+json urn:tehas:industry:no-way-to-tell | field type: text
+27 call GET /v1/people/reads/{f}
+27 carries header x-industry-person
+27 carries header x-request-id
+28 answers 204
+28 answers 401 application/problem+json urn:tehas:industry:sign-in
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+28 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+28 call DELETE /v1/people
+28 carries header x-industry-person
+28 carries header x-request-id
+29 answers 200 application/json
+29 answers 200 application/json | field (all): always
+29 answers 200 application/json | field (all): object
+29 answers 200 application/json | field code: always
+29 answers 200 application/json | field code: text
+29 answers 400 application/problem+json urn:tehas:industry:bad-request
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+29 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+29 answers 401 application/problem+json urn:tehas:industry:signed-out
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+29 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+29 answers 413 application/problem+json urn:tehas:industry:too-large
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): always
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field (all): object
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field status: always
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field status: whole number
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field title: always
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field title: text
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field type: always
+29 answers 413 application/problem+json urn:tehas:industry:too-large | field type: text
+29 call POST /v1/people/frame
+29 carries field challenge
+29 carries field origin
+29 carries header content-type
+29 carries header x-industry-person
+29 carries header x-request-id
+30 answers 200 application/json
+30 answers 200 application/json | field (all): always
+30 answers 200 application/json | field (all): object
+30 answers 200 application/json | field annexes: always
+30 answers 200 application/json | field annexes: list
+30 answers 200 application/json | field annexes[].factories: always
+30 answers 200 application/json | field annexes[].factories: list
+30 answers 200 application/json | field annexes[].factories[]: text
+30 answers 200 application/json | field annexes[].menu: always
+30 answers 200 application/json | field annexes[].menu: list
+30 answers 200 application/json | field annexes[].name: always
+30 answers 200 application/json | field annexes[].name: text
+30 answers 200 application/json | field annexes[].origin: always
+30 answers 200 application/json | field annexes[].origin: text
+30 answers 200 application/json | field annexes[].page: always
+30 answers 200 application/json | field annexes[].page: null
+30 answers 200 application/json | field annexes[].pinned: always
+30 answers 200 application/json | field annexes[].pinned: null
+30 answers 200 application/json | field annexes[].served: always
+30 answers 200 application/json | field annexes[].served: no
+30 answers 200 application/json | field annexes[].served: yes
+30 answers 200 application/json | field annexes[].view_origin: always
+30 answers 200 application/json | field annexes[].view_origin: text
+30 answers 200 application/json | field annexes[]: always
+30 answers 200 application/json | field annexes[]: object
+30 answers 200 application/json | header x-industry-seen: always
+30 answers 200 application/json | header x-industry-seen: whole <16 hex digits>
+30 answers 401 application/problem+json urn:tehas:industry:signed-out
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+30 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+30 call GET /v1/annexes
+30 carries header x-industry-person
+30 carries header x-request-id
+32 call ANY /v1/public/{*rest}
+32 carries header x-request-id
+33 answers 200 application/json
+33 answers 200 application/json | field (all): always
+33 answers 200 application/json | field (all): object
+33 answers 200 application/json | header x-industry-annex-status: 200
+33 answers 200 application/json | header x-industry-annex-status: 409
+33 answers 200 application/json | header x-industry-annex-status: always
+33 answers 200 text/event-stream
+33 answers 200 text/event-stream | event message, an id: false
+33 answers 200 text/event-stream | header x-industry-annex-status: 200
+33 answers 200 text/event-stream | header x-industry-annex-status: always
+33 answers 400 application/problem+json urn:tehas:industry:bad-request
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): always
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field (all): object
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: always
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field status: whole number
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: always
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field title: text
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: always
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | field type: text
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | header x-industry-relay: always
+33 answers 400 application/problem+json urn:tehas:industry:bad-request | header x-industry-relay: refused
+33 answers 401 application/problem+json urn:tehas:industry:sign-in
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | header x-industry-relay: always
+33 answers 401 application/problem+json urn:tehas:industry:sign-in | header x-industry-relay: refused
+33 answers 401 application/problem+json urn:tehas:industry:signed-out
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+33 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+33 answers 404 application/problem+json urn:tehas:industry:not-found
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+33 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+33 answers 404 application/problem+json urn:tehas:industry:not-found | header x-industry-relay: always
+33 answers 404 application/problem+json urn:tehas:industry:not-found | header x-industry-relay: refused
+33 answers 409 application/problem+json urn:tehas:industry:conflict
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): always
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field (all): object
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field status: always
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field status: whole number
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field title: always
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field title: text
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field type: always
+33 answers 409 application/problem+json urn:tehas:industry:conflict | field type: text
+33 answers 409 application/problem+json urn:tehas:industry:conflict | header x-industry-relay: always
+33 answers 409 application/problem+json urn:tehas:industry:conflict | header x-industry-relay: reload
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field (all): always
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field (all): object
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field status: always
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field status: whole number
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field title: always
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field title: text
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field type: always
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | field type: text
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | header x-industry-relay: always
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | header x-industry-relay: down
+33 answers 502 application/problem+json urn:tehas:industry:bad-gateway | header x-industry-relay: failed
+33 call DELETE /v1/relay/{annex}/{*rest}
+33 call GET /v1/relay/{annex}/{*rest}
+33 call PATCH /v1/relay/{annex}/{*rest}
+33 call POST /v1/relay/{annex}/{*rest}
+33 call PUT /v1/relay/{annex}/{*rest}
+33 carries header accept
+33 carries header content-type
+33 carries header x-industry-factory
+33 carries header x-industry-framed
+33 carries header x-industry-person
+33 carries header x-request-id
+34 answers 200 application/json
+34 answers 200 application/json | field (all): always
+34 answers 200 application/json | field (all): object
+34 answers 200 application/json | field age: whole number
+34 answers 200 application/json | field held: always
+34 answers 200 application/json | field held: list
+34 answers 200 application/json | field held: null
+34 answers 200 application/json | field held[].clear: always
+34 answers 200 application/json | field held[].clear: text
+34 answers 200 application/json | field held[].cut: no
+34 answers 200 application/json | field held[].cut: yes
+34 answers 200 application/json | field held[].issue: always
+34 answers 200 application/json | field held[].issue: whole number
+34 answers 200 application/json | field held[].text: always
+34 answers 200 application/json | field held[].text: text
+34 answers 200 application/json | field held[].why: always
+34 answers 200 application/json | field held[].why: text
+34 answers 200 application/json | field held[]: object
+34 answers 200 application/json | field said: text
+34 answers 401 application/problem+json urn:tehas:industry:sign-in
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): always
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field (all): object
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: always
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field status: whole number
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: always
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field title: text
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: always
+34 answers 401 application/problem+json urn:tehas:industry:sign-in | field type: text
+34 answers 401 application/problem+json urn:tehas:industry:signed-out
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): always
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field (all): object
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: always
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field status: whole number
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: always
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field title: text
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: always
+34 answers 401 application/problem+json urn:tehas:industry:signed-out | field type: text
+34 answers 403 application/problem+json urn:tehas:industry:forbidden
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): always
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field (all): object
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: always
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field status: whole number
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: always
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field title: text
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: always
+34 answers 403 application/problem+json urn:tehas:industry:forbidden | field type: text
+34 answers 404 application/problem+json urn:tehas:industry:not-found
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): always
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field (all): object
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field status: always
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field status: whole number
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field title: always
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field title: text
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field type: always
+34 answers 404 application/problem+json urn:tehas:industry:not-found | field type: text
+34 answers 503 application/problem+json urn:tehas:industry:unsure
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): always
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field (all): object
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field status: always
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field status: whole number
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field title: always
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field title: text
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field type: always
+34 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
+34 call GET /v1/f/{f}/held
+34 carries header x-industry-person
+34 carries header x-request-id

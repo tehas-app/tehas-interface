@@ -4,6 +4,7 @@
 //! them against the real server.
 
 mod calls;
+mod frozen;
 mod laws;
 mod nobody;
 mod peer;
