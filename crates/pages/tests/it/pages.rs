@@ -126,6 +126,40 @@ fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
     );
 }
 
+/// Token use is shown here alone: a factory on any tehas, old or new, has the link to
+/// its page here, and none to a place on its dashboard.
+#[test]
+fn a_factory_on_an_old_tehas_links_its_tokens_here() {
+    for installed in ["v0.25.7", "v0.30.0", "v1.0.0"] {
+        let mut s = status();
+        assert_eq!(s["pools"][0]["factories"][0]["name"], "acme-web");
+        s["pools"][0]["factories"][0]["installed"] = serde_json::json!(installed);
+        let html = landing_value(
+            Some(&s),
+            &known(),
+            &[FACTORY.to_owned()],
+            &pages::Landing {
+                line: None,
+                annexes: Vec::new(),
+                login: None,
+                now: 1793280030,
+                domain: Some("example.org".to_owned()),
+                usage: String::new(),
+                activity: String::new(),
+                shell: None,
+            },
+        );
+        assert!(html.contains(&format!("at {installed}</span>")), "{html}");
+        for name in ["acme-web", "acme-api"] {
+            let link = format!("<a href=\"/factory/{name}\">tokens</a>");
+            assert!(html.contains(&link), "{installed}: {link} not in {html}");
+        }
+        for never in ["#period", ">details<"] {
+            assert!(!html.contains(never), "{installed}: {never} in {html}");
+        }
+    }
+}
+
 /// Each value of a factory's row stands under its own heading, each factory in the
 /// panel of its pool.
 #[test]
