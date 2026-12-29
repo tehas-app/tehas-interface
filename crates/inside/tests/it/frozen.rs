@@ -6,6 +6,10 @@
 //! book, `inside-answers.json` of the made-up industry. The public routes (32) are in
 //! no book, and the bodies of a page's presses go on as they come: neither has lines
 //! for what is in them.
+//!
+//! It leaves out as well: the values of the headers that a call carries, the kinds of
+//! the fields it sends, and which of its parts it always sends; and the answers that
+//! the book names under `not_seen_here`, since no test of industry's shows them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -21,7 +25,10 @@ use crate::calls::{Asked, functions, relayed};
 
 const HEAD: &str = "\
 # The calls between industry and the Interface's program: one part a line, sorted.
-# From the first beta of a minor release on no line goes; one may be added.
+# From the first beta of a minor release on no line goes. What may be added:
+# a call; a part that a call carries, where industry passes over what it does not know;
+# a field, but not in what 26 and 27 answer, which refuse one they do not know.
+# A new kind of a field, and a new status or type of a call that is here, are changes.
 # crates/inside/tests/it/frozen.rs makes it and holds it.
 ";
 
@@ -66,6 +73,20 @@ async fn carried() -> BTreeSet<String> {
         let events = inside.events("acme", Some(start), None, &call);
         asked.push(("events", 15, Box::pin(async move { drop(events.await) })));
     }
+    // A stream that goes on from where the browser left it.
+    let last = Some("1-1");
+    let (live, events) = (
+        inside.live(Some("acme"), last, &call),
+        inside.events("acme", None, last, &call),
+    );
+    let ticket = inside.ticket_events("acme", 7, last, &call);
+    asked.push(("live", 4, Box::pin(async move { drop(live.await) })));
+    asked.push(("events", 15, Box::pin(async move { drop(events.await) })));
+    asked.push((
+        "ticket_events",
+        13,
+        Box::pin(async move { drop(ticket.await) }),
+    ));
     for ask in [Ask::Read, Ask::Stream, write()] {
         let relay = inside.relay(whole(ask), &call);
         let relay: Asked<'_> = Box::pin(async move { drop(relay.await) });
@@ -136,12 +157,23 @@ fn answered(book: &Value) -> BTreeSet<String> {
     lines
 }
 
+/// What the field `name` stands in, or None for one that stands in the answer itself.
+fn parent(name: &str) -> Option<&str> {
+    let list = name.strip_suffix("[]");
+    let of = list.or_else(|| Some(name.rsplit_once('.')?.0));
+    of.filter(|of| !of.is_empty())
+}
+
 /// Each name at `at` of `states` with its kind, and with `always` where each of them
-/// has it.
+/// that has what it stands in has it too.
 fn parts(states: &[&Value], at: &[&str]) -> BTreeSet<(String, String)> {
     let of = |s: &Value| at.iter().fold(s.clone(), |s, name| s[*name].clone());
     let mut all = BTreeSet::new();
     let mut always: BTreeMap<String, usize> = BTreeMap::new();
+    let holds = |state: &&&Value, name: &str| {
+        let parts = of(state);
+        parts[name].as_str().is_some_and(|kind| kind != "null")
+    };
     for state in states {
         for (name, kind) in of(state).as_object().into_iter().flatten() {
             let kind = kind.as_str().unwrap_or_default();
@@ -154,7 +186,10 @@ fn parts(states: &[&Value], at: &[&str]) -> BTreeSet<(String, String)> {
             }
         }
     }
-    let always = always.into_iter().filter(|(_, n)| *n == states.len());
+    let always = always.into_iter().filter(|(name, n)| {
+        let of_parent = |p| states.iter().filter(|s| holds(s, p)).count();
+        *n == parent(name).map_or(states.len(), of_parent)
+    });
     all.extend(always.map(|(name, _)| (name, "always".to_owned())));
     all
 }
@@ -259,6 +294,25 @@ fn a_changed_answer_is_found_and_an_added_one_harms_nothing() {
     assert!(book().pointer(known).is_some());
     for (what, change) in changes {
         assert!(!gone(&change).is_empty(), "{what} went and nobody saw it");
+    }
+    // A field that stands in another, which not every state has.
+    for (call, field) in [
+        ("1 hello", "proxy.word"),
+        ("2 status", "pools[].factories[].name"),
+        ("2 status", "lines[].factory"),
+    ] {
+        let change = |b: &mut Value| {
+            let states = b["calls"][call].as_object_mut().unwrap().values_mut();
+            let of = states.filter(|s| s["fields"][field].is_string());
+            assert!(
+                of.map(|s| s["fields"][field] = "text, sometimes".into())
+                    .count()
+                    > 0
+            );
+        };
+        let line = format!("field {field}: always");
+        let gone = gone(&change);
+        assert!(gone.iter().any(|l| l.ends_with(&line)), "{call}: {gone:?}");
     }
     let added = gone(&|b| {
         b["calls"]["1 hello"]["good"]["fields"]["new"] = "text".into();

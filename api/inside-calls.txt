@@ -1,5 +1,8 @@
 # The calls between industry and the Interface's program: one part a line, sorted.
-# From the first beta of a minor release on no line goes; one may be added.
+# From the first beta of a minor release on no line goes. What may be added:
+# a call; a part that a call carries, where industry passes over what it does not know;
+# a field, but not in what 26 and 27 answer, which refuse one they do not know.
+# A new kind of a field, and a new status or type of a call that is here, are changes.
 # crates/inside/tests/it/frozen.rs makes it and holds it.
 01 answers 200 application/json
 01 answers 200 application/json | field (all): always
@@ -42,7 +45,9 @@
 01 answers 200 application/json | field origins[].site: landing
 01 answers 200 application/json | field origins[]: always
 01 answers 200 application/json | field origins[]: object
+01 answers 200 application/json | field proxy.address: always
 01 answers 200 application/json | field proxy.address: text
+01 answers 200 application/json | field proxy.word: always
 01 answers 200 application/json | field proxy.word: text
 01 answers 200 application/json | field proxy: object
 01 answers 503 application/problem+json urn:tehas:industry:not-read-yet
@@ -71,62 +76,112 @@
 02 answers 200 application/json | field features: list
 02 answers 200 application/json | field lines: always
 02 answers 200 application/json | field lines: list
+02 answers 200 application/json | field lines[].factory: always
 02 answers 200 application/json | field lines[].factory: text
+02 answers 200 application/json | field lines[].problem: always
 02 answers 200 application/json | field lines[].problem: null
+02 answers 200 application/json | field lines[].record.at: always
 02 answers 200 application/json | field lines[].record.at: whole number
+02 answers 200 application/json | field lines[].record.factory: always
 02 answers 200 application/json | field lines[].record.factory: text
+02 answers 200 application/json | field lines[].record.fresh_for: always
 02 answers 200 application/json | field lines[].record.fresh_for: whole number
+02 answers 200 application/json | field lines[].record.holds.count: always
 02 answers 200 application/json | field lines[].record.holds.count: whole number
+02 answers 200 application/json | field lines[].record.holds.day: always
 02 answers 200 application/json | field lines[].record.holds.day: text
+02 answers 200 application/json | field lines[].record.holds: always
 02 answers 200 application/json | field lines[].record.holds: object
+02 answers 200 application/json | field lines[].record.queue.counts.can_start: always
 02 answers 200 application/json | field lines[].record.queue.counts.can_start: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.held: always
 02 answers 200 application/json | field lines[].record.queue.counts.held: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.in_review: always
 02 answers 200 application/json | field lines[].record.queue.counts.in_review: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.needs_approval: always
 02 answers 200 application/json | field lines[].record.queue.counts.needs_approval: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.running: always
 02 answers 200 application/json | field lines[].record.queue.counts.running: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.stuck: always
 02 answers 200 application/json | field lines[].record.queue.counts.stuck: whole number
+02 answers 200 application/json | field lines[].record.queue.counts.waits: always
 02 answers 200 application/json | field lines[].record.queue.counts.waits: whole number
+02 answers 200 application/json | field lines[].record.queue.counts: always
 02 answers 200 application/json | field lines[].record.queue.counts: object
+02 answers 200 application/json | field lines[].record.queue.oldest_approval: always
 02 answers 200 application/json | field lines[].record.queue.oldest_approval: whole number
+02 answers 200 application/json | field lines[].record.queue.read_at: always
 02 answers 200 application/json | field lines[].record.queue.read_at: whole number
+02 answers 200 application/json | field lines[].record.queue.slots.allowed: always
 02 answers 200 application/json | field lines[].record.queue.slots.allowed: whole number
+02 answers 200 application/json | field lines[].record.queue.slots.busy: always
 02 answers 200 application/json | field lines[].record.queue.slots.busy: whole number
+02 answers 200 application/json | field lines[].record.queue.slots.lanes: always
 02 answers 200 application/json | field lines[].record.queue.slots.lanes: whole number
+02 answers 200 application/json | field lines[].record.queue.slots: always
 02 answers 200 application/json | field lines[].record.queue.slots: object
+02 answers 200 application/json | field lines[].record.queue: always
 02 answers 200 application/json | field lines[].record.queue: object
+02 answers 200 application/json | field lines[].record.shift.last_end: always
 02 answers 200 application/json | field lines[].record.shift.last_end: text
+02 answers 200 application/json | field lines[].record.shift.minutes: always
 02 answers 200 application/json | field lines[].record.shift.minutes: whole number
+02 answers 200 application/json | field lines[].record.shift.peak: always
 02 answers 200 application/json | field lines[].record.shift.peak: whole number
+02 answers 200 application/json | field lines[].record.shift.start_context: always
 02 answers 200 application/json | field lines[].record.shift.start_context: whole number
+02 answers 200 application/json | field lines[].record.shift.started: always
 02 answers 200 application/json | field lines[].record.shift.started: whole number
+02 answers 200 application/json | field lines[].record.shift: always
 02 answers 200 application/json | field lines[].record.shift: object
+02 answers 200 application/json | field lines[].record: always
 02 answers 200 application/json | field lines[].record: object
 02 answers 200 application/json | field lines[]: object
 02 answers 200 application/json | field liveness: always
 02 answers 200 application/json | field liveness: list
 02 answers 200 application/json | field pools: always
 02 answers 200 application/json | field pools: list
+02 answers 200 application/json | field pools[].ceiling: always
 02 answers 200 application/json | field pools[].ceiling: whole number
+02 answers 200 application/json | field pools[].factories: always
 02 answers 200 application/json | field pools[].factories: list
+02 answers 200 application/json | field pools[].factories[].alerts: always
 02 answers 200 application/json | field pools[].factories[].alerts: list
+02 answers 200 application/json | field pools[].factories[].blockers: always
 02 answers 200 application/json | field pools[].factories[].blockers: list
+02 answers 200 application/json | field pools[].factories[].cycles: always
 02 answers 200 application/json | field pools[].factories[].cycles: whole number
+02 answers 200 application/json | field pools[].factories[].held: always
 02 answers 200 application/json | field pools[].factories[].held: whole number
+02 answers 200 application/json | field pools[].factories[].installed: always
 02 answers 200 application/json | field pools[].factories[].installed: text
+02 answers 200 application/json | field pools[].factories[].name: always
 02 answers 200 application/json | field pools[].factories[].name: text
+02 answers 200 application/json | field pools[].factories[].plan: always
 02 answers 200 application/json | field pools[].factories[].plan: no
 02 answers 200 application/json | field pools[].factories[].plan: yes
+02 answers 200 application/json | field pools[].factories[].priority: always
 02 answers 200 application/json | field pools[].factories[].priority: text
+02 answers 200 application/json | field pools[].factories[].problem: always
 02 answers 200 application/json | field pools[].factories[].problem: null
+02 answers 200 application/json | field pools[].factories[].running: always
 02 answers 200 application/json | field pools[].factories[].running: whole number
+02 answers 200 application/json | field pools[].factories[].stuck: always
 02 answers 200 application/json | field pools[].factories[].stuck: no
 02 answers 200 application/json | field pools[].factories[].stuck: yes
+02 answers 200 application/json | field pools[].factories[].stuck_for: always
 02 answers 200 application/json | field pools[].factories[].stuck_for: whole number
+02 answers 200 application/json | field pools[].factories[].tag: always
 02 answers 200 application/json | field pools[].factories[].tag: text
+02 answers 200 application/json | field pools[].factories[].why: always
 02 answers 200 application/json | field pools[].factories[].why: text
+02 answers 200 application/json | field pools[].factories[]: always
 02 answers 200 application/json | field pools[].factories[]: object
+02 answers 200 application/json | field pools[].max_wait: always
 02 answers 200 application/json | field pools[].max_wait: whole number
+02 answers 200 application/json | field pools[].name: always
 02 answers 200 application/json | field pools[].name: text
+02 answers 200 application/json | field pools[].running: always
 02 answers 200 application/json | field pools[].running: whole number
 02 answers 200 application/json | field pools[]: object
 02 answers 200 application/json | header x-industry-seen: always
@@ -159,8 +214,11 @@
 03 answers 200 application/json | field at: text of a time
 03 answers 200 application/json | field behind_bytes: always
 03 answers 200 application/json | field behind_bytes: whole number
+03 answers 200 application/json | field by_issue.*.*.input: always
 03 answers 200 application/json | field by_issue.*.*.input: whole number
+03 answers 200 application/json | field by_issue.*.*.output: always
 03 answers 200 application/json | field by_issue.*.*.output: whole number
+03 answers 200 application/json | field by_issue.*.*: always
 03 answers 200 application/json | field by_issue.*.*: object
 03 answers 200 application/json | field by_issue.*: object
 03 answers 200 application/json | field by_issue: always
@@ -301,24 +359,43 @@
 03 answers 200 application/json | field last_60m[]: object
 03 answers 200 application/json | field live_at: always
 03 answers 200 application/json | field live_at: text of a time
+03 answers 200 application/json | field live_line.at: always
 03 answers 200 application/json | field live_line.at: text of a time
+03 answers 200 application/json | field live_line.in_flight: always
 03 answers 200 application/json | field live_line.in_flight: list
+03 answers 200 application/json | field live_line.in_flight[].factory: always
 03 answers 200 application/json | field live_line.in_flight[].factory: text
+03 answers 200 application/json | field live_line.in_flight[].model: always
 03 answers 200 application/json | field live_line.in_flight[].model: text
+03 answers 200 application/json | field live_line.in_flight[].person: always
 03 answers 200 application/json | field live_line.in_flight[].person: text
+03 answers 200 application/json | field live_line.in_flight[].pool: always
 03 answers 200 application/json | field live_line.in_flight[].pool: text
+03 answers 200 application/json | field live_line.in_flight[].requests: always
 03 answers 200 application/json | field live_line.in_flight[].requests: whole number
+03 answers 200 application/json | field live_line.in_flight[]: always
 03 answers 200 application/json | field live_line.in_flight[]: object
+03 answers 200 application/json | field live_line.live_at: always
 03 answers 200 application/json | field live_line.live_at: text of a time
+03 answers 200 application/json | field live_line.seconds.end: always
 03 answers 200 application/json | field live_line.seconds.end: text of a time
+03 answers 200 application/json | field live_line.seconds.rows: always
 03 answers 200 application/json | field live_line.seconds.rows: list
+03 answers 200 application/json | field live_line.seconds.rows[].factory: always
 03 answers 200 application/json | field live_line.seconds.rows[].factory: text
+03 answers 200 application/json | field live_line.seconds.rows[].model: always
 03 answers 200 application/json | field live_line.seconds.rows[].model: text
+03 answers 200 application/json | field live_line.seconds.rows[].person: always
 03 answers 200 application/json | field live_line.seconds.rows[].person: text
+03 answers 200 application/json | field live_line.seconds.rows[].pool: always
 03 answers 200 application/json | field live_line.seconds.rows[].pool: text
+03 answers 200 application/json | field live_line.seconds.rows[].tokens: always
 03 answers 200 application/json | field live_line.seconds.rows[].tokens: list
+03 answers 200 application/json | field live_line.seconds.rows[].tokens[]: always
 03 answers 200 application/json | field live_line.seconds.rows[].tokens[]: whole number
+03 answers 200 application/json | field live_line.seconds.rows[]: always
 03 answers 200 application/json | field live_line.seconds.rows[]: object
+03 answers 200 application/json | field live_line.seconds: always
 03 answers 200 application/json | field live_line.seconds: object
 03 answers 200 application/json | field live_line: object
 03 answers 200 application/json | field minutes: always
@@ -447,6 +524,7 @@
 04 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
 04 call GET /v1/live
 04 carries header accept
+04 carries header last-event-id
 04 carries header x-industry-person
 04 carries header x-request-id
 04 carries query factory
@@ -478,11 +556,17 @@
 06 answers 200 application/json
 06 answers 200 application/json | field (all): always
 06 answers 200 application/json | field (all): list
+06 answers 200 application/json | field [].at: always
 06 answers 200 application/json | field [].at: whole number
+06 answers 200 application/json | field [].detail: always
 06 answers 200 application/json | field [].detail: text
+06 answers 200 application/json | field [].factory: always
 06 answers 200 application/json | field [].factory: text
+06 answers 200 application/json | field [].issue: always
 06 answers 200 application/json | field [].issue: whole number
+06 answers 200 application/json | field [].seq: always
 06 answers 200 application/json | field [].seq: whole number
+06 answers 200 application/json | field [].verb: always
 06 answers 200 application/json | field [].verb: text
 06 answers 200 application/json | field []: object
 06 answers 200 application/json | header age: always
@@ -528,6 +612,7 @@
 08 answers 200 application/json | field rows[][]: list
 08 answers 200 application/json | field rows[][]: text
 08 answers 200 application/json | field rows[][][]: list
+08 answers 200 application/json | field rows[][][][]: always
 08 answers 200 application/json | field rows[][][][]: no
 08 answers 200 application/json | field rows[][][][]: text
 08 answers 200 application/json | field rows[][][][]: yes
@@ -1114,6 +1199,7 @@
 13 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
 13 call GET /v1/f/{f}/ticket/{n}/events
 13 carries header accept
+13 carries header last-event-id
 13 carries header x-industry-person
 13 carries header x-request-id
 14 answers 200 application/json
@@ -1351,6 +1437,7 @@
 15 answers 503 application/problem+json urn:tehas:industry:unsure | field type: text
 15 call GET /v1/f/{f}/events
 15 carries header accept
+15 carries header last-event-id
 15 carries header x-industry-person
 15 carries header x-industry-viewer
 15 carries header x-request-id
@@ -2474,11 +2561,15 @@
 34 answers 200 application/json | field held: always
 34 answers 200 application/json | field held: list
 34 answers 200 application/json | field held: null
+34 answers 200 application/json | field held[].clear: always
 34 answers 200 application/json | field held[].clear: text
 34 answers 200 application/json | field held[].cut: no
 34 answers 200 application/json | field held[].cut: yes
+34 answers 200 application/json | field held[].issue: always
 34 answers 200 application/json | field held[].issue: whole number
+34 answers 200 application/json | field held[].text: always
 34 answers 200 application/json | field held[].text: text
+34 answers 200 application/json | field held[].why: always
 34 answers 200 application/json | field held[].why: text
 34 answers 200 application/json | field held[]: object
 34 answers 200 application/json | field said: text

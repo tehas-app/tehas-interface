@@ -58,7 +58,8 @@ repository.
    per ticket; the ticket's "Done when" is its acceptance.
 7. **Nothing merges on its own.** Open a pull request and stop. Merges
    are the lead's; tags need the programme manager's go. Gate files (`AGENTS.md`,
-   `.github/workflows/*`, `.pi/`, `api/public-names.txt`) are the lead's, approved
+   `.github/workflows/*`, `.pi/`, `api/public-names.txt`,
+   `api/inside-calls.txt`) are the lead's, approved
    by the owner.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 
@@ -127,10 +128,15 @@ are:
 
 - **The calls between industry and the Interface's program.** Each call, what it
   carries and what it answers has a line in `api/inside-calls.txt`. No line goes
-  or changes; one may be added. A test holds the file to the client and to
-  industry's book of answers (`crates/inside/tests/it/frozen.rs`), so that a call
-  that changes is red. The file is written anew only by the test beside it, and a
-  person reads what that changes: a line that goes is a break, whatever is green.
+  or changes. What may be added stands at the head of the file: a call, and a
+  field where the reader passes over one it does not know. A new kind of a field,
+  or a new status of a call that is there, is a change. A test holds the file to
+  the client and to our copy of industry's book of answers
+  (`crates/inside/tests/it/frozen.rs`). When it is red, it names the lines. For
+  one that is gone, take the change back. For one that is new and may be added, run
+  `cargo test -p tehas-interface-inside --test it -- --ignored write_them`, and a
+  person reads what that changes in the file: a line less is a break, whatever is
+  green.
 - **The pages:** their addresses, and what a person can read and do on each. The
   addresses are held by `crates/pages/tests/it/routes.rs`, and the drawn pages by
   `pages_frozen.rs` beside it.
