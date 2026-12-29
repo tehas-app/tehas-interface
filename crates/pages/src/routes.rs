@@ -13,7 +13,8 @@
 //! bound. A handler may answer more than one route.
 //!
 //! The table was read from `crates/workshop/src/web.rs` and its
-//! `web/reader.rs`, the read gate, at the commit `sync.toml` records, and its
+//! `web/reader.rs`, the read gate, at industry's v2.2.1, kept under
+//! `tests/fixtures/industry` until that server leaves industry, and its
 //! tests compare the two: the routes, the handlers' names, and hashes of the
 //! gates and of the functions that hold the checks named here. They see
 //! nothing of what those functions call in other files: `back_of`,

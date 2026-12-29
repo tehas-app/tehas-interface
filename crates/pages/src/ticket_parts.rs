@@ -33,7 +33,7 @@ pub const PARTS: [&str; 4] = ["head", "progress", "chat", "logbook"];
 // How much the logbook's box takes: the server that posts it stays in
 // industry (`web.rs`) and checks the same limit again there.
 /// The most text one "Add to logbook" posts, in characters: under
-/// GitHub's limit for a comment, and under `BODY_MAX` as JSON.
+/// GitHub's limit for a comment.
 pub const LOG_MAX: usize = 60_000;
 
 // Industry refuses a longer one again.
