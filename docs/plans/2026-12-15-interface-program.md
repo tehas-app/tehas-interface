@@ -692,8 +692,12 @@ not known, in every share that this table gives one person. So a new login gives
   connection here only for a request whose head is whole, and a visitor's request with
   no place is answered at once, its body unread. Who reaches this address past the
   proxy can hold a connection for ten seconds with half a head. With fewer
-  connections every number of places is as much smaller, so visitors hold three
-  quarters at the most there too.
+  connections every number of places is as much smaller. The two tables of the
+  sign-ins keep an eighth of the connections each, up to their 32 and 64, since
+  everybody must be able to sign in: it takes two addresses to fill either with 16
+  connections, and eleven from 232 on. What they have more than their part is
+  taken from the files of views. So visitors hold three quarters at the most at every
+  size. The lines of chats and the large writes bound memory, and keep an eighth too.
   A test names every table of places and what visitors hold
   of it, so a new one is counted too.
 - **Live streams.** Visitors and the signed in take no place from each other. A

@@ -144,7 +144,8 @@ impl Size {
         Size { served, whole }
     }
 
-    fn part(self, n: usize) -> usize {
+    /// Of `n` that the program as written has, how many this one has.
+    pub const fn part(self, n: usize) -> usize {
         n * self.served / self.whole
     }
 }
@@ -156,11 +157,26 @@ const ONE_PAGE: usize = 4;
 impl Rule {
     /// The rule for a program of `size`. Whoever has a place or waits for one holds a
     /// connection, so each number is as much smaller as the program is: what a table
-    /// may take of the connections is the same part at every size. A table has one
-    /// place at the least, for whoever comes.
+    /// may take of the connections is the same part at every size.
     #[must_use]
     pub fn at(self, size: Size) -> Rule {
-        let all = size.part(self.all).max(1);
+        self.cut_to(size.part(self.all))
+    }
+
+    /// The same for a table that is small beside the connections, or that bounds
+    /// something else than them. As much smaller as the program, a few would have it
+    /// whole. So it keeps an eighth of the connections, as long as it has that many.
+    #[must_use]
+    pub fn at_an_eighth(self, size: Size) -> Rule {
+        self.cut_to(size.part(self.all).max(size.served / 8))
+    }
+
+    /// The same rule with `all` places and not more than it had, each other number as
+    /// much smaller. A table has one place at the least, for whoever comes.
+    #[must_use]
+    pub fn cut_to(self, all: usize) -> Rule {
+        let all = all.clamp(1, self.all);
+        let size = Size::of(all, self.all);
         let line = size.part(self.line);
         let share = |n: usize, of: usize| size.part(n).max(n.min(ONE_PAGE)).min(of);
         Rule {
@@ -578,6 +594,15 @@ mod tests {
         }
         assert_eq!(held.len(), 32);
         assert!(places.take(&at("2001:db8:2::1")).is_ok());
+        // When they have ended the wider net has its two shares again, beside others.
+        held.clear();
+        assert_eq!(all(&places, &v4(1), &mut held), (32, Full::Share));
+        for n in 0..300 {
+            held.extend(places.take(&at(&format!("2001:db8:1:{n:x}::1"))));
+        }
+        assert_eq!(held.len(), 32 + 16);
+        drop(held);
+        assert!(places.0.lock().held.is_empty(), "nobody is remembered");
     }
 
     /// Each number is as much smaller as the program, a share has the requests of one
@@ -592,8 +617,12 @@ mod tests {
         };
         assert_eq!(numbers(1536), ([64, 32, 48, 48, 8], [256, 64]));
         assert_eq!(numbers(768), ([32, 16, 24, 24, 4], [128, 32]));
-        assert_eq!(numbers(303), ([12, 6, 9, 9, 4], [50, 12]));
-        assert_eq!(numbers(16), ([1, 0, 0, 1, 1], [2, 2]));
+        assert_eq!(numbers(303), ([12, 6, 9, 9, 4], [48, 12]));
+        assert_eq!(numbers(16), ([1, 0, 0, 1, 1], [4, 4]));
+        // An eighth of the connections, and never more than there were.
+        let eighth = |served| rule.at_an_eighth(Size::of(served, 1536)).all;
+        assert_eq!([16, 303, 512, 1536].map(eighth), [2, 37, 64, 64]);
+        assert_eq!(rule.at_an_eighth(Size::WHOLE).all, 64);
         // Those of no known address have the one place there is.
         let one = Places::new(rule.at(Size::of(16, 1536)));
         assert!(one.take(&Who::Unnamed).is_ok());
