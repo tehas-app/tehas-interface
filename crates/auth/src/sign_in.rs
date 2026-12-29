@@ -864,7 +864,7 @@ mod tests {
     }
 
     /// Whatever number of connections the program serves, no one address has every
-    /// start or every way back, and from 232 on it takes eleven, as in a whole one.
+    /// start or every way back, and it takes more the larger the program is.
     #[test]
     fn it_takes_many_addresses_to_keep_everybody_from_signing_in() {
         let least = |connections| match connections {

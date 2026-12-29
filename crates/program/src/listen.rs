@@ -70,7 +70,7 @@ pub(crate) fn connections() -> usize {
         eprintln!(
             "industry-interface: the program may open {files} files, \
              so it serves {most} connections at once and not {CONNECTIONS}, \
-             and each kind of work has fewer places too"
+             and most kinds of work have fewer places too"
         );
     }
     most

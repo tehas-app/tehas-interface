@@ -677,6 +677,7 @@ async fn one_address_never_has_all_connections_of_a_program_with_few_files() {
         .arg(std::env::current_exe().expect("this binary"));
     let running = Running::of(few, &fake);
     running.says("serves 303 connections at once").await;
+    running.says("most kinds of work have fewer places").await;
     running.says("industry-interface: industry x, ").await;
     let refused = Arc::new(Mutex::new(0));
     let mut asked = tokio::task::JoinSet::new();
