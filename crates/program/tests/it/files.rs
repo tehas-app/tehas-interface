@@ -7,14 +7,20 @@
 //! ticket page's files alone, an annex view none yet (N5), a file is a
 //! `GET` thing, and no file rides a `Host` that is nobody's site.
 
+use std::collections::BTreeSet;
 use std::io::Read;
+use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+use sha2::Digest;
 use tehas_interface_pages::assets::{CHAT_CSS, TICKET_CSS};
+use tehas_interface_pages::routes::{PART, Site, core_routes};
+use tehas_interface_routes::Part;
+use tehas_interface_server::{asset_routes, ticket_asset_routes};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::{Answer, Started, dechunk, hello, hold_problem};
+use super::{Answer, Started, dechunk, frozen, hello, hold_problem};
 
 #[path = "../../../pages/tests/recorded/chat_css.rs"]
 mod chat_css;
@@ -271,6 +277,97 @@ async fn every_file_answers_as_industry_recorded() {
         let file = of_a_file || want.status == 304;
         assert_eq!(file, cases.iter().any(|c| c.name == *name), "{name}");
     }
+    started.stop().await;
+}
+
+// Every file, held to its record.
+
+/// Each kind of site, by the word that a record has for it.
+const SITES: [(&str, &str); 5] = [
+    ("chat", "chat.example"),
+    ("landing", "industry.example"),
+    ("host", "acme-host.example"),
+    ("factory", "acme.example"),
+    ("view", "green-view.example"),
+];
+
+/// Every path that could be a file's: those of the server's two tables, and each
+/// path that a source of the crates that draw and serve the pages writes whole, but
+/// for the routes of the pages. So a file that is served beside the tables is found
+/// too, whatever its ending is.
+fn could_be_files() -> BTreeSet<String> {
+    let part = Part::parse(PART).expect("the pages' part");
+    let tables = [asset_routes(&part), ticket_asset_routes(&part)];
+    let served = tables.iter().flatten();
+    let mut out: BTreeSet<String> = served.map(|r| r.prefix.as_str().to_owned()).collect();
+    assert!(!out.is_empty(), "the tables hold no file");
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("");
+    let mut folders = ["pages", "program", "server", "site"]
+        .map(|name| crates.join(name).join("src"))
+        .to_vec();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("a folder of sources") {
+            let path = entry.expect("a source").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source");
+                let plain = |b: u8| b.is_ascii_alphanumeric() || b"/._-".contains(&b);
+                let paths = text.split('"');
+                let paths = paths.filter(|s| s.starts_with('/') && s.bytes().all(plain));
+                out.extend(paths.map(str::to_owned));
+            }
+        }
+    }
+    for route in [Site::Landing, Site::Chat, Site::Host]
+        .map(core_routes)
+        .iter()
+        .flatten()
+    {
+        out.remove(route.registration.prefix.as_str());
+    }
+    out
+}
+
+/// Every file that the program serves has the type, the cache rule and the bytes that
+/// `tests/fixtures/files-frozen.json` has for it, on the sites it names and no other. To
+/// write that file again, for a change that means to change a file:
+/// `UPDATE_FROZEN=1 cargo test -p tehas-interface-program --test it files::`.
+#[tokio::test]
+async fn every_file_is_served_as_frozen() {
+    let started = Started::against(hello_at).await;
+    let mut served = Map::new();
+    for path in could_be_files() {
+        let mut record = Value::Null;
+        let mut sites = Vec::new();
+        for (site, host) in SITES {
+            let raw = get(started.port, host, &path, &[]).await;
+            // The landing site answers a path that is none with its sign-in.
+            let gate = b"href=\"/auth/signin?back=";
+            if raw.status != 200 || raw.body.windows(gate.len()).any(|w| w == gate) {
+                continue;
+            }
+            let hash = sha2::Sha256::digest(&raw.body);
+            let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            let one = json!({
+                "type": raw.header("content-type"),
+                "cache": raw.header("cache-control"),
+                "sha256": hash,
+            });
+            assert!(record.is_null() || record == one, "{path} on {site}");
+            record = one;
+            sites.push(site);
+        }
+        if !record.is_null() {
+            record["sites"] = json!(sites);
+            served.insert(path, record);
+        }
+    }
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/files-frozen.json"
+    );
+    frozen::hold(file, &served);
     started.stop().await;
 }
 

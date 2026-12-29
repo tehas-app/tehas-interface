@@ -41,7 +41,8 @@ pub(super) fn handle(d: char) -> String {
 pub(super) struct Run {
     pub(super) port: u16,
     _held: TcpSocket,
-    clock: Arc<AtomicI64>,
+    /// What the program takes for now, in seconds since the epoch.
+    pub(super) clock: Arc<AtomicI64>,
     /// At the reading of the clock with this number, from now on, the longest
     /// life of a session has gone by. 0 is never.
     pub(super) jump: Arc<AtomicI64>,
@@ -104,9 +105,7 @@ impl Run {
         proxy: Value,
         (scheme, after): (&str, &str),
     ) -> Run {
-        for _ in 0..3 {
-            let (port, held) = own_port();
-            let fake = FakeIndustry::start().await.expect("no fake ui.sock");
+        let hello = |port: u16| {
             let mut hello = hello_under(&format!("127.0.0.1:{port}"), scheme, after);
             hello["factories"] = json!(factories);
             if factories.contains(&"beta") {
@@ -121,9 +120,21 @@ impl Run {
             if !proxy.is_null() {
                 hello["proxy"] = proxy.clone();
             }
+            hello
+        };
+        Run::told(hello, known(factories)).await
+    }
+
+    /// The program over an industry that says this `hello` for its port, and who may
+    /// read what.
+    pub(super) async fn told(hello: impl Fn(u16) -> Value, known: Answer) -> Run {
+        for _ in 0..3 {
+            let (port, held) = own_port();
+            let fake = FakeIndustry::start().await.expect("no fake ui.sock");
+            let hello = hello(port);
             fake.record("GET", "/v1/hello", Answer::json(&hello));
             fake.record_people("acme");
-            fake.record("GET", "/v1/known", known(factories));
+            fake.record("GET", "/v1/known", known.clone());
             let clock = Arc::new(AtomicI64::new(NOW));
             let told = Arc::clone(&clock);
             let path = fake.path().to_owned();

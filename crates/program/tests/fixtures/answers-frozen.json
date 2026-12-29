@@ -1,0 +1,265 @@
+{
+  "signed out, /": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "etag": "<set>"
+    },
+    "marked": false,
+    "seen": null
+  },
+  "signed out, /factory/acme-web?a=%3Cb%3E&c=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "etag": "<set>"
+    },
+    "marked": false,
+    "seen": null
+  },
+  "signed out, /signin": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "etag": "<set>"
+    },
+    "marked": false,
+    "seen": null
+  },
+  "landing, everything read": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "factory, with its history": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "factory, without history": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "milestones": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "releases, framed": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors https://acme-web.example.org"
+    },
+    "marked": true,
+    "seen": null
+  },
+  "sign-in's own page": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "room": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "ticket in the shell": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "chat": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "ticket on the chat's site": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
+  "/usage.json panel, everything read": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "at": "2026-11-03T11:59:30Z",
+      "live_at": "2026-11-01T12:00:05Z",
+      "behind_bytes": 1234567,
+      "unreadable": 1000,
+      "age_seconds": 20,
+      "seen": "whole 00000000000000aa"
+    }
+  },
+  "/factory/acme-web/usage.json panel, with its history": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {}
+  },
+  "/usage.json panel, not read": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "age_seconds": null,
+      "seen": null
+    }
+  },
+  "/usage.json panel, empty and old": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "at": "2026-11-03T11:59:30Z",
+      "live_at": null,
+      "behind_bytes": 0,
+      "unreadable": 0,
+      "age_seconds": 121,
+      "seen": "whole 00000000000000aa"
+    }
+  },
+  "/usage.json panel, still catching up, and the last ask failed": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "at": "2026-11-03T11:59:30Z",
+      "live_at": null,
+      "behind_bytes": 1,
+      "unreadable": 1,
+      "age_seconds": 10800,
+      "seen": "whole 00000000000000aa"
+    }
+  },
+  "/usage.json panel, one model with no speed": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "at": "2026-11-03T11:59:30Z",
+      "live_at": null,
+      "behind_bytes": 0,
+      "unreadable": 0,
+      "age_seconds": 0,
+      "seen": "whole 00000000000000aa"
+    }
+  },
+  "/usage.json panel, counts past the end": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "at": "2026-11-03T11:59:30Z",
+      "live_at": null,
+      "behind_bytes": 0,
+      "unreadable": 0,
+      "age_seconds": 172800,
+      "seen": "whole 00000000000000aa"
+    }
+  },
+  "/usage.json panel, new models take the free colours": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    },
+    "data": {
+      "at": "2026-11-03T11:59:30Z",
+      "live_at": null,
+      "behind_bytes": 0,
+      "unreadable": 0,
+      "age_seconds": 0,
+      "seen": "whole 00000000000000aa"
+    }
+  }
+}
