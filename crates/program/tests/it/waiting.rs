@@ -158,6 +158,7 @@ async fn a_page_with_another_spelling_or_no_name_is_not_found() {
             _ => &[
                 ("/acme/ticket/42", "/ticket/%34%32"),
                 ("/acme/ticket/42", "/ticket//42"),
+                ("/acme/ticket/42", "/ac%6De/ticket/42"),
             ],
         };
         for (there, path) in all {
@@ -166,9 +167,20 @@ async fn a_page_with_another_spelling_or_no_name_is_not_found() {
             let before = run.fake().requests().len();
             let got = ask(run.port, host, "GET", path, &with).await;
             assert_eq!(got.status, 404, "{host}{path}: {}", got.body);
-            if path.ends_with(".json") {
-                let kind = got.header("content-type");
-                assert_eq!(kind, Some("application/problem+json"), "{path}");
+            let is_call = path.ends_with(".json");
+            let kind = match is_call {
+                true => "application/problem+json",
+                false => "text/plain; charset=utf-8",
+            };
+            for (name, value) in [
+                ("content-type", kind),
+                // It says nothing of a person, and is asked for anew each time.
+                ("cache-control", "no-cache"),
+                ("x-content-type-options", "nosniff"),
+            ] {
+                assert_eq!(got.header(name), Some(value), "{host}{path}: {name}");
+            }
+            if is_call {
                 let title = "There is nothing here by that name.";
                 assert!(got.body.contains(title), "{path}: {}", got.body);
             } else {
