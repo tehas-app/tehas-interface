@@ -88,6 +88,14 @@ async fn an_account_s_number_is_on_its_own_person_s_pages_alone() {
     let with = [("if-none-match", tag.as_str())];
     let again = ask(run.port, CHAT, "GET", shown, &with).await;
     assert_eq!((again.status, again.body.as_str()), (304, ""));
+    // Who holds another copy, as one from before the page changed, gets it whole.
+    let with = [("if-none-match", "\"of-an-older-page\"")];
+    let changed = ask(run.port, CHAT, "GET", shown, &with).await;
+    assert_eq!(
+        (changed.status, changed.header("etag")),
+        (200, Some(tag.as_str()))
+    );
+    assert!(changed.body.contains("</html>"), "{}", changed.body);
     run.stop().await;
 }
 
