@@ -581,7 +581,9 @@ async fn a_view_s_page_tells_of_no_name_while_a_right_is_awaited() {
     seated.fake.record("GET", "/v1/known", open.after(KNOWN));
     let none = Answer::json(&json!({ "reads": "none" }));
     seated.fake.record("GET", "/v1/people/reads/ghost", none);
-    let mut told = Vec::new();
+    let (mut told, mut times) = (Vec::new(), Vec::new());
+    // From here on the time moves only when nobody has anything to do.
+    tokio::time::pause();
     for answer in shut {
         seated.fake.record("GET", SECOND, answer);
         for (view, factory) in [
@@ -590,13 +592,14 @@ async fn a_view_s_page_tells_of_no_name_while_a_right_is_awaited() {
             ("main", "ghost"),
         ] {
             let before = seated.fake.requests().len();
-            let from = std::time::Instant::now();
+            let from = tokio::time::Instant::now();
             let path = format!("/v/green/{view}?factory={factory}");
             let got = seated.get(LANDING, &path, &with).await;
             let took = from.elapsed();
             // The question what they may read, and then the bar's own.
             let least = 2 * KNOWN;
             assert!(took >= least && took < 4 * least, "{path}: {took:?}");
+            times.push(took);
             let text = got.text();
             assert!(
                 text.contains("is still being checked. Try again."),
@@ -612,6 +615,12 @@ async fn a_view_s_page_tells_of_no_name_while_a_right_is_awaited() {
     }
     assert_eq!(told[0].0, 502);
     assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+    let apart = times
+        .iter()
+        .max()
+        .zip(times.iter().min())
+        .map(|(long, short)| *long - *short);
+    assert!(apart < Some(Duration::from_millis(10)), "{times:?}");
     // A yes opens the page.
     let web = "/v/green/main?factory=acme-web";
     assert_eq!(seated.get(LANDING, web, &with).await.status, 200);

@@ -5,13 +5,14 @@
 //! is read from its source, by file and line.
 
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::json;
 use tehas_interface_auth::NONCE;
 use tehas_interface_fake_industry::{Answer, Frame};
 use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::{Audience, Method, Methods};
+use tokio::time::Instant;
 
 use super::how_old::line;
 use super::plans::{asked as calls, recorded};
@@ -621,10 +622,12 @@ async fn both_names_have_the_same_answer_after_the_same_time() {
     says(&run, "beta", "unsure");
     run.fake()
         .record("GET", "/v1/people/reads/acme", Answer::never());
+    // From here on the time moves only when nobody has anything to do.
+    tokio::time::pause();
     // When the words stop coming, how long that takes at the least, and how often
     // industry is asked about them.
     for (stops, least, asked) in [(None, 8500, 6), (Some(2300), 3000, 3)] {
-        let mut told = Vec::new();
+        let (mut told, mut times) = (Vec::new(), Vec::new());
         for name in ["acme", "ghost", "beta"] {
             waits_for_words(&run, Duration::from_millis(1500));
             let before = run.fake().requests().len();
@@ -642,6 +645,7 @@ async fn both_names_have_the_same_answer_after_the_same_time() {
             let least = Duration::from_millis(least);
             let most = least + Duration::from_millis(900);
             assert!(took >= least && took < most, "{name}: {took:?}");
+            times.push(took);
             let mut calls: Vec<_> = calls(&run, before)
                 .into_iter()
                 .map(|(at, who)| (at.replace(name, "~"), who))
@@ -652,6 +656,12 @@ async fn both_names_have_the_same_answer_after_the_same_time() {
             told.push((seen(&got), calls));
         }
         assert!(told.iter().all(|one| *one == told[0]), "{told:?}");
+        let apart = times
+            .iter()
+            .max()
+            .zip(times.iter().min())
+            .map(|(long, short)| *long - *short);
+        assert!(apart < Some(Duration::from_millis(10)), "{times:?}");
     }
     run.stop().await;
 }
@@ -663,6 +673,7 @@ async fn a_word_that_comes_late_is_waited_for() {
     let (run, cookies) = signed_in().await;
     let person = Some(on(&cookies, LANDING));
     waits_for_words(&run, Duration::from_millis(1200));
+    tokio::time::pause();
     for late in [3, 7].map(Duration::from_secs) {
         let yes = Answer::json(&json!({ "reads": "yes" })).after(late);
         run.fake().record("GET", "/v1/people/reads/acme", yes);
@@ -704,10 +715,12 @@ async fn a_sign_in_that_is_over_ends_the_wait() {
         run.fake().record("GET", &reads, Answer::never());
         run.fake().record("GET", "/v1/known", signed_out());
         let path = format!("/factory/{name}/releases.json");
+        tokio::time::pause();
         let from = Instant::now();
         let got = run.get(LANDING, &path, person).await;
         assert_eq!((got.status, got.body.as_str()), (401, SIGN_IN_FIRST));
         assert!(from.elapsed() < Duration::from_secs(2), "{name}");
+        tokio::time::resume();
         assert!(!run.is_in(LANDING, on(&cookies, LANDING)).await, "{name}");
         run.stop().await;
     }
