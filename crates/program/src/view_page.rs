@@ -286,6 +286,44 @@ pub(crate) fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
 mod tests {
     use super::*;
 
+    /// Two plugins let in the path of each, sorted, and one that has two frames lets
+    /// its own in once.
+    #[test]
+    fn a_policy_names_the_path_of_each_framed_plugin() {
+        let frame = |annex: &str, plugin: &str| pages::PluginFrame {
+            name: plugin.to_owned(),
+            origin: format!("http://{annex}-view.example"),
+            version: "0123456789abcdef".to_owned(),
+            src: String::new(),
+            annex: annex.to_owned(),
+            view: "main".to_owned(),
+        };
+        let all = [
+            frame("green", "wall"),
+            frame("blue", "room"),
+            frame("green", "room"),
+            frame("green", "wall"),
+        ];
+        let policy = crate::web::framing_policy(&all);
+        let (_, sources) = policy.split_once("; frame-src ").expect("sources");
+        let path = |annex, plugin| {
+            format!("http://{annex}-view.example/_v/0123456789abcdef/plugin/{plugin}/")
+        };
+        let want = [
+            path("blue", "room"),
+            path("green", "room"),
+            path("green", "wall"),
+        ];
+        assert_eq!(sources.split(' ').collect::<Vec<_>>(), want);
+    }
+
+    #[test]
+    fn of_two_factories_in_an_address_the_first_counts() {
+        assert_eq!(param("factory=acme&factory=beta", "factory"), Some("acme"));
+        assert_eq!(param("a=1&factory=&factory=beta", "factory"), Some(""));
+        assert_eq!(param("factory&xfactory=beta", "factory"), None);
+    }
+
     fn view(annex: &str, plugin: &str, id: &str, page: bool) -> PluginView {
         PluginView {
             annex: annex.to_owned(),
