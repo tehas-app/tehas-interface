@@ -516,8 +516,9 @@ fn body_now(r: Response<Out>) -> Option<Bytes> {
 }
 
 /// How a file is replaced whole, so that a reader sees the old one or the
-/// new one and never half of either: the path, the contents and the mode
-/// (less the umask). Industry's is `settings::write_atomic`.
+/// new one and never half of either: the path, the contents and the mode.
+/// The file has the mode that industry gives it. Industry's is
+/// `settings::write_atomic`.
 pub type WriteAtomic = fn(&std::path::Path, &[u8], u32) -> std::io::Result<()>;
 
 /// What the list poll keeps: each part's last good list and when it was
@@ -674,7 +675,7 @@ impl Kept {
         let path = dir.join(wire::view_list::FILE);
         let said = path.clone();
         let write = *write;
-        let done = tokio::task::spawn_blocking(move || write(&path, &body, 0o666))
+        let done = tokio::task::spawn_blocking(move || write(&path, &body, 0o644))
             .await
             .map_err(|_| format!("{}: the write task died", said.display()))
             .and_then(|w| w.map_err(|e| format!("{}: {e}", said.display())));
@@ -1035,6 +1036,8 @@ fn ask_of(raw: ask::Raw) -> Ask {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::*;
     use crate::testing::{Workshop, asker, write};
     use hyper_util::rt::TokioIo;
@@ -1167,6 +1170,32 @@ mod tests {
                 .expect("the last good list"),
             good,
             "a 500 replaced it"
+        );
+    }
+
+    /// An error status over the body cap is still an error status: the
+    /// ask says its kind before the body is read, so a proxy error page
+    /// of any size fails the ask and keeps the list, as the same status
+    /// with a small body does (tehas-app/tehas-industry#2866).
+    #[tokio::test]
+    async fn an_error_answer_with_a_large_body_keeps_the_list() {
+        let (door, says) = fake_obeya().await;
+        let kept = Kept::default();
+        kept.apply(PART, ask_view_list(&asker(), Some(door), HOST).await, NOW);
+        let good = kept
+            .get(settings::view::annex::NAME, NOW)
+            .expect("the sample list is kept");
+        *says.lock().unwrap() = Says {
+            status: 502,
+            body: Some("x".repeat(view_list::BODY_MAX + 6 * 1024)),
+            delay: std::time::Duration::ZERO,
+        };
+        kept.apply(PART, ask_view_list(&asker(), Some(door), HOST).await, NOW);
+        assert_eq!(
+            kept.get(settings::view::annex::NAME, NOW)
+                .expect("the last good list"),
+            good,
+            "a 502 with a body over the cap replaced it"
         );
     }
 
@@ -1518,8 +1547,8 @@ mod tests {
     }
 
     /// What the poll keeps reaches the state directory as
-    /// [`wire::view_list::FILE`], and the typed entries say the kept
-    /// views, the second of the good read, and no fault.
+    /// [`wire::view_list::FILE`], with the mode industry gives it, and the
+    /// typed entries say the kept views, the second of the good read, and no fault.
     #[tokio::test]
     async fn the_written_file_holds_the_kept_list() {
         let (door, _says) = fake_obeya().await;
@@ -1528,7 +1557,10 @@ mod tests {
         kept.set_dir(d.to_path_buf(), write);
         kept.apply(PART, ask_view_list(&asker(), Some(door), HOST).await, NOW);
         kept.write(NOW).await;
-        let body = std::fs::read(d.join(wire::view_list::FILE)).expect("the poll wrote its file");
+        let file = d.join(wire::view_list::FILE);
+        let body = std::fs::read(&file).expect("the poll wrote its file");
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o644);
         let entries = wire::view_list::from_bytes(&body);
         let good = view_list::read(SAMPLE.as_bytes()).expect("the sample reads");
         assert_eq!(

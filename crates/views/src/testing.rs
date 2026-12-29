@@ -64,8 +64,10 @@ impl Drop for TestDir {
 }
 
 /// A write of the poll's file, as plain as a test needs it.
-pub(crate) fn write(path: &Path, body: &[u8], _mode: u32) -> std::io::Result<()> {
-    std::fs::write(path, body)
+pub(crate) fn write(path: &Path, body: &[u8], mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(path, body)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
 /// The folder of the view copies, one folder per annex with its set beside
