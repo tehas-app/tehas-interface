@@ -65,11 +65,6 @@ const UNREAD: [u8; 17] = [
 /// field or the header, its kind, and why it stands here. A line that the book has
 /// is red in a test.
 const NOT_IN_THE_BOOK: &[(u8, &str, &str, &str)] = &[
-    (1, "proxy", "object", PROXY),
-    (1, "proxy.address", "text", PROXY),
-    (1, "proxy.word", "text", PROXY),
-    (1, "origins[].site", "annex-view", VIEWS),
-    (1, "origins[].annex", "text", VIEWS),
     (2, "hold", "yes or no", HOLDS),
     (3, "live_at", "null", GATE),
     (3, "in_flight", "null", GATE),
@@ -80,8 +75,6 @@ const NOT_IN_THE_BOOK: &[(u8, &str, &str, &str)] = &[
     (30, "annexes[].view_origin", "null", ALONE),
     (0, "x-industry-seen", "waiting <16 hex digits>", ASKING),
 ];
-const PROXY: &str = "industry names the people's proxy where it knows it";
-const VIEWS: &str = "industry names a site for the views of each annex";
 const HOLDS: &str = "industry says it while the disk guard holds every factory";
 const GATE: &str = "the gate says null of what it does not know";
 const MODELS: &str = "the book has the two models of its own test by name";

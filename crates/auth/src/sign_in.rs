@@ -22,7 +22,7 @@ use crate::answers::{
 };
 use crate::auth::{self, lock};
 use crate::names;
-use crate::places::{Full, Places, Rule, Who};
+use crate::places::{Full, Places, Rule, Size, Who};
 use crate::sessions::Session;
 use crate::{Auth, Exchange, Framed, Given, Person, Secret, Told};
 
@@ -50,6 +50,13 @@ const STARTS: Rule = Rule::of(32, 4);
 const TRADES: Rule = Rule::of(64, 8);
 /// The connections that sign-ins under way hold at the most.
 pub const SIGN_INS: usize = STARTS.all + TRADES.all;
+
+/// The same in a program of `size`. Signing in is what everybody must be able to do,
+/// so of a small program each of the two tables keeps an eighth.
+#[must_use]
+pub fn sign_ins(size: Size) -> usize {
+    STARTS.at_an_eighth(size).all + TRADES.at_an_eighth(size).all
+}
 
 /// How many handles industry is told of at once that they are used no more.
 const TELLING: usize = 4;
@@ -427,11 +434,12 @@ fn from_another_website(headers: &HeaderMap) -> bool {
 }
 
 impl<E: Exchange> SignIn<E> {
-    pub fn new(given: Given<E>) -> Arc<SignIn<E>> {
+    /// The sign-in of a program of `size`.
+    pub fn new(given: Given<E>, size: Size) -> Arc<SignIn<E>> {
         Arc::new(SignIn {
             given,
-            starts: Places::new(STARTS),
-            trades: Places::new(TRADES),
+            starts: Places::new(STARTS.at_an_eighth(size)),
+            trades: Places::new(TRADES.at_an_eighth(size)),
             to_tell: Mutex::default(),
         })
     }
@@ -833,5 +841,47 @@ impl<E: Exchange> Drop for Fresh<E> {
         if let Some(person) = self.person.take() {
             self.sign_in.give_back(person);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many addresses it takes to fill the table of `rule`, each with all that
+    /// it can have.
+    fn addresses(rule: Rule) -> usize {
+        let places = Places::new(rule);
+        let mut held = Vec::new();
+        for n in 0..rule.all {
+            let who = Who::at(std::net::Ipv4Addr::from(0xc612_0000 + n as u32).into());
+            held.extend((0..rule.all).map_while(|_| places.take(&who).ok()));
+            if held.len() == rule.all {
+                return n + 1;
+            }
+        }
+        panic!("{rule:?} is never full");
+    }
+
+    /// Whatever number of connections the program serves, no one address has every
+    /// start or every way back, and it takes more the larger the program is.
+    #[test]
+    fn it_takes_many_addresses_to_keep_everybody_from_signing_in() {
+        let least = |connections| match connections {
+            ..40 => 2,
+            40..56 => 3,
+            56..104 => 4,
+            104..152 => 6,
+            152..232 => 8,
+            _ => 11,
+        };
+        for connections in 16..=1536 {
+            let size = Size::of(connections, 1536);
+            for rule in [STARTS, TRADES].map(|rule| rule.at_an_eighth(size)) {
+                let takes = addresses(rule);
+                assert!(takes >= least(connections), "{connections}: {takes}");
+            }
+        }
+        assert_eq!([STARTS, TRADES].map(addresses), [11, 19]);
     }
 }

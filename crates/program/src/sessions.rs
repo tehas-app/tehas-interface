@@ -216,6 +216,8 @@ pub struct Mount<E> {
     pub bar: Bar,
     /// The time now, in seconds since 1970.
     pub clock: Clock,
+    /// How large the program is: by the files it may open, or as a test says.
+    pub size: tehas_interface_auth::places::Size,
 }
 
 /// The parts the binary mounts: the sign-in through the industry of
@@ -223,6 +225,7 @@ pub struct Mount<E> {
 pub fn through_industry(ui_sock: &Path) -> Mount<Industry> {
     let ui_sock = ui_sock.to_owned();
     Mount {
+        size: crate::listen::size(),
         exchange: Box::new(move |hello| Industry::at(&ui_sock, &hello.adapter.web_host)),
         bar: default_bar(),
         clock: system_clock(),
