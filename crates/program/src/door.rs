@@ -128,7 +128,8 @@ fn crowd_of(connections: usize) -> Rule {
 /// `streams`, one of the two rules of the live streams, where `connections` are
 /// served at once. A stream holds its connection for as long as it is open, so both
 /// rules together have three quarters of the connections at the most: where that is
-/// fewer than [`ALL_STREAMS`], each has as much less, and one's share too.
+/// fewer than [`ALL_STREAMS`], each has as much less, and one's share too. But for the
+/// fewest connections, 16 to 19, of which at least three are left.
 fn streams_of(streams: Rule, connections: usize) -> Rule {
     let room = (connections / 4 * 3).min(ALL_STREAMS);
     let part = |n: usize| n * room / ALL_STREAMS;
@@ -406,8 +407,8 @@ mod tests {
     }
 
     /// A stream holds its connection. All the places of the people's and the visitors'
-    /// streams together leave a quarter of the connections for pages and presses, however
-    /// few files the program may open. A change of one of these numbers is to leave some.
+    /// streams together leave a quarter of the connections for pages and presses, and of
+    /// the fewest at least three. A change of one of these numbers is to leave some.
     #[test]
     fn all_the_streams_leave_connections_for_pages() {
         for (files, connections, left) in [
@@ -427,6 +428,30 @@ mod tests {
             }
             assert_eq!(connections.checked_sub(held.len()), Some(left), "{files}");
         }
+    }
+
+    /// The same for every number of connections that the program can serve, and nobody
+    /// is left without a share.
+    #[test]
+    fn at_every_number_of_connections_some_are_left() {
+        let fewest = crate::listen::for_files(0);
+        for connections in fewest..=CONNECTIONS {
+            let rules = [STREAMS, VISITORS_STREAMS].map(|r| streams_of(r, connections));
+            let all: usize = rules.iter().map(|r| r.all).sum();
+            assert!(
+                all <= ALL_STREAMS && all + 3 <= connections,
+                "{connections}: {all}"
+            );
+            assert!(
+                connections < 20 || all <= connections * 3 / 4,
+                "{connections}: {all}"
+            );
+            assert!(
+                rules.iter().all(|r| (1..=r.all).contains(&r.share)),
+                "{connections}"
+            );
+        }
+        assert_eq!(fewest, 16);
     }
 
     /// With the fewest connections too a person has a stream and a visitor has one, and
