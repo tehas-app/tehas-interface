@@ -391,6 +391,24 @@ mod tests {
         assert_eq!(door.streams.taken() + door.visitors_streams.taken(), 0);
     }
 
+    /// A stream holds its connection. With 1024 open files the program serves 303, and
+    /// with every place of the people's and the visitors' streams taken 47 are left for
+    /// pages. A change of one of these numbers is to leave some.
+    #[test]
+    fn all_the_streams_leave_connections_for_pages() {
+        for (files, connections, left) in [(4096, 1536, 1280), (1024, 303, 47)] {
+            assert_eq!(crate::listen::for_files(files), connections);
+            let door = Door::of(connections);
+            let mut held = Vec::new();
+            for n in 0..1000 {
+                let one = person(&format!("person-{n}"));
+                held.extend(door.stream(Some(&one), &Who::Unnamed));
+                held.extend(door.stream(None, &at(n)));
+            }
+            assert_eq!(connections.checked_sub(held.len()), Some(left), "{files}");
+        }
+    }
+
     /// The other way round: the people's streams, all of them, take none of the
     /// visitors'.
     #[test]

@@ -281,6 +281,7 @@ async fn a_bad_number_and_a_factory_with_no_tickets_are_refused_here() {
         let cookie = Some(cookies[i].as_str());
         for number in [
             "abc",
+            "42x",
             "0",
             "042",
             "-1",
