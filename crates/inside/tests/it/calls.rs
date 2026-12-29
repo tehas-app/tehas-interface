@@ -15,11 +15,14 @@ use tehas_interface_model::people::Secret;
 
 use crate::caller;
 
-type Asked<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+pub(crate) type Asked<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
 /// Every function of the client that makes a call: its name, the number of the
 /// call, and the call made. One that goes with a few methods has a row for each.
-fn functions<'a>(inside: &'a Inside, call: &'a Call) -> Vec<(&'static str, u8, Asked<'a>)> {
+pub(crate) fn functions<'a>(
+    inside: &'a Inside,
+    call: &'a Call,
+) -> Vec<(&'static str, u8, Asked<'a>)> {
     macro_rules! row {
         ($number:literal, $name:ident($($with:expr),*)) => {
             (
@@ -99,7 +102,7 @@ fn write(method: Method) -> Ask {
     Ask::Write { method, body: None }
 }
 
-fn relayed(ask: Ask) -> Relay<'static> {
+pub(crate) fn relayed(ask: Ask) -> Relay<'static> {
     Relay {
         annex: "green",
         path: "line/7",

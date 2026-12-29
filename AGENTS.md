@@ -119,5 +119,21 @@ same commit. Look at the tag's page first. When the release stands there it is
 done, though the job is red; GitHub refuses a second one for the tag. A release
 that is published is never replaced; what is wrong in it is cured in the next
 version.
-The API freezes at beta.1 (`api/surface-2.3.txt`, from B10), add-only
-after.
+
+## What is frozen
+
+From the first beta of a minor release until its final, two things stay as they
+are:
+
+- **The calls between industry and the Interface's program.** Each call, what it
+  carries and what it answers has a line in `api/inside-calls.txt`. No line goes
+  or changes; one may be added. A test holds the file to the client and to
+  industry's book of answers (`crates/inside/tests/it/frozen.rs`), so that a call
+  that changes is red. The file is written anew only by the test beside it, and a
+  person reads what that changes: a line that goes is a break, whatever is green.
+- **The pages:** their addresses, and what a person can read and do on each. The
+  addresses are held by `crates/pages/tests/it/routes.rs`, and the drawn pages by
+  `pages_frozen.rs` beside it.
+
+The Rust items of these crates are not frozen. Their one user is
+tehas-app/tehas-industry, which pins an exact tag.
