@@ -200,6 +200,30 @@ async fn the_program_s_own_answers_have_the_headers_of_the_rest() {
     run.stop().await;
 }
 
+/// `/health` takes a `HEAD` as a `GET`, with no body, and says of every other method
+/// which it takes. So it is for who is signed in and for nobody.
+#[tokio::test]
+async fn health_takes_a_get_and_a_head() {
+    let (run, cookies) = signed_in().await;
+    for (host, cookie) in &cookies {
+        let signed_in = [("cookie", cookie.as_str())];
+        for with in [&[][..], &signed_in] {
+            for (method, status, body) in [("GET", 200, "ok"), ("HEAD", 200, "")] {
+                let got = ask(run.port, host, method, "/health", with).await;
+                assert_eq!((got.status, &*got.body), (status, body), "{host} {method}");
+                let kind = got.header("content-type");
+                assert_eq!(kind, Some("text/plain; charset=utf-8"), "{host} {method}");
+            }
+            for method in ["PUT", "POST", "DELETE"] {
+                let got = ask(run.port, host, method, "/health", with).await;
+                assert_eq!((got.status, &*got.body), (405, ""), "{host} {method}");
+                assert_eq!(got.header("allow"), Some("GET,HEAD"), "{host} {method}");
+            }
+        }
+    }
+    run.stop().await;
+}
+
 /// The sign-in's page marks Chat in its bar for the chat of a factory too.
 #[tokio::test]
 async fn the_sign_in_s_page_marks_the_chat_of_a_factory() {
