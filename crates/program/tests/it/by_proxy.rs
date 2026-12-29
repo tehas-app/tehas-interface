@@ -69,7 +69,7 @@ async fn a_site_answers_under_a_name_of_the_proxy_s() {
 
 /// `got` as text, with the values that are made anew for each answer, a
 /// sign-in's state and nonce, all written the same.
-fn but_for_the_new(got: &Got) -> String {
+pub(super) fn but_for_the_new(got: &Got) -> String {
     let mut text = format!("{:?}", all(got));
     let runs: Vec<String> = text
         .split(|c: char| !c.is_ascii_hexdigit())

@@ -21,12 +21,12 @@ const SITES: [(Site, &str); 3] = [
 
 /// A factory that the reader of the pages may not read. No other word of a page
 /// has this in it.
-const HIDDEN: &str = "zebrafish";
+pub(super) const HIDDEN: &str = "zebrafish";
 
 /// The calls that may name nobody while somebody is signed in: the start of the
 /// program, and the sign-in itself, which has no person yet. A card whose call
 /// forgets the person is not in the list.
-const FOR_NOBODY: [&str; 3] = ["/v1/hello", "/v1/people/link", "/v1/people/exchange"];
+pub(super) const FOR_NOBODY: [&str; 3] = ["/v1/hello", "/v1/people/link", "/v1/people/exchange"];
 
 /// The answers of all factories as industry gives them to who may read acme:
 /// `more` stands in every text there is, and is a factory of its own beside it.
@@ -138,7 +138,7 @@ pub(super) async fn start() -> Run {
 }
 
 /// Every address of every site that answers a `GET`, of acme and ticket 7.
-fn addresses() -> Vec<(&'static str, String)> {
+pub(super) fn addresses() -> Vec<(&'static str, String)> {
     let mut all = Vec::new();
     for (site, host) in SITES {
         for route in core_routes(site) {

@@ -15,10 +15,10 @@ use super::until;
 
 const FRAME: &str = "/v1/people/frame";
 const OBEYA: &str = "http://obeya.example";
-const MEMO: &str = "https://memo.example.org:8443";
+pub(super) const MEMO: &str = "https://memo.example.org:8443";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-fn path(origin: &str) -> String {
+pub(super) fn path(origin: &str) -> String {
     format!("/auth/frame?origin={}&challenge={CHALLENGE}", form(origin))
 }
 
