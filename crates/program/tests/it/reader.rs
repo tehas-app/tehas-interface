@@ -14,12 +14,12 @@ use tehas_interface_pages::routes::{Handler, Site, core_routes};
 use tehas_interface_routes::{Audience, Method, Methods};
 
 use super::how_old::line;
-use super::plans::asked as calls;
+use super::plans::{asked as calls, recorded};
 use super::sessions::{Got, ask, ask_with, hold_refusal, state_in};
 use super::through_industry::{
     CHAT, HOST, LANDING, Run, ends, handle, known, open_stream, signed_out,
 };
-use super::until;
+use super::{from_proxy, until};
 
 const SITES: [(Site, &str); 3] = [
     (Site::Landing, LANDING),
@@ -82,7 +82,11 @@ fn followed() -> Vec<Followed> {
         for route in core_routes(site) {
             let is = &route.registration;
             if is.audience == Audience::FollowsRepository {
-                let path = is.prefix.as_str().replace("{factory}", "acme");
+                let mut path = is.prefix.as_str().replace("{factory}", "acme");
+                if matches!(route.handler, Handler::Events) {
+                    // The chat's stream is a window's.
+                    path += "?viewer=w1";
+                }
                 all.push(Followed {
                     host,
                     path: path.replace("{n}", "7"),
@@ -98,7 +102,10 @@ fn followed() -> Vec<Followed> {
 /// The program with acme and beta, whose names and repositories industry
 /// knows, and a person signed in on each site.
 async fn signed_in() -> (Run, Vec<(&'static str, String)>) {
-    let run = Run::with(&["acme", "beta"]).await;
+    signed_in_to(Run::with(&["acme", "beta"]).await).await
+}
+
+async fn signed_in_to(run: Run) -> (Run, Vec<(&'static str, String)>) {
     let known = json!({
         "factories": ["acme", "beta"],
         "repos": {"acme": "example/acme", "beta": "example/beta"},
@@ -112,6 +119,30 @@ async fn signed_in() -> (Run, Vec<(&'static str, String)>) {
     };
     let live = Answer::sse(&[second]);
     run.fake().record("GET", "/v1/live", live);
+    for (call, name) in [
+        ("milestones", "factory milestones.json"),
+        ("releases", "factory releases.json"),
+        ("lines", "chat lines"),
+        ("queue", "chat queue"),
+        ("waits", "chat waits"),
+        ("ticket/7", "chat api ticket"),
+    ] {
+        let body = recorded(name)["body"].as_str().expect("a body").to_owned();
+        let answer = Answer::bytes(200, "application/json", body);
+        run.fake()
+            .record("GET", &format!("/v1/f/acme/{call}"), answer);
+    }
+    let held = Answer::json(&json!({"held": [], "age": 5}));
+    run.fake().record("GET", "/v1/f/acme/held", held);
+    let said = Answer::bytes(200, "text/event-stream", ": hello\n\n");
+    run.fake().record("GET", "/v1/f/acme/ticket/7/events", said);
+    let here = Frame::Event {
+        id: None,
+        event: Some("presence".to_owned()),
+        data: json!({"here": 1, "holder": null, "you": "Viewer 1"}).to_string(),
+    };
+    let chat = Answer::sse(&[here]);
+    run.fake().record("GET", "/v1/f/acme/events", chat);
     run.signs_in("person-1", &handle('a'));
     let landing = run.sign_in(LANDING).await;
     let mut cookies = vec![(LANDING, landing.clone())];
@@ -162,16 +193,21 @@ pub(super) fn hold_sign_in(got: &Got, at: &str) {
     }
 }
 
-/// What stands behind the gate: a page, the way to the chat's site, or the 501
-/// of a page that waits (`waiting.rs` has those). It is no answer of the
-/// sign-in's or of the gate's.
+/// What stands behind the gate: the page, the file or the stream itself, or the way
+/// to the chat's site.
 fn hold_through(got: &Got, page: &Followed) {
     let at = format!("{}{}", page.host, page.path);
-    assert!(!matches!(got.status, 401 | 403), "{at}: {}", got.body);
-    assert!(!got.body.contains(UNSURE), "{at}: {}", got.body);
-    assert!(!got.body.contains("/auth/signin?back="), "{at}");
     let to = got.header("location").unwrap_or_default();
-    assert!(!to.contains("/auth/"), "{at}: {to}");
+    if matches!(page.handler, Handler::ChatRedirect) {
+        let chat = "http://chat.example/chat/acme";
+        assert_eq!((got.status, to), (303, chat), "{at}");
+        return;
+    }
+    assert_eq!(got.status, 200, "{at}: {}", got.body);
+    assert!(!got.body.contains("/auth/signin?back="), "{at}");
+    let is = got.header("content-type").unwrap_or_default();
+    let streams = page.path.contains("/events") || page.path.ends_with("/live");
+    assert_eq!(is == "text/event-stream", streams, "{at}: {is}");
 }
 
 /// The headers of a refusal: crates/site/src/lib.rs line 47, with those of
@@ -303,6 +339,68 @@ async fn a_signed_in_person_reads_what_they_may() {
         hold_refusal(&got, 502, UNSURE);
         let got = run.get(page.host, &page.path, None).await;
         hold_sign_in(&got, &page.path);
+    }
+    run.stop().await;
+}
+
+/// Under a name of the proxy's a page follows its repository too: a signed-in
+/// person is answered as under the site's own name, whatever industry says of
+/// their right, on every route. Without the proxy's word it is no site's name.
+#[tokio::test]
+async fn under_a_name_of_the_proxy_s_a_person_reads_what_they_may() {
+    let (run, cookies) = signed_in().await;
+    let [address, word] = from_proxy("192.0.2.7");
+    for page in followed() {
+        let first = page.host.strip_suffix(".example").expect("a site's name");
+        let named = format!("{first}.proxys");
+        let at = format!("{named}{}", page.path);
+        let cookie = ("cookie", on(&cookies, page.host));
+        for reads in ["yes", "no", "unsure"] {
+            says(&run, "acme", reads);
+            let all: &[&str] = match reads {
+                "yes" => &["acme", "beta"],
+                _ => &["beta"],
+            };
+            run.fake().record("GET", "/v1/known", known(all));
+            let get = async |host: &str, with: &[(&str, &str)]| {
+                ask(run.port, host, "GET", &page.path, with).await
+            };
+            let got = get(&named, &[cookie, address, word]).await;
+            let own = get(page.host, &[cookie, address, word]).await;
+            let whole = |got: &Got| {
+                let headers = got.headers.iter().filter(|(name, _)| name != "date");
+                (
+                    got.status,
+                    headers.cloned().collect::<Vec<_>>(),
+                    got.body.clone(),
+                )
+            };
+            assert_eq!(whole(&got), whole(&own), "{at}: {reads}");
+            match reads {
+                "yes" => hold_through(&got, &page),
+                "no" => assert_eq!((got.status, got.body.as_str()), (403, NOT_A_READER), "{at}"),
+                _ => hold_refusal(&got, 502, UNSURE),
+            }
+            assert_eq!(get(&named, &[cookie]).await.status, 404, "{at}");
+        }
+    }
+    run.stop().await;
+}
+
+/// While industry names no proxy, such a name is no site's, whatever word comes with
+/// it: a signed-in person who may read finds no page there.
+#[tokio::test]
+async fn with_no_proxy_its_names_are_no_site_s_for_a_person() {
+    let (run, cookies) = signed_in_to(Run::by(serde_json::Value::Null).await).await;
+    says(&run, "acme", "yes");
+    let [address, word] = from_proxy("192.0.2.7");
+    for page in followed() {
+        let first = page.host.strip_suffix(".example").expect("a site's name");
+        let with = [("cookie", on(&cookies, page.host)), address, word];
+        let get = async |host: &str| ask(run.port, host, "GET", &page.path, &with).await;
+        hold_through(&get(page.host).await, &page);
+        let named = format!("{first}.proxys");
+        assert_eq!(get(&named).await.status, 404, "{named}{}", page.path);
     }
     run.stop().await;
 }
