@@ -231,7 +231,7 @@ async fn a_press_of_who_may_not_ends_in_industry_s_refusal_and_no_more() {
 }
 
 /// The addresses of `site` that take a person's press, of acme and ticket 7.
-fn presses_of(site: Site) -> Vec<String> {
+pub(super) fn presses_of(site: Site) -> Vec<String> {
     let mut paths = Vec::new();
     for route in core_routes(site) {
         let is = route.registration;

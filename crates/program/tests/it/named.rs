@@ -312,15 +312,14 @@ async fn a_press_for_another_account_of_the_same_login_does_nothing() {
                     assert_eq!(got.header(OTHER_PERSON_HEADER), None, "{path}");
                 }
             }
-            // Another login is told by its name, whatever the number.
-            for account in ["4711", "4712"] {
-                let with = [
-                    ("cookie", cookie.as_str()),
-                    (LOGIN_HEADER, "person-2"),
-                    (ACCOUNT_HEADER, account),
-                ];
+            // Another login is told by its name, whatever the number, and with none.
+            for account in [Some("4711"), Some("4712"), Some(""), None] {
+                let mut with = vec![("cookie", cookie.as_str()), (LOGIN_HEADER, "person-2")];
+                with.extend(account.map(|account| (ACCOUNT_HEADER, account)));
+                let asked = run.fake().requests().len();
                 let got = ask(run.port, at, method, path, &with).await;
                 hold_other(&got, method, &SENTENCE.replace("person-2", "person-1"));
+                assert_eq!(run.fake().requests().len(), asked, "{path} {account:?}");
             }
         }
         for call in run.fake().requests().into_iter().skip(before) {

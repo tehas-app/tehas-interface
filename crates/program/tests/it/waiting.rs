@@ -137,6 +137,51 @@ async fn what_is_no_route_is_not_found() {
     run.stop().await;
 }
 
+/// A page of a factory is found by its name as it is spelled: one in percent letters,
+/// or none, is no factory's, and the chat has no ticket without a factory. The same
+/// addresses with the name are there. Industry is asked nothing of the factory.
+#[tokio::test]
+async fn a_page_with_another_spelling_or_no_name_is_not_found() {
+    let (run, cookies) = signed_in().await;
+    let view = Answer::json(&json!({"view": {"milestones": []}}));
+    run.fake().record("GET", "/v1/f/acme/milestones", view);
+    for (host, cookie) in cookies.iter().filter(|(host, _)| *host != HOST) {
+        let with = [("cookie", cookie.as_str())];
+        let all: &[(&str, &str)] = match *host {
+            LANDING => &[
+                ("/factory/acme", "/factory/ac%6De"),
+                ("/factory/acme/milestones", "/factory/ac%6De/milestones"),
+                ("/factory/acme/milestones", "/factory//milestones"),
+                ("/factory/acme/milestones.json", "/factory//milestones.json"),
+                ("/factory/acme/releases", "/factory//releases"),
+            ],
+            _ => &[
+                ("/acme/ticket/42", "/ticket/%34%32"),
+                ("/acme/ticket/42", "/ticket//42"),
+            ],
+        };
+        for (there, path) in all {
+            let got = ask(run.port, host, "GET", there, &with).await;
+            assert_eq!(got.status, 200, "{host}{there}: {}", got.body);
+            let before = run.fake().requests().len();
+            let got = ask(run.port, host, "GET", path, &with).await;
+            assert_eq!(got.status, 404, "{host}{path}: {}", got.body);
+            if path.ends_with(".json") {
+                let kind = got.header("content-type");
+                assert_eq!(kind, Some("application/problem+json"), "{path}");
+                let title = "There is nothing here by that name.";
+                assert!(got.body.contains(title), "{path}: {}", got.body);
+            } else {
+                assert_eq!(got.body, "Not found.\n", "{host}{path}");
+            }
+            let asked = run.fake().requests().split_off(before);
+            let of_one = asked.iter().find(|call| call.path.contains("/f/"));
+            assert!(of_one.is_none(), "{host}{path}: {of_one:?}");
+        }
+    }
+    run.stop().await;
+}
+
 /// What the program answers by itself has the headers of every other answer: it
 /// is asked for anew each time, and taken for no other type.
 #[tokio::test]
@@ -151,6 +196,30 @@ async fn the_program_s_own_answers_have_the_headers_of_the_rest() {
         assert_eq!(got.header("cache-control"), Some("no-cache"), "{path}");
         let own = got.header("x-content-type-options");
         assert_eq!(own, Some("nosniff"), "{path}");
+    }
+    run.stop().await;
+}
+
+/// `/health` takes a `HEAD` as a `GET`, with no body, and says of every other method
+/// which it takes. So it is for who is signed in and for nobody.
+#[tokio::test]
+async fn health_takes_a_get_and_a_head() {
+    let (run, cookies) = signed_in().await;
+    for (host, cookie) in &cookies {
+        let signed_in = [("cookie", cookie.as_str())];
+        for with in [&[][..], &signed_in] {
+            for (method, status, body) in [("GET", 200, "ok"), ("HEAD", 200, "")] {
+                let got = ask(run.port, host, method, "/health", with).await;
+                assert_eq!((got.status, &*got.body), (status, body), "{host} {method}");
+                let kind = got.header("content-type");
+                assert_eq!(kind, Some("text/plain; charset=utf-8"), "{host} {method}");
+            }
+            for method in ["PUT", "POST", "DELETE"] {
+                let got = ask(run.port, host, method, "/health", with).await;
+                assert_eq!((got.status, &*got.body), (405, ""), "{host} {method}");
+                assert_eq!(got.header("allow"), Some("GET,HEAD"), "{host} {method}");
+            }
+        }
     }
     run.stop().await;
 }

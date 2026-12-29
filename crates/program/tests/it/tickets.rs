@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tehas_interface_auth::NONCE;
 use tehas_interface_fake_industry::{Answer, Frame, Seen};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
@@ -282,6 +283,7 @@ async fn a_bad_number_and_a_factory_with_no_tickets_are_refused_here() {
         for number in [
             "abc",
             "42x",
+            "1e3",
             "0",
             "042",
             "-1",
@@ -321,6 +323,79 @@ async fn a_bad_number_and_a_factory_with_no_tickets_are_refused_here() {
         }
     }
     assert!(of_tickets(&run).is_empty());
+    run.stop().await;
+}
+
+/// A ticket's address ends with its number: with none, with more after it, or with a
+/// name that is empty or no factory's, there is no such page and no such data, and
+/// industry is asked for no ticket.
+#[tokio::test]
+async fn an_address_that_is_no_ticket_s_leads_nowhere() {
+    let (run, cookies) = signed_in().await;
+    let none = Answer::json(&json!({"reads": "none"}));
+    run.fake().record("GET", "/v1/people/reads/nobody-s", none);
+    for (i, (site, page, api)) in SITES.into_iter().enumerate() {
+        for start in [page, api] {
+            let mut all = vec![
+                start.to_owned(),
+                start.trim_end_matches('/').to_owned(),
+                format!("{start}42/"),
+                format!("{start}42/more"),
+            ];
+            if start.contains("acme") {
+                all.push(format!("{start}42").replace("acme", ""));
+                all.push(format!("{start}42").replace("acme", "nobody-s"));
+            }
+            for path in all {
+                let got = run.get(site, &path, Some(&cookies[i])).await;
+                assert_eq!(got.status, 404, "{site}{path}: {}", got.body);
+                assert!(!got.body.contains("data-issue"), "{site}{path}");
+            }
+        }
+    }
+    assert!(of_tickets(&run).is_empty());
+    run.stop().await;
+}
+
+/// Who opens a ticket's page and is not signed in comes back to that page once they
+/// are, on each site.
+#[tokio::test]
+async fn a_sign_in_leads_back_to_the_ticket() {
+    let (run, cookies) = signed_in().await;
+    says(&run, "acme", "no");
+    let to = |got: &Got| got.header("location").expect("a way on").to_owned();
+    let of_landing = |to: &str| {
+        let path = to.strip_prefix(&format!("http://{LANDING}"));
+        path.expect("the landing site").to_owned()
+    };
+    for (site, page, _) in SITES {
+        let path = format!("{page}42");
+        let first = run.get(site, &path, None).await;
+        if site == LANDING {
+            let link = format!("/auth/signin?back={}", path.replace('/', "%2F"));
+            let button = format!("href=\"{link}\"");
+            assert_eq!(first.body.matches(&button).count(), 1, "{}", first.body);
+            let began = run.get(LANDING, &link, None).await;
+            assert_eq!(began.status, 303, "{}", began.body);
+            let state = run.last("/v1/people/link")["state"].clone();
+            let begun = (state.as_str().unwrap().to_owned(), began.cookie(NONCE));
+            let back = run.come_back(LANDING, "made-up-code", &begun).await;
+            assert_eq!(
+                (back.status, to(&back)),
+                (303, format!("http://{LANDING}{path}"))
+            );
+            continue;
+        }
+        // The other sites ask the landing site, where the person is signed in.
+        assert_eq!(first.status, 303, "{site}");
+        let pass = of_landing(&to(&first));
+        let passed = run.get(LANDING, &pass, Some(&cookies[0])).await;
+        let take = to(&passed);
+        let (_, take) = take.split_once(site).expect("the site that asked");
+        let back = run.get(site, take, Some(&first.cookie(NONCE))).await;
+        let own = format!("http://{site}{path}");
+        assert_eq!((back.status, to(&back)), (303, own));
+    }
     run.stop().await;
 }
 
