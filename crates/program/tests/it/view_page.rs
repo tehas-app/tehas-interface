@@ -224,6 +224,36 @@ async fn the_page_has_industrys_policy_word_for_word() {
     seated.stop().await;
 }
 
+/// A copy that is put in under a running program is framed under its own version
+/// from the next page on, in the bar and in the policy, and the old one no more.
+#[tokio::test]
+async fn a_page_after_an_apply_frames_the_new_version() {
+    const LATER: &[u8] =
+        br#"{"label":"Room","views":[{"id":"later","entry":"dist/view/index.html","open":"dock"}]}"#;
+    const SOONER: &[u8] =
+        br#"{"label":"Room","views":[{"id":"sooner","entry":"dist/view/index.html","open":"dock"}]}"#;
+    let d = TestDir::new("y3-apply");
+    copy_in_manifest(d.path(), SOONER);
+    let seated = Seated::start(d.path()).await;
+    let cookie = seated.sign_in("good").await;
+    let with = [("cookie", cookie.as_str())];
+    let (old, new) = (version(SOONER), version(LATER));
+    assert_ne!(old, new);
+    for (is, not) in [(&old, &new), (&new, &old)] {
+        if *is == new {
+            copy_in_manifest(d.path(), LATER);
+        }
+        let got = seated.get(LANDING, "/", &with).await;
+        let policy = got.header("content-security-policy").unwrap_or_default();
+        let path = format!("{ORIGIN}/_v/{is}/plugin/{PLUGIN}/");
+        assert!(policy.ends_with(&format!("; frame-src {path}")), "{policy}");
+        let html = got.text();
+        assert!(html.contains(&format!("src=\"{path}dist/view/index.html\"")));
+        assert!(!html.contains(not.as_str()), "{html}");
+    }
+    seated.stop().await;
+}
+
 /// A factory's row on the landing page links Obeya's room where that opens for
 /// the factory, and in no other state: the annex is off for it or for nobody that
 /// may read it, its view is not given, is of another tag or opens in the dock. No
@@ -248,6 +278,15 @@ async fn a_factorys_row_links_obeyas_room_where_it_opens() {
             PINNED,
             first,
             &known[..],
+            true,
+        ),
+        (
+            "on for both",
+            Some(VIEW),
+            "obeya",
+            PINNED,
+            &known,
+            &known,
             true,
         ),
         (
@@ -352,7 +391,8 @@ async fn a_factorys_row_links_obeyas_room_where_it_opens() {
         );
         // Where it is off here it is on for the other factory.
         let other = row.matches("/v/obeya/room?factory=acme-api").count();
-        assert_eq!(other, usize::from(why == "it is off"), "{why}: {row}");
+        let is = ["it is off", "on for both"].contains(&why);
+        assert_eq!(other, usize::from(is), "{why}: {row}");
         assert_eq!(
             row.matches("/v/").count(),
             usize::from(linked) + other,
