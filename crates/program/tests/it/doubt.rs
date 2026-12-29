@@ -2,10 +2,11 @@
 //! factory: every pair of what industry says of the name (27) and of all that they
 //! may read (5), for a factory and for a name that is none, at each door that asks.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::json;
 use tehas_interface_fake_industry::Answer;
+use tokio::time::Instant;
 
 use super::sessions::ask_with;
 use super::through_industry::{CHAT, known, signed_out};
@@ -18,6 +19,8 @@ const MADE_UP: &str = "ghost";
 const OPEN: &str = "waiting 00000000000000aa";
 const BOUND: u64 = 8500;
 const SOON: u64 = 300;
+/// How far apart the answers for a factory and for a name that is none may be.
+const MOST_APART: u64 = 10;
 
 /// What a person meets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -408,8 +411,8 @@ fn is(door: Door, status: u16, text: &str) -> Is {
     }
 }
 
-/// `row` at `door`, with an industry and a program of its own.
-async fn walked(door: Door, row: &Row) {
+/// An industry and a program for one row, with the cookie of who is signed in.
+async fn seat() -> (TestDir, Seated, String) {
     let d = TestDir::new("doubt");
     copy_in_manifest(d.path(), PAGE_VIEW);
     let seated = Seated::with(d.path(), &[REAL], on_for(&[REAL])).await;
@@ -421,7 +424,12 @@ async fn walked(door: Door, row: &Row) {
     }
     let ticket = format!("/v1/f/{REAL}/ticket/7");
     seated.fake.record("GET", &ticket, Answer::json(&json!({})));
-    let mut cookie = seated.sign_in("good").await;
+    let cookie = seated.sign_in("good").await;
+    (d, seated, cookie)
+}
+
+/// `row` at `door`, on a clock that stands still while anything is at work.
+async fn walked(door: Door, row: &Row, seated: &Seated, mut cookie: String) {
     let ends = if door == Door::Page {
         row.pages
     } else {
@@ -457,7 +465,7 @@ async fn walked(door: Door, row: &Row) {
         } else {
             ("GET", "")
         };
-        says(&seated, row);
+        says(seated, row);
         let before = seated.fake.requests().len();
         let from = Instant::now();
         let asks = ask_with(seated.port, (LANDING, method, &path), &with, body);
@@ -517,14 +525,22 @@ async fn walked(door: Door, row: &Row) {
         let why = format!("{door:?}: {:?}, {:?}", row.of, row.all);
         assert_eq!(a, b, "{why}");
         let apart = long.abs_diff(*short);
-        assert!(apart < millis(500), "{why}: {long:?} and {short:?}");
+        assert!(apart < millis(MOST_APART), "{why}: {long:?} and {short:?}");
     }
-    seated.stop().await;
 }
 
+/// Every row at `door`. The clock is the runtime's own and moves on only when nobody has
+/// anything to do, so a busy machine makes no answer late. The seats are taken before.
 async fn walk(door: Door) {
-    let rows = TABLE.iter().map(|row| walked(door, row));
+    let seats = futures_util::future::join_all(TABLE.iter().map(|_| seat())).await;
+    tokio::time::pause();
+    let rows = TABLE.iter().zip(&seats);
+    let rows = rows.map(|(row, (_, seated, cookie))| walked(door, row, seated, cookie.clone()));
     futures_util::future::join_all(rows).await;
+    tokio::time::resume();
+    for (_, seated, _) in seats {
+        seated.stop().await;
+    }
 }
 
 /// A browser that asks for a page has a page of what is still being checked, on every
