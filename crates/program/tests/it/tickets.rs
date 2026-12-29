@@ -167,6 +167,57 @@ async fn the_data_is_industry_s_own_on_every_site() {
     run.stop().await;
 }
 
+/// A ticket's page and its data are lent to no other origin: a read that names one
+/// is answered with no header that would let its scripts have it.
+#[tokio::test]
+async fn a_read_is_lent_to_no_other_origin() {
+    let (run, cookies) = signed_in().await;
+    let body = recorded("chat api ticket").body;
+    let answer = Answer::bytes(200, "application/json", body);
+    run.fake().record("GET", TICKET, answer);
+    for (i, (site, page, api)) in SITES.into_iter().enumerate() {
+        for path in [format!("{page}42"), format!("{api}42")] {
+            for origin in ["http://acme.example", "https://other.example", "null"] {
+                let with = [("cookie", cookies[i].as_str()), ("origin", origin)];
+                let got = ask(run.port, site, "GET", &path, &with).await;
+                assert_eq!(got.status, 200, "{site}{path}");
+                let mut names = got.headers.iter().map(|(name, _)| name);
+                let lent = names.any(|name| name.starts_with("access-control-"));
+                assert!(!lent, "{site}{path} to {origin}: {:?}", got.headers);
+            }
+        }
+    }
+    run.stop().await;
+}
+
+/// A page and its data go by the address as it is spelled: a factory's name in
+/// capitals is no factory's, and a part with an escape takes no route.
+#[tokio::test]
+async fn a_ticket_goes_by_the_address_as_it_is_spelled() {
+    let (run, cookies) = signed_in().await;
+    for name in ["ACME", "acm%65"] {
+        let none = Answer::json(&json!({"reads": "none"}));
+        run.fake()
+            .record("GET", &format!("/v1/people/reads/{name}"), none);
+    }
+    for (i, (site, page, api)) in SITES.into_iter().enumerate() {
+        for start in [page, api] {
+            let get = async |path: String| run.get(site, &path, Some(&cookies[i])).await.status;
+            assert_eq!(get(format!("{start}%34%32")).await, 404, "{site}{start}");
+            if !start.contains("acme") {
+                continue;
+            }
+            for name in ["ACME", "acm%65"] {
+                let path = format!("{}42", start.replace("acme", name));
+                assert_eq!(get(path.clone()).await, 404, "{site}{path}");
+            }
+        }
+    }
+    let asked = run.fake().requests();
+    assert!(asked.iter().all(|c| !c.path.contains("/ticket/")));
+    run.stop().await;
+}
+
 /// What industry refuses, of the data and of the events, goes through with its
 /// status and its words.
 #[tokio::test]
