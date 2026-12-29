@@ -137,6 +137,51 @@ async fn what_is_no_route_is_not_found() {
     run.stop().await;
 }
 
+/// A page of a factory is found by its name as it is spelled: one in percent letters,
+/// or none, is no factory's, and the chat has no ticket without a factory. The same
+/// addresses with the name are there. Industry is asked nothing of the factory.
+#[tokio::test]
+async fn a_page_with_another_spelling_or_no_name_is_not_found() {
+    let (run, cookies) = signed_in().await;
+    let view = Answer::json(&json!({"view": {"milestones": []}}));
+    run.fake().record("GET", "/v1/f/acme/milestones", view);
+    for (host, cookie) in cookies.iter().filter(|(host, _)| *host != HOST) {
+        let with = [("cookie", cookie.as_str())];
+        let all: &[(&str, &str)] = match *host {
+            LANDING => &[
+                ("/factory/acme", "/factory/ac%6De"),
+                ("/factory/acme/milestones", "/factory/ac%6De/milestones"),
+                ("/factory/acme/milestones", "/factory//milestones"),
+                ("/factory/acme/milestones.json", "/factory//milestones.json"),
+                ("/factory/acme/releases", "/factory//releases"),
+            ],
+            _ => &[
+                ("/acme/ticket/42", "/ticket/%34%32"),
+                ("/acme/ticket/42", "/ticket//42"),
+            ],
+        };
+        for (there, path) in all {
+            let got = ask(run.port, host, "GET", there, &with).await;
+            assert_eq!(got.status, 200, "{host}{there}: {}", got.body);
+            let before = run.fake().requests().len();
+            let got = ask(run.port, host, "GET", path, &with).await;
+            assert_eq!(got.status, 404, "{host}{path}: {}", got.body);
+            if path.ends_with(".json") {
+                let kind = got.header("content-type");
+                assert_eq!(kind, Some("application/problem+json"), "{path}");
+                let title = "There is nothing here by that name.";
+                assert!(got.body.contains(title), "{path}: {}", got.body);
+            } else {
+                assert_eq!(got.body, "Not found.\n", "{host}{path}");
+            }
+            let asked = run.fake().requests().split_off(before);
+            let of_one = asked.iter().find(|call| call.path.contains("/f/"));
+            assert!(of_one.is_none(), "{host}{path}: {of_one:?}");
+        }
+    }
+    run.stop().await;
+}
+
 /// What the program answers by itself has the headers of every other answer: it
 /// is asked for anew each time, and taken for no other type.
 #[tokio::test]
