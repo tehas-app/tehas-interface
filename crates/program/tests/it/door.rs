@@ -154,6 +154,11 @@ async fn the_files_of_a_view_have_places_too() {
     assert_eq!(page.status, 200, "{}", page.body);
     let page = run.get(LANDING, "/usage.json", Some(&cookie)).await;
     assert_eq!(page.status, 200, "{}", page.body);
+    // Nor does the way in, also from the address whose files wait.
+    let health = from(&run, one, "/health").await;
+    assert_eq!((health.status, health.body.trim()), (200, "ok"));
+    let way_in = from(&run, one, "/auth/signin?back=%2F").await;
+    assert_eq!(way_in.status, 303, "{}", way_in.body);
     assert!(began.elapsed() < Duration::from_millis(1500), "they waited");
     // One a second at the most, and all may take a few to come.
     assert!(reads() < 6, "{}", reads());
