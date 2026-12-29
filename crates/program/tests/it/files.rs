@@ -295,6 +295,10 @@ const SITES: [(&str, &str); 5] = [
 /// path that a source of the crates that draw and serve the pages writes whole, but
 /// for the routes of the pages. So a file that is served beside the tables is found
 /// too, whatever its ending is.
+///
+/// Three kinds of file are not found: one at a path of a page's route, on any site; one
+/// whose path is put together at run time, unless a table has it; and one that shows
+/// the sign-in, which `every_file_is_served_as_frozen` takes for the gate's page.
 fn could_be_files() -> BTreeSet<String> {
     let part = Part::parse(PART).expect("the pages' part");
     let tables = [asset_routes(&part), ticket_asset_routes(&part)];
@@ -329,7 +333,7 @@ fn could_be_files() -> BTreeSet<String> {
     out
 }
 
-/// Every file that the program serves has the type, the cache rule and the bytes that
+/// Every file that `could_be_files` finds has the type, the cache rule and the bytes that
 /// `tests/fixtures/files-frozen.json` has for it, on the sites it names and no other. To
 /// write that file again, for a change that means to change a file:
 /// `UPDATE_FROZEN=1 cargo test -p tehas-interface-program --test it files::`.
