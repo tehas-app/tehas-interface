@@ -8,6 +8,8 @@ mod ask_readers;
 mod browser;
 mod feature_record;
 mod flags;
+#[path = "../recorded/frozen.rs"]
+mod frozen;
 mod islands;
 mod kit;
 mod liveness;
@@ -15,6 +17,7 @@ mod markdown_shown;
 mod node;
 mod page_scripts;
 mod pages;
+mod pages_frozen;
 mod press_again;
 mod presses;
 mod prototype_kit;

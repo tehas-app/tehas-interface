@@ -3,6 +3,9 @@
 //! `hello` on it, and the callers come to the people's listener as Caddy
 //! does: raw HTTP/1.1 with a `Host` of the test's choosing.
 
+// The files that the pages' tests share name the models as the pages do.
+extern crate tehas_interface_model as interface_model;
+
 mod another_account;
 mod arriving;
 #[path = "../../../pages/tests/it/support/bound.rs"]
@@ -15,9 +18,13 @@ mod door;
 mod doubt;
 mod files;
 mod frame;
+#[path = "../../../pages/tests/recorded/frozen.rs"]
+mod frozen;
 mod holds;
 mod how_old;
 mod in_a_browser;
+#[path = "../../../pages/tests/it/support/line.rs"]
+mod line;
 mod lost_scripts;
 mod menu_again;
 mod named;
@@ -27,6 +34,7 @@ mod no_names;
 #[path = "../../../pages/tests/it/support/own_browser.rs"]
 mod own_browser;
 mod pages;
+mod pages_frozen;
 mod pass_through;
 mod plans;
 mod press;

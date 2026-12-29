@@ -1,0 +1,937 @@
+{
+  "/chat.29f2b6ee.css": {
+    "type": "text/css; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "29f2b6eea37a1ab1c6f0a978208389f5f9ed1c69f9ebcedda405486ecc536109",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/chat.d2ec679b.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "d2ec679b35d4e19fe9dc6e698900c4866a2927a470b29683b7c176926373d5eb",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/factory-holds.b0556158.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "b0556158ae1442956cde11dae38d40db32af7307765e6bb4c65bce33542a834c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/factory-holds.model.8284c51b.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "8284c51bd929e3d5664e5c08c6fb7e0c30b290232fdedcab54b1ae0049f56138",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/factory-holds.model.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "8284c51bd929e3d5664e5c08c6fb7e0c30b290232fdedcab54b1ae0049f56138",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/factory-holds.render.c33f2e9c.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "c33f2e9c2802f8f52f9671f24a2befabc167ba4f17f21c3f53ac932c69e02235",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/factory-holds.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "c33f2e9c2802f8f52f9671f24a2befabc167ba4f17f21c3f53ac932c69e02235",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/favicon.svg": {
+    "type": "image/svg+xml",
+    "cache": "no-cache",
+    "sha256": "b36abffe51fcce2c5654875eb5f86df2635604eefba5560b0a6abaf5ed3ef9ab",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/features.pure.7305bccc.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "7305bccc6db5477cfc03ad3d7f2693f5eeca9c479d89ab4fd1c39dae3d643b76",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/feed.7f9c4e66.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "7f9c4e66ded2899fc499eec5809ec50f27c7c45d483e9d6b9a9d64d4218842c9",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/flags.pure.aae777fc.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "aae777fc9ff4663e59eef3ae1b57fc7cc2ad5400dd6faf4e703594ab5f1a2508",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/fonts/IBMPlex-OFL.txt": {
+    "type": "text/plain; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "d0283623ef57e722fd0eb688a8041589670c608ab780cd3612d06ba6f153d3fd",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/fonts/IBMPlexMono-400.woff2": {
+    "type": "font/woff2",
+    "cache": "no-cache",
+    "sha256": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/fonts/IBMPlexMono-500.woff2": {
+    "type": "font/woff2",
+    "cache": "no-cache",
+    "sha256": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/fonts/IBMPlexSans-400.woff2": {
+    "type": "font/woff2",
+    "cache": "no-cache",
+    "sha256": "3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/fonts/IBMPlexSans-500.woff2": {
+    "type": "font/woff2",
+    "cache": "no-cache",
+    "sha256": "0717336fb31fcdcde4b8deb3675bb4a0f7f6d484864afcd6751ac29975962203",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/fonts/IBMPlexSans-600.woff2": {
+    "type": "font/woff2",
+    "cache": "no-cache",
+    "sha256": "8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/fonts/IBMPlexSans-700.woff2": {
+    "type": "font/woff2",
+    "cache": "no-cache",
+    "sha256": "42e7b0c143c19df9d99fd896e76b48f846edf0902d200bc29796b34d12c33aa7",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/industry-chat-bar.d1f02bff.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "d1f02bff1217a03183063695d902cf1d477f964d482595bd6bde541d7a93239c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-bar.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "d1f02bff1217a03183063695d902cf1d477f964d482595bd6bde541d7a93239c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-bar.model.75ca63e7.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "75ca63e70761fdb7d23fb609dd3f5ba72627f64654551de23caffe80e1111e01",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-bar.model.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "75ca63e70761fdb7d23fb609dd3f5ba72627f64654551de23caffe80e1111e01",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-bar.render.581c08c6.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "581c08c6343f012ea8bb053a66826aa7c2880c78f3c20b5e65ddd9251867a5e2",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-bar.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "581c08c6343f012ea8bb053a66826aa7c2880c78f3c20b5e65ddd9251867a5e2",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-queue.caa3b6fe.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "caa3b6fe277dd02717ed9b2fb669dbb667dce799d574e1e281977be430eed2c2",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-queue.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "caa3b6fe277dd02717ed9b2fb669dbb667dce799d574e1e281977be430eed2c2",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-queue.model.03dfe565.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "03dfe565ed6bb50c737f63c88392592877911f8ccd7c343b903dac56a7c49452",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-queue.model.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "03dfe565ed6bb50c737f63c88392592877911f8ccd7c343b903dac56a7c49452",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-queue.render.f6b93be7.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "f6b93be7c68f1f517ffea10355b9ab3ddcae80d289a205b108671d9b83e5a087",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-queue.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "f6b93be7c68f1f517ffea10355b9ab3ddcae80d289a205b108671d9b83e5a087",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-talk.d8b254de.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "d8b254de97abeca19aa68dde57a92e62b3bb2d01d99178f955a724d109904dcc",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-talk.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "d8b254de97abeca19aa68dde57a92e62b3bb2d01d99178f955a724d109904dcc",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-talk.model.af48847b.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "af48847b7a4c76de6073aeee2bb3ecedabc14e38efa8b1e5b4592ce6c7686cf5",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-talk.model.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "af48847b7a4c76de6073aeee2bb3ecedabc14e38efa8b1e5b4592ce6c7686cf5",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-talk.render.78f0d075.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "78f0d075317004a2ee580ad34d9df966e94fabe48b739c740e62e69e044edcbc",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat-talk.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "78f0d075317004a2ee580ad34d9df966e94fabe48b739c740e62e69e044edcbc",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat.state.1b57c7a3.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "1b57c7a38f6ed9bc31a7c7f0df6eaae7858d8dc6d48b6a7f61860195bf437467",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat.state.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "1b57c7a38f6ed9bc31a7c7f0df6eaae7858d8dc6d48b6a7f61860195bf437467",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat.wire.46ec0188.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "46ec0188ce6ba7b13bd588673da0722f945fbcf783b1cd9d68443083a7ccde1c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-chat.wire.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "46ec0188ce6ba7b13bd588673da0722f945fbcf783b1cd9d68443083a7ccde1c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-ticket.model.dcaecfda.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "dcaecfdaada962884a623ef8bf5a61cd0f7cc5bcf9868fb248e833cdb53b022c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-ticket.model.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "dcaecfdaada962884a623ef8bf5a61cd0f7cc5bcf9868fb248e833cdb53b022c",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/industry-ticket.render.3f472191.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "3f4721913b159739328fcf2822332eabd8abefb2043e43a1c4533cbe0ce413f9",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-ticket.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "3f4721913b159739328fcf2822332eabd8abefb2043e43a1c4533cbe0ce413f9",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/industry-ticket.wire.06bd40ea.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "06bd40ea2a89bc94754f527e54e8fe594687ae0bc179938c3337612c3f88bdfa",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/industry-ticket.wire.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "06bd40ea2a89bc94754f527e54e8fe594687ae0bc179938c3337612c3f88bdfa",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/island.d131794e.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "d131794e53cd91bac789fdf73867fbea65f5aa370a93b603bd14ec7b8060bd17",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/kit.2c23133c.css": {
+    "type": "text/css; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "2c23133c667ad3aed838b84819d345df755073b01fce6f58d3805108695fc23a",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/kit.444b2e6b.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "444b2e6b22277c3379f5d40436006a791b206f190a933d0f2aa3fd764847c7a4",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/kit.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "444b2e6b22277c3379f5d40436006a791b206f190a933d0f2aa3fd764847c7a4",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/landing.98a74e54.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "98a74e5417b830a2dc8e7f23608a1c5253393e84bfd848c90b4ce28bfbfa4dd9",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/landing.wire.8032b217.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "8032b2175255e070ca1dd0725616aa23755fa3031a93574c9ab2acdc571f23db",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/landing.wire.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "8032b2175255e070ca1dd0725616aa23755fa3031a93574c9ab2acdc571f23db",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/milestones.e5738bce.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "e5738bcefdf20b9c8e778ab90587248aaaa563828ce776d52f212770979d5b81",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-again.32ebc803.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "32ebc803a7f68cabac3f3a266ebf9cca3fd5a9e5a386cb2bbb2fd592e4d748fa",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-cover.render.161cd06b.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "161cd06b14fdd36b60c7c4bc15b6300ea07d6f500e9fd633347bede8bcd01412",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-cover.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "161cd06b14fdd36b60c7c4bc15b6300ea07d6f500e9fd633347bede8bcd01412",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-held.7b559de3.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "7b559de30d3df6f32f852183931e9698cb57c9963da4cbb9324b442af0cb5e8e",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-press.wire.9243ee20.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "9243ee201149117133baa34b9160905bd5eb167aedea6fb75f78113d9301e05b",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-press.wire.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "9243ee201149117133baa34b9160905bd5eb167aedea6fb75f78113d9301e05b",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-seen.30b75a2f.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "30b75a2f2a8bcf17955b0a98aec30f2732b050e4fe3094026f7fb86d93a0236f",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-seen.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "30b75a2f2a8bcf17955b0a98aec30f2732b050e4fe3094026f7fb86d93a0236f",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-seen.render.626417b2.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "626417b2e506f3d16195ff6b744bc48fb6d46f25d770719cba6e75f032df0daa",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-seen.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "626417b2e506f3d16195ff6b744bc48fb6d46f25d770719cba6e75f032df0daa",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-stream.model.ebb42bb2.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "ebb42bb2daa325f6c447371da73ab0a3961978876f554a4f88394dea14d7fa5a",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-stream.model.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "ebb42bb2daa325f6c447371da73ab0a3961978876f554a4f88394dea14d7fa5a",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/page-stream.render.fc1fb725.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "fc1fb725661a17f3f3f8ba2f43cff42e300c5ea69545cac34d53f684200c8c9d",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/page-stream.render.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "fc1fb725661a17f3f3f8ba2f43cff42e300c5ea69545cac34d53f684200c8c9d",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/pages.f1aa6cca.css": {
+    "type": "text/css; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "f1aa6ccade2d2768004ce9a2ec68ef6255ba22ff552fee01089527a61f99eb6e",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/parts.b3737527.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "b37375272f71710308cff761214268a9b7c79cafe8ec388a06edfb75c5213a3d",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html-list.pure.f668cae7.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "f668cae721e68d60fbbe2fa48463cf4fc7ae3cef9a70d576454317c259245ff6",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html-list.pure.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "f668cae721e68d60fbbe2fa48463cf4fc7ae3cef9a70d576454317c259245ff6",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html.pure.14a431cd.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "14a431cdfd342131528e01797448faf87e3c67bf7e3278d7d719b7db5ba122a3",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html.pure.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "14a431cdfd342131528e01797448faf87e3c67bf7e3278d7d719b7db5ba122a3",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html.render.97ccfcc4.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "97ccfcc4ac54590eab2e5a544cd71fa52938aed1139346f3f8096433c51faa61",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html.wire.af3f4c11.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "af3f4c1198414eba9ea6d299bae966505dca10dca947f54b52d608419b0275d1",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-html.wire.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "af3f4c1198414eba9ea6d299bae966505dca10dca947f54b52d608419b0275d1",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/plugin-view.794dce9d.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "794dce9d5cbf6d1ab48a41a501a62761890df74cc0c0b8125a39f85bcbcad553",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/press.aa2bb391.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "aa2bb391df002f6cdd4625092da19d52f5c75f6e3e4801108479f934b1a511ec",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/purify.2dd95095.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "2dd95095b62e409b090d1ab274d34ff61becc80fe6cde6acc3e4557b7b7a85ab",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/request.1b7f4ba3.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "1b7f4ba3bdb65c0aa43593ae27a695ed23d789710cfa600edf48fbd0ab2dc17d",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/shell-relay.wire.c73dd184.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "c73dd184dee249895b96a97b0f779364f1199cf6be391179b58c1d6d1a7559f2",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/solid.02fbb263.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "02fbb2633ae2ea068e901376c00d1a0c9876a012bba4749ddd6010ca1364a79c",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/state.b369a912.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "b369a912a152959844ee9061be48968450073d6aa503e177f6716134d6d8bded",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/stream.832ae2f5.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "832ae2f5c19c368f5e376d1c68e86483be4f05582eacd5cfbdb4566bc0ce6938",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/swap.cf67970a.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "cf67970a03eaa28816c84fd8a9a67c05ef5dcbbc51142738fbb5923e02a0da60",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/swap.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "cf67970a03eaa28816c84fd8a9a67c05ef5dcbbc51142738fbb5923e02a0da60",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/tehas-logotype.svg": {
+    "type": "image/svg+xml",
+    "cache": "no-cache",
+    "sha256": "62e50ae9d0356035646d95fc411df29054d469ed7b60d95aa801c72eb2292fef",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/theme-beesknees26.b7015abb.css": {
+    "type": "text/css; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "e3fc804dcd4735ddaa2945203767028aff7d90a1256d109e1e0792eb67481137",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/theme-industry.60b1de0e.css": {
+    "type": "text/css; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "60b1de0e8fb12fb870bd87bef838523f0b0f5e453e5f8515f5811b657768c8e8",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/ticket.0c39da2a.css": {
+    "type": "text/css; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "0c39da2a41b88c533d4f6b7bc51e834ed695c597f61b5c6ee05650b26db046ee",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/ticket.1cb4a386.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "public, max-age=31536000, immutable",
+    "sha256": "1cb4a3862275f298c2e33ae68a4980a62fba409e1df7a8b854f12b1f004429cf",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/vendor/dompurify/purify.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "2dd95095b62e409b090d1ab274d34ff61becc80fe6cde6acc3e4557b7b7a85ab",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/island.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "d131794e53cd91bac789fdf73867fbea65f5aa370a93b603bd14ec7b8060bd17",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/parts.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "b37375272f71710308cff761214268a9b7c79cafe8ec388a06edfb75c5213a3d",
+    "sites": [
+      "chat",
+      "landing"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/press.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "aa2bb391df002f6cdd4625092da19d52f5c75f6e3e4801108479f934b1a511ec",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/request.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "1b7f4ba3bdb65c0aa43593ae27a695ed23d789710cfa600edf48fbd0ab2dc17d",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/state.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "b369a912a152959844ee9061be48968450073d6aa503e177f6716134d6d8bded",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/stream.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "832ae2f5c19c368f5e376d1c68e86483be4f05582eacd5cfbdb4566bc0ce6938",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  },
+  "/vendor/tehas/host/fun/kit/vendor/solid.js": {
+    "type": "text/javascript; charset=utf-8",
+    "cache": "no-cache",
+    "sha256": "02fbb2633ae2ea068e901376c00d1a0c9876a012bba4749ddd6010ca1364a79c",
+    "sites": [
+      "chat",
+      "landing",
+      "host"
+    ]
+  }
+}
