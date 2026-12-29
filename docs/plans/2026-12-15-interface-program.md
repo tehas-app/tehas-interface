@@ -691,8 +691,13 @@ not known, in every share that this table gives one person. So a new login gives
   384 are left for the signed in, whatever visitors do through the proxy: it opens a
   connection here only for a request whose head is whole, and a visitor's request with
   no place is answered at once, its body unread. Who reaches this address past the
-  proxy can hold a connection for ten seconds with half a head. This holds with 1536
-  connections, not with fewer.
+  proxy can hold a connection for ten seconds with half a head. With fewer
+  connections every number of places is as much smaller. The two tables of the
+  sign-ins keep an eighth of the connections each, up to their 32 and 64, since
+  everybody must be able to sign in: it takes many addresses to fill either, more
+  the larger the program is. What they have more than their part is
+  taken from the files of views. So visitors hold three quarters at the most at every
+  size. The lines of chats and the large writes bound memory, and keep an eighth too.
   A test names every table of places and what visitors hold
   of it, so a new one is counted too.
 - **Live streams.** Visitors and the signed in take no place from each other. A
@@ -715,7 +720,7 @@ not known, in every share that this table gives one person. So a new login gives
   client has gone. A client that sends a second request behind the first and goes is not
   seen to go either, and keeps its place in the line for the 30 seconds. That costs the
   line of its own address alone, and no browser does it. With fewer connections than
-  1536 the line is as much shorter: with 303, 85 wait and 53 of one address. At a stop
+  1536 the line is as much shorter: with 303, 61 wait and 38 of one address. At a stop
   who waits has the same eight seconds as every request. More than 72
   people at one moment, or a proxy that asks for all files of a page at once, still
   meet the limit.

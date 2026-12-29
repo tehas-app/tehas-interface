@@ -264,13 +264,16 @@ impl Rig {
         let told = Arc::clone(&clock);
         let log = Arc::new(Mutex::new(Vec::new()));
         let written = Arc::clone(&log);
-        let sign_in = SignIn::new(Given {
-            auth: Arc::new(auth),
-            exchange: provider.clone(),
-            bar: Box::new(bar),
-            clock: Arc::new(move || told.load(Ordering::SeqCst)),
-            log: Box::new(move |step| written.lock().unwrap().push(step)),
-        });
+        let sign_in = SignIn::new(
+            Given {
+                auth: Arc::new(auth),
+                exchange: provider.clone(),
+                bar: Box::new(bar),
+                clock: Arc::new(move || told.load(Ordering::SeqCst)),
+                log: Box::new(move |step| written.lock().unwrap().push(step)),
+            },
+            tehas_interface_auth::places::Size::WHOLE,
+        );
         Rig {
             scheme,
             suffix,

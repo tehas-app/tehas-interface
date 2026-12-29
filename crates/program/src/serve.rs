@@ -44,7 +44,7 @@ use hyper::body::Body as _;
 use tower_service::Service;
 
 use tehas_interface_auth::Session;
-use tehas_interface_auth::places::{Full, Places, Who};
+use tehas_interface_auth::places::{Full, Places, Size, Who};
 use tehas_interface_auth::wants_data;
 use tehas_interface_inside::{
     Error as InsideError, Inside, PublicRequest, PublicResponse, is_host,
@@ -158,6 +158,7 @@ impl State {
             None,
             system_clock(),
             PathBuf::from(crate::views::COPIES_FOLDER),
+            Size::WHOLE,
         )
     }
 
@@ -175,8 +176,9 @@ impl State {
         seats: Arc<dyn Seats>,
         now: Clock,
         copies: PathBuf,
+        size: Size,
     ) -> Arc<State> {
-        State::make(hello, ui_sock, Some(seats), now, copies)
+        State::make(hello, ui_sock, Some(seats), now, copies, size)
     }
 
     /// The one build every start shares: the reads, the origins, the
@@ -189,6 +191,7 @@ impl State {
         seats: Option<Arc<dyn Seats>>,
         now: Clock,
         copies: PathBuf,
+        size: Size,
     ) -> Arc<State> {
         let origins = sites::from_hello(hello);
         let landing = hello
@@ -214,8 +217,8 @@ impl State {
             proxy: hello.proxy.proxy().cloned(),
             arrivals: Lines::default(),
             strange: Names::default(),
-            passing: Places::new(passed::PLACES),
-            door: Door::of(crate::listen::most()),
+            passing: Places::new(passed::PLACES.at(size)),
+            door: Door::of(size),
             one_copy: OneCopy::default(),
             looks: Looks::default(),
             one_read: OneRead::default(),
@@ -235,6 +238,7 @@ impl State {
             None,
             system_clock(),
             PathBuf::from(crate::views::COPIES_FOLDER),
+            Size::WHOLE,
         );
         state.hello_answered.store(false, Ordering::Relaxed);
         state
