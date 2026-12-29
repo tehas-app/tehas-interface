@@ -658,7 +658,7 @@ async fn a_listener_handed_over_has_the_same_cap() {
 }
 
 /// The program tells the door how many files it may open itself. With 1024 it serves
-/// 303 connections, and one address has 160 files of views on their way and 53 that
+/// 303 connections, and one address has 31 files of views on their way and 53 that
 /// wait: the rest is refused at once, and a visitor at another address is served.
 #[tokio::test]
 async fn one_address_never_has_all_connections_of_a_program_with_few_files() {
@@ -694,7 +694,7 @@ async fn one_address_never_has_all_connections_of_a_program_with_few_files() {
         });
     }
     let count = || *refused.lock().expect("the number");
-    until("the refusals", || count() >= 187).await;
+    until("the refusals", || count() >= 400 - 31 - 53).await;
     // A visitor of another address, while the files wait for industry.
     let head = head_of("industry.example", &[WORD]).replace("192.0.2.77", "192.0.2.78");
     let mut stream = TcpStream::connect(at).await.expect("no listener");
@@ -704,7 +704,7 @@ async fn one_address_never_has_all_connections_of_a_program_with_few_files() {
     let read = tokio::time::timeout(Duration::from_secs(2), stream.read_to_string(&mut answer));
     read.await.expect("it waits").expect("no answer");
     assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
-    assert_eq!(count(), 400 - 160 - 53);
+    assert_eq!(count(), 400 - 31 - 53);
 }
 
 /// Anything but one listener called `people` ends the program with 78, before it

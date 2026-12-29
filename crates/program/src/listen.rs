@@ -24,6 +24,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 use tower_service::Service;
 
+use tehas_interface_auth::places::Size;
+
 use crate::leaving::{Leaving, Stays};
 use crate::log::Lines;
 use crate::unread::Unread;
@@ -81,6 +83,11 @@ fn may_open() -> Option<usize> {
 /// [`connections`], with no word in the log.
 pub(crate) fn most() -> usize {
     may_open().map_or(CONNECTIONS, for_files)
+}
+
+/// How large the program is, for the rules of the places.
+pub(crate) fn size() -> Size {
+    Size::of(most(), CONNECTIONS)
 }
 
 /// The soft limit on open files in the text of `/proc/self/limits`. None where

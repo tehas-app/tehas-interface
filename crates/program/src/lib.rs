@@ -225,13 +225,16 @@ pub async fn run_with_copies<E: Exchange>(
         // pages alike.
         let now = mount.clock.clone();
         let lines = log::Lines::default();
-        let sign_in = SignIn::new(tehas_interface_auth::Given {
-            auth,
-            exchange: (mount.exchange)(hello),
-            bar: mount.bar,
-            clock: mount.clock,
-            log: Box::new(move |step| lines.say(&format!("a sign-in was refused at {step}"))),
-        });
+        let sign_in = SignIn::new(
+            tehas_interface_auth::Given {
+                auth,
+                exchange: (mount.exchange)(hello),
+                bar: mount.bar,
+                clock: mount.clock,
+                log: Box::new(move |step| lines.say(&format!("a sign-in was refused at {step}"))),
+            },
+            mount.size,
+        );
         tokio::spawn(sweep(std::sync::Arc::downgrade(&sign_in)));
         Ok(serve::router(serve::State::started_signed(
             hello,
@@ -239,6 +242,7 @@ pub async fn run_with_copies<E: Exchange>(
             std::sync::Arc::new(Mounted::new(sign_in)),
             now,
             copies.to_path_buf(),
+            mount.size,
         )))
     })
     .await

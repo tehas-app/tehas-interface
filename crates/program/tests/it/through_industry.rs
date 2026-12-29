@@ -139,6 +139,7 @@ impl Run {
             let told = Arc::clone(&clock);
             let path = fake.path().to_owned();
             let mut mount = through_industry(&path);
+            mount.size = tehas_interface_auth::places::Size::WHOLE;
             let jump = Arc::new(AtomicI64::new(0));
             let left = Arc::clone(&jump);
             mount.clock = Arc::new(move || {
@@ -1054,15 +1055,18 @@ async fn who_may_read_is_asked_each_time_for_one_person_and_factory() {
     fake.record_people("acme");
     let industry = Industry::at(fake.path(), super::ADAPTER_HOST);
     let origin = "http://industry.example".to_owned();
-    let sign_in = SignIn::new(Given {
-        auth: Arc::new(Auth::new(Sites {
-            origin: origin.clone(),
-        })),
-        exchange: industry.clone(),
-        log: Box::new(|_| {}),
-        bar: default_bar(),
-        clock: Arc::new(|| NOW),
-    });
+    let sign_in = SignIn::new(
+        Given {
+            auth: Arc::new(Auth::new(Sites {
+                origin: origin.clone(),
+            })),
+            exchange: industry.clone(),
+            log: Box::new(|_| {}),
+            bar: default_bar(),
+            clock: Arc::new(|| NOW),
+        },
+        tehas_interface_auth::places::Size::WHOLE,
+    );
     let given = tehas_interface_server::Given {
         origin,
         apis: axum::http::HeaderValue::from_static("door=1.0"),

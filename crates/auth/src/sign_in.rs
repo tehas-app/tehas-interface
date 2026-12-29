@@ -22,7 +22,7 @@ use crate::answers::{
 };
 use crate::auth::{self, lock};
 use crate::names;
-use crate::places::{Full, Places, Rule, Who};
+use crate::places::{Full, Places, Rule, Size, Who};
 use crate::sessions::Session;
 use crate::{Auth, Exchange, Framed, Given, Person, Secret, Told};
 
@@ -427,11 +427,12 @@ fn from_another_website(headers: &HeaderMap) -> bool {
 }
 
 impl<E: Exchange> SignIn<E> {
-    pub fn new(given: Given<E>) -> Arc<SignIn<E>> {
+    /// The sign-in of a program of `size`.
+    pub fn new(given: Given<E>, size: Size) -> Arc<SignIn<E>> {
         Arc::new(SignIn {
             given,
-            starts: Places::new(STARTS),
-            trades: Places::new(TRADES),
+            starts: Places::new(STARTS.at(size)),
+            trades: Places::new(TRADES.at(size)),
             to_tell: Mutex::default(),
         })
     }

@@ -691,8 +691,9 @@ not known, in every share that this table gives one person. So a new login gives
   384 are left for the signed in, whatever visitors do through the proxy: it opens a
   connection here only for a request whose head is whole, and a visitor's request with
   no place is answered at once, its body unread. Who reaches this address past the
-  proxy can hold a connection for ten seconds with half a head. This holds with 1536
-  connections, not with fewer.
+  proxy can hold a connection for ten seconds with half a head. With fewer
+  connections every number of places is as much smaller, so visitors hold three
+  quarters at the most there too.
   A test names every table of places and what visitors hold
   of it, so a new one is counted too.
 - **Live streams.** Visitors and the signed in take no place from each other. A

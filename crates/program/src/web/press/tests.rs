@@ -63,16 +63,26 @@ impl Rig {
         }))
         .expect("a hello");
         let auth = auth_from(&hello).expect("the sessions");
-        let sign_in = SignIn::new(Given {
-            auth: Arc::clone(&auth),
-            exchange: Industry::at(fake.path(), ""),
-            bar: default_bar(),
-            clock: system_clock(),
-            log: Box::new(|_| ()),
-        });
+        let sign_in = SignIn::new(
+            Given {
+                auth: Arc::clone(&auth),
+                exchange: Industry::at(fake.path(), ""),
+                bar: default_bar(),
+                clock: system_clock(),
+                log: Box::new(|_| ()),
+            },
+            tehas_interface_auth::places::Size::WHOLE,
+        );
         let seats = Arc::new(Mounted::new(sign_in));
         let copies = Path::new("/nowhere").to_owned();
-        let state = State::started_signed(&hello, fake.path(), seats, system_clock(), copies);
+        let state = State::started_signed(
+            &hello,
+            fake.path(),
+            seats,
+            system_clock(),
+            copies,
+            tehas_interface_auth::places::Size::WHOLE,
+        );
         let mut rig = Rig {
             fake,
             state,
