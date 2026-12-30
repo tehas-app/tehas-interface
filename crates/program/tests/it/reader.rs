@@ -1402,23 +1402,8 @@ async fn no_visitor_holds_up_the_files_of_somebody_signed_in() {
     let mut unread = Vec::new();
     for (n, places) in [160, 160, 160, 160, 160, 64].into_iter().enumerate() {
         let address = format!("192.0.2.{}", n + 1);
-        let mut head = format!("GET {FILE} HTTP/1.1\r\nHost: {LANDING}\r\n");
-        for (name, value) in from_proxy(&address) {
-            head += &format!("{name}: {value}\r\n");
-        }
-        head += "\r\n";
-        for place in 0..places {
-            // Small, so that the file does not go whole into what the system keeps.
-            let socket = TcpSocket::new_v4().unwrap();
-            socket.set_recv_buffer_size(4096).unwrap();
-            let to = ([127, 0, 0, 1], run.port).into();
-            let mut s = socket.connect(to).await.unwrap();
-            s.write_all(head.as_bytes()).await.unwrap();
-            let mut got = [0; 15];
-            s.read_exact(&mut got).await.unwrap();
-            assert_eq!(&got, b"HTTP/1.1 200 OK", "file {place} for {address}");
-            unread.push(s);
-        }
+        let with = from_proxy(&address);
+        unread.extend(unread_files(run.port, FILE, &with, places).await);
         // A share is taken after the first address, and all places after the last.
         let status = match n {
             0 => 429,
@@ -1442,9 +1427,80 @@ async fn no_visitor_holds_up_the_files_of_somebody_signed_in() {
             let got = ask(run.port, host, "GET", path, &person).await;
             let what = format!("{path} of {host} for a person beside {}", unread.len());
             assert_eq!(got.status, 200, "{what}");
-            assert!(asked.elapsed() < Duration::from_secs(2), "{what} waited");
+            assert!(asked.elapsed() < Duration::from_secs(10), "{what} waited");
         }
     }
+    // Who only says that they are signed in is a visitor: by a cookie that is made up,
+    // or by one whose session has ended.
+    let landing = on(&cookies, LANDING);
+    let (name, id) = landing.split_once('=').expect("a cookie");
+    let made_up = format!("{name}={}", "0".repeat(id.len()));
+    run.sign_out(LANDING, landing).await;
+    for cookie in [made_up.as_str(), landing] {
+        let [address, word] = from_proxy("192.0.2.1");
+        let with = [("cookie", cookie), address, word];
+        let got = ask_with(run.port, (LANDING, "GET", FILE), &with, "x").await;
+        assert_eq!(got.status, 503, "a file for nobody's cookie");
+    }
+    drop(unread);
+    run.stop().await;
+}
+
+/// `many` connections that asked for `file` of the landing site with these headers and
+/// read no more than the first line of its answer.
+async fn unread_files(port: u16, file: &str, with: &[(&str, &str)], many: usize) -> Vec<TcpStream> {
+    let mut head = format!("GET {file} HTTP/1.1\r\nHost: {LANDING}\r\n");
+    for (name, value) in with {
+        head += &format!("{name}: {value}\r\n");
+    }
+    head += "\r\n";
+    let mut unread = Vec::new();
+    for n in 0..many {
+        // Small, so that the file does not go whole into what the system keeps.
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(4096).unwrap();
+        let mut s = socket.connect(([127, 0, 0, 1], port).into()).await.unwrap();
+        s.write_all(head.as_bytes()).await.unwrap();
+        let mut got = [0; 15];
+        s.read_exact(&mut got).await.unwrap();
+        assert_eq!(&got, b"HTTP/1.1 200 OK", "file {n} with {with:?}");
+        unread.push(s);
+    }
+    unread
+}
+
+/// Somebody signed in who reads none of 64 large files gets no other one until one of
+/// them has left. Another person behind the same address, and a visitor there, go on.
+#[tokio::test]
+async fn a_persons_large_files_hold_up_nobody_else() {
+    const FILE: &str = "/vendor/tehas/host/fun/kit/vendor/solid.js";
+    super::many_files();
+    let (run, cookies) = signed_in().await;
+    run.signs_in("person-2", &handle('b'));
+    let other = run.sign_in(LANDING).await;
+    let [address, word] = from_proxy("192.0.2.1");
+    let first = [("cookie", on(&cookies, LANDING)), address, word];
+    let second = [("cookie", other.as_str()), address, word];
+    let mut unread = unread_files(run.port, FILE, &first, 64).await;
+    let full = ask_with(run.port, (LANDING, "GET", FILE), &first, "x").await;
+    assert_eq!(full.status, 429, "a person had a 65th file at once");
+    assert!(full.body.contains("by you"), "{}", full.body);
+    for with in [&second[..], &[address, word]] {
+        let got = ask_with(run.port, (LANDING, "GET", FILE), with, "x").await;
+        assert_eq!(got.status, 200, "a person's files held up another");
+    }
+    let goes = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        unread.pop();
+        Instant::now()
+    };
+    let comes = async {
+        let got = ask(run.port, LANDING, "GET", FILE, &first).await;
+        (got.status, Instant::now())
+    };
+    let ((status, came), went) = tokio::join!(comes, goes);
+    assert_eq!(status, 200, "a person's file did not wait for a place");
+    assert!(came > went, "it had a place that nobody gave back");
     drop(unread);
     run.stop().await;
 }

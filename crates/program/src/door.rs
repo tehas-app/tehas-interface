@@ -75,6 +75,21 @@ fn crowd(size: Size) -> Rule {
 /// KB leave into the system's buffers, and then nobody waited for a second.
 const FILE_WAIT: Duration = Duration::from_secs(30);
 
+/// The connections that neither visitors nor the large files of people can hold: for
+/// a live page, a sign-in and the health page.
+const ROOM: usize = 64;
+
+/// The large files of the program's own on their way to signed-in people, each until
+/// it has left. They and the visitors leave [`ROOM`] connections for everything else.
+/// A person has 64, for ten windows of six requests, and who has them all waits as a
+/// visitor's file does, so that a script comes late and is not refused. What a person
+/// does not read holds up nobody else.
+const PEOPLES_FILES: Rule = Rule::of(crate::listen::CONNECTIONS - OF_VISITORS - ROOM, 64)
+    .by_share_alone()
+    .to_the_last()
+    .with_line(128, 64, FILE_WAIT)
+    .within();
+
 /// The reads of framed views under way, each until its answer has left. Nobody
 /// waits for one, nor for one of the two below: a view may ask again.
 const VIEW_READS: Rule = Rule::of(256, 32).by_share_alone();
@@ -132,6 +147,7 @@ pub(crate) struct Door {
     visitors: Places,
     people: Places,
     crowd: Places,
+    peoples_files: Places,
     view_reads: Places,
     view_writes: Places,
     large_writes: Places,
@@ -148,6 +164,7 @@ impl Door {
             visitors: Places::new(VISITORS.at(size)),
             people: Places::new(PEOPLE.at(size)),
             crowd: Places::new(crowd(size)),
+            peoples_files: Places::new(PEOPLES_FILES.at(size)),
             view_reads: Places::new(VIEW_READS.at(size)),
             view_writes: Places::new(VIEW_WRITES.at(size)),
             large_writes: Places::new(LARGE_WRITES.at_an_eighth(size)),
@@ -217,6 +234,17 @@ impl Door {
         self.crowd.taken()
     }
 
+    /// The place of a large file of the program's own for `person`, until it has left.
+    /// One that `waits` does so where they have their whole share.
+    pub(crate) async fn persons_file(&self, person: &Person, waits: bool) -> Result<Place, Full> {
+        let who = Who::person(person);
+        if waits {
+            self.peoples_files.wait(&who).await
+        } else {
+            self.peoples_files.take(&who)
+        }
+    }
+
     /// The places of a call of a framed view, for `person`.
     pub(crate) fn call(
         &self,
@@ -278,8 +306,8 @@ pub(crate) fn no_page(state: &State, full: Full, signed_in: bool, path: &str) ->
 }
 
 /// [`no_page`] on a view's own site, which answers a word in plain text.
-pub(crate) fn no_file(full: Full) -> Response {
-    let (status, why) = words(full, false);
+pub(crate) fn no_file(full: Full, signed_in: bool) -> Response {
+    let (status, why) = words(full, signed_in);
     let mut answer = web::plain(status, format!("{why}\n"));
     soon(&mut answer);
     answer
@@ -567,6 +595,22 @@ mod tests {
         }
     }
 
+    /// However many people ask, their large files and what visitors hold leave 64
+    /// connections for everything else, and one person has no more than a share.
+    #[test]
+    fn the_files_of_people_and_visitors_leave_room() {
+        let door = Door::of(Size::WHOLE);
+        let mut held = Vec::new();
+        for n in 0..50 {
+            let from = held.len();
+            let who = Who::person(&person(&format!("person-{n}")));
+            held.extend((0..100).map_while(|_| door.peoples_files.take(&who).ok()));
+            assert!(held.len() - from <= 64, "person {n}");
+        }
+        assert_eq!(held.len(), 320);
+        assert_eq!(CONNECTIONS - OF_VISITORS - held.len(), 64);
+    }
+
     /// An address has 160 files on their way and no more, and thirty of them have
     /// 28 each. Those of whom nothing is known leave a quarter.
     #[test]
@@ -822,6 +866,7 @@ mod tests {
             ),
             ("program/door.rs LINES.at_an_eighth(size", none, signed_in),
             ("program/door.rs PEOPLE.at(size", none, signed_in),
+            ("program/door.rs PEOPLES_FILES.at(size", none, signed_in),
             ("program/door.rs PRESSES.at(size", none, signed_in),
             ("program/door.rs STREAMS.at(size", none, signed_in),
             ("program/door.rs VIEW_READS.at(size", none, signed_in),

@@ -496,7 +496,7 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
                 };
                 let until = match place {
                     Ok(place) => Until::new(place, request.extensions()),
-                    Err(full) => return door::no_file(full),
+                    Err(full) => return door::no_file(full, false),
                 };
                 let answer = crate::views::answer_site(state, annex, request).await;
                 return leaving::held(answer, until);
@@ -556,9 +556,9 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
 
 /// The file that `hand` answers. One that is larger than what the system keeps holds
 /// a place of the visitors' files until it has left. It waits for one as a view's
-/// file does, and as there one whose request has a body does not. For somebody signed
-/// in at `site` it needs none: a browser does not ask again for a script that it was
-/// refused, so no visitor may hold up the files of their page.
+/// file does, and as there one whose request has a body does not. Somebody signed in at
+/// `site` has places of their own for it: a browser does not ask again for a script
+/// that it was refused, so no visitor may hold up the files of their page.
 async fn open_file(state: &Arc<State>, site: &Site, hand: Hand, request: Request) -> Response {
     let who = visitor::noted(&request);
     let headers = request.headers().clone();
@@ -568,14 +568,18 @@ async fn open_file(state: &Arc<State>, site: &Site, hand: Hand, request: Request
         Hand::Pages => h_asset(request).await,
         Hand::Ticket => h_ticket_asset(request).await,
     };
-    let seats = state.seats.as_ref();
-    let is_signed_in = || seats.is_some_and(|s| s.session(&auth_site(site), &headers).is_some());
-    if !leaving::is_large(&answer) || is_signed_in() {
+    if !leaving::is_large(&answer) {
         return answer;
     }
-    match large_place(state, &who, waits).await {
+    let seats = state.seats.as_ref();
+    let session = seats.and_then(|s| s.session(&auth_site(site), &headers));
+    let place = match &session {
+        Some(session) => state.door.persons_file(&session.person, waits).await,
+        None => large_place(state, &who, waits).await,
+    };
+    match place {
         Ok(place) => leaving::held(answer, Until::new(place, &extensions)),
-        Err(full) => door::no_file(full),
+        Err(full) => door::no_file(full, session.is_some()),
     }
 }
 
