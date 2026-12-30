@@ -32,11 +32,14 @@ const VISITORS: Rule = Rule::of(64, 8).with_line(256, 64, WAIT);
 const PEOPLE: Rule = Rule::of(128, 8).by_share_alone().with_line(512, 64, WAIT);
 
 /// The files of the views' sites on their way, each until it has left, and the
-/// visitors who wait for a page. The files share one question of industry's
-/// ([`views`](crate::views)) and one copy of each, so one more costs its connection
-/// alone. Thirty people who open a view of 28 scripts at one moment have room. With
-/// all that visitors may hold beside it through the proxy, that is 1152 connections:
-/// the other 384 are for who is signed in.
+/// visitors who wait for a page. Beside them what is open to all and larger than what
+/// the system keeps of an answer: a visitor's page and, for a visitor, a file of the
+/// program's own.
+/// The files share one question of industry's ([`views`](crate::views)) and one copy
+/// of each, so one more costs its connection alone. Thirty people who open a view of
+/// 28 scripts at one moment have room. With all that visitors may hold beside it
+/// through the proxy, that is 1152 connections: the other 384 are for who is signed
+/// in.
 ///
 /// A browser does not ask again for a script it was refused, and the view stays
 /// broken. So over the share of an address a file waits for one of the same address
@@ -206,6 +209,12 @@ impl Door {
     /// The same, at once or not at all.
     pub(crate) fn file_now(&self, who: &Who) -> Result<Place, Full> {
         self.crowd.take(who)
+    }
+
+    /// How many files and other large answers are on their way.
+    #[cfg(test)]
+    pub(crate) fn large_ones(&self) -> usize {
+        self.crowd.taken()
     }
 
     /// The places of a call of a framed view, for `person`.
@@ -659,6 +668,43 @@ mod tests {
             assert_eq!(view(door, other, Duration::ZERO).await, 0, "{from}");
             assert!(began.elapsed() < Duration::from_millis(100), "it waited");
             held.iter().for_each(JoinHandle::abort);
+        }
+    }
+
+    /// Visitors come at one moment, each from a network of their own, as many as have
+    /// places, and 150 from one network, who have not. Each loads a large page and then
+    /// two large files at the pace of a slow line. Nobody is refused. The files of the
+    /// one network wait for each other, for no more than five seconds.
+    #[tokio::test(start_paused = true)]
+    async fn a_busy_public_page_is_no_worse_off() {
+        const PAGE: Duration = Duration::from_secs(2);
+        const FILE: Duration = Duration::from_secs(1);
+        for (visitors, one_network) in [(CROWD.all / 2, false), (150, true)] {
+            let door = &Door::of(Size::WHOLE);
+            let loads = (0..visitors).map(|n| async move {
+                let who = &at(if one_network { 1 } else { n });
+                let began = tokio::time::Instant::now();
+                drop(door.page(None, who).await.expect("a page"));
+                let page = door.file(who).await.expect("a place for the page");
+                tokio::time::sleep(PAGE).await;
+                drop(page);
+                let file = || async {
+                    let place = door.file(who).await.expect("a place for a file");
+                    tokio::time::sleep(FILE).await;
+                    drop(place);
+                };
+                tokio::join!(file(), file());
+                began.elapsed()
+            });
+            let took = futures_util::future::join_all(loads).await;
+            let longest = took.into_iter().max().expect("a visitor");
+            let waited = longest.saturating_sub(PAGE + FILE);
+            assert_eq!(
+                waited > Duration::ZERO,
+                one_network,
+                "{visitors}: {waited:?}"
+            );
+            assert!(waited <= Duration::from_secs(5), "{visitors}: {waited:?}");
         }
     }
 
