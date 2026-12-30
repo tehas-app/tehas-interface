@@ -1,0 +1,15 @@
+# The advisories this repository carries on purpose, read by the advisory step of
+# .github/workflows/verify.yml. An entry names the id, why it is not mended now, and
+# the date to look again: from then on the entry no longer applies and the gate is red.
+# An entry covers its advisory in every lockfile that the step scans, so its reason has
+# to be true of all of them.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+effectiveUntil = 2027-02-21
+reason = "chrono is unmaintained, in all its versions; the advisory names no fault. It is in the shipped program, where it reads and writes times in UTC (crates model and pages). Going over to another crate is tehas-app/tehas-interface#250."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0374"
+effectiveUntil = 2027-02-21
+reason = "basic-toml is unmaintained; the advisory names no fault. It is not in the shipped program: askama_derive runs it while we build, to read our own crates/pages/askama.toml, and askama 0.16 still asks for it. Look again when askama moves off it."
