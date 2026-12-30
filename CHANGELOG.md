@@ -5,6 +5,46 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.4.0-alpha.2] (2026-12-30)
+
+The second alpha of the Interface 2.4, for those who build an industry with it. Do not run it on a host you need: 2.3 is the version for that. The API number is 2, as in 2.3.1.
+
+**What is not met:** No released industry comes with this version. Industry v2.4.0-alpha.3 comes with v2.4.0-alpha.1, so nobody can try this one on a host yet.
+
+**Upgrade steps:** None. There is nothing to do on a host.
+
+**What was tried:** Industry's commit of v2.4.0-alpha.3 was built with this version. Its two real programs, the workshop and `industry-interface`, ran side by side on a machine of ours, in folders of their own, and a real browser opened their pages: signed out, signed in, the landing page, a factory's page, the Room, which had no annex to fill it, and the chat with its queue. Each program was stopped and started again; that signs everyone out, as before. In the queue the new sentence stands where the published version says that every lane is busy or nothing can start. The published package of industry v2.4.0-alpha.3 was started beside this version too: the program refuses it, says both versions and ends with exit code 78, as it is meant to.
+
+**Not tried:** No real run was made. This version was on no installed host and under no systemd unit, and nobody signed in with GitHub: the factory, its status and the sign-in were stand-ins of ours. It comes to a host only with an industry that is built with it.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- The queue in the chat says why it shows no next start, where industry does not know
+  which slots are free: the factory's status is old, or does not say all of its running
+  cycles. It said until now that every lane is busy or nothing can start (#248).
+- The record of a factory's queue takes `busy_unsure`: the count of running cycles is not
+  sure. A record without it is read as before (#248).
+- A program that may open fewer files than the service unit gives it serves fewer connections, and
+  now most kinds of work have fewer places too: pages, live pages, presses and passed-on calls by as
+  much, and the files of views by more. The places for visitors who are not signed in come to three quarters of the
+  connections at the most, at every size. Signing in keeps an eighth of them for each of its two steps, up to the places it
+  has in a whole program. With the unit's 4096 files nothing changes.
+- The landing page's links to a factory's dashboard and chat keep the port of the sites'
+  own address, `[workshop] url`, for people who come through the host's proxy. They lost
+  it in 2.3.0, 2.3.1 and 2.4.0-alpha.1 (#237).
+- The calls between industry and the Interface's program are written down, in
+  `api/inside-calls.txt`, and held by a test. From the first beta none of them goes or
+  changes until the final; a call or a field may still be added.
+- The crates: `Mount` of `tehas-interface-program` has a new field, `size`, and
+  `SignIn::new` of `tehas-interface-auth` takes a `Size` beside what it is given. `Size::WHOLE`
+  of its module `places` is the size as before. `Slots` of `tehas-interface-model` has the new
+  field `busy_unsure`.
+
 ## [2.4.0-alpha.1] (2026-12-29)
 
 The first alpha of the Interface 2.4, for those who build an industry with it. Do not run it on a host you need: 2.3 is the version for that. The program draws the pages of 2.3.1. The API number is 2, as in 2.3.1.
