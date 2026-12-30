@@ -43,7 +43,7 @@ const FEWEST: usize = 16;
 /// good part of it is free. By a measurement over loopback, on a connection that
 /// was fast before, up to 0.4 MB are read until then, and with the system's own
 /// size up to 1.7. It also bounds what an answer that nobody reads costs.
-const SEND_BUFFER: usize = 64 << 10;
+pub(crate) const SEND_BUFFER: usize = 64 << 10;
 
 /// The largest answer after which the connection of somebody signed in goes on,
 /// in bytes: what a proxy takes in one read.
