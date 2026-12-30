@@ -5,6 +5,28 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.3.2] (2026-12-30)
+
+A patch of the Interface 2.3, with one change. It is made for industry 2.3.5, which is released after it. The API number is 2, as in 2.3.1.
+
+**What was tried:** By our own tests, with tehas-factory 2.3.4, industry 2.3.5 and this version of the Interface together, before any of them was published: industry's whole check with this Interface in it passed, but for one check, named below. Its tests that bring the settings and the state of 2.1 and 2.2 to it, and those of 2.2 back again, were among them. Of tehas-factory only the adapter ran, from a package built by hand, and it reached no code host. The moves of a factory between 2.3.3 and 2.3.4, there and back, were tried on a stand-in for the factory. The whole check of this repository passed too, with a browser.
+
+**Not tried:** This version ran on no host and beside no running factory, and no person used it. The three were put together from packages built by hand and from a local copy, not from the signed releases, so an upgrade by its own download and signature is not tried. One check of industry was red for the same reason: it asks for the published releases of tehas-factory 2.3.4 and of this version. Many real visitors at once, which is what the change of this version is about, were made by our tests alone. An arm64 host is not tried.
+
+If you take it:
+
+- On a host there is nothing to do here. The program comes with industry's own release, and industry's page has the steps.
+- Whoever builds with the crates has nothing to change.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- A visitor who is not signed in can be told 429 or 503 for a page of a public factory, or for a file of the program, that is larger than 64 KiB, while many of these are still on their way. The answer names a moment to try again. An open page asks again for its data by itself; where a script of it was refused, load the page again. Nothing changes for people who are signed in (tehas-app/tehas-interface#26).
+
 ## [2.3.1] (2026-12-28)
 
 A patch of the Interface 2.3. It comes with industry 2.3.1, and only that pair fits together. The API number is 2, as in 2.3.0.
