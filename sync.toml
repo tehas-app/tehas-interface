@@ -451,14 +451,15 @@ reason = "the built run starts the program of this repository over its made-up i
 industry = "prototype/oracle/package-lock.json"
 here = "prototype/oracle/package-lock.json"
 sha256 = "00a5f6f2f92a192b9e7999010b4f39b5c6ef322280f68cc051782cdd9a827cb3"
-mode = "verbatim"
+mode = "edited"
+reason = "jsdom is a later one here, for the parse5 that it brings has GHSA-wp8c-jm64-5g84 mended; industry's 2.4 line has no oracle any more"
 
 [[file]]
 industry = "prototype/oracle/package.json"
 here = "prototype/oracle/package.json"
 sha256 = "6ce0d9bf6e7e20141cf10251109510be9c3ea3535d926c2d521fa867b6fb31b7"
 mode = "edited"
-reason = "its description says that the scenarios run on the pages that this repository's program serves"
+reason = "its description says that the scenarios run on the pages that this repository's program serves; and its jsdom is a later one"
 
 [[file]]
 industry = "prototype/oracle/scenarios.js"

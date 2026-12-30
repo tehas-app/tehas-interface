@@ -10,7 +10,7 @@
     "test:browser": "node kit/browser.js"
   },
   "devDependencies": {
-    "jsdom": "24.1.3",
+    "jsdom": "31.3.0",
     "playwright-core": "1.49.1"
   }
 }
