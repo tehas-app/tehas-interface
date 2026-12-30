@@ -38,7 +38,7 @@ pub const INDUSTRY_CHAT_BAR_RENDER_JS: &str = "/industry-chat-bar.render.581c08c
 /// `industry-chat-queue.js` as the pages name it.
 pub const INDUSTRY_CHAT_QUEUE_JS: &str = "/industry-chat-queue.caa3b6fe.js";
 /// `industry-chat-queue.model.js` as the pages name it.
-pub const INDUSTRY_CHAT_QUEUE_MODEL_JS: &str = "/industry-chat-queue.model.03dfe565.js";
+pub const INDUSTRY_CHAT_QUEUE_MODEL_JS: &str = "/industry-chat-queue.model.7bdeac92.js";
 /// `industry-chat-queue.render.js` as the pages name it.
 pub const INDUSTRY_CHAT_QUEUE_RENDER_JS: &str = "/industry-chat-queue.render.f6b93be7.js";
 /// `industry-chat-talk.js` as the pages name it.

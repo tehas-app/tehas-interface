@@ -910,6 +910,29 @@ async fn a_chat_s_stream_has_a_place() {
     panic!("no place came free");
 }
 
+/// Why industry shows no next start reaches the page as industry says it, and an
+/// answer without it has none.
+#[tokio::test]
+async fn why_no_next_start_is_shown_reaches_the_page() {
+    let (run, cookie) = start().await;
+    let mut queue = json!({"order": {"priority": [], "epics": [], "loose": []},
+        "view": {"epics": {}, "loose": {}}, "next": [], "held": {}, "paused": null,
+        "generatedAt": "2026-11-01T12:00:00Z", "age": 0});
+    for why in [Some("Which slots are free is <b>not</b> known."), None] {
+        match why {
+            Some(why) => queue["unsure"] = json!(why),
+            None => drop(queue.as_object_mut().expect("fields").remove("unsure")),
+        }
+        run.fake()
+            .record("GET", "/v1/f/acme/queue", Answer::json(&queue));
+        let got = run.get(CHAT, "/api/acme/queue", Some(&cookie)).await;
+        assert_eq!(got.status, 200, "{}", got.body);
+        let got: serde_json::Value = serde_json::from_str(&got.body).expect("JSON");
+        assert_eq!(got, queue);
+    }
+    run.stop().await;
+}
+
 /// A person has two answers with lines on their way, and a third is told so with
 /// nothing asked of industry. The rest of the chat has places of its own.
 #[tokio::test]

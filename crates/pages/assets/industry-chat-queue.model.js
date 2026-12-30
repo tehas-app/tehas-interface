@@ -240,7 +240,10 @@ function nextText(q) {
     return out;
   }
   if (!q.next || q.next.length === 0) {
-    out.push({ text: "Nothing is marked to go next: every lane is busy, or nothing can start." });
+    // Industry says in `unsure` why it shows no next start, where it does not know
+    // which slots are free.
+    const unsure = typeof q.unsure === "string" && q.unsure;
+    out.push({ text: unsure || "Nothing is marked to go next: every lane is busy, or nothing can start." });
   } else {
     out.push({ text: "Next up when a slot frees: " });
     q.next.forEach((n, i) => {

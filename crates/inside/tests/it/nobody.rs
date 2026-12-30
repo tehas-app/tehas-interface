@@ -314,6 +314,39 @@ async fn a_view_for_nobody_is_whole_but_for_the_names() {
     }
 }
 
+/// Whoever has no account reads the count of cycles with its doubt, or without one, as
+/// a person does. An industry that says nothing of a doubt has none.
+#[tokio::test]
+async fn a_count_that_is_not_sure_is_told_so_to_nobody_too() {
+    let fake = FakeIndustry::start().await.expect("the fake binds");
+    let inside = caller(&fake);
+    for (said, unsure) in [(None, false), (Some(false), false), (Some(true), true)] {
+        let mut slots = json!({"lanes": 4, "allowed": 3, "busy": 2});
+        if let Some(said) = said {
+            slots["busy_unsure"] = json!(said);
+        }
+        let counts = json!({"can_start": 0, "needs_approval": 0, "waits": 0, "stuck": 0,
+            "running": 2, "held": 0, "in_review": 0});
+        let record = json!({"factory": "acme", "at": 1000, "fresh_for": 600, "shift": null,
+            "holds": null, "queue": {"read_at": 1000, "slots": slots, "counts": counts,
+            "oldest_approval": null}});
+        let status = json!({"api": 2, "at": 1, "pools": [],
+            "disk": {"host": "acme-host", "holding": false, "why": "room enough", "stale": false, "fs": null},
+            "lines": [{"factory": "acme", "record": record, "problem": null}]});
+        fake.record("GET", "/v1/status", Answer::json(&status));
+        let person = Call::none().person(PersonHandle::new(made_up::HANDLE));
+        for call in [Call::none(), person] {
+            let status = inside.status(&call).await.expect("the status").0;
+            let record = status.lines[0].record.as_ref().expect("a record");
+            let slots = record.queue.as_ref().expect("a queue").slots;
+            assert_eq!((slots.busy, slots.busy_unsure), (2, unsure), "{said:?}");
+            // Handed on, it is there only when it is so.
+            let on = serde_json::to_value(slots).expect("JSON");
+            assert_eq!(on.get("busy_unsure"), unsure.then_some(&json!(true)));
+        }
+    }
+}
+
 /// A new read is in neither list, and says here which one it is for.
 #[test]
 fn every_read_says_what_nobody_gets_of_it() {
