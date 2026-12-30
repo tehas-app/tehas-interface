@@ -1346,7 +1346,8 @@ mode = "verbatim"
 industry = ".pi/settings.json"
 here = ".pi/settings.json"
 sha256 = "9ae64ef8b325d9019c257c3a5aa984bcc0a1588aeca272e90f6e7cf3b3cb5a50"
-mode = "verbatim"
+mode = "edited"
+reason = "the session model by its own name, mistral-5-nano, as industry's has it from 2.4 on"
 
 [[file]]
 industry = ".pi/verify-cmd"
