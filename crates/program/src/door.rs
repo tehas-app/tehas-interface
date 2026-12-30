@@ -29,11 +29,14 @@ const VISITORS: Rule = Rule::of(64, 8).with_line(256, 64, WAIT);
 const PEOPLE: Rule = Rule::of(128, 8).by_share_alone().with_line(512, 64, WAIT);
 
 /// The files of the views' sites on their way, each until it has left, and the
-/// visitors who wait for a page. The files share one question of industry's
-/// ([`views`](crate::views)) and one copy of each, so one more costs its connection
-/// alone. Thirty people who open a view of 28 scripts at one moment have room. With
-/// all that visitors may hold beside it through the proxy, that is 1152 connections:
-/// the other 384 are for who is signed in.
+/// visitors who wait for a page. Beside them what is open to all and larger than what
+/// the system keeps of an answer: a visitor's page and, for a visitor, a file of the
+/// program's own.
+/// The files share one question of industry's ([`views`](crate::views)) and one copy
+/// of each, so one more costs its connection alone. Thirty people who open a view of
+/// 28 scripts at one moment have room. With all that visitors may hold beside it
+/// through the proxy, that is 1152 connections: the other 384 are for who is signed
+/// in.
 ///
 /// A browser does not ask again for a script it was refused, and the view stays
 /// broken. So over the share of an address a file waits for one of the same address
@@ -193,6 +196,12 @@ impl Door {
     /// The same, at once or not at all.
     pub(crate) fn file_now(&self, who: &Who) -> Result<Place, Full> {
         self.crowd.take(who)
+    }
+
+    /// How many files and other large answers are on their way.
+    #[cfg(test)]
+    pub(crate) fn large_ones(&self) -> usize {
+        self.crowd.taken()
     }
 
     /// The places of a call of a framed view, for `person`.

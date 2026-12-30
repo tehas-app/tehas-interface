@@ -44,7 +44,7 @@ use hyper::body::Body as _;
 use tower_service::Service;
 
 use tehas_interface_auth::Session;
-use tehas_interface_auth::places::{Full, Places, Who};
+use tehas_interface_auth::places::{Full, Place, Places, Who};
 use tehas_interface_auth::wants_data;
 use tehas_interface_inside::{
     Error as InsideError, Inside, PublicRequest, PublicResponse, is_host,
@@ -526,8 +526,8 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
                 // pages load, a host site the files of the ticket page alone
                 // (the design's 1). Files are open to all, so the gate does
                 // not stand before them.
-                Some(Hand::Pages) => h_asset(request).await,
-                Some(Hand::Ticket) => h_ticket_asset(request).await,
+                // A visitor's large one has a place until it has left.
+                Some(hand) => open_file(state, site, hand, request).await,
                 // Not a file of the site: the sign-in's own paths, then
                 // the gate, and what neither answers waits for the site's
                 // pages (N6a, the design's 3.2). Without a mounted
@@ -547,6 +547,41 @@ async fn answer_of(state: &Arc<State>, request: Request) -> Response {
             "no-site",
             "no site of this listener answers that Host",
         ),
+    }
+}
+
+/// The file that `hand` answers. One that is larger than what the system keeps holds
+/// a place of the visitors' files until it has left. It waits for one as a view's
+/// file does, and as there one whose request has a body does not. For somebody signed
+/// in at `site` it needs none: a browser does not ask again for a script that it was
+/// refused, so no visitor may hold up the files of their page.
+async fn open_file(state: &Arc<State>, site: &Site, hand: Hand, request: Request) -> Response {
+    let who = visitor::noted(&request);
+    let headers = request.headers().clone();
+    let waits = request.body().is_end_stream();
+    let extensions = request.extensions().clone();
+    let answer = match hand {
+        Hand::Pages => h_asset(request).await,
+        Hand::Ticket => h_ticket_asset(request).await,
+    };
+    let seats = state.seats.as_ref();
+    let is_signed_in = || seats.is_some_and(|s| s.session(&auth_site(site), &headers).is_some());
+    if !leaving::is_large(&answer) || is_signed_in() {
+        return answer;
+    }
+    match large_place(state, &who, waits).await {
+        Ok(place) => leaving::held(answer, Until::new(place, &extensions)),
+        Err(full) => door::no_file(full),
+    }
+}
+
+/// A place for a large answer that is ready. Whether a client has gone is seen of a
+/// request without a body alone, so no other `waits` for one.
+async fn large_place(state: &Arc<State>, who: &Who, waits: bool) -> Result<Place, Full> {
+    if waits {
+        state.door.file(who).await
+    } else {
+        state.door.file_now(who)
     }
 }
 
@@ -605,12 +640,12 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
     }
     let method = request.method().as_str();
     let follows = state.tables.follows(site, method, request.uri().path());
+    let who = visitor::noted(&request);
     let mut until = None;
     if matches!(*request.method(), Method::GET | Method::HEAD) {
         let session = seats.session(&here, request.headers());
         // For nobody signed in the gate answers all the rest by itself.
         let asks = session.is_some() || follows.as_ref().is_some_and(|p| !p.wants_person);
-        let who = visitor::noted(&request);
         let person = web::person_of(session.as_ref());
         if asks {
             match state.door.page(person, &who).await {
@@ -624,14 +659,25 @@ async fn gated(state: &Arc<State>, site: &Site, request: Request) -> Response {
         }
     }
     let page = reader::wants_page(&request);
+    let path = request.uri().path().to_owned();
+    let waits = request.body().is_end_stream();
+    let extensions = request.extensions().clone();
     let mut answer = gate_and_page(state, site, seats, follows, request).await;
     if page {
         answer = reader::checked_again(state, answer);
     }
     match until {
-        // A stream has a place of its own, and a visitor who reads slowly keeps
-        // no page from the next one.
+        // A stream has a place of its own.
         Some((true, until)) if !web::is_stream(&answer) => leaving::held(answer, until),
+        // A visitor who reads slowly keeps no page from the next one: a large page
+        // leaves in a place of the visitors' files.
+        Some((false, until)) if !web::is_stream(&answer) && leaving::is_large(&answer) => {
+            until.free();
+            match large_place(state, &who, waits).await {
+                Ok(place) => leaving::held(answer, Until::new(place, &extensions)),
+                Err(full) => door::no_page(state, full, false, &path),
+            }
+        }
         Some((_, until)) => {
             until.free();
             answer
@@ -1035,5 +1081,62 @@ mod tests {
             let state = State::started(&hello, Path::new("/nowhere/ui.sock"));
             assert_eq!(state.landing, Some(at("industry")));
         }
+    }
+
+    /// Every file that is open to all, as the program serves it to a visitor: a large
+    /// one has a place until its connection has written it, and a small one none.
+    #[tokio::test]
+    async fn each_large_file_that_is_open_to_all_has_a_place() {
+        let hello = serde_json::json!({
+            "industry": "", "interface": "", "api": 1, "listen": "", "origins": [],
+            "factories": [], "milestones": [], "adapter": {"label": "", "web_host": ""},
+        });
+        let hello: Hello = serde_json::from_value(hello).expect("a hello");
+        let state = State::started(&hello, Path::new("/nowhere/ui.sock"));
+        let paths = tehas_interface_pages::assets::FILES
+            .iter()
+            .map(|file| file.path);
+        let paths: BTreeSet<&str> = paths
+            .chain(
+                tehas_interface_pages::assets::PLAIN
+                    .iter()
+                    .map(|(at, _)| *at),
+            )
+            .collect();
+        let mut large = 0;
+        for path in paths {
+            let factory = "acme".into();
+            for (site, hand) in [
+                (Site::Landing, Hand::Pages),
+                (Site::Host { factory }, Hand::Ticket),
+            ] {
+                let request = Request::builder().uri(path).body(Body::empty());
+                let mut request = request.expect("a request");
+                let connection = leaving::Leaving::default();
+                request.extensions_mut().insert(connection.clone());
+                let answer = open_file(&state, &site, hand, request).await;
+                let bytes = answer.body().size_hint().exact().expect("a length");
+                let held = usize::from(bytes > 65_536);
+                assert_eq!(
+                    state.door.large_ones(),
+                    held,
+                    "places held by {path} of {bytes} bytes on its way"
+                );
+                large += held;
+                drop(answer);
+                assert_eq!(
+                    state.door.large_ones(),
+                    held,
+                    "places held by {path} that is not written yet"
+                );
+                connection.clear();
+                assert_eq!(
+                    state.door.large_ones(),
+                    0,
+                    "{path} has left and holds a place"
+                );
+            }
+        }
+        assert!(large >= 2, "{large}");
     }
 }
