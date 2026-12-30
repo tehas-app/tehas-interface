@@ -52,7 +52,11 @@ repository.
    it replaces; shipping the new one purges the old in the same release
    set (plan section 12). No release ever offers a person both sides.
 6. **The gate.** `scripts/verify.sh` must pass before a change is
-   proposed, and CI must be green on the pull request. Two jobs beside
+   proposed, and CI must be green on the pull request. It runs the
+   standard's check, `python3 -I scripts/architecture.py --base <base>`,
+   beside format, lints and tests. A reviewer also holds the change
+   against the standard's rules R1 to R16: the script counts known
+   patterns only. Two jobs beside
    it: run `tehas-jig check`, and the last two steps of the workflow
    `types.yml`, at the versions the workflows pin. One pull request
    per ticket; the ticket's "Done when" is its acceptance.
@@ -60,7 +64,9 @@ repository.
    are the lead's; tags need the programme manager's go. Gate files (`AGENTS.md`,
    `.github/workflows/*`, `.pi/`, `api/public-names.txt`,
    `api/inside-calls.txt`) are the lead's, approved
-   by the owner.
+   by the owner. Lean takes back any edit of a protected file
+   (`.pi/work.json` `lean.protectedPaths`); if the issue asks for one,
+   change nothing there and say in the reply that a person makes it.
 8. **No secrets in the repository**, no tokens in command lines or logs.
 
 ## Front end

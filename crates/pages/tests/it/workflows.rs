@@ -86,7 +86,7 @@ const KEPT: [(&str, &str); 20] = [
     ),
     (
         "gate: the gate, strict",
-        "c4e487afb08bb11a6c059fdb0967ea75a94336a746b3aa17322d4f51e6f98282",
+        "359209e590b566fd7e7efbcc8204324f81544a29740858bc37cf1378e4c951f9",
     ),
     (
         "gate: the property tests at their larger numbers, at an rc or the final",
@@ -581,6 +581,7 @@ fn a_pull_request_runs_the_gate_strict() {
         "      - name: scripts/verify.sh",
         "        env:",
         r#"          GATE_STRICT: "1""#,
+        "          TEHAS_VERIFY_BASE: origin/${{ github.base_ref || github.ref_name }}",
         "        run: scripts/verify.sh",
     ];
     assert_eq!(steps.last().unwrap()[..], gate, "{}", verify.at);

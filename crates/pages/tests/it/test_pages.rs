@@ -242,9 +242,15 @@ fn every_test_page_is_run_by_a_test() {
 /// warning and a skip.
 #[test]
 fn ci_names_the_browser_it_installs() {
-    for (name, gate) in [
-        ("verify.yml", "scripts/verify.sh"),
-        ("release.yml", "the gate, strict"),
+    // Each names the architecture test's base too: verify.yml the pull
+    // request's base branch, release.yml the tag's commit.
+    for (name, gate, base) in [
+        (
+            "verify.yml",
+            "scripts/verify.sh",
+            "TEHAS_VERIFY_BASE: origin/${{ github.base_ref || github.ref_name }}",
+        ),
+        ("release.yml", "the gate, strict", "TEHAS_VERIFY_BASE: HEAD"),
     ] {
         let path = workspace_root().join(".github/workflows").join(name);
         let workflow = std::fs::read_to_string(path).unwrap();
@@ -279,7 +285,12 @@ fn ci_names_the_browser_it_installs() {
             r#"echo "INDUSTRY_TEST_BROWSER=$bin" >> "$GITHUB_ENV""#,
         ];
         assert_eq!(browser, fetch, "{name}");
-        let strict = ["env:", r#"GATE_STRICT: "1""#, "run: scripts/verify.sh"];
+        let strict = [
+            "env:",
+            r#"GATE_STRICT: "1""#,
+            base,
+            "run: scripts/verify.sh",
+        ];
         assert_eq!(gate, strict, "{name}");
         // And no other step unsets or renames either.
         let code: Vec<&str> = workflow

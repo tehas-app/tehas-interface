@@ -33,6 +33,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          # The whole history, so the architecture test finds its base's
+          # merge base and reads the base's checks.
+          fetch-depth: 0
       - name: the cargo build kept between runs
         run: |
           # Outside the workspace, so the checkout's git clean keeps it: one
@@ -152,4 +155,7 @@ jobs:
         env:
           # A step or a test that is skipped fails, as it does at a release.
           GATE_STRICT: "1"
+          # The architecture test's base: the pull request's base branch, or
+          # on a push the branch itself, whose merge base is the commit.
+          TEHAS_VERIFY_BASE: origin/${{ github.base_ref || github.ref_name }}
         run: scripts/verify.sh

@@ -228,6 +228,9 @@ jobs:
       - name: the gate, strict
         env:
           GATE_STRICT: "1"
+          # The architecture test holds the tag's commit to its own checks;
+          # its pull requests compared them with their bases.
+          TEHAS_VERIFY_BASE: HEAD
         run: scripts/verify.sh
       - name: the property tests at their larger numbers, at an rc or the final
         env:
