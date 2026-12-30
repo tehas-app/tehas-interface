@@ -242,10 +242,10 @@
       "landing"
     ]
   },
-  "/industry-chat-queue.model.03dfe565.js": {
+  "/industry-chat-queue.model.7bdeac92.js": {
     "type": "text/javascript; charset=utf-8",
     "cache": "public, max-age=31536000, immutable",
-    "sha256": "03dfe565ed6bb50c737f63c88392592877911f8ccd7c343b903dac56a7c49452",
+    "sha256": "7bdeac927e2101ac6472cfbdb4ce0e473e13eb0bc6f658aeb23b5536d4946847",
     "sites": [
       "chat",
       "landing"
@@ -254,7 +254,7 @@
   "/industry-chat-queue.model.js": {
     "type": "text/javascript; charset=utf-8",
     "cache": "no-cache",
-    "sha256": "03dfe565ed6bb50c737f63c88392592877911f8ccd7c343b903dac56a7c49452",
+    "sha256": "7bdeac927e2101ac6472cfbdb4ce0e473e13eb0bc6f658aeb23b5536d4946847",
     "sites": [
       "chat",
       "landing"

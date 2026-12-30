@@ -223,3 +223,24 @@ test("a drop's move places within the list it names, and never throws", () => {
     }
   }
 });
+
+test("why no next start is known stands in the place of the sentence that nothing goes next", () => {
+  const nothing = "Nothing is marked to go next: every lane is busy, or nothing can start.";
+  const why = "Which slots are free is <b>not</b> known.";
+  const q = { order: { priority: [], epics: [], loose: [9] }, view: { epics: {}, loose: { 9: { issue: 9, title: "A bug", state: "CanStart" } } }, next: [], held: {}, paused: null };
+  const shown = (more) => {
+    const m = queueView({ ...q, ...more }, {}, web, "GitHub");
+    // The lists below it stay as they are.
+    assert.deepEqual(m.loose.map((i) => i.n), [9]);
+    return m.next;
+  };
+  assert.deepEqual(shown({ unsure: why }), [{ text: why }], "as text, in one run");
+  // It goes with the answer that has none, and what is no text is none.
+  for (const unsure of [undefined, null, "", true, 1, {}, [why]]) assert.deepEqual(shown({ unsure }), [{ text: nothing }]);
+  const paused = shown({ unsure: why, paused: "GitHub did not answer." });
+  assert.ok(paused[0].text.startsWith("The queue is paused") && !paused.some((r) => r.text.includes(why)), "a pause is said first");
+  assert.ok(!shown({ unsure: why, next: [9] }).some((r) => r.text.includes(why)), "a next start is shown where there is one");
+  const held = shown({ unsure: why, held: { 9: "it touches what runs" } });
+  assert.equal(held[0].text, why);
+  assert.ok(held.some((r) => r.text === "#9"), "what is held is said behind it");
+});

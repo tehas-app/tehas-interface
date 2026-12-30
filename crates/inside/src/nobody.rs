@@ -123,6 +123,7 @@ fn record(r: line::Record) -> line::Record {
                 lanes: q.slots.lanes,
                 allowed: q.slots.allowed,
                 busy: q.slots.busy,
+                busy_unsure: q.slots.busy_unsure,
             },
             counts: line::Counts {
                 can_start: q.counts.can_start,

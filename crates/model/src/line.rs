@@ -35,6 +35,9 @@ pub struct Slots {
     pub allowed: Option<u32>,
     /// The cycles its own status says are running.
     pub busy: u32,
+    /// More or fewer may run than `busy`: the status was old, or did not say all.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub busy_unsure: bool,
 }
 
 /// What the queue read last said, by the time of the pass.

@@ -66,16 +66,24 @@ const UNREAD: [u8; 17] = [
 /// is red in a test.
 const NOT_IN_THE_BOOK: &[(u8, &str, &str, &str)] = &[
     (2, "hold", "yes or no", HOLDS),
+    (
+        2,
+        "lines[].record.queue.slots.busy_unsure",
+        "yes or no",
+        UNSURE,
+    ),
     (3, "live_at", "null", GATE),
     (3, "in_flight", "null", GATE),
     (3, "live_line.live_at", "null", GATE),
     (3, "colours.*", "whole number", MODELS),
     (4, "live_at", "null", GATE),
     (4, "seconds", "null", GATE),
+    (16, "unsure", "text", UNSURE),
     (30, "annexes[].view_origin", "null", ALONE),
     (0, "x-industry-seen", "waiting <16 hex digits>", ASKING),
 ];
 const HOLDS: &str = "industry says it while the disk guard holds every factory";
+const UNSURE: &str = "industry says it where a factory's status is old or does not say all";
 const GATE: &str = "the gate says null of what it does not know";
 const MODELS: &str = "the book has the two models of its own test by name";
 const ALONE: &str = "an annex may have no site for its views";
