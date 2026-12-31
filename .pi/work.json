@@ -4,5 +4,17 @@
   "verify": {
     "full": "bash scripts/verify.sh",
     "test": "bash .pi/lean-test.sh {file}"
+  },
+  "lean": {
+    "protectedPaths": [
+      ".pi/",
+      "AGENTS.md",
+      "scripts/verify.sh",
+      "scripts/check-generic.sh",
+      "scripts/architecture.py",
+      "scripts/test-browser.sh",
+      "prototype/oracle/enforcement",
+      ".tehas/tehas.toml"
+    ]
   }
 }
