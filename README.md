@@ -33,7 +33,12 @@ test may be skipped there. Without it a test that finds no browser or
 other tool says `SKIPPED` and passes. So does the architecture test of a
 tree that names no standard, or one below the standard the script
 enforces: the script says `Skipped:` and runs none of the standard's
-checks, and the gate prints a skip line for the step. `scripts/test-browser.sh` fetches the
+checks, and the gate prints a skip line for the step. The architecture
+step fails when its time limit (`TEHAS_ARCHITECTURE_TIMEOUT`) is not a
+whole number of seconds from 1 to 99999 written in ASCII digits (an
+empty value fails too; unset is 120), and when the script ends well
+without printing its own heading, `## Architecture test`, as a whole
+line: an emptied or replaced script runs no test. `scripts/test-browser.sh` fetches the
 browser CI uses and prints the path to name in `INDUSTRY_TEST_BROWSER`.
 Agents: see [AGENTS.md](AGENTS.md).
 

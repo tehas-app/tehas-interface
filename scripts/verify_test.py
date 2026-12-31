@@ -60,8 +60,10 @@ class Gate(Scripts):
         architecture test's base."""
         shutil.copy(HERE / "verify.sh", self.root / "scripts")
         self.program("check-generic.sh", STUB, "scripts")
-        for name in ("architecture.py", "collect_changelog_test.py", "verify_test.py"):
+        for name in ("collect_changelog_test.py", "verify_test.py"):
             (self.root / "scripts" / name).write_text("")
+        # The script's own heading, which the gate wants of a run that ends well.
+        (self.root / "scripts/architecture.py").write_text("print('## Architecture test')\n")
         (self.root / "sync.toml").write_text("")
         (self.root / "prototype/oracle").mkdir(parents=True)
         (self.root / "prototype/oracle/package.json").write_text("{}")
@@ -281,18 +283,59 @@ class Architecture(Gate):
         self.git("update-ref", "refs/remotes/origin/HEAD", "HEAD")
         self.check(1, "the standard goes down from v2 at ", TEHAS_VERIFY_BASE="origin/v2")
 
-    def test_the_time_limit_is_a_whole_number_of_seconds_above_0(self) -> None:
-        self.standard()
-        for limit in ("0", "00", "x", "1.5", "-3", "2s"):
+    LIMIT = "TEHAS_ARCHITECTURE_TIMEOUT is not a whole number of seconds from 1 to 99999: "
+
+    def limits(self, *limits: str, **env: str) -> None:
+        """Each limit fails the step before the script runs."""
+        for limit in limits:
             with self.subTest(limit=limit):
-                self.check(1, f"TEHAS_ARCHITECTURE_TIMEOUT is not a whole number of seconds: {limit}\n",
-                           TEHAS_ARCHITECTURE_TIMEOUT=limit)
+                self.check(1, f"{self.LIMIT}'{limit}'\n", TEHAS_ARCHITECTURE_TIMEOUT=limit, **env)
+
+    def test_the_time_limit_is_a_whole_number_of_seconds_above_0(self) -> None:
+        # timeout takes 0 and infinity as no limit at all, and --help or
+        # --version as its own word, which ends well without a look.
+        self.standard()
+        self.limits("0", "00", "012", "x", "1.5", "-3", "2s", "--help", "--version", "infinity", "1 x", "")
         self.check(0, f"ok    {self.STEP}", TEHAS_ARCHITECTURE_TIMEOUT="30")
+
+    def test_the_time_limit_is_at_most_99999_seconds(self) -> None:
+        # A huge number would be no limit in all but name.
+        self.standard()
+        self.limits("100000", "999999", "99999999999999999999")
+        self.check(0, f"ok    {self.STEP}", TEHAS_ARCHITECTURE_TIMEOUT="99999")
+
+    def test_the_time_limit_takes_only_ascii_digits(self) -> None:
+        # In such a locale bash's [0-9] takes these digits too, and timeout
+        # cannot read them.
+        self.standard()
+        self.limits("\uff11\uff12", "\u0661\u0662", "\u06f1\u06f2", "1\u00b2", LC_ALL="en_US.UTF-8")
 
     def test_a_tree_without_the_script_fails(self) -> None:
         self.standard()
         (self.root / "scripts/architecture.py").unlink()
         self.check(1, "can't open file")
+
+    def test_a_script_that_does_not_print_its_heading_fails(self) -> None:
+        # An emptied script, or one that answers something else and ends well,
+        # ran no test of the standard.
+        for text in ("", "print('usage: architecture.py [-h]')\n",
+                     "print('architecture: std5 resolved to std5.0')\n"):
+            with self.subTest(text=text):
+                self.setUp()
+                self.standard()
+                (self.root / "scripts/architecture.py").write_text(text)
+                self.check(1, "the script did not print its heading (## Architecture test)")
+
+    def test_the_heading_must_be_a_whole_line(self) -> None:
+        # Part of the heading, or the heading inside another line, is no
+        # proof that the script's report began.
+        for line in ("Architecture", "## Architecture", "## Architecture test, almost",
+                     "x ## Architecture test", "## Architecture test ", "## architecture test"):
+            with self.subTest(line=line):
+                self.setUp()
+                self.standard()
+                (self.root / "scripts/architecture.py").write_text(f"print({line!r})\n")
+                self.check(1, "the script did not print its heading (## Architecture test)")
 
 
 class Browser(Scripts):

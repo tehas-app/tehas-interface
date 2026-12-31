@@ -21,7 +21,13 @@
 # fails the step: a check that could not look never passes. Nor does one that
 # never ends: the script's fetch of the standard has no time limit of its own
 # (the script is the standard's and is not edited here), so the step stops it
-# after TEHAS_ARCHITECTURE_TIMEOUT seconds, 120 if unset, and fails. A standard
+# after TEHAS_ARCHITECTURE_TIMEOUT seconds, 120 if unset, and fails. A limit
+# that is not a whole number of seconds from 1 to 99999, in ASCII digits, fails
+# before the script runs: an empty one, 0, infinity or a huge number would be
+# no limit, and a word such as --help timeout's own. A run that ends well must
+# print the script's own heading as a whole line, "## Architecture test": an
+# emptied script, or one that prints something else or only part of it, ran no
+# test and fails. A standard
 # read from the cache because its source could not be reached passes, with the
 # script's warning as a note under the step.
 #
@@ -208,9 +214,11 @@ else
   skip "the sync" "sync.toml is not here yet; A9 brings it"
 fi
 architecture() {
-  local ref=${TEHAS_VERIFY_BASE:-origin/HEAD} limit=${TEHAS_ARCHITECTURE_TIMEOUT:-120} base idx rc=0
-  if ! [[ $limit =~ ^[1-9][0-9]*$ ]]; then
-    echo "TEHAS_ARCHITECTURE_TIMEOUT is not a whole number of seconds: $limit"
+  # Unset is 120; set but empty is no number. The digits are listed, as a
+  # range such as [0-9] also takes other scripts' digits in some locales.
+  local ref=${TEHAS_VERIFY_BASE:-origin/HEAD} limit=${TEHAS_ARCHITECTURE_TIMEOUT-120} base idx out rc=0
+  if ! [[ $limit =~ ^[123456789][0123456789]{0,4}$ ]]; then
+    echo "TEHAS_ARCHITECTURE_TIMEOUT is not a whole number of seconds from 1 to 99999: '$limit'"
     return 1
   fi
   if ! base=$(git merge-base HEAD "$ref" 2>/dev/null); then
@@ -220,9 +228,13 @@ architecture() {
   idx=$(mktemp) || return 1
   # -p: git rechecks a file not older than the index, so the copy keeps its time.
   if cp -p "$(git rev-parse --git-path index)" "$idx" && GIT_INDEX_FILE=$idx git add -A; then
-    GIT_INDEX_FILE=$idx timeout -k 10 "$limit" python3 -I scripts/architecture.py --base "$base" || rc=$?
+    out=$(GIT_INDEX_FILE=$idx timeout -k 10 "$limit" python3 -I scripts/architecture.py --base "$base" 2>&1) || rc=$?
+    printf '%s\n' "$out"
     if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
       echo "architecture: no answer in $limit s, most likely the standard's fetch; a check that could not look fails"
+    elif [ "$rc" = 0 ] && ! grep -qx '## Architecture test' <<<"$out"; then
+      echo "architecture: the script did not print its heading (## Architecture test), so no test of the standard ran; a check that could not look fails"
+      rc=1
     fi
   else
     echo "git could not copy the index and add the changes to it, so there is nothing to check"
