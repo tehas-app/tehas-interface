@@ -10,18 +10,39 @@
 #                        the vendored tehas files (cargo xtask tehas
 #                        check), the sync against the recorded industry
 #                        tag (cargo xtask sync check), the architecture
-#                        test (scripts/architecture.py) and the prototype
-#                        oracle (prototype/oracle).
+#                        test (scripts/architecture.py --base) and the
+#                        prototype oracle (prototype/oracle).
+#
+# The architecture test compares with the merge base of HEAD and the branch
+# the change is for: TEHAS_VERIFY_BASE, else origin/HEAD (a factory cycle
+# points it at the project's branch; CI names the branch). It reads the files
+# git would commit now, untracked ones included, through a copy of the index.
+# No merge base, no script, or a standard it can neither fetch nor find cached
+# fails the step: a check that could not look never passes. Nor does one that
+# never ends: the script's fetch of the standard has no time limit of its own
+# (the script is the standard's and is not edited here), so the step stops it
+# after TEHAS_ARCHITECTURE_TIMEOUT seconds, 120 if unset, and fails. A limit
+# that is not a whole number of seconds from 1 to 99999, in ASCII digits, fails
+# before the script runs: an empty one, 0, infinity or a huge number would be
+# no limit, and a word such as --help timeout's own. A run that ends well must
+# print the script's own heading as a whole line, "## Architecture test": an
+# emptied script, or one that prints something else or only part of it, ran no
+# test and fails. A standard
+# read from the cache because its source could not be reached passes, with the
+# script's warning as a note under the step.
 #
 # A step whose file does not exist yet is skipped with a line that names
 # the ticket that brings it: the crates join with A2 to A7 and A9, the
-# architecture test with A8, the oracle with A7. An xtask step whose
+# oracle with A7. An xtask step whose
 # target folder is not in the repository yet prints a line with
 # XTASK-SKIP (A3's protocol: web and types wait for crates/pages/assets,
 # which A5 brings), and this script counts that line as a skip as well.
+# A tree that names no standard, or one below the standard the architecture
+# script enforces, gets none of the standard's checks: the script says
+# "Skipped:" and ends well, and the architecture step is a skip line too.
 # A test that cannot run for want of a browser or another tool passes with a
 # line that starts with SKIPPED, and this script prints that line.
-# With GATE_STRICT=1 either skip is a failure: both workflows set it, so
+# With GATE_STRICT=1 every such skip is a failure: both workflows set it, so
 # nothing is merged or tagged on a step or a test that did not run. The browser
 # is the one INDUSTRY_TEST_BROWSER names; scripts/test-browser.sh fetches it.
 #
@@ -71,6 +92,8 @@ step() { # name command...
     # What a test says that it did not run, for want of a browser or another tool,
     # and how many of the prototype's scenarios ran.
     printf '%s\n' "$out" | grep -oE 'SKIPPED .*|^oracle: .*' | sed 's/^/      /'
+    # A check that ran at a cached standard, its source out of reach.
+    printf '%s\n' "$out" | grep -E '^Warning: .* could not be reached' | sed 's/^/      note: /'
   else
     echo "FAIL  $name"
     ending "$out" | sed 's/^/      /'
@@ -190,11 +213,55 @@ if [ -f sync.toml ]; then
 else
   skip "the sync" "sync.toml is not here yet; A9 brings it"
 fi
-if [ -f scripts/architecture.py ]; then
-  step "architecture (scripts/architecture.py)" python3 -I scripts/architecture.py
-else
-  skip "architecture" "scripts/architecture.py is not here yet; A8 brings it"
-fi
+architecture() {
+  # Unset is 120; set but empty is no number. The digits are listed, as a
+  # range such as [0-9] also takes other scripts' digits in some locales.
+  local ref=${TEHAS_VERIFY_BASE:-origin/HEAD} limit=${TEHAS_ARCHITECTURE_TIMEOUT-120} base idx out rc=0
+  if ! [[ $limit =~ ^[123456789][0123456789]{0,4}$ ]]; then
+    echo "TEHAS_ARCHITECTURE_TIMEOUT is not a whole number of seconds from 1 to 99999: '$limit'"
+    return 1
+  fi
+  if ! base=$(git merge-base HEAD "$ref" 2>/dev/null); then
+    echo "no merge base of HEAD with $ref here: fetch it, or name a base that is here in TEHAS_VERIFY_BASE"
+    return 1
+  fi
+  idx=$(mktemp) || return 1
+  # -p: git rechecks a file not older than the index, so the copy keeps its time.
+  if cp -p "$(git rev-parse --git-path index)" "$idx" && GIT_INDEX_FILE=$idx git add -A; then
+    out=$(GIT_INDEX_FILE=$idx timeout -k 10 "$limit" python3 -I scripts/architecture.py --base "$base" 2>&1) || rc=$?
+    printf '%s\n' "$out"
+    if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+      echo "architecture: no answer in $limit s, most likely the standard's fetch; a check that could not look fails"
+    elif [ "$rc" = 0 ] && ! grep -qx '## Architecture test' <<<"$out"; then
+      echo "architecture: the script did not print its heading (## Architecture test), so no test of the standard ran; a check that could not look fails"
+      rc=1
+    fi
+  else
+    echo "git could not copy the index and add the changes to it, so there is nothing to check"
+    rc=1
+  fi
+  rm -f "$idx"
+  return "$rc"
+}
+# The step of the architecture test. The script passes a tree that names no
+# standard, or one below the standard it enforces, with a line that starts
+# "Skipped:" and runs none of the standard's checks: that run is a skip, as
+# a step that is not here yet is, so GATE_STRICT=1 fails it.
+architecture_step() { # name
+  local name=$1 out
+  if ! out=$(whole architecture 2>&1); then
+    echo "FAIL  $name"
+    ending "$out" | sed 's/^/      /'
+    failed=1
+  elif grep -q '^Skipped: ' <<<"$out"; then
+    skip "$name" "the tree names no standard the script enforces, so none of its checks ran: $(grep -m 1 '^Skipped: ' <<<"$out" | sed 's/\. .*//')"
+  else
+    echo "ok    $name"
+    # A check that ran at a cached standard, its source out of reach.
+    printf '%s\n' "$out" | grep -E '^Warning: .* could not be reached' | sed 's/^/      note: /'
+  fi
+}
+architecture_step "architecture (scripts/architecture.py --base)"
 if [ -f prototype/oracle/package.json ]; then
   step "the prototype oracle (prototype/oracle)" oracle
 else

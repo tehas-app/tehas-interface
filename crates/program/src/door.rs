@@ -32,11 +32,14 @@ const VISITORS: Rule = Rule::of(64, 8).with_line(256, 64, WAIT);
 const PEOPLE: Rule = Rule::of(128, 8).by_share_alone().with_line(512, 64, WAIT);
 
 /// The files of the views' sites on their way, each until it has left, and the
-/// visitors who wait for a page. The files share one question of industry's
-/// ([`views`](crate::views)) and one copy of each, so one more costs its connection
-/// alone. Thirty people who open a view of 28 scripts at one moment have room. With
-/// all that visitors may hold beside it through the proxy, that is 1152 connections:
-/// the other 384 are for who is signed in.
+/// visitors who wait for a page. Beside them what is open to all and larger than what
+/// the system keeps of an answer: a visitor's page and, for a visitor, a file of the
+/// program's own.
+/// The files share one question of industry's ([`views`](crate::views)) and one copy
+/// of each, so one more costs its connection alone. Thirty people who open a view of
+/// 28 scripts at one moment have room. With all that visitors may hold beside it
+/// through the proxy, that is 1152 connections: the other 384 are for who is signed
+/// in.
 ///
 /// A browser does not ask again for a script it was refused, and the view stays
 /// broken. So over the share of an address a file waits for one of the same address
@@ -71,6 +74,21 @@ fn crowd(size: Size) -> Rule {
 /// 25 seconds at the most on a line of 25 Mbit/s, and 6 on one of 100. Files of 100
 /// KB leave into the system's buffers, and then nobody waited for a second.
 const FILE_WAIT: Duration = Duration::from_secs(30);
+
+/// The connections that neither visitors nor the large files of people can hold: for
+/// a live page, a sign-in and the health page.
+const ROOM: usize = 64;
+
+/// The large files of the program's own on their way to signed-in people, each until
+/// it has left. They and the visitors leave [`ROOM`] connections for everything else.
+/// A person has 64, for ten windows of six requests, and who has them all waits as a
+/// visitor's file does, so that a script comes late and is not refused. What a person
+/// does not read holds up nobody else.
+const PEOPLES_FILES: Rule = Rule::of(crate::listen::CONNECTIONS - OF_VISITORS - ROOM, 64)
+    .by_share_alone()
+    .to_the_last()
+    .with_line(128, 64, FILE_WAIT)
+    .within();
 
 /// The reads of framed views under way, each until its answer has left. Nobody
 /// waits for one, nor for one of the two below: a view may ask again.
@@ -129,6 +147,7 @@ pub(crate) struct Door {
     visitors: Places,
     people: Places,
     crowd: Places,
+    peoples_files: Places,
     view_reads: Places,
     view_writes: Places,
     large_writes: Places,
@@ -145,6 +164,7 @@ impl Door {
             visitors: Places::new(VISITORS.at(size)),
             people: Places::new(PEOPLE.at(size)),
             crowd: Places::new(crowd(size)),
+            peoples_files: Places::new(PEOPLES_FILES.at(size)),
             view_reads: Places::new(VIEW_READS.at(size)),
             view_writes: Places::new(VIEW_WRITES.at(size)),
             large_writes: Places::new(LARGE_WRITES.at_an_eighth(size)),
@@ -208,6 +228,23 @@ impl Door {
         self.crowd.take(who)
     }
 
+    /// How many files and other large answers are on their way.
+    #[cfg(test)]
+    pub(crate) fn large_ones(&self) -> usize {
+        self.crowd.taken()
+    }
+
+    /// The place of a large file of the program's own for `person`, until it has left.
+    /// One that `waits` does so where they have their whole share.
+    pub(crate) async fn persons_file(&self, person: &Person, waits: bool) -> Result<Place, Full> {
+        let who = Who::person(person);
+        if waits {
+            self.peoples_files.wait(&who).await
+        } else {
+            self.peoples_files.take(&who)
+        }
+    }
+
     /// The places of a call of a framed view, for `person`.
     pub(crate) fn call(
         &self,
@@ -269,8 +306,8 @@ pub(crate) fn no_page(state: &State, full: Full, signed_in: bool, path: &str) ->
 }
 
 /// [`no_page`] on a view's own site, which answers a word in plain text.
-pub(crate) fn no_file(full: Full) -> Response {
-    let (status, why) = words(full, false);
+pub(crate) fn no_file(full: Full, signed_in: bool) -> Response {
+    let (status, why) = words(full, signed_in);
     let mut answer = web::plain(status, format!("{why}\n"));
     soon(&mut answer);
     answer
@@ -558,6 +595,22 @@ mod tests {
         }
     }
 
+    /// However many people ask, their large files and what visitors hold leave 64
+    /// connections for everything else, and one person has no more than a share.
+    #[test]
+    fn the_files_of_people_and_visitors_leave_room() {
+        let door = Door::of(Size::WHOLE);
+        let mut held = Vec::new();
+        for n in 0..50 {
+            let from = held.len();
+            let who = Who::person(&person(&format!("person-{n}")));
+            held.extend((0..100).map_while(|_| door.peoples_files.take(&who).ok()));
+            assert!(held.len() - from <= 64, "person {n}");
+        }
+        assert_eq!(held.len(), 320);
+        assert_eq!(CONNECTIONS - OF_VISITORS - held.len(), 64);
+    }
+
     /// An address has 160 files on their way and no more, and thirty of them have
     /// 28 each. Those of whom nothing is known leave a quarter.
     #[test]
@@ -659,6 +712,43 @@ mod tests {
             assert_eq!(view(door, other, Duration::ZERO).await, 0, "{from}");
             assert!(began.elapsed() < Duration::from_millis(100), "it waited");
             held.iter().for_each(JoinHandle::abort);
+        }
+    }
+
+    /// Visitors come at one moment, each from a network of their own, as many as have
+    /// places, and 150 from one network, who have not. Each loads a large page and then
+    /// two large files at the pace of a slow line. Nobody is refused. The files of the
+    /// one network wait for each other, for no more than five seconds.
+    #[tokio::test(start_paused = true)]
+    async fn a_busy_public_page_is_no_worse_off() {
+        const PAGE: Duration = Duration::from_secs(2);
+        const FILE: Duration = Duration::from_secs(1);
+        for (visitors, one_network) in [(CROWD.all / 2, false), (150, true)] {
+            let door = &Door::of(Size::WHOLE);
+            let loads = (0..visitors).map(|n| async move {
+                let who = &at(if one_network { 1 } else { n });
+                let began = tokio::time::Instant::now();
+                drop(door.page(None, who).await.expect("a page"));
+                let page = door.file(who).await.expect("a place for the page");
+                tokio::time::sleep(PAGE).await;
+                drop(page);
+                let file = || async {
+                    let place = door.file(who).await.expect("a place for a file");
+                    tokio::time::sleep(FILE).await;
+                    drop(place);
+                };
+                tokio::join!(file(), file());
+                began.elapsed()
+            });
+            let took = futures_util::future::join_all(loads).await;
+            let longest = took.into_iter().max().expect("a visitor");
+            let waited = longest.saturating_sub(PAGE + FILE);
+            assert_eq!(
+                waited > Duration::ZERO,
+                one_network,
+                "{visitors}: {waited:?}"
+            );
+            assert!(waited <= Duration::from_secs(5), "{visitors}: {waited:?}");
         }
     }
 
@@ -776,6 +866,7 @@ mod tests {
             ),
             ("program/door.rs LINES.at_an_eighth(size", none, signed_in),
             ("program/door.rs PEOPLE.at(size", none, signed_in),
+            ("program/door.rs PEOPLES_FILES.at(size", none, signed_in),
             ("program/door.rs PRESSES.at(size", none, signed_in),
             ("program/door.rs STREAMS.at(size", none, signed_in),
             ("program/door.rs VIEW_READS.at(size", none, signed_in),

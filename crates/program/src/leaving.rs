@@ -14,7 +14,7 @@ use axum::body::Body;
 use axum::http::Extensions;
 use axum::response::Response;
 use bytes::Bytes;
-use hyper::body::{Frame, SizeHint};
+use hyper::body::{Body as _, Frame, SizeHint};
 use tehas_interface_auth::places::Place;
 
 /// On an answer to somebody signed in: their connection may go on after it.
@@ -79,6 +79,13 @@ pub(crate) fn held(answer: Response, until: Until) -> Response {
     })
 }
 
+/// Whether `answer` is larger than what the system keeps of it. A smaller one is
+/// written at once, and then holds nothing here.
+pub(crate) fn is_large(answer: &Response) -> bool {
+    let most = answer.body().size_hint().upper();
+    most.is_none_or(|most| most > crate::listen::SEND_BUFFER as u64)
+}
+
 struct Kept {
     body: Body,
     _until: Until,
@@ -123,5 +130,20 @@ mod tests {
         assert_eq!(places.taken(), 1);
         leaving.clear();
         assert_eq!(places.taken(), 0);
+    }
+
+    /// One that does not say its length may be of any.
+    #[test]
+    fn an_answer_is_large_above_what_the_system_keeps() {
+        let of = |bytes| Response::new(Body::from(vec![0; bytes]));
+        let most = 65_536;
+        assert!(!is_large(&of(most)), "what the system keeps whole is large");
+        assert!(
+            is_large(&of(most + 1)),
+            "one byte more than it keeps is small"
+        );
+        let pieces = futures_util::stream::iter([Ok::<_, axum::Error>(Bytes::new())]);
+        let unnamed = Response::new(Body::from_stream(pieces));
+        assert!(is_large(&unnamed), "an answer of no named length is small");
     }
 }

@@ -5,6 +5,28 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.4.0-alpha.3] (2026-12-30)
+
+The third alpha of the Interface 2.4, for those who build an industry with it. Do not run it on a host you need: 2.3 is the version for that. The API number is 2, as in 2.3.2.
+
+**What is not met:** No released industry comes with this version. Industry v2.4.0-alpha.3 comes with v2.4.0-alpha.1, so nobody can try this one on a host yet.
+
+**Upgrade steps:** None. There is nothing to do on a host.
+
+**What was tried:** The newest commit of industry's 2.4 line was built with this version. Its two real programs, the workshop and `industry-interface`, ran side by side on a machine of ours, in folders of their own, and a real browser opened their pages: signed out, signed in, the landing page, a factory's page, the Room, which had no annex to fill it, and the chat with its queue. Each program was stopped and started again; that signs everyone out, as before. The published package of industry v2.4.0-alpha.3 was started beside this version too: the program refuses it, says both versions and ends with exit code 78, as it is meant to.
+
+**Not tried:** No real run was made. This version was on no installed host and under no systemd unit, and nobody signed in with GitHub: the factory, its status and the sign-in were stand-ins of ours. Many large files at once, which is what the changes below are about, were asked for by our own tests alone.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- What 2.3.2 brought to visitors is in the 2.4 line with this version, and was not in 2.4.0-alpha.2: a visitor who is not signed in can be told 429 or 503 for a page of a public factory, or for a file of the program, that is larger than 64 KiB, while many of these are still on their way. The answer names a moment to try again (tehas-app/tehas-interface#26).
+- Somebody who is signed in has a limit of their own now for the large files of the program, those above 64 KiB. Who has 64 of them still on their way waits up to thirty seconds for the next one and can then be told 429, or 503 where all places for such files are taken. The answer names a moment to try again (tehas-app/tehas-interface#26).
+
 ## [2.4.0-alpha.2] (2026-12-30)
 
 The second alpha of the Interface 2.4, for those who build an industry with it. Do not run it on a host you need: 2.3 is the version for that. The API number is 2, as in 2.3.1.
@@ -82,6 +104,28 @@ What does not work yet:
 - The crates: in `tehas-interface-pages` a `Declared` feature has a `name`, and no
   `feature` and no `default`; of the states `Experimental` is new and `Retired` is
   gone; `State::has_flag` is new.
+
+## [2.3.2] (2026-12-30)
+
+A patch of the Interface 2.3, with one change. It is made for industry 2.3.5, which is released after it. The API number is 2, as in 2.3.1.
+
+**What was tried:** By our own tests, with tehas-factory 2.3.4, industry 2.3.5 and this version of the Interface together, before any of them was published: industry's whole check with this Interface in it passed, but for one check, named below. Its tests that bring the settings and the state of 2.1 and 2.2 to it, and those of 2.2 back again, were among them. Of tehas-factory only the adapter ran, from a package built by hand, and it reached no code host. The moves of a factory between 2.3.3 and 2.3.4, there and back, were tried on a stand-in for the factory. The whole check of this repository passed too, with a browser.
+
+**Not tried:** This version ran on no host and beside no running factory, and no person used it. The three were put together from packages built by hand and from a local copy, not from the signed releases, so an upgrade by its own download and signature is not tried. One check of industry was red for the same reason: it asks for the published releases of tehas-factory 2.3.4 and of this version. Many real visitors at once, which is what the change of this version is about, were made by our tests alone. An arm64 host is not tried.
+
+If you take it:
+
+- On a host there is nothing to do here. The program comes with industry's own release, and industry's page has the steps.
+- Whoever builds with the crates has nothing to change.
+
+What does not work yet:
+
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- A visitor who is not signed in can be told 429 or 503 for a page of a public factory, or for a file of the program, that is larger than 64 KiB, while many of these are still on their way. The answer names a moment to try again. An open page asks again for its data by itself; where a script of it was refused, load the page again. Nothing changes for people who are signed in (tehas-app/tehas-interface#26).
 
 ## [2.3.1] (2026-12-28)
 
