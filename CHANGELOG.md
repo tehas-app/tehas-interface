@@ -5,6 +5,34 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.4.0-beta.1] (2027-01-01)
+
+The first beta of the Interface 2.4. Its aim is that every page works with the API of industry 2.4. Of that API nothing goes or changes until the final; a call or a field may still be added. Run it on a host you can do without: 2.3 is the version for the others. The API number is 2, as in 2.3.2.
+
+**Which industry:** Industry v2.4.0-beta.1 comes with this version. It is released right after it.
+
+**Upgrade steps:** None of its own. It comes with industry.
+
+**What was tried:** The two real programs of industry v2.4.0-alpha.6, the workshop and `industry-interface`, which holds the same page code as this version, ran side by side on a machine of ours, and a real browser opened the pages: the dashboard, the sign-in, the Room without an annex, a factory's page, its milestones and releases, the chat, and a ticket on each of its three addresses. It did so as nobody, as a person who works with the factory, as one who may only read, and as one who may not read the repository, who sees nothing of the factory. The factory was read over HTTPS and by MCP; it was fresh, old, paused, drained and silent. These presses did what they say: a message in the chat, an answer to a question, taking control from another window, moving a ticket in the queue and back, to the top, hold, release, a note in the logbook, pulling an epic into a milestone, and signing out, which ends the session on every address. A press that came from another site was refused each time. In a guest machine an annex of our own making gave the menu a view, which opened in its page and asked its annex; where the annex answered 429, 500, 502 or 503, broke off, sent too much, or got more calls at once than have a place, the view was told so and worked again afterwards. Each program was stopped and started again; that signs everyone out, as before.
+
+**What was a stand-in:** The programs and the browser were real. The factory, its status, GitHub, the sign-in and the annex were made up by us, and in that run the programs were on no installed host and under no systemd unit.
+
+**With a real factory:** On an installed industry v2.4.0-alpha.6, which reads a real factory over HTTPS, the same browser opened each of these pages as a visitor who is not signed in. Each asked the visitor to sign in and named no factory, and seven calls of the API answered such a visitor that a sign-in comes first.
+
+**What was not tried:** There was no sign-in on that installation. So the pages that a person sees after signing in were not seen there, and no button was pressed. Both were tried with the made-up factory alone.
+
+What does not work yet:
+
+- When a factory's status is old, or it did not answer, the number of running cycles on the dashboard is the last one known, and the page does not say so beside the number. It says beside the factory's name that something is wrong.
+- While industry's workshop does not answer, a page of the chat or of a ticket shows a line of technical text with the number 502, and the dashboard names a command that does not help then. Wait, or look at the workshop's service on the host. Once the workshop answers again, load the page anew.
+- On a phone the button to sign out can stand past the edge of the chat's page.
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- A minor version of 2.x has at most one patch release now, its .1, such as 2.4.1 after 2.4.0. Security fixes come with that one or with the next minor version, so run the newest release; 2.3 and older get no fixes. `SECURITY.md` says so.
+
 ## [2.4.0-alpha.3] (2026-12-30)
 
 The third alpha of the Interface 2.4, for those who build an industry with it. Do not run it on a host you need: 2.3 is the version for that. The API number is 2, as in 2.3.2.
