@@ -90,6 +90,17 @@
     "marked": true,
     "seen": null
   },
+  "releases, with the menu": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    },
+    "marked": true,
+    "seen": "whole 00000000000000aa"
+  },
   "sign-in's own page": {
     "status": 200,
     "headers": {

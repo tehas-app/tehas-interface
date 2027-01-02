@@ -60,8 +60,8 @@ html, body { margin: 0; height: 100%; background: var(--field); color: var(--tex
 /* The shell: Obeya's top bar, page and foot. Its classes are Obeya's with
    "obeya-" read as "shell-", and its top bar, mark and foot renamed, so the
    industry's own .topbar, .mark and .foot rules never reach them. */
-body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.shell-bar { grid-row: 1; } .shell-bar[hidden] { display: none; } .shell-view { grid-row: 2; } body > .shell-foot { grid-row: 3; }
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.shell-bar { grid-row: 1; } .factory-row { grid-row: 2; } .shell-bar [hidden], .factory-row[hidden] { display: none; } .shell-view { grid-row: 3; } body > .shell-foot { grid-row: 4; }
 .shell-view { min-height: 0; overflow: auto; }
 :root { --shell-foot-slim: 32px; }
 .shell-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; border-top: var(--edge) solid var(--rule); color: var(--text-faint); font-size: max(var(--type-small), 12px); }
@@ -74,13 +74,37 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 @media (max-width: 700px) { .shell-repo { display: none; } }
 .shell-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .shell-nav-btn { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; border: 0; border-radius: 99px; background: none; font-size: 14px; font-weight: 500; color: var(--bar-quiet); text-decoration: none; white-space: nowrap; cursor: pointer; }
-.shell-nav-btn:hover, .shell-nav-btn[aria-current="page"] { background: var(--surface-quiet); color: var(--bar-text); }
-.shell-nav-btn[aria-current="page"] { background: var(--accent); color: var(--text-cool); font-weight: 600; }
+.shell-nav-btn:hover, .shell-nav-btn[aria-current] { background: var(--surface-quiet); color: var(--bar-text); }
+.shell-nav-btn[aria-current] { background: var(--accent); color: var(--text-cool); font-weight: 600; }
 .shell-nav-of { font-size: 11px; font-weight: 500; line-height: 1.4; color: inherit; white-space: nowrap; }
 .shell-nav-btn:has(.shell-nav-of) { flex-direction: column; align-items: flex-start; gap: 0; }
 .shell-user { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--bar-text); white-space: nowrap; }
 .shell-user i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--stage-proto-soft); color: var(--stage-proto); }
+.shell-user:empty { display: none; }
+.signout { margin: 0; }
+.shell-signin { margin-left: auto; color: var(--text-cool); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.shell-signin:hover { text-decoration: underline; }
+/* Many factories stand in one list, which the browser opens and closes. */
+.shell-list > summary { list-style: none; }
+.shell-list > summary:focus-visible { outline: var(--focus); outline-offset: 2px; }
+.shell-list > summary::-webkit-details-marker { display: none; }
+.shell-list > summary::after { content: "\25BE"; }
+.shell-list-in { position: absolute; z-index: 7; display: grid; gap: 2px; margin-top: 6px; padding: 6px; max-height: 60vh; overflow-y: auto; background: var(--surface); border: var(--frame); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+/* The row of one factory's pages. */
+.factory-row { gap: clamp(14px, 2vw, 28px); font-size: 13px; }
+.factory-row b { white-space: nowrap; align-self: center; }
+.factory-row .tab[aria-current="page"] { color: var(--text-cool); border-bottom-color: var(--good); font-weight: 600; }
+.signout button { font: inherit; font-size: 13px; color: var(--bar-quiet); background: none; border: var(--edge) solid var(--line); border-radius: var(--radius); padding: 3px 10px; white-space: nowrap; cursor: pointer; }
+.signout button:hover { color: var(--bar-text); border-color: var(--bar-quiet); }
 @media (max-width: 900px) { .shell-bar { gap: 16px; padding: 0 16px; } .shell-mark .shell-logo { width: 32px; height: 32px; } .shell-mark .shell-wordmark { height: 20px; } }
+/* On a phone the menu has a row of its own, and a long login breaks before the way out leaves the window. */
+@media (max-width: 600px) {
+  .shell-bar { flex-wrap: wrap; gap: 4px 12px; padding: 4px 16px; }
+  .shell-list-in { left: 16px; right: 16px; }
+  .shell-list-in .shell-nav-btn { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .shell-nav { order: 1; flex-basis: 100%; }
+  .shell-user { flex: 1; justify-content: flex-end; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
 
 /* The room's stub: a pointer to Obeya's prototype, nothing of the room. */
 .room-stub { max-width: 720px; }
@@ -368,13 +392,10 @@ button[aria-busy="true"]::after {
 input:focus-visible { outline: var(--focus); outline-offset: 2px; }
 code { font: 0.92em var(--font-code); background: var(--surface-quiet); border: var(--edge) solid var(--rule); border-radius: calc(var(--radius) / 2); padding: 0 4px; }
 
-/* The top bar */
-.topbar { display: flex; align-items: center; gap: clamp(16px, 2.6vw, 40px); min-height: 56px; padding: 0 clamp(16px, 2.4vw, 32px); }
-.mark { font-weight: 600; font-size: max(var(--type-small), 16px); letter-spacing: -0.03em; white-space: nowrap; }
-.mark img { flex: none; }
-/* The wordmark is sized by its height; its width comes from the file. */
-.mark .wordmark { width: auto; height: 26px; }
-.mark small { padding-left: 11px; margin-left: 0; }
+/* The row below the shell's bar: the front page's sections, the chat's factories */
+.topbar { display: flex; align-items: stretch; gap: clamp(16px, 2.6vw, 40px); min-height: 44px; padding: 0 28px; }
+.topbar > * { flex-shrink: 0; }
+.topbar > .links, .topbar > b { align-self: center; }
 .tabs { display: flex; gap: clamp(14px, 2vw, 28px); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; align-self: stretch; }
 .tab { display: flex; align-items: center; gap: 7px; font: inherit; font-size: max(var(--type-small), 13px); font-weight: 500; color: var(--bar-quiet); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 2px; white-space: nowrap; cursor: pointer; }
 .tab:hover { color: var(--bar-text); }
@@ -385,10 +406,6 @@ a.tab { text-decoration: none; }
 .links { display: flex; align-items: center; gap: 18px; white-space: nowrap; font-size: max(var(--type-small), 13px); }
 .links a { color: var(--bar-quiet); text-decoration: none; }
 .links a:hover { color: var(--bar-text); text-decoration: underline; text-underline-offset: 3px; }
-.who { color: var(--bar-quiet); }
-.signout { margin: 0; }
-.signout button { font: inherit; color: var(--bar-quiet); background: none; border: var(--edge) solid var(--line); border-radius: var(--radius); padding: 3px 10px; cursor: pointer; }
-.signout button:hover { color: var(--bar-text); border-color: var(--bar-quiet); }
 
 /* The panels */
 .panel-head { gap: 8px 16px; padding: 14px 20px 13px; }
@@ -701,10 +718,11 @@ p.usage-unknown { margin-top: 6px; }
   .landing .pair { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  .topbar { flex-wrap: wrap; gap: 0 14px; padding: 8px 16px 0; }
-  .mark { min-height: 40px; }
-  .links { margin-left: auto; gap: 14px; }
-  .tabs { order: 3; flex-basis: 100%; gap: 22px; }
+  .topbar { gap: 0 14px; padding: 0 16px; }
+  /* A factory may have a long name: the way to its dashboard is cut before the tabs are gone. */
+  .links { margin-left: auto; max-width: 45%; }
+  .links a { overflow: hidden; text-overflow: ellipsis; }
+  .tabs { gap: 20px; }
   .tab { padding: 10px 2px 9px; }
   .layout > .panel.chat, .layout > [data-tehas-island] > .panel.chat { height: 72vh; height: 72dvh; }
   .panel-head { padding: 12px 16px; }
@@ -770,8 +788,6 @@ p.usage-unknown { margin-top: 6px; }
    the top bar and the foot; every class here is tk- so nothing of the chat
    page applies by accident. */
 
-a.mark { color: inherit; text-decoration: none; }
-.tk-links { margin-left: auto; }
 
 .tk { max-width: 1280px; margin: 0 auto; padding: 20px clamp(16px, 2.4vw, 32px) 24px; }
 .tk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 16px; }
@@ -943,7 +959,6 @@ a.mark { color: inherit; text-decoration: none; }
   .tk-grid[data-show="chat"] .tk-logbook, .tk-grid[data-show="logbook"] .tk-chat { display: none; }
   .tk-pane { height: calc(100dvh - 230px); min-height: 360px; }
   .tk-msg, .tk-question { max-width: 88%; }
-  .topbar .mark small, .tk-links .who { display: none; }
 }
 /* The activity holds every form it may show and the page shows the one opened:
    a hidden one stays hidden whatever its own display. */
@@ -990,8 +1005,11 @@ a.mark { color: inherit; text-decoration: none; }
     <span class="shell-repo">industry</span>
   </a>
   <nav class="shell-nav" id="shell-nav" aria-label="Industry"></nav>
+  <a class="shell-signin" id="shell-signin" href="#/signin">Sign in</a>
   <span class="shell-user" id="shell-user"></span>
+  <form class="signout" id="shell-signout" method="post" action="/auth/signout"><button type="submit">Sign out</button></form>
 </header>
+<nav class="topbar tabs factory-row" id="shell-row" hidden></nav>
 <div class="shell-view" id="view" data-view=""></div>
 <footer class="shell-foot slim" id="shell-foot">tehas industry v2.0.0-rc.1</footer>
 
@@ -1131,11 +1149,10 @@ function world(sample) {
         buttons: { patch: "0.9.2", minor: "0.10.0" },
       },
     },
-    // The parts' kept menu views, as the bar has them: Obeya's two, at the
-    // numbers its fixture list names (#2227).
+    // The parts' kept menu views: Obeya's, at the number its fixture list names
+    // (#2227). It is a page of a factory, so it stands in that factory's row.
     views: [
       { order: 450, part: "obeya", id: "milestones", label: "Milestones", href: "/factory/acme-web/milestones", view: "milestones" },
-      { order: 460, part: "obeya", id: "releases", label: "Releases", href: "/factory/acme-web/releases", view: "releases" },
     ],
   };
   if (sample === "signed-out") w.login = null;
@@ -1354,9 +1371,6 @@ function tabsOf(body) {
   }
   return out;
 }
-function signout() {
-  return "<form class=\"signout\" method=\"post\" action=\"/auth/signout\"><button type=\"submit\">Sign out</button></form>";
-}
 function drawLanding(root) {
   const s = W.status;
   let body = "";
@@ -1371,11 +1385,7 @@ function drawLanding(root) {
   body += activityPanel() + endpointsPanel() + featuresPanel(s) + diskPanel(s);
   const title = W.domain;
   document.title = title;
-  root.innerHTML = img(`<header class="topbar">
-  <div class="mark" title="${esc(title)}"><img src="/favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26"><small>industry</small></div>
-  <nav class="tabs" aria-label="Sections">${tabsOf(body)}</nav>
-  <div class="links">${W.chat.length ? "<a href=\"#/chat\">Chat</a>" : ""}<span class="who">${esc(W.login)}</span>${signout()}</div>
-</header>
+  root.innerHTML = img(`<nav class="topbar tabs" aria-label="Sections">${tabsOf(body)}</nav>
 <main class="landing">
 ${body}
 </main>`);
@@ -1566,15 +1576,11 @@ function drawChat(root, route) {
   const tabs = el("nav", { class: "tabs", role: "tablist", "aria-label": "Factories" },
     ...W.chat.map((f) => el("button", { class: "tab", type: "button", role: "tab", "data-factory": f.name, "aria-selected": String(f.name === name) },
       f.name, f.waiting ? el("span", { class: "dot", title: "millwright is waiting for you" }) : null)));
-  const links = el("div", { class: "links" }, el("a", { href: "#/", text: "Landing page" }),
-    el("a", { class: "out", target: "_blank", rel: "noopener", href: name ? "//" + name + "." + domain + "/" : null, text: name ? name + " dashboard ↗" : "" }),
-    el("span", { class: "who", text: W.login }));
-  links.insertAdjacentHTML("beforeend", signout());
+  const links = el("div", { class: "links" },
+    el("a", { class: "out", target: "_blank", rel: "noopener", href: name ? "//" + name + "." + domain + "/" : null, text: name ? name + " dashboard ↗" : "" }));
   const app = el("div", { id: "app" });
   app.append(
-    el("header", { class: "topbar" },
-      el("div", { class: "mark", title: domain }, el("img", { src: LOGO, alt: "", width: 26, height: 26 }), el("img", { class: "wordmark", src: WORDMARK, alt: "tehas", width: 92, height: 26 }), el("small", { text: "industry" })),
-      tabs, links),
+    el("div", { class: "topbar" }, tabs, links),
     el("main", { class: "layout" }, name ? talkEl(name, route.seq) : el("section", { class: "panel chat", "aria-label": "Conversation" },
       el("div", { class: "stream", role: "log" }, el("div", { class: "note local", text: "No factory has a chat." }))), name ? queueEl(name) : null));
   root.replaceChildren(app);
@@ -1646,11 +1652,7 @@ function drawTicket(root, route) {
   const v = W.tickets[route.factory + "/" + route.n];
   if (!v) return drawMissing(root);
   document.title = `#${v.issue} · ${v.factory}`;
-  root.innerHTML = img(`<header class="topbar">
-  <a class="mark" href="#/"><img src="/favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26"><small>${esc(v.factory)}</small></a>
-  <nav class="links tk-links"><span class="who">${esc(W.login)}</span>${signout()}</nav>
-</header>
-<main id="ticket" class="tk" data-factory="${esc(v.factory)}" data-issue="${v.issue}" data-api="/api/${esc(v.factory)}/ticket/${v.issue}">
+  root.innerHTML = img(`<main id="ticket" class="tk" data-factory="${esc(v.factory)}" data-issue="${v.issue}" data-api="/api/${esc(v.factory)}/ticket/${v.issue}">
   ${tkHead(v)}
   ${tkProgress(v)}
   <div class="tk-switch" role="tablist"><button type="button" role="tab" data-show="chat" aria-selected="true">Activity</button><button type="button" role="tab" data-show="logbook" aria-selected="false">Logbook (${v.logbook.length})</button></div>
@@ -1663,16 +1665,15 @@ function drawTicket(root, route) {
 }
 
 // ---- Factory ----
-// pages::factory (factory.html): the factory's name, its Milestones link
-// when it is managed, and its token panel.
+// pages::factory (factory.html): the factory's name and its token panel. Its
+// other pages stand in the row below the bar.
 function drawFactory(root, route) {
   const name = route.factory;
   if (!W.known.includes(name)) return drawMissing(root);
   document.title = name + " tokens";
-  const milestones = W.milestones[name] ? `<p class="lede"><a href="#/factory/${esc(name)}/milestones">Milestones</a></p>` : "";
   root.innerHTML = `<main class="landing">
 <h1 class="factory-name">${esc(name)}</h1>
-${milestones}${usageSection(FACTORY_USAGE_PANEL)}
+${usageSection(FACTORY_USAGE_PANEL)}
 </main>`;
 }
 
@@ -1846,25 +1847,27 @@ function hrefRoute(r) {
     case "chat": return "/chat" + (r.factory ? "/" + f + (r.seq ? "/" + r.seq : "") : "");
     case "ticket": return "/f/" + f + "/t/" + r.n;
     case "factory": return "/factory/" + f;
-    case "milestones": case "releases": return "/factory/" + f + "/" + r.view;
+    case "milestones": return "/factory/" + f + "/milestones";
+    case "releases": return "/factory/" + f + "/releases?menu";
     default: return null;
   }
 }
 function routeFromLocation() { return parseRoute(location.hash.startsWith("#/") ? location.hash.slice(1) : "/"); }
 // The core's items of the shell's top bar, each with its number (spec
 // 7.2.1, N2): the hundreds, the factories as one run at 400, and the core
-// sorting as the part "industry" in a tie. Releases (600) stands after the
-// room, for a factory with milestones (#2104); like the factories, it is
-// signed-in content. The sheets
+// sorting as the part "industry" in a tie. The room is in the menu only where
+// an annex puts it there, and a factory's milestones and releases stand in the
+// row of its pages (tehas-app/tehas-interface#270). The sheets
 // each view's template links follow (beside the theme, always on).
 const CORE = "industry";
 const NAV = [
-  [100, "industry", "Industry", "/", "landing"], [200, "signin", "Sign in", "/signin", "signin"], [300, "chat", "Chat", "/chat", "chat"],
-  [400, "factories", "acme-web", "/factory/acme-web", "factory"], [500, "room", "Room", "/room", "room"],
-  [600, "releases", "Releases", "/factory/acme-web/releases", "releases"],
+  [100, "industry", "Industry", "/", "landing"], [300, "chat", "Chat", "/chat", "chat"],
+  [400, "factories", "acme-web", "/factory/acme-web", "factory"],
 ].map(([order, id, label, href, view]) => ({ order, part: CORE, id, label, href, view }));
 // The core's items drawn only once someone is signed in: those of a factory.
-const PER_FACTORY = ["factory", "releases"];
+const PER_FACTORY = ["factory"];
+// The pages of one factory, which have the row and mark the factory in the menu.
+const OF_A_FACTORY = ["factory", "milestones", "releases", "ticket"];
 const SHEETS = {
   landing: ["pages", "industry", "chat"], signin: ["pages", "industry", "chat"], chat: ["pages", "kit", "industry", "chat"],
   ticket: ["pages", "industry", "chat", "ticket"], factory: ["pages", "industry", "chat"], milestones: ["pages", "industry", "chat"],
@@ -1878,29 +1881,33 @@ function go(href) {
   applyRoute(routeFromLocation());
 }
 // The parts' views the bar draws from their kept lists: signed-in views,
-// not drawn signed out or on the sign-in's page; Sign in is offered only
-// to a person not signed in (#2098). The core's items and the parts' views
+// not drawn signed out or on the sign-in's page; Sign in stands at the right,
+// offered only to a person not signed in (#2098). The core's items and the parts' views
 // are one run, sorted once: by number, a tie by part and then id in byte
 // order (spec 7.2.1, N3). A part's view equal to a core item, label and
 // link, is not drawn twice: the core's stays where its number puts it.
 const byOrder = (a, b) => a.order - b.order || (a.part < b.part ? -1 : a.part > b.part ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 function drawShell(r) {
-  // The Releases view is the dashboard's frame: a frame draws no bar.
-  document.querySelector(".shell-bar").hidden = $("view").dataset.view === "releases";
+  // The releases are drawn here as a page of their own, with the bar. In the
+  // dashboard's frame they have none.
   const nav = $("shell-nav");
-  // The factories are signed-in content: signed out, the bar names none,
-  // nor their Releases.
-  const core = NAV.filter((e) => !(e.id === "signin" && W.login) && !(PER_FACTORY.includes(e.view) && !W.login));
+  // The factories are signed-in content: signed out, the bar names none.
+  const core = NAV.filter((e) => !(PER_FACTORY.includes(e.view) && !W.login));
+  const inRow = (v) => Object.keys(W.milestones).some((f) => v.href === `/factory/${f}/milestones` || v.href === `/factory/${f}/releases`);
   const parts = !W.login || r.view === "signin" ? [] :
-    W.views.filter((v) => !core.some((e) => e.label === v.label && e.href === v.href));
+    W.views.filter((v) => !inRow(v) && !core.some((e) => e.label === v.label && e.href === v.href));
+  const ofFactory = W.login && OF_A_FACTORY.includes($("view").dataset.view) ? r.factory : null;
   const shown = [...core, ...parts].sort(byOrder);
   // A part's entry says whose it is, under its title.
-  nav.replaceChildren(...shown.map(({ label, href, view, part }) => el("a", { class: "shell-nav-btn", href: "#" + href, "aria-current": view === r.view ? "page" : null },
+  nav.replaceChildren(...shown.map(({ label, href, view, part }) => el("a", { class: "shell-nav-btn", href: "#" + href, "aria-current": view === r.view && view !== "factory" || ofFactory && href === "/factory/" + ofFactory ? "page" : null },
     label, ...(part === CORE ? [] : [" ", el("small", { class: "shell-nav-of", text: "from " + part })]))));
   // Whom the page was drawn for, once: a press of the built page names them.
   const bar = document.querySelector(".shell-bar");
   if (W.login) bar.dataset.login = W.login;
   else delete bar.dataset.login;
+  $("shell-signin").hidden = !!W.login;
+  $("shell-signout").hidden = !W.login;
+  drawRow(ofFactory, r);
   const user = $("shell-user");
   user.replaceChildren(...(W.login ? [el("i", { text: W.login[0].toUpperCase() }), W.login] : []));
   for (const s of document.querySelectorAll("style[id^=css-]")) {
@@ -1908,6 +1915,24 @@ function drawShell(r) {
     if (name === "shell" || name === "theme") continue;
     s.media = SHEETS[r.view].includes(name) ? "all" : "not all";
   }
+}
+// The row of one factory's pages below the bar: the factory, its milestones and
+// releases where it has them, under the name of the part that keeps the view, its
+// chat where it has one, and its dashboard.
+function drawRow(factory, r) {
+  const row = $("shell-row");
+  row.hidden = !factory;
+  if (!factory) return row.replaceChildren();
+  row.setAttribute("aria-label", factory);
+  const here = `/factory/${factory}`;
+  const way = (label, href, view) => {
+    const own = W.views.find((v) => v.href === href.split("?")[0]);
+    return el("a", { class: "tab", href: "#" + href, "aria-current": view === r.view ? "page" : null },
+      own ? own.label : label, ...(own ? [" ", el("small", { class: "shell-nav-of", text: "from " + own.part })] : []));
+  };
+  const managed = W.milestones[factory] ? [way("Milestones", here + "/milestones", "milestones"), way("Releases", here + "/releases?menu", "releases")] : [];
+  row.replaceChildren(el("b", { text: factory }), way("Overview", here, "factory"), ...managed, ...(factoryOf(factory) ? [way("Chat", "/chat/" + factory, "chat")] : []),
+    el("a", { class: "tab", target: "_blank", rel: "noopener", href: "//" + factory + "." + W.domain + "/", text: "Dashboard ↗" }));
 }
 // Shows what a route names: on load, and when back or forward is pressed.
 // Signed out, every view but the room's stub is the sign-in page, at the

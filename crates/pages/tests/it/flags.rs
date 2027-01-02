@@ -7,7 +7,6 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use tehas_interface_pages::features::{Declared, Feature, REGISTRY, State};
 use tehas_interface_pages::flags::{Flags, HandIn};
 use tehas_interface_pages::{assets, pages};
@@ -159,7 +158,6 @@ fn every_page(shell: Option<&pages::Shell>) -> Vec<String> {
         domain: None,
         usage: String::new(),
         activity: String::new(),
-        login: None,
         line: None,
         annexes: Vec::new(),
         shell: shell.cloned(),
@@ -170,7 +168,7 @@ fn every_page(shell: Option<&pages::Shell>) -> Vec<String> {
         pages::ticket_at(pages::TicketHome::Host, name, 7, None, shell),
         pages::signin("/auth/github", shell),
         pages::room(shell),
-        pages::factory(name, "", true, shell),
+        pages::factory(name, "", shell),
         pages::milestones(name, None, shell),
         pages::releases(name, None, shell),
         pages::landing(None, &interface_model::Known::default(), &[], &landing),
@@ -215,67 +213,6 @@ fn the_shell_carries_the_values_only_when_they_are_handed_in() {
             assert!(!page.contains(said), "{said}: {page}");
         }
     }
-}
-
-fn sha256(text: &str) -> String {
-    Sha256::digest(text)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-/// Without the hand-in, the page's person and the number of their account, the
-/// script of a page that the browser held, an entry's annex, the line that says
-/// why a framed view's press was refused (tehas-app/tehas-interface#149), and the
-/// value and the line that say by which rights the page was drawn, the shell's bar
-/// is industry's file byte for byte, as its v2.2.1 had it, the last release that
-/// was copied from before the file left industry. B4 and B6 prove the move on that.
-#[test]
-fn the_shells_bar_without_the_hand_in_is_industrys() {
-    const LAST_OF_INDUSTRY: &str =
-        "b213d7262449612262c5223509efc08f9726a142b316ef4af4974b377bac7b8f";
-    let here = "crates/pages/assets/shell-bar.html";
-    let hand_in = "{% if let Some(h) = &sh.handed %} data-flags=\"{{ h.flags }}\" \
-                   data-apis=\"{{ h.apis }}\"{% endif %}";
-    let text = std::fs::read_to_string(root().join(here)).unwrap();
-    assert_eq!(text.matches(hand_in).count(), 1);
-    let person = "{% if let Some(login) = &sh.login %} data-login=\"{{ login }}\"{% endif %}";
-    assert_eq!(text.matches(person).count(), 1);
-    let account =
-        "{% if let Some(account) = &sh.account %} data-account=\"{{ account }}\"{% endif %}";
-    assert_eq!(text.matches(account).count(), 1);
-    let held = "{% if sh.login.is_some() %}\n<script type=\"module\" \
-                src=\"{{ crate::assets::PAGE_HELD_JS }}\"></script>{% endif %}";
-    assert_eq!(text.matches(held).count(), 1);
-    let text = text.replacen(account, "", 1).replacen(held, "", 1);
-    let line = "{% if sh.framed %}\n<p class=\"shell-said\" role=\"alert\" hidden></p>{% endif %}";
-    assert_eq!(text.matches(line).count(), 1);
-    let waiting = "{% if sh.waiting %}\n<p class=\"shell-few\" role=\"status\">\
-                   Industry is still finding out which factories you may read. \
-                   What is missing comes by itself.</p>\n\
-                   <script type=\"module\" src=\"/page-seen.js\"></script>{% endif %}";
-    assert_eq!(text.matches(waiting).count(), 1);
-    let seen = "{% if let Some(seen) = &sh.seen %} data-seen=\"{{ seen }}\"{% endif %}";
-    assert_eq!(text.matches(seen).count(), 1);
-    let text = text.replacen(waiting, "", 1).replacen(seen, "", 1);
-    let of = |what: &str| format!("{{% if let Some(a) = &e.annex %}}{what}{{% endif %}}");
-    let named = "<small class=\"shell-nav-of\">from {{ a }}</small>";
-    let annex = [
-        of(" from {{ a }}") + "\"></tehas-plugin-view>" + &of(&format!("{named}</span>")),
-        "{{ e.label }}".to_owned() + &of(&format!(" {named}")) + "</a>",
-    ];
-    let without = ["\"></tehas-plugin-view>", "{{ e.label }}</a>"];
-    for annex in &annex {
-        assert_eq!(text.matches(annex).count(), 1, "{annex}");
-    }
-    let framed = "{% if let Some(a) = &e.annex %}<span class=\"shell-nav-framed\">{% endif %}";
-    assert_eq!(text.matches(framed).count(), 1);
-    let text = text.replacen(framed, "", 1);
-    let text = text.replacen(&annex[0], without[0], 1);
-    let text = text.replacen(&annex[1], without[1], 1);
-    let text = text.replacen(hand_in, "", 1).replacen(person, "", 1);
-    let sha = sha256(&text.replacen(line, "", 1));
-    assert_eq!(sha, LAST_OF_INDUSTRY);
 }
 
 #[test]

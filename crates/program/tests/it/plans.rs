@@ -113,7 +113,11 @@ async fn the_milestones_page_is_as_recorded_under_the_person_s_bar() {
     let want = pages::milestones("acme", Some(TICKETS), None);
     assert_eq!(main(&got.body), main(&want));
     assert!(got.body.contains("data-login=\"person-1\""), "{}", got.body);
-    for link in ["/factory/acme", "/factory/beta", "/factory/acme/releases"] {
+    for link in [
+        "/factory/acme",
+        "/factory/beta",
+        "/factory/acme/releases?menu",
+    ] {
         assert!(got.body.contains(&format!("href=\"{link}\"")), "{link}");
     }
     run.stop().await;
@@ -259,4 +263,75 @@ async fn a_factory_without_milestones_has_no_such_page() {
         }
     }
     run.stop().await;
+}
+
+/// A factory whose dashboard has no address of its own: nobody frames its releases, so
+/// the address for that is none, and the one that the row links has them.
+#[tokio::test]
+async fn releases_need_no_dashboard_where_nobody_frames_them() {
+    let run = Run::with_milestones(&["acme", "beta"], &["acme", "beta"]).await;
+    run.signs_in("person-1", &handle('a'));
+    let cookie = run.sign_in(LANDING).await;
+    let known = super::through_industry::known(&["acme", "beta"]);
+    run.fake().record("GET", "/v1/known", known);
+    let yes = Answer::json(&json!({"reads": "yes"}));
+    run.fake().record("GET", "/v1/people/reads/beta", yes);
+    for (path, status) in [
+        ("/factory/beta/releases", 404),
+        ("/factory/beta/releases?menu", 200),
+    ] {
+        let got = run.get(LANDING, path, Some(&cookie)).await;
+        assert_eq!(got.status, status, "{path}: {}", got.body);
+        assert!(!got.body.contains("Dashboard"), "{path}: {}", got.body);
+    }
+    run.stop().await;
+}
+
+/// Who has to sign in on the way to the releases comes back to the address they asked
+/// for: with the menu where it asked for that, and of any other query to the path alone.
+#[tokio::test]
+async fn the_sign_in_leads_back_to_the_releases_with_their_menu() {
+    for (asked, leads) in [
+        ("?menu", "?menu"),
+        ("?a=b&menu&c", "?menu"),
+        ("?menus", ""),
+        ("?a=b", ""),
+        ("", ""),
+    ] {
+        let run = Run::with_milestones(&["acme", "beta"], &["acme"]).await;
+        run.signs_in("person-1", &handle('a'));
+        let reads = |word: &str| {
+            let answer = Answer::json(&json!({"reads": word}));
+            run.fake().record("GET", "/v1/people/reads/acme", answer);
+        };
+        reads("no");
+        let path = "/factory/acme/releases";
+        let card = run.get(LANDING, &format!("{path}{asked}"), None).await;
+        let (_, way) = card
+            .body
+            .split_once("href=\"/auth/signin?back=")
+            .expect("the card");
+        let way = way.split('"').next().expect("its way");
+        let got = run
+            .get(LANDING, &format!("/auth/signin?back={way}"), None)
+            .await;
+        assert_eq!(got.status, 303, "{asked}: {}", got.body);
+        let link = run.last("/v1/people/link");
+        let state = link["state"].as_str().expect("a state").to_owned();
+        let nonce = got.cookie(tehas_interface_auth::NONCE);
+        let back = run
+            .come_back(LANDING, "made-up-code", &(state, nonce))
+            .await;
+        let to = back.header("location").expect("the way back").to_owned();
+        assert_eq!(to, format!("http://{LANDING}{path}{leads}"), "{asked}");
+        reads("yes");
+        let cookie = back.cookie(tehas_interface_auth::COOKIE);
+        let page = run
+            .get(LANDING, &format!("{path}{leads}"), Some(&cookie))
+            .await;
+        assert_eq!(page.status, 200, "{asked}: {}", page.body);
+        let has_menu = ["shell-nav", "person-1", "/auth/signout"].map(|w| page.body.contains(w));
+        assert_eq!(has_menu, [!leads.is_empty(); 3], "{asked}: {}", page.body);
+        run.stop().await;
+    }
 }

@@ -22,7 +22,14 @@ fn the_script_names_no_label() {
 fn the_page_names_its_home_on_the_host_site() {
     // The host site's page has its files and sign-out at the root, and its
     // API without the factory in the path.
-    let page = pages::ticket_at(pages::TicketHome::Host, MANAGED, 398, Some("jules"), None);
+    let bar = pages::Shell::bar(Some("jules"), Vec::new());
+    let page = pages::ticket_at(
+        pages::TicketHome::Host,
+        MANAGED,
+        398,
+        Some("jules"),
+        Some(&bar),
+    );
     for want in [
         "data-api=\"/api/ticket/398\"",
         &format!("src=\"{TICKET_JS}\""),

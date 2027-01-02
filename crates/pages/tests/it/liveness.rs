@@ -106,7 +106,6 @@ fn the_landing_page_carries_the_panel() {
         domain: None,
         usage: String::new(),
         activity: String::new(),
-        login: None,
         shell: None,
     };
     let known = Known::default();

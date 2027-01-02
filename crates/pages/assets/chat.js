@@ -64,20 +64,9 @@ export const Chat = (() => {
     const chat = useChat();
     const { state, actions } = chat;
 
-    const bar = island("industry-chat-bar", { domain, login });
+    const bar = island("industry-chat-bar", { domain });
     root.replaceChildren(
-      el(
-        "header",
-        { class: "topbar" },
-        el(
-          "div",
-          { class: "mark", title: (domain || host).replace(/:[0-9]+$/, "") },
-          el("img", { src: "/favicon.svg", alt: "", width: 26, height: 26 }),
-          el("img", { class: "wordmark", src: "/tehas-logotype.svg", alt: "tehas", width: 92, height: 26 }),
-          el("small", { text: "industry" }),
-        ),
-        bar,
-      ),
+      el("div", { class: "topbar" }, bar),
       el(
         "main",
         { class: "layout" },

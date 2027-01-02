@@ -36,17 +36,13 @@
   <nav class="shell-nav" id="shell-nav" aria-label="Industry">
     <a class="shell-nav-btn" href="/">Industry</a>
     <a class="shell-nav-btn" href="/chat">Chat</a>
-    <a class="shell-nav-btn" href="/factory/acme">acme</a>
-    <a class="shell-nav-btn" href="/room">Room</a>
-    <a class="shell-nav-btn" href="/factory/acme/releases">Releases</a>
+    <a class="shell-nav-btn" aria-current="page" href="/factory/acme">acme</a>
   </nav>
   <span class="shell-user" id="shell-user"><i>J</i>jules</span>
+  <form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out</button></form>
 </header>
+<nav class="topbar tabs factory-row" aria-label="acme"><b>acme</b><a class="tab" href="/factory/acme">Overview</a><a class="tab" href="/factory/acme/milestones">Milestones</a><a class="tab" href="/factory/acme/releases?menu">Releases</a><a class="tab" href="/chat/acme">Chat</a><a class="tab" href="http://acme.example/" target="_blank" rel="noopener">Dashboard ↗</a></nav>
 <script type="module" src="/page-held.js"></script>
-<header class="topbar">
-  <a class="mark" href="/"><img src="/favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26"><small>acme</small></a>
-  <nav class="links tk-links"><span class="who">jules</span><form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out</button></form></nav>
-</header>
 <main id="ticket" class="tk" data-factory="acme" data-issue="42" data-api="/api/acme/ticket/42" aria-busy="true">
   <noscript><p class="noscript">The ticket page needs JavaScript.</p></noscript>
   <div class="tk-head" data-part="head" data-partial><h1>#42</h1></div>

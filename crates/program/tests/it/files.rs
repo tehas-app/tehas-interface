@@ -22,11 +22,6 @@ use tokio::net::TcpStream;
 
 use super::{Answer, Started, dechunk, frozen, hello, hold_problem};
 
-#[path = "../../../pages/tests/recorded/chat_css.rs"]
-mod chat_css;
-#[path = "../../../pages/tests/recorded/ticket_css.rs"]
-mod ticket_css;
-
 /// The `hello` of a whole release at `port`, as `hello` must name the
 /// address and the program binds exactly what it says.
 fn hello_at(port: u16) -> Value {
@@ -219,6 +214,12 @@ fn cases() -> Vec<Case> {
     ]
 }
 
+/// The sheets that differ from what industry recorded, as they stand in the pages crate.
+const OWN_SHEETS: [(&str, &str); 2] = [
+    (CHAT_CSS, include_str!("../../../pages/assets/chat.css")),
+    (TICKET_CSS, include_str!("../../../pages/assets/ticket.css")),
+];
+
 /// The recorded answers, read as the snapshot keeps them: the same shape
 /// [`got`] makes of an answer, so a case and its record are one type and
 /// compare whole.
@@ -260,11 +261,12 @@ async fn every_file_answers_as_industry_recorded() {
             .find(|(name, _)| name == c.name)
             .unwrap_or_else(|| panic!("no recorded case {}", c.name));
         let mut want = want.clone();
-        if c.path == CHAT_CSS {
-            want.body = chat_css::with_no_answer(&chat_css::without_achievements(&want.body));
-        }
-        if c.path == TICKET_CSS {
-            want.body = ticket_css::without_the_chat(&want.body);
+        // The two sheets are no longer industry's: since the one menu they are this
+        // repository's own, held by files-frozen.json. The rest of the answer is as recorded.
+        if let Some((_, sheet)) = OWN_SHEETS.iter().find(|(path, _)| *path == c.path)
+            && !want.body.is_empty()
+        {
+            want.body = (*sheet).to_owned();
         }
         assert_eq!(answer, want, "the case {}", c.name);
     }

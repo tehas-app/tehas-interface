@@ -123,6 +123,27 @@ final>..<commit>`, and every commit in it came by a pull request they know.
 
 What ends the departure: an edition of the standard that allows this place.
 
+### Repository, section 7, and our own freeze: the one menu of 2.4.0
+
+The standard lets a release candidate take only fixes and reductions
+(`std5/repository.md`, section 7), and a fault that breaks no feature, upgrade,
+security or release procedure goes to the first patch. `AGENTS.md`, "What is
+frozen", keeps what a person can read and do on each page as it is from the
+first beta to the final. The one menu (tehas-app/tehas-interface#270) came behind
+v2.4.0-rc.1 all the same, with a second candidate.
+
+Why: the front page, the chat and a ticket's page showed two bars with different
+entries, Sign out stood on those three pages alone, and the releases had no way
+back. The owner of the project chose to cure it before 2.4.0, so that people
+learn one menu and not two within one minor release.
+
+What holds it in bounds: every address stays, and every call in
+`api/inside-calls.txt`. Releases and milestones moved into the row of their
+factory, and the room is no longer in the menu; it is at its address as before.
+
+What ends the departure: the final v2.4.0. From then on both rules hold again
+with no exception, and the next change of the menu waits for a minor release.
+
 ### Repository, section 8: build provenance
 
 The standard asks that a release workflow whose output a host trusts makes

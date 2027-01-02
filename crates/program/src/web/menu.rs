@@ -14,6 +14,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 use super::Plugins;
 use crate::relay::decode_once;
 use crate::serve::State;
+use crate::sites::{Site, address_of};
 
 /// The part the program's own items sort as where an annex's view has the same
 /// number: compared like any annex's name.
@@ -22,11 +23,8 @@ const CORE: &str = "industry";
 /// The numbers of the program's own items, in hundreds, so that an annex can
 /// put a view between two. An annex writes its list against them, so they stay.
 const INDUSTRY: u64 = 100;
-const SIGN_IN: u64 = 200;
 const CHAT: u64 = 300;
 const FACTORIES: u64 = 400;
-const ROOM: u64 = 500;
-const RELEASES: u64 = 600;
 
 /// The words by which people know the way to the core's own pages. No annex's
 /// entry has one of them.
@@ -34,6 +32,10 @@ const OWN: [&str; 5] = ["Industry", "Chat", "Sign in", "Sign out", "Releases"];
 
 /// The most entries that one annex's own list puts in the menu.
 const OF_ONE_LIST: usize = 8;
+
+/// The word in the query of a factory's releases that asks for them with the menu.
+/// Without it they are what the factory's dashboard frames, and have none.
+pub(super) const WITH_MENU: &str = "menu";
 
 /// The longest title of an entry, in characters: a plugin's label has no more.
 const TITLE_MAX: usize = 24;
@@ -51,21 +53,18 @@ struct Item<'a> {
     view: Option<pages::PluginFrame>,
 }
 
-/// The menu of the page at `path`: Industry, Sign in while nobody is signed in,
-/// Chat, the Room, and for a person each factory with a chat that they may read
-/// and Releases for each of those with milestones, by the factory's name too
-/// where several have them.
+/// The menu of the page at `path`: Industry, Chat, and for a person each factory with a
+/// chat that they may read.
 ///
 /// After Industry, for a person and never on the sign-in's own page, stand the
 /// views of the annexes, each by its number, a tie by the annex's name and then
 /// the view's id, and each with its annex's name. None stands before Industry:
 /// one with a lower number comes right after it. One with the words of the core's
 /// own items or the name of a factory is left out ([`Taken`]). One of an annex's
-/// own list is a link, and a list has [`OF_ONE_LIST`] at the most. One that leads
-/// to a factory's Releases stands in the place of the program's own for that
-/// factory, the first alone of the annexes that are on for it; one that says and leads to
-/// the same as an item of the program's is left out, and so is one whose address
-/// names a factory the person may not read ([`named_in`]). A plugin's
+/// own list is a link, and a list has [`OF_ONE_LIST`] at the most. One that leads to a
+/// page that the row of its factory has is not in the menu ([`in_a_row`]); one that says
+/// and leads to the same as an item of the program's is left out, and so is one whose
+/// address names a factory the person may not read ([`named_in`]). A plugin's
 /// is framed on its annex's view site, labelled by the plugin, and by its id too
 /// where the plugin has several.
 pub(super) fn entries(
@@ -77,11 +76,8 @@ pub(super) fn entries(
     let mut run = vec![
         core(INDUSTRY, "industry", "Industry", "/"),
         core(CHAT, "chat", "Chat", "/chat"),
-        core(ROOM, "room", "Room", "/room"),
     ];
-    if login.is_none() {
-        run.push(core(SIGN_IN, "signin", "Sign in", "/signin"));
-    } else {
+    if login.is_some() {
         let listed = if path == "/signin" {
             Vec::new()
         } else {
@@ -89,31 +85,12 @@ pub(super) fn entries(
         };
         let readable = || factories(state, plugins);
         run.extend(readable().map(|f| core(FACTORIES, "factories", f, &format!("/factory/{f}"))));
-        let having: Vec<&str> = readable()
-            .filter(|f| state.milestones.contains(*f))
-            .collect();
-        let mut releases = BTreeSet::new();
-        for f in &having {
-            let at = format!("/factory/{f}/releases");
-            let on_for = |i: &&Item| i.href == at && plugins.read.on_for(i.part, f);
-            let own = listed.iter().find(on_for);
-            let label = match own {
-                Some(own) => own.label.clone(),
-                None if having.len() > 1 => format!("{f} · Releases"),
-                None => "Releases".to_owned(),
-            };
-            run.push(Item {
-                annex: own.map(|own| own.part),
-                ..core(RELEASES, "releases", &label, &at)
-            });
-            releases.insert(at);
-        }
         let said: BTreeSet<(String, String)> = run
             .iter()
             .map(|i| (i.label.clone(), i.href.clone()))
             .collect();
         run.extend(listed.into_iter().filter(|i| {
-            !releases.contains(&i.href) && !said.contains(&(i.label.clone(), i.href.clone()))
+            !in_a_row(state, plugins, i) && !said.contains(&(i.label.clone(), i.href.clone()))
         }));
         run.extend(framed(state, plugins));
     }
@@ -129,6 +106,74 @@ pub(super) fn entries(
         view: i.view,
     });
     drawn.collect()
+}
+
+/// Whether the row of its factory has the page that `i` leads to: only a factory with
+/// milestones has the two, and for another an annex's entry stays in the menu. So does
+/// one for the milestones of a factory that its annex is not on for, whose row does
+/// not name it. One for the releases of such a factory stands nowhere.
+fn in_a_row(state: &State, plugins: &Plugins, i: &Item) -> bool {
+    let of = i.href.strip_prefix("/factory/");
+    let page = of.and_then(|of| of.split_once('/'));
+    page.is_some_and(|(f, page)| {
+        let row_has = match page {
+            "milestones" => plugins.read.on_for(i.part, f),
+            "releases" => true,
+            _ => false,
+        };
+        row_has && state.milestones.contains(f)
+    })
+}
+
+/// The row of `factory`'s pages for the page at `path`: the factory itself, its
+/// milestones and its releases where it has them, its chat where it has one, and its
+/// dashboard. The way to its releases asks for the page with the menu ([`WITH_MENU`]).
+pub(crate) fn row(
+    state: &State,
+    path: &str,
+    factory: &str,
+    plugins: &Plugins,
+) -> pages::FactoryRow {
+    let entry = |label: &str, href: String| pages::RowEntry {
+        current: href == path,
+        label: label.to_owned(),
+        href,
+        annex: None,
+        out: false,
+    };
+    let mut entries = vec![entry("Overview", format!("/factory/{factory}"))];
+    if state.milestones.contains(factory) {
+        let listed = listed(state, plugins);
+        for (label, page) in [("Milestones", "milestones"), ("Releases", "releases")] {
+            let at = format!("/factory/{factory}/{page}");
+            let on_for = |i: &&Item| i.href == at && plugins.read.on_for(i.part, factory);
+            let own = listed.iter().find(on_for);
+            let mut way = pages::RowEntry {
+                annex: own.and_then(|i| i.annex).map(str::to_owned),
+                ..entry(own.map_or(label, |i| i.label.as_str()), at.clone())
+            };
+            if page == "releases" {
+                way.href = format!("{at}?{WITH_MENU}");
+            }
+            entries.push(way);
+        }
+    }
+    if state.factories.iter().any(|f| f == factory) {
+        entries.push(entry("Chat", format!("/chat/{factory}")));
+    }
+    let site = Site::Factory {
+        factory: factory.to_owned(),
+    };
+    if let Some(at) = address_of(&state.origins, &site) {
+        entries.push(pages::RowEntry {
+            out: true,
+            ..entry("Dashboard \u{2197}", format!("{at}/"))
+        });
+    }
+    pages::FactoryRow {
+        factory: factory.to_owned(),
+        entries,
+    }
 }
 
 /// Industry first, whatever number an annex gives a view, then all by number.
@@ -466,6 +511,14 @@ mod tests {
             self.at("/", Some("person-1"))
         }
 
+        /// The way to its releases in the row of `factory`, and whose it is.
+        fn releases(&self, factory: &str) -> Vec<(String, Option<String>)> {
+            let at = format!("/factory/{factory}/releases?menu");
+            let row = row(&self.state, "/", factory, &self.plugins).entries;
+            let of = row.into_iter().filter(|e| e.href == at);
+            of.map(|e| (e.label, e.annex)).collect()
+        }
+
         /// What stands in the menu of a person beside the program's own items.
         fn added(&self) -> Vec<String> {
             let known = self.plugins.readable.known.as_ref().unwrap();
@@ -504,6 +557,10 @@ mod tests {
             version: "1".to_owned(),
             page: false,
         }
+    }
+
+    fn of_an_annex((label, annex): (&str, Option<&str>)) -> (String, Option<String>) {
+        (label.to_owned(), annex.map(str::to_owned))
     }
 
     fn labels(menu: Vec<(String, String)>) -> Vec<String> {
@@ -546,11 +603,8 @@ mod tests {
             "acme",
             "beta",
             "Of a factory",
-            "Room",
             "desk · one",
             "desk · two",
-            "acme · Releases",
-            "beta · Releases",
             "Last",
             "none",
         ];
@@ -579,19 +633,17 @@ mod tests {
             &["acme"],
             &[view("a", 9, "Too late as well", "/factory/acme/releases")],
         );
-        let menu = Menu::new(&["acme", "beta"], &[memo, green]).of_a_person();
-        let releases = |f: &str| format!("/factory/{f}/releases");
-        let last = [
-            ("Versions".to_owned(), releases("acme")),
-            ("Tie".to_owned(), releases("beta")),
-        ];
-        assert_eq!(menu[menu.len() - 2..], last);
-        let leading = |at: &str| {
-            menu.iter()
-                .filter(|(_, href)| *href == releases(at))
-                .count()
-        };
-        assert_eq!((leading("acme"), leading("beta")), (1, 1));
+        let menu = Menu::new(&["acme", "beta"], &[memo, green]);
+        assert_eq!(
+            menu.releases("acme"),
+            [("Versions", Some("memo"))].map(of_an_annex)
+        );
+        assert_eq!(
+            menu.releases("beta"),
+            [("Tie", Some("memo"))].map(of_an_annex)
+        );
+        let drawn = ["Industry", "Chat", "acme", "beta"];
+        assert_eq!(labels(menu.of_a_person()), drawn);
     }
 
     #[test]
@@ -605,10 +657,13 @@ mod tests {
         let memo = annex_on("memo", &["beta"], &ours("Of memo"));
         let green = annex_on("green", &[], &ours("Of green"));
         let menu = Menu::new(&["acme", "beta"], &[green, memo]);
-        let all = labels(menu.of_a_person());
-        let drawn = ["Industry", "Chat", "acme", "beta", "Room"];
-        assert_eq!(all[..5], drawn);
-        assert_eq!(all[5..], ["acme · Releases", "Of memo"]);
+        let drawn = ["Industry", "Chat", "acme", "beta"];
+        assert_eq!(labels(menu.of_a_person()), drawn);
+        assert_eq!(menu.releases("acme"), [("Releases", None)].map(of_an_annex));
+        assert_eq!(
+            menu.releases("beta"),
+            [("Of memo", Some("memo"))].map(of_an_annex)
+        );
     }
 
     #[test]
@@ -631,10 +686,12 @@ mod tests {
             ("Memos", Some("memo")),
             ("wall", Some("green")),
             ("acme", None),
-            ("Room", None),
-            ("Versions", Some("memo")),
         ];
         assert_eq!(whose, should);
+        assert_eq!(
+            menu.releases("acme"),
+            [("Versions", Some("memo"))].map(of_an_annex)
+        );
     }
 
     #[test]
@@ -738,7 +795,7 @@ mod tests {
         let mut menu = Menu::new(&[], &annexes);
         menu.plugins.views = vec![plugin("a", "wall", "main", 0)];
         let drawn = [
-            "Industry", "wall", "A one", "Z one", "A two", "Z two", "Chat", "Room",
+            "Industry", "wall", "A one", "Z one", "A two", "Z two", "Chat",
         ];
         assert_eq!(labels(menu.of_a_person()), drawn);
     }
@@ -794,7 +851,7 @@ mod tests {
         );
         let menu = Menu::new(&["acme"], &[memo]);
         let drawn = [
-            "Industry", "Memos", "Chat", "acme", "Room", "The room", "Room", "Releases",
+            "Industry", "Room", "Memos", "Chat", "acme", "The room", "Room",
         ];
         assert_eq!(labels(menu.of_a_person()), drawn);
     }
@@ -818,7 +875,7 @@ mod tests {
         ] {
             assert_eq!(with.at(path, login), without.at(path, login), "{path}");
         }
-        assert_eq!(with.added(), ["Memos", "Versions"]);
+        assert_eq!(with.added(), ["Memos"]);
     }
 
     #[test]
@@ -966,10 +1023,64 @@ mod tests {
     fn a_factory_with_no_milestones_has_no_releases() {
         let mut menu = Menu::new(&["acme", "beta"], &[]);
         std::sync::Arc::get_mut(&mut menu.state).unwrap().milestones = ["beta".to_owned()].into();
-        let last = menu.of_a_person().pop();
-        assert_eq!(labels(menu.of_a_person()).len(), 6);
-        let releases = "/factory/beta/releases".to_owned();
-        assert_eq!(last, Some(("Releases".to_owned(), releases)));
+        let of = |f: &str| {
+            let row = row(&menu.state, "/", f, &menu.plugins).entries;
+            row.into_iter().map(|e| e.label).collect::<Vec<_>>()
+        };
+        assert_eq!(of("acme"), ["Overview", "Chat"]);
+        assert_eq!(of("beta"), ["Overview", "Milestones", "Releases", "Chat"]);
+    }
+
+    /// Not every factory has a chat, and one without it has no way to one: its chat's
+    /// address is a 404.
+    #[test]
+    fn a_factory_with_no_chat_has_no_way_to_one() {
+        let mut menu = Menu::new(&["acme", "beta"], &[]);
+        std::sync::Arc::get_mut(&mut menu.state).unwrap().factories = vec!["beta".to_owned()];
+        let of = |f: &str| {
+            let row = row(&menu.state, "/", f, &menu.plugins).entries;
+            row.into_iter().map(|e| e.label).collect::<Vec<_>>()
+        };
+        assert_eq!(of("acme"), ["Overview", "Milestones", "Releases"]);
+        assert_eq!(of("beta"), ["Overview", "Milestones", "Releases", "Chat"]);
+    }
+
+    /// The row names the milestones by the entry of an annex that is on for the
+    /// factory alone, so the entry of another stays in the menu.
+    #[test]
+    fn an_annexs_milestones_of_a_factory_it_is_not_on_for_are_in_the_menu() {
+        let list = [
+            view("a", 1, "Of acme", "/factory/acme/milestones"),
+            view("b", 1, "Of beta", "/factory/beta/milestones"),
+        ];
+        let menu = Menu::new(&["acme", "beta"], &[annex_on("memo", &["beta"], &list)]);
+        let drawn = ["Industry", "Of acme", "Chat", "acme", "beta"];
+        assert_eq!(labels(menu.of_a_person()), drawn);
+        let named = |f: &str| {
+            let row = row(&menu.state, "/", f, &menu.plugins).entries;
+            row.into_iter().map(|e| e.label).nth(1)
+        };
+        assert_eq!(named("acme").as_deref(), Some("Milestones"));
+        assert_eq!(named("beta").as_deref(), Some("Of beta"));
+    }
+
+    /// An annex's entry for a page that the factory's row has not is not lost: it
+    /// stands in the menu. One that the row has stands there alone.
+    #[test]
+    fn an_annexs_page_of_a_factory_is_in_the_row_or_in_the_menu() {
+        let list = [
+            view("a", 1, "Of acme", "/factory/acme/releases"),
+            view("b", 1, "Of beta", "/factory/beta/releases"),
+        ];
+        let mut menu = Menu::new(&["acme", "beta"], &[annex("memo", &list)]);
+        std::sync::Arc::get_mut(&mut menu.state).unwrap().milestones = ["beta".to_owned()].into();
+        let drawn = ["Industry", "Of acme", "Chat", "acme", "beta"];
+        assert_eq!(labels(menu.of_a_person()), drawn);
+        assert_eq!(menu.releases("acme"), []);
+        assert_eq!(
+            menu.releases("beta"),
+            [("Of beta", Some("memo"))].map(of_an_annex)
+        );
     }
 
     #[test]
@@ -985,8 +1096,7 @@ mod tests {
         let menu = Menu::new(&["acme"], &[memo]);
         for (path, marked) in [
             ("/", vec!["Industry"]),
-            ("/room", vec!["Room"]),
-            ("/factory/acme/milestones", vec!["One"]),
+            ("/room", vec!["Memos"]),
             ("/chat/acme", vec!["Chat"]),
             ("/chats", vec![]),
         ] {

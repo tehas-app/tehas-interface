@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use axum::http::Uri;
 use axum::response::Response;
 
 use tehas_interface_auth::Session;
@@ -17,6 +18,8 @@ use tehas_interface_pages::pages;
 use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
+use super::front::of_factory;
+use super::menu::WITH_MENU;
 use super::press::{PRESS_TIME, Takes, press};
 use super::{
     Asked, InsideError, POLICY, bar, known_beside, not_found_of, ok, page_under, person_of,
@@ -43,7 +46,16 @@ pub(super) async fn answer(asked: Asked<'_>, binds: Vec<String>) -> Result<Respo
     let call = call_of(session);
     match asked.handler {
         Handler::MilestonesPage => milestones(state, path, session, factory).await,
-        Handler::ReleasesPage => releases(state, path, session, factory).await,
+        Handler::ReleasesPage => {
+            releases(
+                state,
+                path,
+                session,
+                factory,
+                with_menu(asked.request.uri()),
+            )
+            .await
+        }
         Handler::MilestonesJson => as_written(state.inside.milestones(factory, &call).await),
         Handler::ReleasesJson => as_written(state.inside.releases(factory, &call).await),
         _ => Ok(pages_not_served()),
@@ -77,6 +89,7 @@ async fn milestones(
     let known = known_beside(state, session, &plugins).await?;
     let tickets = tickets_of(state, known, factory);
     let shell = bar(state, path, person_of(session), &plugins);
+    let shell = of_factory(state, &Site::Landing, shell, path, factory, &plugins);
     Ok(page_under(
         state,
         &shell_policy(&shell),
@@ -84,28 +97,60 @@ async fn milestones(
     ))
 }
 
-/// The Releases view, which the factory's dashboard frames and nobody else may.
-/// The dashboard has a bar of its own, so this has none, and it names nobody.
+/// Whether the address of the releases asks for them with the menu. The address says it
+/// and not the browser, which tells a frame from a page on https and localhost alone.
+pub(super) fn with_menu(at: &Uri) -> bool {
+    let query = at.query().unwrap_or_default();
+    query.split('&').any(|word| word == WITH_MENU)
+}
+
+/// The Releases view. At its bare address the factory's dashboard frames it and nobody
+/// else may. The dashboard has a bar of its own, so there it has none and names nobody.
+/// As a `page` of its own it has the bar, its policy lets the views of that be framed,
+/// and nobody at all may frame the page.
 async fn releases(
     state: &Arc<State>,
     path: &str,
     session: Option<&Session>,
     factory: &str,
+    page: bool,
 ) -> Result<Response, InsideError> {
-    let dashboard = Site::Factory {
-        factory: factory.to_owned(),
-    };
-    let Some(dashboard) = address_of(&state.origins, &dashboard) else {
+    let dashboard = address_of(
+        &state.origins,
+        &Site::Factory {
+            factory: factory.to_owned(),
+        },
+    );
+    if !page && dashboard.is_none() {
         return Ok(not_found_of(path));
-    };
-    let framed = format!("frame-ancestors {dashboard}");
-    let policy = POLICY.replace("frame-ancestors 'none'", &framed);
+    }
     let known = ok(apart(state.inside.known(&call_of(session)).await).0)?;
     let tickets = tickets_of(state, known, factory);
+    let shell = if page {
+        let plugins = plugin_views(state, session, Some(factory)).await?;
+        let shell = bar(state, path, person_of(session), &plugins);
+        Some(of_factory(
+            state,
+            &Site::Landing,
+            shell,
+            path,
+            factory,
+            &plugins,
+        ))
+    } else {
+        None
+    };
+    let policy = match (&shell, dashboard) {
+        (None, Some(dashboard)) => {
+            let framed = format!("frame-ancestors {dashboard}");
+            POLICY.replace("frame-ancestors 'none'", &framed)
+        }
+        (shell, _) => shell.as_ref().map_or(POLICY.to_owned(), shell_policy),
+    };
     Ok(page_under(
         state,
         &policy,
-        pages::releases(factory, tickets.as_deref(), None),
+        pages::releases(factory, tickets.as_deref(), shell.as_ref()),
     ))
 }
 

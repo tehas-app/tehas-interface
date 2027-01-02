@@ -19,12 +19,12 @@ fn page(handler: Handler, login: Option<&str>, shell: Option<&Shell>) -> Option<
     let view: PluginFrame = frame();
     Some(match handler {
         Handler::Landing => {
-            let page = landing(login, shell);
+            let page = landing(shell);
             ("landing.html", page)
         }
         Handler::ShellSignin => ("signin.html", pages::signin("/auth/signin", shell)),
         Handler::Room => ("room.html", pages::room(shell)),
-        Handler::FactoryPage => ("factory.html", pages::factory(name, "", true, shell)),
+        Handler::FactoryPage => ("factory.html", pages::factory(name, "", shell)),
         Handler::MilestonesPage => ("milestones.html", pages::milestones(name, None, shell)),
         Handler::ReleasesPage => ("milestones.html", pages::releases(name, None, shell)),
         Handler::ShellTicketPage | Handler::ChatTicketPage => {

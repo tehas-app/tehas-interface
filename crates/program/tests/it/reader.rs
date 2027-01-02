@@ -1001,7 +1001,11 @@ async fn a_public_page_for_nobody_names_no_other_factory() {
         .skip(1)
         .map(|rest| rest.split('"').next().expect("an address"))
         .collect();
-    assert_eq!(bar, ["/", "/signin", "/chat", "/room"]);
+    assert_eq!(bar, ["/", "/chat"]);
+    assert!(
+        got.body
+            .contains("<a class=\"shell-signin\" href=\"/signin\">Sign in</a>")
+    );
     assert!(got.body.contains("id=\"shell-user\"></span>"));
     for word in ["beta", "person-1", "signout", "<form", "<button"] {
         assert!(!got.body.contains(word), "{word}: {}", got.body);
@@ -1066,8 +1070,7 @@ async fn the_bar_names_the_factories_the_person_may_read() {
             assert_eq!((names("acme"), names("beta")), (acme, beta), "{path}");
             assert_eq!(got.body.contains("beta"), beta, "{path}: {}", got.body);
             assert_eq!(got.body.contains(few), waits, "{path}: {}", got.body);
-            let several = bar(&got).contains("acme · Releases");
-            assert_eq!(several, beta, "{path}: {}", bar(&got));
+            assert!(!bar(&got).contains("Releases"), "{path}: {}", bar(&got));
             let me = Some(handle('a'));
             let asked = calls(&run, before);
             assert!(asked.iter().all(|(_, who)| *who == me), "{asked:?}");

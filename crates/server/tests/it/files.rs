@@ -29,11 +29,6 @@ use tower_service::Service;
 
 use crate::{People, Registered, given, limits, part, refused, text};
 
-#[path = "../../../pages/tests/recorded/chat_css.rs"]
-mod chat_css;
-#[path = "../../../pages/tests/recorded/ticket_css.rs"]
-mod ticket_css;
-
 /// The answer of the site's own pages to what is no file.
 const ELSEWHERE: &str = "the rest of the site";
 
@@ -173,6 +168,12 @@ struct Got {
     body: String,
 }
 
+/// The sheets that differ from what industry recorded, as they stand in the pages crate.
+const OWN_SHEETS: [(&str, &str); 2] = [
+    (CHAT_CSS, include_str!("../../../pages/assets/chat.css")),
+    (TICKET_CSS, include_str!("../../../pages/assets/ticket.css")),
+];
+
 fn recorded() -> Vec<(String, Got)> {
     let text = include_str!("../../../pages/tests/fixtures/route-snapshots.json");
     let records: Vec<Value> = serde_json::from_str(text).expect("the route snapshot fixture");
@@ -249,11 +250,12 @@ async fn every_file_answers_as_industry_recorded() {
         let found = records.iter().find(|(name, _)| name == c.name);
         let (_, want) = found.unwrap_or_else(|| panic!("no recorded case {}", c.name));
         let mut want = want.clone();
-        if c.path == CHAT_CSS {
-            want.body = chat_css::with_no_answer(&chat_css::without_achievements(&want.body));
-        }
-        if c.path == TICKET_CSS {
-            want.body = ticket_css::without_the_chat(&want.body);
+        // The two sheets are no longer industry's: since the one menu they are this
+        // repository's own, held by files-frozen.json. The rest of the answer is as recorded.
+        if let Some((_, sheet)) = OWN_SHEETS.iter().find(|(path, _)| *path == c.path)
+            && !want.body.is_empty()
+        {
+            want.body = (*sheet).to_owned();
         }
         assert_eq!(got, want, "the case {}", c.name);
     }

@@ -502,20 +502,24 @@ async fn the_panel_says_the_age_industry_names() {
     seated.stop().await;
 }
 
-/// Several factories with milestones are told apart in the menu, in the
-/// words of industry's bar, and nobody signed in reads of none.
+/// Of several factories with milestones each has its releases in the row of its own
+/// pages and no other's, the menu has none, and nobody signed in reads of none.
 #[tokio::test]
-async fn each_releases_entry_names_its_factory_where_several_have_one() {
+async fn each_factorys_row_has_its_own_releases() {
     let seated = Seated::with(&["acme-api", FACTORY]).await;
     let cookie = seated.sign_in("good").await;
     let with = [("cookie", cookie.as_str())];
     let room = seated.get(LANDING, "/room", &with).await.text();
-    let at = |f: &str| room.find(&format!("{f} · Releases"));
-    assert!(
-        at("acme-api").is_some() && at("acme-api") < at(FACTORY),
-        "{room}"
-    );
-    assert!(at(FACTORY) > room.find("href=\"/room\""), "{room}");
+    assert!(!room.contains("Releases"), "{room}");
+    for (one, other) in [("acme-api", FACTORY), (FACTORY, "acme-api")] {
+        let at = format!("/factory/{one}/milestones");
+        let page = seated.get(LANDING, &at, &with).await.text();
+        let releases = |f: &str| {
+            page.matches(&format!("/factory/{f}/releases?menu\""))
+                .count()
+        };
+        assert_eq!((releases(one), releases(other)), (1, 0), "{page}");
+    }
     let nobody = seated.get(LANDING, "/room", &[]).await.text();
     assert!(!nobody.contains("Releases"), "{nobody}");
     seated.stop().await;
@@ -599,20 +603,6 @@ async fn the_room_is_the_pages_stub_under_the_shell() {
             tehas_interface_pages::pages::MenuEntry {
                 label: FACTORY.to_owned(),
                 href: format!("/factory/{FACTORY}"),
-                current: false,
-                annex: None,
-                view: None,
-            },
-            tehas_interface_pages::pages::MenuEntry {
-                label: "Room".to_owned(),
-                href: "/room".to_owned(),
-                current: true,
-                annex: None,
-                view: None,
-            },
-            tehas_interface_pages::pages::MenuEntry {
-                label: "Releases".to_owned(),
-                href: format!("/factory/{FACTORY}/releases"),
                 current: false,
                 annex: None,
                 view: None,
@@ -732,7 +722,7 @@ async fn the_factory_page_answers_the_person() {
         body.contains(&section),
         "the page does not carry the pages crate's drawing of the narrowed read: {body}"
     );
-    let milestones = |f: &str| format!("<a href=\"/factory/{f}/milestones\">Milestones</a>");
+    let milestones = |f: &str| format!(" href=\"/factory/{f}/milestones\">Milestones</a>");
     assert!(body.contains(&milestones(FACTORY)), "{body}");
     // Known, but `hello` names no milestones for it.
     let yes = Answer::json(&json!({"reads": "yes"}));

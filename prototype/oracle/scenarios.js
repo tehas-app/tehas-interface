@@ -9,15 +9,19 @@ import { scenario, traverse } from "./kit/scenario.js";
 const view = (p) => p.d.getElementById("view");
 const texts = (p, sel) => p.all(sel).map((e) => e.textContent.trim());
 
-// Opens `route` from another view by the shell's top bar entry `label`,
-// in the fixture's `sample` world when one is named.
-async function byNav(p, check, from, label, route, sample) {
+// The entries of the shell's menu, and of the row of a factory's pages below it.
+const MENU = ".shell-nav a";
+const ROW = ".factory-row a";
+
+// Opens `route` from another view by the entry `label` of the shell's menu, or of a
+// factory's row, in the fixture's `sample` world when one is named.
+async function byNav(p, check, from, label, route, sample, among = MENU) {
   await p.goto(from, sample);
-  await p.press(".shell-nav a", label);
+  await p.press(among, label);
   await p.quiet();
   await p.drawn();
   check("the top bar's " + label + " leads to " + route, p.route() === route);
-  const on = p.d.querySelector(".shell-nav a[aria-current=page]");
+  const on = p.d.querySelector(among + "[aria-current=page]");
   check("the top bar marks " + label, !!on && on.textContent === label);
   if (route === "/") {
     // The home page's panels come from a read taken every half minute, so
@@ -51,15 +55,21 @@ scenario("the landing page draws its panels, and Industry leads to it", async (p
     check("a panel is headed " + h, heads.includes(h));
   }
   check("the title is the host's name", p.d.title === "example.org");
-  check("the top bar's tabs name the sections", texts(p, ".topbar .tabs .tab").includes("Liveness"));
-  check("the links say Chat and Sign out", !!p.byText(".topbar .links a", "Chat") && !!p.byText(".topbar .links button", "Sign out"));
+  check("the row below the bar names the sections", texts(p, ".topbar .tab").includes("Liveness"));
+  check("the bar has Chat and Sign out, once each", texts(p, MENU).filter((t) => t === "Chat").length === 1 && texts(p, "button").filter((t) => t === "Sign out").length === 1 && !!p.byText(".shell-bar button", "Sign out"));
   check("a factory's problem is text, never markup", !!p.byText(".problem", "<script>alert(1)</script>") && !view(p).querySelector("script"));
   check("each factory row has its links", !!p.byText("td a", "tokens") && !!p.byText("td a", "chat"));
 });
 
 // The bar offers Sign in only to a person not signed in (#2098).
 scenario("sign-in draws its card, and Sign in leads to it", async (p, check) => {
-  await byNav(p, check, "/", "Sign in", "/signin", "signed-out");
+  await p.goto("/", "signed-out");
+  check("the way to sign in stands beside the menu and not in it", !texts(p, MENU).includes("Sign in"));
+  await p.press(".shell-bar .shell-signin", "Sign in");
+  await p.quiet();
+  await p.drawn();
+  check("the bar's Sign in leads to /signin", p.route() === "/signin");
+  check("signed out, there is no Sign out", !texts(p, ".shell-bar button").some((t) => t === "Sign out" && !p.byText(".shell-bar button", "Sign out").closest("[hidden]")));
   await p.one(".signin-card");
   check("the title is the sign-in's", p.d.title === "Sign in · tehas industry");
   check("it says what signing in is for", !!p.byText(".signin-card p", "Sign in to see the factories and their work."));
@@ -120,15 +130,15 @@ scenario("a factory's page draws its tokens, and acme-web leads to it", async (p
   await byNav(p, check, "/", "acme-web", "/factory/acme-web");
   await p.find("h1.factory-name", "acme-web");
   check("the title is its tokens'", p.d.title === "acme-web tokens");
-  check("a managed factory links its Milestones", !!p.byText(".lede a", "Milestones"));
+  check("a managed factory has its pages in its row", texts(p, ROW).join(",") === "Overview,Milestones from obeya,Releases,Chat,Dashboard ↗");
   check("its one panel is Token use", texts(p, "main h2").join(",") === "Token use");
   await p.goto("/factory/acme-api");
   check("the factory acme-api is drawn", !!(await p.find("h1.factory-name", "acme-api")));
-  check("a factory with no milestones has no link to them", !p.byText(".lede a", "Milestones"));
+  check("a factory with no milestones has no way to them", texts(p, ROW).join(",") === "Overview,Chat,Dashboard ↗");
 });
 
 scenario("the milestones draw the releases and the presses, and Milestones leads to them", async (p, check) => {
-  await byNav(p, check, "/", "Milestones from obeya", "/factory/acme-web/milestones");
+  await byNav(p, check, "/factory/acme-web", "Milestones from obeya", "/factory/acme-web/milestones", undefined, ROW);
   await p.find("h1.factory-name", "Milestones");
   check("the target is said", p.d.getElementById("ms-target").textContent.startsWith("The factory works toward 0.10 Rohkea Karhu first"));
   check("Current and Next name their milestones", p.d.querySelector("#ms-current .panel-head span").textContent === "0.9 Ripeä Ilves" && p.d.querySelector("#ms-next .panel-head span").textContent === "0.10 Rohkea Karhu");
@@ -153,15 +163,12 @@ scenario("the milestones draw the releases and the presses, and Milestones leads
 });
 
 scenario("the releases are read only, and Releases leads to them", async (p, check) => {
-  // The Releases view is the dashboard's frame: the bar's entry leads to
-  // it, and like every frame it draws no bar of its own (#2098).
-  await p.goto("/");
-  await p.press(".shell-nav a", "Releases");
-  await p.quiet();
-  await p.drawn();
-  check("the top bar's Releases leads to /factory/acme-web/releases", p.route() === "/factory/acme-web/releases");
+  // The row leads to the releases with the bar and the row, which lead back. At
+  // their bare address, which the dashboard frames, they have none (#2098), and no
+  // walk here opens a frame.
+  await byNav(p, check, "/factory/acme-web", "Releases", "/factory/acme-web/releases?menu", undefined, ROW);
   await p.find("h1.factory-name", "Releases");
-  check("it is a frame and draws no bar", !p.d.querySelector(".shell-bar:not([hidden])"));
+  check("as a page it has the one bar", p.all(".shell-bar").length === 1 && !!p.byText(MENU, "Industry"));
   check("it is headed acme-web · Releases", p.d.querySelector("h1.factory-name").textContent === "acme-web · Releases");
   check("it links the full view", !!p.byText("main p a", "Open the full view to plan and move work"));
   // No presses is a fact about the page the island drew: the release
@@ -171,8 +178,9 @@ scenario("the releases are read only, and Releases leads to them", async (p, che
   check("it has no presses", p.all("main button").length === 0);
 });
 
-scenario("the room's stub names no annex, and Room leads to it", async (p, check) => {
-  await byNav(p, check, "/", "Room", "/room");
+scenario("the room's stub names no annex, and its address leads to it", async (p, check) => {
+  await p.goto("/room");
+  check("the menu has no Room of its own", !texts(p, MENU).includes("Room"));
   await p.find("main h2", "Room");
   check("it names no annex", !p.byText("main", "Obeya"));
   check("it says the room is not available, plain", !!p.byText(".room-stub p", "not available"));
@@ -193,11 +201,11 @@ scenario("a part's view at 350 sits between Chat and acme-web", async (p, check)
   const bar = texts(p, ".shell-nav a");
   check("the part's view is drawn", bar.includes("Plant view from plant-a"));
   check("it stands after Chat and before acme-web", bar.indexOf("Chat") < bar.indexOf("Plant view from plant-a") && bar.indexOf("Plant view from plant-a") < bar.indexOf("acme-web"));
-  check("the bar has one order, and names whose a part's entry is", drawn() === ["Industry", "Chat", "Plant view from plant-a", ...factories, "Milestones from obeya", "Room", "Releases"].join(","));
+  check("the bar has one order, and names whose a part's entry is", drawn() === ["Industry", "Chat", "Plant view from plant-a", ...factories].join(","));
   // Today's world, with no view at 350, keeps today's order.
   await p.goto("/", "default");
   await p.find("main h2", "Pool main");
-  check("the default bar keeps today's order", drawn() === ["Industry", "Chat", ...factories, "Milestones from obeya", "Room", "Releases"].join(","));
+  check("the default bar keeps today's order", drawn() === ["Industry", "Chat", ...factories].join(","));
 });
 
 scenario("walk: the landing page, a factory, its milestones, and back", async (p, check) => {
@@ -205,7 +213,7 @@ scenario("walk: the landing page, a factory, its milestones, and back", async (p
   await p.press("td a", "tokens");
   await p.find("h1.factory-name", "acme-web");
   check("tokens opens the factory's page", p.route() === "/factory/acme-web");
-  await p.press(".lede a", "Milestones");
+  await p.press(ROW, "Milestones");
   await p.find("h1.factory-name", "Milestones");
   check("Milestones opens its milestones", p.route() === "/factory/acme-web/milestones");
   await p.press("h1.factory-name a", "acme-web");
@@ -411,7 +419,7 @@ scenario("a person reads a factory's page and its milestones", async (p, check) 
   await p.find(".panel-head h2", "Pool main");
   await p.press("td a", "tokens");
   check("the factory's page shows its name", !!(await p.find("h1", "acme-web")));
-  await p.press(".lede a", "Milestones");
+  await p.press(ROW, "Milestones");
   check("the milestones draw", !!(await p.find("h1", "Milestones")));
   check("the target is said", !!(await p.find("#ms-target", "0.10")));
   await p.press("h1 a", "acme-web");

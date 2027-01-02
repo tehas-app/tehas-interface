@@ -354,7 +354,7 @@ const tests = {
       line: { kind: "question", text: evil + "?", links: ["javascript:alert(1)", "https://github.com/acme/acme-web/issues/9"], at: 2 },
     });
     await settle();
-    check(p.root.querySelectorAll("img:not(.mark img)").length === 0, "an <img> was made from a title or a line");
+    check(p.root.querySelectorAll("img").length === 0, "an <img> was made from a title or a line");
     const titles = [...p.root.querySelectorAll(".item .title-text")].map((t) => t.textContent);
     check(titles.filter((t) => t === evil).length === 2, "the titles are not shown as text: " + JSON.stringify(titles));
     check(p.root.querySelector(".stream").textContent.includes(evil), "the line is not shown as text");
@@ -478,20 +478,6 @@ const tests = {
     check(log.children.length <= Chat.SHOWN_MAX, "lines drawn: " + log.children.length);
     check(log.lastElementChild.textContent.includes("line " + n), "the last line is not shown");
     check(log.scrollHeight - log.scrollTop - log.clientHeight < 40, "the log is not at its end");
-  },
-
-  async the_mark_shows_the_logo_the_wordmark_and_the_tag() {
-    const p = await page();
-    const logo = p.root.querySelector(".mark img");
-    check(logo, "no logo in the mark");
-    check(logo.getAttribute("src") === "/favicon.svg", "the logo's address: " + logo.getAttribute("src"));
-    check(logo.getAttribute("alt") === "", "the logo is decoration");
-    const word = logo.nextElementSibling;
-    check(word && word.classList.contains("wordmark"), "the wordmark does not follow the logo");
-    check(word.getAttribute("src") === "/tehas-logotype.svg", "the wordmark's address: " + word.getAttribute("src"));
-    check(word.getAttribute("alt") === "tehas", "the wordmark reads " + word.getAttribute("alt"));
-    const tag = word.nextElementSibling;
-    check(tag && tag.tagName === "SMALL" && tag.textContent === "industry", "the tag after the wordmark: " + (tag && tag.outerHTML));
   },
 
   // The server renders the Markdown (crates/site/src/markdown.rs, tested in
