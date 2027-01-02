@@ -5,6 +5,43 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.4.0-rc.2] (2027-01-02)
+
+The second release candidate of the Interface 2.4. Its pages share one menu now, with the same entries in the same order; beside that nothing changed since v2.4.0-rc.1. It is for hosts you can do without: 2.3 is the version for the others. The API number is 2, as in 2.3.2.
+
+**Which industry:** Industry v2.4.0-rc.2 will bring this version, and is not out yet. You install nothing here yourself: you update industry once it is out, and its page will have the steps. The factories stay on tehas v2.4.0-rc.1: there is no newer candidate of it.
+
+**Upgrade steps:** None of its own. When industry's update starts the Interface's program anew, everyone is signed out and signs in again.
+
+**What moves on the pages:**
+
+- Your name and Sign out stand at the right of the menu, on each page that has it. In v2.4.0-rc.1 three pages had them, in a second bar.
+- Releases stands in a row below the menu, on the pages of its factory, beside the overview, the milestones, its chat where it has one, and the dashboard. Opened from there the page has the menu. A bookmark from v2.4.0-rc.1 opens it without, as before.
+- "Room" is gone from the menu: it led to a page that says that the room is not available. An annex's own way to its room stays, as Obeya's does. The address `/room` works as before.
+- From four factories on they stand in one list.
+
+**What was tried:** The tests of this repository, all of them, in a browser too. They open each kind of page over a stand-in of industry, hold the menu on each to the same entries in the same order, and sign in and out from each.
+
+**What was tried with v2.4.0-beta.1 and the alphas** stands on [the page of v2.4.0-rc.1](https://github.com/tehas-app/tehas-interface/releases/tag/v2.4.0-rc.1).
+
+**Not tried:** this version on an installed industry, which has to be out first; the whole test chain of tehas, which is run once with industry v2.4.0-rc.2 before the final v2.4.0; more than one person at the pages at once on an installed industry; a second factory there; and a phone in a person's hand.
+
+What does not work yet:
+
+- When a factory's status is old, or it did not answer, the number of running cycles on the dashboard is the last one known, and the page does not say so beside the number. It says beside the factory's name that something is wrong.
+- While industry's workshop does not answer, a page of a factory, of its chat or of a ticket shows who is signed in a line of technical text with the number 502, and the dashboard names a command that does not help then. Wait, or look at the workshop's service on the host. Once the workshop answers again, load the page anew.
+- The list of factories closes by its own button, and not by the Escape key.
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- **The pages share one menu, with the same entries in the same order** (tehas-app/tehas-interface#270): Industry, Chat, your factories and what annexes add. From four factories on they stand in one list. Your name and the button to sign out stand at the right of it, or, without a sign-in, the way to sign in. Three short notices have no menu, as before: that a sign-in failed, that the server has no place free, and that your rights are still being checked.
+- **The pages of one factory have a row below the menu:** the overview, its milestones and releases where it has them, its chat where it has one, and its dashboard. Releases stands there, and not in the menu. The front page has its sections in that row, and the chat its factories.
+- The page of the releases has the menu when you open it from that row. Its address ends in `?menu` then. At the address without it, which the dashboard shows in a frame, the page has no menu, as before: a bookmark that you have opens it so.
+- The menu has no entry "Room" of its own any more: it led to a page that says that the room is not available. An annex's own way to its room stays where it was, as Obeya's does, under the annex's name. The address `/room` works as before.
+- **For whoever writes an annex:** an entry of your list that is called "Room" and leads to `/room` is shown now. One to the milestones or the releases of a factory stands in the row of that factory, under your title, and not in the menu, where your annex is on for the factory and the factory has milestones. One to the releases of a factory with milestones that your annex is not on for is not shown, as before. The numbers that order the menu stay: 200, 500 and 600 are kept free, though the menu has no entry of its own there.
+
 ## [2.4.0-rc.1] (2027-01-02)
 
 The first release candidate of the Interface 2.4. Its pages and its API are those of v2.4.0-beta.1: between the two no line of a program changed. It is for hosts you can do without: 2.3 is the version for the others. The API number is 2, as in 2.3.2.
