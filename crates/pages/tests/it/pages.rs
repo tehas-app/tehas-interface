@@ -41,7 +41,6 @@ fn landing_value(
     let opts = pages::Landing {
         line: status.as_ref().map(|s| line_rows(s, opts.now)),
         annexes: opts.annexes.clone(),
-        login: opts.login.clone(),
         now: opts.now,
         domain: opts.domain.clone(),
         usage: opts.usage.clone(),
@@ -111,7 +110,6 @@ fn the_tag_on_the_page_is_what_the_loop_reports_not_the_startup_settings() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
             usage: String::new(),
@@ -141,7 +139,6 @@ fn a_factory_on_an_old_tehas_links_its_tokens_here() {
             &pages::Landing {
                 line: None,
                 annexes: Vec::new(),
-                login: None,
                 now: 1793280030,
                 domain: Some("example.org".to_owned()),
                 usage: String::new(),
@@ -167,7 +164,6 @@ fn the_landing_page_draws_each_value_in_its_own_column() {
     let opts = pages::Landing {
         line: None,
         annexes: Vec::new(),
-        login: None,
         now: 1793280030,
         domain: Some("example.org".to_owned()),
         usage: String::new(),
@@ -230,7 +226,6 @@ fn the_landing_page_links_an_annex_s_page_where_it_is_on() {
         let opts = pages::Landing {
             line: None,
             annexes,
-            login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
             usage: String::new(),
@@ -280,7 +275,6 @@ fn a_reported_tag_is_escaped() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
             usage: String::new(),
@@ -306,7 +300,6 @@ fn landing_without_a_domain_has_no_links() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: 1793280030,
             domain: None,
             usage: String::new(),
@@ -366,7 +359,6 @@ fn the_landing_page_shows_pools_tokens_line_and_liveness_activity_endpoints_feat
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: seconds_now(),
             domain: None,
             usage: "<section id=\"usage-mark\"></section>".to_owned(),
@@ -400,7 +392,6 @@ fn the_line_and_the_liveness_share_a_row() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: seconds_now(),
             domain: None,
             usage: String::new(),
@@ -451,7 +442,6 @@ fn one_of_line_and_liveness_is_no_row() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: seconds_now(),
             domain: None,
             usage: String::new(),
@@ -479,7 +469,6 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: seconds_now(),
             domain: None,
             usage: "<section class=\"panel\" id=\"usage\"><h2>Token use</h2></section>".to_owned(),
@@ -490,7 +479,7 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
         },
     );
     let nav = html
-        .split_once("<nav class=\"tabs\" aria-label=\"Sections\">")
+        .split_once("<nav class=\"topbar tabs\" aria-label=\"Sections\">")
         .and_then(|(_, n)| n.split_once("</nav>"))
         .map(|(n, _)| n)
         .unwrap_or_else(|| panic!("{html}"));
@@ -527,7 +516,7 @@ fn each_section_with_an_id_is_a_menu_item_in_page_order() {
 #[test]
 fn no_page_draws_an_achievements_panel() {
     let usage = "<section class=\"panel\" id=\"usage\"><h2>Token use</h2></section>";
-    let factory = pages::factory("acme-web", usage, true, None);
+    let factory = pages::factory("acme-web", usage, None);
     assert!(factory.contains(usage), "{factory}");
     assert_eq!(factory.matches("<section").count(), 1, "{factory}");
     for html in [factory, landing_drawn(&with_liveness_and_line())] {
@@ -546,7 +535,6 @@ fn no_endpoints_draw_nothing() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: seconds_now(),
             domain: None,
             usage: String::new(),
@@ -565,7 +553,6 @@ fn landing_drawn(status: &Value) -> String {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: seconds_now(),
             domain: None,
             usage: String::new(),
@@ -618,12 +605,11 @@ fn landing_has_a_sign_out_button_that_posts() {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: 1793280030,
             domain: None,
             usage: String::new(),
             activity: String::new(),
-            shell: None,
+            shell: Some(pages::Shell::bar(Some("octo-cat"), Vec::new())),
         },
     );
     assert!(
@@ -633,7 +619,7 @@ fn landing_has_a_sign_out_button_that_posts() {
 }
 
 /// The landing page is drawn in the shell's view, as the prototype's
-/// shell holds every view (#2098): its own top bar and its panels are
+/// shell holds every view (#2098): the row of its sections and its panels are
 /// inside `#view`, and the page's script is not.
 #[test]
 fn the_landing_page_is_drawn_in_the_shells_view() {
@@ -647,9 +633,63 @@ fn the_landing_page_is_drawn_in_the_shells_view() {
         + html[view..]
             .find("</main>\n</div>")
             .expect("the view ends after the page's main");
-    assert!(view < at("<header class=\"topbar\">"), "{html}");
+    assert!(view < at("<nav class=\"topbar tabs\""), "{html}");
     assert!(at("<main class=\"landing\">") < end, "{html}");
     assert!(!html[view..end].contains("<script"), "{html}");
+}
+
+/// Up to three factories stand in the menu by their names, and from four on in one
+/// list. What an annex adds stays outside of it, also where it is of a factory.
+#[test]
+fn from_four_factories_on_they_stand_in_one_list() {
+    let way = |label: &str, href: &str, annex: Option<&str>| pages::MenuEntry {
+        label: label.to_owned(),
+        href: href.to_owned(),
+        current: false,
+        annex: annex.map(str::to_owned),
+        view: None,
+    };
+    let drawn_at = |here: &str, factories: usize| {
+        let mut ways = vec![way("Industry", "/", None)];
+        ways.extend(
+            (1..=factories).map(|n| way(&format!("f{n}"), &format!("/factory/f{n}"), None)),
+        );
+        ways.push(way("Of an annex", "/factory/f1/more", Some("memo")));
+        ways.iter_mut().for_each(|w| w.current = w.href == here);
+        pages::room(Some(&pages::Shell::bar(Some("jules"), ways)))
+    };
+    let drawn = |factories| drawn_at("/factory/f2", factories);
+    // The list is marked where the page is one of its factories', and nowhere else.
+    for (here, marked) in [
+        ("/factory/f4", true),
+        ("/", false),
+        ("/factory/f1/more", false),
+        ("/none", false),
+    ] {
+        let html = drawn_at(here, 4);
+        let summary = "<summary class=\"shell-nav-btn\" aria-current=\"true\">";
+        assert_eq!(html.contains(summary), marked, "{here}: {html}");
+    }
+    for few in 0..=3 {
+        assert!(!drawn(few).contains("<details"), "{few}");
+    }
+    for many in [4, 7] {
+        let html = drawn(many);
+        let (before, rest) = html
+            .split_once("<details class=\"shell-list\">")
+            .expect("a list");
+        let (list, behind) = rest.split_once("</details>").expect("its end");
+        assert!(
+            list.starts_with("<summary class=\"shell-nav-btn\" aria-current=\"true\">"),
+            "{list}"
+        );
+        assert_eq!(list.matches("<a ").count(), many, "{list}");
+        assert!(
+            before.contains(">Industry</a>") && behind.contains("Of an annex"),
+            "{html}"
+        );
+        assert_eq!(html.matches("<details").count(), 1, "{html}");
+    }
 }
 
 #[test]
@@ -657,12 +697,11 @@ fn landing_says_who_is_signed_in_before_sign_out() {
     let opts = |login: Option<&str>| pages::Landing {
         line: None,
         annexes: Vec::new(),
-        login: login.map(str::to_owned),
         now: 1793280030,
         domain: None,
         usage: String::new(),
         activity: String::new(),
-        shell: None,
+        shell: Some(pages::Shell::bar(login, Vec::new())),
     };
     let html = landing_value(
         Some(&status()),
@@ -671,18 +710,15 @@ fn landing_says_who_is_signed_in_before_sign_out() {
         &opts(Some("octo-cat")),
     );
     assert!(
-        html.contains("<span class=\"who\">octo-cat</span><form class=\"signout\""),
+        html.contains("<i>O</i>octo-cat</span>\n  <form class=\"signout\""),
         "{html}"
     );
     // A login is GitHub's, and goes on the page as text.
     let html = landing_value(Some(&status()), &known(), &[], &opts(Some("<b>")));
-    assert!(
-        html.contains("<span class=\"who\">&lt;b&gt;</span>"),
-        "{html}"
-    );
+    assert!(html.contains("</i>&lt;b&gt;</span>"), "{html}");
     let html = landing_value(Some(&status()), &known(), &[], &opts(None));
-    assert!(!html.contains("class=\"who\""), "{html}");
-    assert!(!html.contains("{{who}}"), "{html}");
+    assert!(!html.contains("data-login"), "{html}");
+    assert!(!html.contains("class=\"signout\""), "{html}");
 }
 
 fn landing_of(s: &Value) -> String {
@@ -693,7 +729,6 @@ fn landing_of(s: &Value) -> String {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: 1793280030,
             domain: Some("example.org".to_owned()),
             usage: String::new(),
@@ -765,7 +800,6 @@ fn landing_with_disk(disk: serde_json::Value) -> String {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: 1793280030,
             domain: None,
             usage: String::new(),
@@ -1008,7 +1042,6 @@ fn nothing_beside() -> pages::Landing {
     pages::Landing {
         line: None,
         annexes: Vec::new(),
-        login: None,
         now: 1793280030,
         domain: None,
         usage: String::new(),
@@ -1051,11 +1084,13 @@ fn the_chat_page_hands_its_script_who_is_signed_in() {
     assert!(!html.contains("{{login}}"), "{html}");
 }
 
-/// The ticket page has its top bar and its foot, and no frame form.
+/// The ticket page has the shell's bar, none of its own, and its foot, and no frame form.
 #[test]
-fn the_ticket_page_has_its_top_bar_and_its_foot() {
-    let html = pages::ticket("acme-web", 7, None, None);
-    assert!(html.contains("class=\"topbar\""), "{html}");
+fn the_ticket_page_has_the_shells_bar_and_its_foot() {
+    let bar = pages::Shell::bar(None, Vec::new());
+    let html = pages::ticket("acme-web", 7, None, Some(&bar));
+    assert_eq!(html.matches("<header").count(), 1, "{html}");
+    assert!(html.contains("<header class=\"shell-bar\""), "{html}");
     assert!(html.contains("<footer class=\"foot slim\">"), "{html}");
     assert!(!html.contains("data-frame"), "{html}");
     assert!(!html.contains("class=\"who\""), "{html}");
@@ -1144,19 +1179,18 @@ fn every_page_writes_what_it_is_given_as_text() {
     let opts = pages::Landing {
         line: None,
         annexes: Vec::new(),
-        login: Some(bad.to_owned()),
         now: 1793280030,
         domain: Some(bad.to_owned()),
         usage: String::new(),
         activity: String::new(),
-        shell: None,
+        shell: Some(pages::Shell::bar(Some(bad), Vec::new())),
     };
     let pages = [
         pages::chat(Some(bad), None),
         pages::signin(bad, None),
         pages::ticket(bad, 7, Some(bad), None),
         pages::ticket_at(pages::TicketHome::Host, bad, 7, Some(bad), None),
-        pages::factory(bad, "", true, None),
+        pages::factory(bad, "", None),
         pages::milestones(bad, Some(bad), None),
         landing_value(Some(&status()), &known(), &[FACTORY.to_owned()], &opts),
     ];

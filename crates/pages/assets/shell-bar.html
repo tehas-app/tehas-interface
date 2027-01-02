@@ -18,19 +18,32 @@
   </a>
   <nav class="shell-nav" id="shell-nav" aria-label="Industry">
     {%- for e in &sh.entries %}
+    {%- if sh.opens_list(&loop.index0) %}
+    <details class="shell-list"><summary class="shell-nav-btn"{% if sh.in_list() %} aria-current="true"{% endif %}>Factories</summary><div class="shell-list-in">
+    {%- endif %}
     {%- if let Some(v) = &e.view %}
     {% if let Some(a) = &e.annex %}<span class="shell-nav-framed">{% endif %}<tehas-plugin-view class="shell-nav-view" name="{{ v.name }}" src="{{ v.src }}" data-annex="{{ v.annex }}" view="{{ v.view }}" theme="{{ crate::pages::VIEW_THEME }}" locale="{{ crate::pages::VIEW_LOCALE }}" aria-label="{{ e.label }}{% if let Some(a) = &e.annex %} from {{ a }}{% endif %}"></tehas-plugin-view>{% if let Some(a) = &e.annex %}<small class="shell-nav-of">from {{ a }}</small></span>{% endif %}
     {%- else %}
     <a class="shell-nav-btn"{% if e.current %} aria-current="page"{% endif %} href="{{ e.href }}">{{ e.label }}{% if let Some(a) = &e.annex %} <small class="shell-nav-of">from {{ a }}</small>{% endif %}</a>
     {%- endif %}
+    {%- if sh.closes_list(&loop.index0) %}
+    </div></details>
+    {%- endif %}
     {%- endfor %}
   </nav>
+  {%- if let Some(at) = &sh.sign_in %}
+  <a class="shell-signin" href="{{ at }}">Sign in</a>
+  {%- endif %}
   <span class="shell-user" id="shell-user">{% if let Some(login) = &sh.login %}<i>{{ sh.initial }}</i>{{ login }}{% endif %}</span>
+  {%- if sh.login.is_some() %}
+  <form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out</button></form>
+  {%- endif %}
   {%- if sh.framed %}
   <script type="module" src="{{ crate::assets::PLUGIN_VIEW_JS }}"></script>
   <script type="module" src="{{ crate::assets::SHELL_RELAY_WIRE_JS }}"></script>
   {%- endif %}
-</header>{% if sh.login.is_some() %}
+</header>{% if let Some(row) = &sh.row %}
+<nav class="topbar tabs factory-row" aria-label="{{ row.factory }}"><b>{{ row.factory }}</b>{% for e in &row.entries %}<a class="tab"{% if e.current %} aria-current="page"{% endif %} href="{{ e.href }}"{% if e.out %} target="_blank" rel="noopener"{% endif %}>{{ e.label }}{% if let Some(a) = &e.annex %} <small class="shell-nav-of">from {{ a }}</small>{% endif %}</a>{% endfor %}</nav>{% endif %}{% if sh.login.is_some() %}
 <script type="module" src="{{ crate::assets::PAGE_HELD_JS }}"></script>{% endif %}{% if sh.framed %}
 <p class="shell-said" role="alert" hidden></p>{% endif %}{% if sh.waiting %}
 <p class="shell-few" role="status">Industry is still finding out which factories you may read. What is missing comes by itself.</p>

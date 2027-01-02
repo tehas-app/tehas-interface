@@ -20,8 +20,8 @@ const uniqueFactories = fc
 
 test("the tabs follow the factories, and waiting is always a boolean", () => {
   check(
-    fc.property(factories, maybeText, maybeText, maybeText, (list, current, domain, login) => {
-      const m = barView(list, current, domain, login);
+    fc.property(factories, maybeText, maybeText, (list, current, domain) => {
+      const m = barView(list, current, domain);
       assert.equal(m.tabs.length, list.length);
       for (let i = 0; i < list.length; i++) {
         assert.equal(m.tabs[i].name, list[i].name, "tabs keep the factories' order");
@@ -29,7 +29,6 @@ test("the tabs follow the factories, and waiting is always a boolean", () => {
         assert.equal(typeof m.tabs[i].waiting, "boolean");
         assert.equal(m.tabs[i].waiting, Boolean(list[i].waiting));
       }
-      assert.equal(m.login, login || null);
     }),
     500,
   );
@@ -38,7 +37,7 @@ test("the tabs follow the factories, and waiting is always a boolean", () => {
 test("with unique names exactly one tab is on when the open one is among them", () => {
   check(
     fc.property(uniqueFactories, maybeText, (list, current) => {
-      const m = barView(list, current, "example.org", "ann");
+      const m = barView(list, current, "example.org");
       const on = m.tabs.filter((t) => t.on);
       const among = list.some((f) => f.name === current);
       assert.equal(on.length, among ? 1 : 0, "one tab is on exactly when the open factory is among them");
@@ -48,21 +47,10 @@ test("with unique names exactly one tab is on when the open one is among them", 
   );
 });
 
-test("the landing link is null exactly when there is no domain", () => {
-  check(
-    fc.property(factories, maybeText, maybeText, (list, current, domain) => {
-      const m = barView(list, current, domain, "ann");
-      assert.equal(m.landing === null, !domain);
-      if (domain) assert.equal(m.landing, "//industry." + domain + "/");
-    }),
-    500,
-  );
-});
-
 test("the dashboard link is null exactly when domain or current is missing", () => {
   check(
     fc.property(factories, maybeText, maybeText, (list, current, domain) => {
-      const m = barView(list, current, domain, "ann");
+      const m = barView(list, current, domain);
       assert.equal(m.dashboard.href === null, !domain || !current);
       if (domain && current) {
         assert.equal(m.dashboard.href, "//" + current + "." + domain + "/");

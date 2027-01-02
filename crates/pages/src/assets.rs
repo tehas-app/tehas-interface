@@ -14,9 +14,9 @@ const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 
 /// `chat.css` as the pages name it.
-pub const CHAT_CSS: &str = "/chat.29f2b6ee.css";
+pub const CHAT_CSS: &str = "/chat.3de27211.css";
 /// `chat.js` as the pages name it.
-pub const CHAT_JS: &str = "/chat.d2ec679b.js";
+pub const CHAT_JS: &str = "/chat.a7b1e6fb.js";
 /// `factory-holds.js` as the pages name it.
 pub const FACTORY_HOLDS_JS: &str = "/factory-holds.b0556158.js";
 /// `factory-holds.model.js` as the pages name it.
@@ -32,9 +32,9 @@ pub const FLAGS_PURE_JS: &str = "/flags.pure.aae777fc.js";
 /// `industry-chat-bar.js` as the pages name it.
 pub const INDUSTRY_CHAT_BAR_JS: &str = "/industry-chat-bar.d1f02bff.js";
 /// `industry-chat-bar.model.js` as the pages name it.
-pub const INDUSTRY_CHAT_BAR_MODEL_JS: &str = "/industry-chat-bar.model.75ca63e7.js";
+pub const INDUSTRY_CHAT_BAR_MODEL_JS: &str = "/industry-chat-bar.model.d1317cf6.js";
 /// `industry-chat-bar.render.js` as the pages name it.
-pub const INDUSTRY_CHAT_BAR_RENDER_JS: &str = "/industry-chat-bar.render.581c08c6.js";
+pub const INDUSTRY_CHAT_BAR_RENDER_JS: &str = "/industry-chat-bar.render.d941c49d.js";
 /// `industry-chat-queue.js` as the pages name it.
 pub const INDUSTRY_CHAT_QUEUE_JS: &str = "/industry-chat-queue.caa3b6fe.js";
 /// `industry-chat-queue.model.js` as the pages name it.
@@ -64,7 +64,7 @@ pub const KIT_CSS: &str = "/kit.2c23133c.css";
 /// `kit.js` as the pages name it.
 pub const KIT_JS: &str = "/kit.444b2e6b.js";
 /// `landing.js` as the pages name it.
-pub const LANDING_JS: &str = "/landing.98a74e54.js";
+pub const LANDING_JS: &str = "/landing.c3d0b392.js";
 /// `landing.wire.js` as the pages name it.
 pub const LANDING_WIRE_JS: &str = "/landing.wire.8032b217.js";
 /// `milestones.js` as the pages name it.
@@ -118,9 +118,9 @@ pub const SWAP_JS: &str = "/swap.cf67970a.js";
 /// `theme-beesknees26.css` as the pages name it.
 pub const THEME_BEESKNEES26_CSS: &str = "/theme-beesknees26.b7015abb.css";
 /// `theme-industry.css` as the pages name it.
-pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.60b1de0e.css";
+pub const THEME_INDUSTRY_CSS: &str = "/theme-industry.87b494bf.css";
 /// `ticket.css` as the pages name it.
-pub const TICKET_CSS: &str = "/ticket.0c39da2a.css";
+pub const TICKET_CSS: &str = "/ticket.d904bdbe.css";
 /// `ticket.js` as the pages name it.
 pub const TICKET_JS: &str = "/ticket.1cb4a386.js";
 

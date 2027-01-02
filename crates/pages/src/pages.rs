@@ -124,6 +124,30 @@ pub const VIEW_THEME: &str = "beesknees26";
 /// The locale a framed view is told on `ready`: the pages' `lang`.
 pub const VIEW_LOCALE: &str = "en";
 
+/// One way in the row of a factory, below the bar: the factory's own pages, in one
+/// order on each of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowEntry {
+    pub label: String,
+    pub href: String,
+    /// Whether the page is this one.
+    pub current: bool,
+    /// Whose words the label is, where they are an annex's.
+    pub annex: Option<String>,
+    /// Whether it leads to another site, which opens beside this page.
+    pub out: bool,
+}
+
+/// The row of a factory's pages: its name, and the ways between them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactoryRow {
+    pub factory: String,
+    pub entries: Vec<RowEntry>,
+}
+
+/// From so many factories on the bar has them in one list, not each by its name.
+pub const FACTORIES_IN_A_LIST: usize = 4;
+
 /// The shell's bar as the frame draws it (#2098): the menu the core views
 /// and the parts' kept lists make, and the person, or nothing where the
 /// page does not know one. A frame passes `None` and draws no bar: the
@@ -131,6 +155,10 @@ pub const VIEW_LOCALE: &str = "en";
 #[derive(Clone, Debug)]
 pub struct Shell {
     pub entries: Vec<MenuEntry>,
+    /// The row below the bar, on the pages of one factory.
+    pub row: Option<FactoryRow>,
+    /// Where people sign in, for the bar of a page that nobody is signed in to.
+    pub sign_in: Option<String>,
     pub login: Option<String>,
     /// The number of their account, which the bar has as `data-account`: a press
     /// names it, and a draft is kept for it. None where it is not known: a press
@@ -159,6 +187,8 @@ impl Shell {
         Shell {
             framed: entries.iter().any(|e| e.view.is_some()),
             entries,
+            row: None,
+            sign_in: None,
             login: login.map(str::to_owned),
             account: None,
             initial: login
@@ -169,6 +199,29 @@ impl Shell {
             waiting: false,
             handed: None,
         }
+    }
+
+    /// Where the factories stand in one list: the first entry of it and the last.
+    fn listed(&self) -> Option<(usize, usize)> {
+        let of = |e: &MenuEntry| e.annex.is_none() && e.href.contains("/factory/");
+        let first = self.entries.iter().position(of)?;
+        let n = self.entries[first..].iter().take_while(|e| of(e)).count();
+        (n >= FACTORIES_IN_A_LIST).then(|| (first, first + n - 1))
+    }
+
+    fn opens_list(&self, at: &usize) -> bool {
+        self.listed().is_some_and(|(first, _)| first == *at)
+    }
+
+    fn closes_list(&self, at: &usize) -> bool {
+        self.listed().is_some_and(|(_, last)| last == *at)
+    }
+
+    /// Whether the page is one of the factories' in the list.
+    fn in_list(&self) -> bool {
+        let here = self.entries.iter().position(|e| e.current);
+        here.zip(self.listed())
+            .is_some_and(|(at, (first, last))| (first..=last).contains(&at))
     }
 
     /// The bar of a page for the person of `account`.
@@ -207,8 +260,8 @@ struct Chat<'a> {
     shell: Option<&'a Shell>,
 }
 
-/// The chat page. Its script draws everything above the foot, and shows
-/// `login`, who is signed in, beside Sign out.
+/// The chat page for `login`, who is signed in. Its script draws everything
+/// between the shell's bar and the foot.
 pub fn chat(login: Option<&str>, shell: Option<&Shell>) -> String {
     render(&Chat {
         login: login.unwrap_or(""),
@@ -672,13 +725,8 @@ fn pool_panel(
 /// One factory's page: its name and `usage`, the token panel, drawn already
 /// from what that factory may see. No link: it opens in a frame on the
 /// factory's own dashboard, where no other page of this site can show.
-pub fn factory(name: &str, usage: &str, milestones: bool, shell: Option<&Shell>) -> String {
-    render(&FactoryPage {
-        name,
-        milestones,
-        usage,
-        shell,
-    })
+pub fn factory(name: &str, usage: &str, shell: Option<&Shell>) -> String {
+    render(&FactoryPage { name, usage, shell })
 }
 
 /// One factory's page. `usage` is a panel drawn here.
@@ -686,7 +734,6 @@ pub fn factory(name: &str, usage: &str, milestones: bool, shell: Option<&Shell>)
 #[template(path = "factory.html")]
 struct FactoryPage<'a> {
     name: &'a str,
-    milestones: bool,
     usage: &'a str,
     shell: Option<&'a Shell>,
 }
@@ -880,8 +927,6 @@ pub struct Landing {
     pub domain: Option<String>,
     pub usage: String,
     pub activity: String,
-    /// The GitHub login of who is signed in, shown beside Sign out.
-    pub login: Option<String>,
     /// The line's table, which industry computes from the status's `lines`
     /// at `now`: the rows are its queue's logic. None draws no panel.
     pub line: Option<LineRows>,
@@ -949,8 +994,6 @@ pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Lan
         // The name, without the port the links keep.
         title: domain.map_or("Industry", |d| d.split(':').next().unwrap_or(d)),
         tabs: &tabs(&body),
-        chat: domain.filter(|_| !chat.is_empty()),
-        login: opts.login.as_deref(),
         body: &body,
         shell: opts.shell.as_ref(),
     })
@@ -962,9 +1005,6 @@ pub fn landing(status: Option<&View>, known: &Known, chat: &[String], opts: &Lan
 struct LandingPage<'a> {
     title: &'a str,
     tabs: &'a str,
-    /// The host the chat site's link is built from, when there is a chat.
-    chat: Option<&'a str>,
-    login: Option<&'a str>,
     body: &'a str,
     shell: Option<&'a Shell>,
 }

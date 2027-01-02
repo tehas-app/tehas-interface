@@ -271,13 +271,8 @@ pub fn system_clock() -> Clock {
 /// person in the bar, since the bar is only drawn for nobody signed in.
 pub fn default_bar() -> Bar {
     Box::new(|path: &str| {
-        let menu = [
-            ("Industry", "/"),
-            ("Sign in", "/signin"),
-            ("Chat", "/chat"),
-            ("Room", "/room"),
-        ];
-        Shell::bar(
+        let menu = [("Industry", "/"), ("Chat", "/chat")];
+        let mut bar = Shell::bar(
             None,
             menu.map(|(label, href)| MenuEntry {
                 label: label.to_owned(),
@@ -288,7 +283,9 @@ pub fn default_bar() -> Bar {
                 annex: None,
             })
             .to_vec(),
-        )
+        );
+        bar.sign_in = Some("/signin".to_owned());
+        bar
     })
 }
 

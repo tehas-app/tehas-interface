@@ -15,11 +15,7 @@
 <body>
 {% include "shell-bar.html" %}
 <div class="shell-view" id="view">
-<header class="topbar">
-  <div class="mark" title="{{title}}"><img src="/favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="/tehas-logotype.svg" alt="tehas" width="92" height="26"><small>industry</small></div>
-  <nav class="tabs" aria-label="Sections">{{ tabs|safe }}</nav>
-  <div class="links">{% if let Some(host) = chat %}<a href="//chat.{{ host }}/">Chat</a>{% endif %}{% if let Some(login) = login %}<span class="who">{{ login }}</span>{% endif %}<form class="signout" method="post" action="/auth/signout"><button type="submit">Sign out</button></form></div>
-</header>
+<nav class="topbar tabs" aria-label="Sections">{{ tabs|safe }}</nav>
 <main class="landing">
 {{ body|safe }}
 </main>

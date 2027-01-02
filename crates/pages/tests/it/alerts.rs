@@ -48,7 +48,6 @@ fn landing(s: &View) -> String {
         &pages::Landing {
             line: None,
             annexes: Vec::new(),
-            login: None,
             now: NOW,
             domain: Some("example.org".to_owned()),
             usage: String::new(),

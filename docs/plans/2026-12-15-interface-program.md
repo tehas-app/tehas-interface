@@ -1090,6 +1090,16 @@ said below:
   bar has a place of 160 by 40 pixels, also while it loads and where it does
   not. One entry at the most is marked as the page one is on, the program's own
   first.
+- The pages of one factory have a row below the bar: the overview, the
+  milestones and the releases where the factory has them, its chat where it has one,
+  and its dashboard. On each of them the bar marks the program's own entry for the
+  factory, and no other. For a factory with no chat the menu has no such entry. An
+  entry of an annex for one of the two stands in the row and not in the menu, where
+  the annex is on for the factory.
+- The releases have two addresses. `/factory/<factory>/releases` is the one that the
+  factory's dashboard frames: it has no bar and names nobody. With `?menu` behind it,
+  as the row links it, it is a page with the bar, and nobody may frame it. The address
+  says which, since a browser says what it asks for on https and localhost alone.
 - A factory's row on the landing page links Obeya's room, `/v/obeya/room?factory=`,
   where that page opens for the person and the factory, and else nothing of
   Obeya's: a `page` that 30 has for it is not linked. Another annex's `page` is

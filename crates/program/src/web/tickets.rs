@@ -14,7 +14,7 @@ use tehas_interface_pages::pages::{self, TicketHome};
 use tehas_interface_pages::routes::Handler;
 
 use super::data::as_written;
-use super::front::bar_on;
+use super::front::{bar_on, of_factory};
 use super::press::{LOG_TIME, Takes, press};
 use super::stream::{Rules, handed_on};
 use super::{
@@ -63,6 +63,7 @@ async fn page(asked: Asked<'_>, factory: &str, number: u64) -> Result<Response, 
     let plugins = plugin_views(asked.state, session, Some(factory)).await?;
     let (path, login) = (asked.request.uri().path(), login_of(session));
     let shell = bar_on(asked.state, asked.site, path, person_of(session), &plugins);
+    let shell = of_factory(asked.state, asked.site, shell, path, factory, &plugins);
     let home = match asked.site {
         Site::Host { .. } => TicketHome::Host,
         _ => TicketHome::Chat,

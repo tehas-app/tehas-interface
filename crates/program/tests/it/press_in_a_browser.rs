@@ -4,6 +4,7 @@
 //! industry hears of it once. A small proxy stands before the program, as the
 //! people's does, and cuts the connection. Whether the browser sends it again is its
 //! own choice, so a press that it sent once is followed by a new one, on a new page.
+//! And the releases, which complete themselves while nothing is pressed.
 //! Skipped where no browser is named in
 //! `INDUSTRY_TEST_BROWSER`, as the pages' own tests are without one.
 
@@ -23,7 +24,7 @@ use tokio::task::JoinSet;
 
 use super::chat;
 use super::own_browser::{Profile, start_browser};
-use super::through_industry::{CHAT, LANDING, Run, handle};
+use super::through_industry::{CHAT, LANDING, Run, handle, known};
 
 /// The most presses until the browser sends one again.
 const TRIES: usize = 8;
@@ -120,6 +121,18 @@ once(() => {
 
 const TAKE: &str = r#"
 once(() => $(".take").click(), () => $(".take").hidden);
+</script></body>"#;
+
+/// Tells what the menu has as soon as the line below it is gone, or what that line
+/// says once the page has given up.
+const COMPLETES: &str = r#"<script>
+const look = setInterval(() => {
+  const few = document.querySelector(".shell-few");
+  if (few && !few.textContent.includes("no longer")) return;
+  clearInterval(look);
+  const menu = [...document.querySelectorAll(".shell-nav a")].map((a) => a.textContent.trim());
+  fetch("/end", { method: "POST", body: few ? few.textContent : menu.join() });
+}, 50);
 </script></body>"#;
 
 /// What the proxy knows.
@@ -420,4 +433,39 @@ async fn one_press((name, call, script): (&str, &'static str, &str), width: u32)
     }
     run.stop().await;
     !matches!(got, Got::SentOnce)
+}
+
+/// Opened while industry is still finding out what the person may read, the releases
+/// with the menu take themselves anew, by a script, and have the whole menu then.
+#[tokio::test]
+async fn the_releases_complete_their_menu_by_themselves() {
+    let run = Run::with_milestones(&["acme", "beta"], &["acme"]).await;
+    run.signs_in("person-1", &handle('a'));
+    let cookie = run.sign_in(LANDING).await;
+    let some = known(&["acme"]).seen("waiting 00000000000000cc");
+    run.fake().record("GET", "/v1/known", some);
+    let page = Page {
+        site: LANDING,
+        path: "/factory/acme/releases?menu",
+        call: "/v1/f/acme/releases",
+    };
+    let before = run.fake().arrived("GET", page.call);
+    let opened = pressed(&run, &cookie, page, COMPLETES.to_owned(), 1280);
+    let found_out = async {
+        // The page's own script has run by the time it asks for its data.
+        while run.fake().arrived("GET", page.call) == before {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let all = known(&["acme", "beta"]);
+        run.fake().record("GET", "/v1/known", all);
+        std::future::pending().await
+    };
+    let got = tokio::select! {
+        got = opened => got,
+        () = found_out => unreachable!("it goes on for ever"),
+    };
+    if let Got::Said(said, _) = got {
+        assert_eq!(said, "Industry,Chat,acme,beta");
+    }
+    run.stop().await;
 }

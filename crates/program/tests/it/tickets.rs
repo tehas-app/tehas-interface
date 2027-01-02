@@ -97,7 +97,8 @@ fn plain(text: &str) -> String {
     parts.join(".")
 }
 
-/// The page as industry recorded it, but for the factory's name and a second
+/// The page as industry recorded it, but for the one menu with the row of the factory's
+/// pages, which this repository drew into the recording, the factory's name and a second
 /// factory in the bar, on each site: the headers, and every line of the page for
 /// a person. The right to read is asked once for it.
 #[tokio::test]
@@ -116,6 +117,14 @@ async fn the_page_is_the_recorded_one_on_every_site() {
     let away = page.replace(
         "class=\"shell-nav-btn\" href=\"/",
         "class=\"shell-nav-btn\" href=\"http://industry.example/",
+    );
+    let away = away.replace(
+        "aria-current=\"page\" href=\"/",
+        "aria-current=\"page\" href=\"http://industry.example/",
+    );
+    let away = away.replace(
+        "class=\"tab\" href=\"/",
+        "class=\"tab\" href=\"http://industry.example/",
     );
     let host = away.replace(
         "data-api=\"/api/acme/ticket/42\"",

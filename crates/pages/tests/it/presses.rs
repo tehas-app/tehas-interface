@@ -29,14 +29,13 @@ pub(super) fn bar(login: Option<&str>) -> Shell {
     Shell::bar(login, vec![framed])
 }
 
-/// The landing page of an industry that has nothing yet, for `login`.
-pub(super) fn landing(login: Option<&str>, shell: Option<&Shell>) -> String {
+/// The landing page of an industry that has nothing yet.
+pub(super) fn landing(shell: Option<&Shell>) -> String {
     let landing = pages::Landing {
         now: 1_793_280_030,
         domain: None,
         usage: String::new(),
         activity: String::new(),
-        login: login.map(str::to_owned),
         line: None,
         annexes: Vec::new(),
         shell: shell.cloned(),
@@ -61,10 +60,10 @@ fn every_page_under(login: Option<&str>, bar: &Shell) -> Vec<(&'static str, Stri
         ("ticket, no bar", pages::ticket(name, 7, login, None)),
         ("host ticket", pages::ticket_at(host, name, 7, login, shell)),
         ("milestones", pages::milestones(name, None, shell)),
-        ("factory", pages::factory(name, "", true, shell)),
+        ("factory", pages::factory(name, "", shell)),
         ("room", pages::room(shell)),
         ("view", pages::view_page(&frame(), "Room", None, shell)),
-        ("landing", landing(login, shell)),
+        ("landing", landing(shell)),
     ]
 }
 
@@ -241,10 +240,8 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         // The browser's own fetch, which the chat hands to `ask`. Every read goes by it.
         "chat.js: fetch: window.fetch.bind(window),",
         "industry-chat.wire.js: const by = (env) => ({ fetch: env.fetch, load: () => env.location.reload() });",
-        // The sign-out's forms: under /auth/, where nobody is compared.
-        "industry-chat-bar.render.js: the sign-out",
-        "landing.html: the sign-out",
-        "ticket.html: the sign-out",
+        // The sign-out's form: under /auth/, where nobody is compared.
+        "shell-bar.html: the sign-out",
         "ticket_parts.rs: the reason's form",
         "ticket_parts.rs: the reply's form",
         // The box of the chat, whose submit calls `post`.
@@ -252,9 +249,6 @@ fn no_script_posts_past_the_place_that_names_the_person() {
         "industry-chat-talk.render.js: compose.requestSubmit();",
         // The milestones' press, through `send`.
         "milestones.js: method: \"POST\",",
-        // The logo, the same for everybody.
-        "chat.js: el(\"img\", { src: \"/favicon.svg\", alt: \"\", width: 26, height: 26 }),",
-        "chat.js: el(\"img\", { class: \"wordmark\", src: \"/tehas-logotype.svg\", alt: \"tehas\", width: 92, height: 26 }),",
         // The code of an island: a file of the program's own, the same for everybody.
         "industry-chat-bar.js: load: () => import(\"./industry-chat-bar.render.js\"),",
         "industry-chat-queue.js: load: () => import(\"./industry-chat-queue.render.js\"),",

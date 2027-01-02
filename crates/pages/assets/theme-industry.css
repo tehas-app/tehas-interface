@@ -46,11 +46,35 @@ button[aria-busy="true"]::after {
 @media (max-width: 700px) { .shell-repo { display: none; } }
 .shell-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .shell-nav-btn { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; border: 0; border-radius: 99px; background: none; font-size: 14px; font-weight: 500; color: var(--bar-quiet); text-decoration: none; white-space: nowrap; cursor: pointer; }
-.shell-nav-btn:hover, .shell-nav-btn[aria-current="page"] { background: var(--surface-quiet); color: var(--bar-text); }
-.shell-nav-btn[aria-current="page"] { background: var(--accent); color: var(--text-cool); font-weight: 600; }
+.shell-nav-btn:hover, .shell-nav-btn[aria-current] { background: var(--surface-quiet); color: var(--bar-text); }
+.shell-nav-btn[aria-current] { background: var(--accent); color: var(--text-cool); font-weight: 600; }
 .shell-user { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--bar-text); white-space: nowrap; }
 .shell-user i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--stage-proto-soft); color: var(--stage-proto); }
+.shell-user:empty { display: none; }
+.signout { margin: 0; }
+.shell-signin { margin-left: auto; color: var(--text-cool); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.shell-signin:hover { text-decoration: underline; }
+/* Many factories stand in one list, which the browser opens and closes. */
+.shell-list > summary { list-style: none; }
+.shell-list > summary:focus-visible { outline: var(--focus); outline-offset: 2px; }
+.shell-list > summary::-webkit-details-marker { display: none; }
+.shell-list > summary::after { content: "\25BE"; }
+.shell-list-in { position: absolute; z-index: 7; display: grid; gap: 2px; margin-top: 6px; padding: 6px; max-height: 60vh; overflow-y: auto; background: var(--surface); border: var(--frame); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+/* The row of one factory's pages. */
+.factory-row { gap: clamp(14px, 2vw, 28px); font-size: 13px; }
+.factory-row b { white-space: nowrap; align-self: center; }
+.factory-row .tab[aria-current="page"] { color: var(--text-cool); border-bottom-color: var(--good); font-weight: 600; }
+.signout button { font: inherit; font-size: 13px; color: var(--bar-quiet); background: none; border: var(--edge) solid var(--line); border-radius: var(--radius); padding: 3px 10px; white-space: nowrap; cursor: pointer; }
+.signout button:hover { color: var(--bar-text); border-color: var(--bar-quiet); }
 @media (max-width: 900px) { .shell-bar { gap: 16px; padding: 0 16px; } .shell-mark .shell-logo { width: 32px; height: 32px; } .shell-mark .shell-wordmark { height: 20px; } }
+/* On a phone the menu has a row of its own, and a long login breaks before the way out leaves the window. */
+@media (max-width: 600px) {
+  .shell-bar { flex-wrap: wrap; gap: 4px 12px; padding: 4px 16px; }
+  .shell-list-in { left: 16px; right: 16px; }
+  .shell-list-in .shell-nav-btn { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .shell-nav { order: 1; flex-basis: 100%; }
+  .shell-user { flex: 1; justify-content: flex-end; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
 
 /* Whose an annex's entry is, so that it is not taken for one of the core's. The
    name stands under the title, and both begin at one place: however wide the

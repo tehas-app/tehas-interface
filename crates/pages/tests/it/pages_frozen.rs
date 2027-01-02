@@ -25,7 +25,9 @@ use interface_model::usage::{Book, LiveLine, Usage};
 use interface_model::{Known, TicketLinks};
 use interface_site::markdown::{self, Refs};
 use serde_json::{Map, Value, json};
-use tehas_interface_pages::pages::{self, MenuEntry, PluginFrame, Shell, TicketHome};
+use tehas_interface_pages::pages::{
+    self, FactoryRow, MenuEntry, PluginFrame, RowEntry, Shell, TicketHome,
+};
 use tehas_interface_pages::{activity_panel, ticket_parts, usage};
 
 use crate::frozen::{
@@ -145,7 +147,6 @@ struct Landing {
     activity: Kept,
     links: Option<String>,
     domain: Option<&'static str>,
-    login: Option<&'static str>,
     shell: Shell,
 }
 
@@ -159,7 +160,6 @@ impl Default for Landing {
             activity: Kept::default(),
             links: None,
             domain: Some("example.org"),
-            login: None,
             shell: nobodys("/"),
         }
     }
@@ -181,7 +181,6 @@ impl Landing {
             domain: self.domain.map(str::to_owned),
             usage: self.numbers.panel(None, usage::section),
             activity: activity_panel::section(&self.activity, factories, &links, NOW),
-            login: self.login.map(str::to_owned),
             line: status.as_ref().map(|s| line_rows(s, NOW)),
             annexes: Vec::new(),
             shell: Some(self.shell.clone()),
@@ -211,27 +210,58 @@ fn bar(login: Option<&str>, at: &str, site: &str, entries: &[(&str, &str)]) -> S
 
 /// The bar over `at` of who is not signed in.
 fn nobodys(at: &str) -> Shell {
-    let entries = [
-        ("Industry", "/"),
-        ("Sign in", "/signin"),
-        ("Chat", "/chat"),
-        ("Room", "/room"),
-    ];
-    bar(None, at, "", &entries)
+    let entries = [("Industry", "/"), ("Chat", "/chat")];
+    Shell {
+        sign_in: Some("/signin".to_owned()),
+        ..bar(None, at, "", &entries)
+    }
 }
 
-/// The bar over `at` of a person who may read both factories, one of them with
-/// releases.
+/// The bar over `at` of a person who may read both factories.
 fn persons(at: &str, site: &str) -> Shell {
     let entries = [
         ("Industry", "/"),
         ("Chat", "/chat"),
         (API, "/factory/acme-api"),
         (WEB, "/factory/acme-web"),
-        ("Room", "/room"),
-        ("Releases", "/factory/acme-web/releases"),
     ];
     bar(Some("jules"), at, site, &entries).of_account(Some("1"))
+}
+
+/// That bar over the page `at` of `factory`, with the row of its pages: one of the two
+/// has milestones, releases and a dashboard.
+fn persons_of(factory: &str, at: &str, site: &str) -> Shell {
+    let home = format!("/factory/{factory}");
+    let mut shell = persons(&home, site);
+    let way = |label: &str, page: &str| RowEntry {
+        label: label.to_owned(),
+        href: format!("{site}{page}"),
+        current: page == at,
+        annex: None,
+        out: false,
+    };
+    let mut entries = vec![way("Overview", &home)];
+    if factory == WEB {
+        entries.push(way("Milestones", &format!("{home}/milestones")));
+        entries.push(RowEntry {
+            href: format!("{site}{home}/releases?menu"),
+            ..way("Releases", &format!("{home}/releases"))
+        });
+    }
+    entries.push(way("Chat", &format!("/chat/{factory}")));
+    if factory == WEB {
+        entries.push(RowEntry {
+            href: "https://acme-web.example.org/".to_owned(),
+            current: false,
+            out: true,
+            ..way("Dashboard \u{2197}", "")
+        });
+    }
+    shell.row = Some(FactoryRow {
+        factory: factory.to_owned(),
+        entries,
+    });
+    shell
 }
 
 // Every page and panel.
@@ -251,7 +281,6 @@ fn signed_in(d: &mut Drawn) {
         numbers,
         activity: activity.clone(),
         links: Some(LANDING.to_owned()),
-        login,
         shell: persons("/", ""),
         ..Landing::default()
     };
@@ -260,10 +289,10 @@ fn signed_in(d: &mut Drawn) {
         "/usage.json panel, everything read",
         &all.numbers.panel(None, usage::body),
     );
-    for (name, factory, milestones) in [("with its", WEB, true), ("without", API, false)] {
-        let shell = persons(&format!("/factory/{factory}"), "");
+    for (name, factory) in [("with its", WEB), ("without", API)] {
+        let shell = persons_of(factory, &format!("/factory/{factory}"), "");
         let section = all.numbers.panel(Some(factory), usage::section);
-        let html = pages::factory(factory, &section, milestones, Some(&shell));
+        let html = pages::factory(factory, &section, Some(&shell));
         d.put(&format!("factory, {name} history"), &html);
     }
     let panel = all.numbers.panel(Some(WEB), usage::body);
@@ -273,14 +302,20 @@ fn signed_in(d: &mut Drawn) {
     );
     let tickets = format!("{LANDING}/f/acme-web/t/");
     let nowhere = persons("", "");
+    let milestones = persons_of(WEB, "/factory/acme-web/milestones", "");
+    let releases = persons_of(WEB, "/factory/acme-web/releases", "");
     for (name, html) in [
         (
             "milestones",
-            pages::milestones(WEB, Some(&tickets), Some(&nowhere)),
+            pages::milestones(WEB, Some(&tickets), Some(&milestones)),
         ),
         (
             "releases, framed",
             pages::releases(WEB, Some(&tickets), None),
+        ),
+        (
+            "releases, with the menu",
+            pages::releases(WEB, Some(&tickets), Some(&releases)),
         ),
         (
             "sign-in's own page",
@@ -292,9 +327,10 @@ fn signed_in(d: &mut Drawn) {
         d.put(name, &html);
     }
 
-    let away = persons("", LANDING);
+    let here = persons_of(WEB, "", "");
+    let away = persons_of(WEB, "", LANDING);
     for (name, home, shell) in [
-        ("ticket in the shell", TicketHome::Chat, &nowhere),
+        ("ticket in the shell", TicketHome::Chat, &here),
         ("ticket on the chat's site", TicketHome::Chat, &away),
         ("ticket on its host site", TicketHome::Host, &away),
     ] {
@@ -306,7 +342,6 @@ fn signed_in(d: &mut Drawn) {
         ("Industry", "/"),
         ("Chat", "/chat"),
         (WEB, "/factory/acme-web"),
-        ("Room", "/room"),
     ];
     let slashed = Landing {
         known: known(),
@@ -316,7 +351,6 @@ fn signed_in(d: &mut Drawn) {
             failed: None,
         },
         links: Some(format!("{LANDING}/")),
-        login,
         shell: bar(login, "/", "", &entries).of_account(Some("1")),
         ..Landing::default()
     };
@@ -351,7 +385,7 @@ fn not_read(d: &mut Drawn) {
     page.activity.failed = Some(activity_panel::why(FailureKind::Other).to_owned());
     page.put(d, "every first read failed");
     let section = page.numbers.panel(Some(WEB), usage::section);
-    let html = pages::factory(WEB, &section, false, Some(&nobodys("")));
+    let html = pages::factory(WEB, &section, Some(&nobodys("")));
     d.put("factory, nothing read", &html);
     d.put("room, no sign-in", &pages::room(Some(&nobodys("/room"))));
     d.put(
@@ -534,11 +568,7 @@ fn each_page(d: &mut Drawn) {
         ("ticket, host", pages::ticket_at(host, WEB, 7, login, shell)),
         ("sign-in", pages::signin(&signin, shell)),
         ("room", pages::room(shell)),
-        ("factory", pages::factory(ODD, "<i>use</i>", true, shell)),
-        (
-            "factory, no milestones",
-            pages::factory(WEB, "", false, shell),
-        ),
+        ("factory", pages::factory(ODD, "<i>use</i>", shell)),
         ("milestones", pages::milestones(ODD, Some(BAD), shell)),
         ("milestones, GitHub's", pages::milestones(WEB, None, shell)),
         ("releases", pages::releases(ODD, Some(BAD), shell)),

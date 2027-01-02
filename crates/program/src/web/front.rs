@@ -88,7 +88,40 @@ pub(super) fn bar_on(
         shell.framed = false;
         let links = shell.entries.iter_mut();
         links.for_each(|e| e.href.insert_str(0, landing));
+        shell
+            .sign_in
+            .iter_mut()
+            .for_each(|at| at.insert_str(0, landing));
     }
+    shell
+}
+
+/// `shell` with the row of `factory`'s pages, whose links have the landing site's
+/// origin on every other site, and with the factory marked: the program's own entry
+/// for it alone, whatever an annex's leads to. Where the menu has none, for a factory
+/// with no chat, the marks stay.
+pub(super) fn of_factory(
+    state: &State,
+    site: &Site,
+    mut shell: pages::Shell,
+    path: &str,
+    factory: &str,
+    plugins: &Plugins,
+) -> pages::Shell {
+    let mut row = super::menu::row(state, path, factory, plugins);
+    let front = match *site {
+        Site::Landing => "",
+        _ => state.landing.as_deref().unwrap_or_default(),
+    };
+    let own = row.entries.iter_mut().filter(|e| !e.out);
+    own.for_each(|e| e.href.insert_str(0, front));
+    let home = format!("{front}/factory/{factory}");
+    let own = |e: &pages::MenuEntry| e.annex.is_none() && e.href == home;
+    if let Some(at) = shell.entries.iter().position(own) {
+        let all = shell.entries.iter_mut().enumerate();
+        all.for_each(|(i, e)| e.current = i == at);
+    }
+    shell.row = Some(row);
     shell
 }
 
@@ -115,9 +148,9 @@ mod tests {
         }
     }
 
-    /// The links of the bar at `path` of `site`, and which one is marked.
-    async fn links(site: &Site, path: &str, login: Option<&str>) -> Vec<(String, bool)> {
-        links_of(
+    /// The bar at `path` of `site`.
+    async fn shell_on(site: &Site, path: &str, login: Option<&str>) -> pages::Shell {
+        shell_of(
             vec![view("wall", false), view("desk", true)],
             site,
             path,
@@ -127,12 +160,26 @@ mod tests {
     }
 
     /// The same where the annex has `views`.
-    async fn links_of(
+    async fn shell_of(
         views: Vec<PluginView>,
         site: &Site,
         path: &str,
         login: Option<&str>,
-    ) -> Vec<(String, bool)> {
+    ) -> pages::Shell {
+        let (state, plugins) = world(views, &serde_json::json!([])).await;
+        let person = login.map(|login| {
+            let handle = Secret::new("a".repeat(64));
+            Person::new(login.to_owned(), handle, None)
+        });
+        bar_on(&state, site, path, person.as_ref(), &plugins)
+    }
+
+    /// An industry with the factory acme and one annex, which has `views` and the list
+    /// `menu` for the menu, as somebody reads it who may read acme.
+    async fn world(
+        views: Vec<PluginView>,
+        menu: &serde_json::Value,
+    ) -> (std::sync::Arc<State>, Plugins) {
         let hello = serde_json::json!({
             "industry": "2.3.0",
             "interface": crate::INTERFACE_TAG,
@@ -152,6 +199,7 @@ mod tests {
         let annexes = serde_json::json!({"annexes": [{
             "name": "green", "origin": "http://green-view.example", "served": true,
             "view_origin": "http://green-view.example", "pinned": null, "factories": ["acme"],
+            "menu": menu,
         }]});
         let none = plugin_views(&state, None, None).await;
         let mut plugins = none.expect("nobody's views");
@@ -161,13 +209,35 @@ mod tests {
             factories: ["acme".to_owned()].into(),
             ..Known::default()
         });
-        let person = login.map(|login| {
-            let handle = Secret::new("a".repeat(64));
-            Person::new(login.to_owned(), handle, None)
-        });
-        let shell = bar_on(&state, site, path, person.as_ref(), &plugins);
+        (state, plugins)
+    }
+
+    /// The links of its menu, and which one is marked.
+    fn ways(shell: pages::Shell) -> Vec<(String, bool)> {
         let entries = shell.entries.into_iter();
         entries.map(|e| (e.href, e.current)).collect()
+    }
+
+    async fn links(site: &Site, path: &str, login: Option<&str>) -> Vec<(String, bool)> {
+        ways(shell_on(site, path, login).await)
+    }
+
+    /// The way to sign in leads to the landing site too, for only there is its page.
+    #[tokio::test]
+    async fn the_way_in_of_another_site_leads_to_the_landing_site() {
+        let host = Site::Host {
+            factory: "acme".to_owned(),
+        };
+        for (site, path, leads) in [
+            (Site::Landing, "/", "/signin"),
+            (Site::Chat, "/chat", "http://industry.example/signin"),
+            (host, "/ticket/7", "http://industry.example/signin"),
+        ] {
+            let nobody = shell_on(&site, path, None).await;
+            assert_eq!(nobody.sign_in.as_deref(), Some(leads), "{path}");
+            let person = shell_on(&site, path, Some("person-1")).await;
+            assert_eq!(person.sign_in, None, "{path}");
+        }
     }
 
     /// Off the landing site each link leads back to it, those to an annex's
@@ -195,7 +265,7 @@ mod tests {
         let all = links(&Site::Chat, "/chat", Some("person-1")).await;
         let all: Vec<&str> = all.iter().map(|(href, _)| href.as_str()).collect();
         assert!(
-            all.contains(&"http://industry.example/factory/acme/releases"),
+            all.contains(&"http://industry.example/factory/acme"),
             "{all:?}"
         );
         assert!(
@@ -206,6 +276,35 @@ mod tests {
             all.contains(&"http://industry.example/v/green/wall"),
             "{all:?}"
         );
+    }
+
+    /// The factory of the page is marked by the program's own entry, and nothing else
+    /// is: neither an annex's entry to the same factory nor one to the page itself.
+    #[tokio::test]
+    async fn a_page_of_a_factory_marks_the_programs_own_entry_alone() {
+        let host = Site::Host {
+            factory: "acme".to_owned(),
+        };
+        let menu = serde_json::json!([
+            {"id": "a", "order": 1, "title": "Of acme", "path": "/factory/acme"},
+            {"id": "b", "order": 2, "title": "The ticket", "path": "/f/acme/t/7"},
+        ]);
+        for (site, path) in [
+            (Site::Landing, "/factory/acme"),
+            (Site::Landing, "/factory/acme/milestones"),
+            (Site::Landing, "/f/acme/t/7"),
+            (host, "/ticket/7"),
+        ] {
+            let (state, plugins) = world(Vec::new(), &menu).await;
+            let person = Person::new("person-1".to_owned(), Secret::new("a".repeat(64)), None);
+            let shell = bar_on(&state, &site, path, Some(&person), &plugins);
+            let of_annex = shell.entries.iter().filter(|e| e.annex.is_some()).count();
+            assert_eq!(of_annex, 2, "{path}");
+            let shell = of_factory(&state, &site, shell, path, "acme", &plugins);
+            let marked = shell.entries.iter().filter(|e| e.current);
+            let marked: Vec<_> = marked.map(|e| (e.label.as_str(), &e.annex)).collect();
+            assert_eq!(marked, [("acme", &None)], "{path}");
+        }
     }
 
     /// A link opens the very view it stands for: where another plugin of the annex
@@ -227,9 +326,9 @@ mod tests {
             let to_view = all.iter().filter(|(href, _)| !href.starts_with('/'));
             to_view.count()
         };
-        let here = links_of(views.clone(), &Site::Landing, "/room", Some("person-1")).await;
+        let here = ways(shell_of(views.clone(), &Site::Landing, "/room", Some("person-1")).await);
         assert_eq!(framed(&here), 4, "{here:?}");
-        let there = links_of(views, &Site::Chat, "/chat", Some("person-1")).await;
+        let there = ways(shell_of(views, &Site::Chat, "/chat", Some("person-1")).await);
         let to_view = there.iter().filter(|(href, _)| href.contains("/v/"));
         let to_view: Vec<&str> = to_view.map(|(href, _)| href.as_str()).collect();
         assert_eq!(

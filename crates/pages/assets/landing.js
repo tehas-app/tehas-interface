@@ -298,11 +298,9 @@ onDrawn((page) => {
   if (holds) {
     document.getElementById("usage")?.before(holds);
   }
-  for (const part of [".topbar .tabs", ".topbar .links"]) {
-    const [old, fresh] = [document.querySelector(part), page.querySelector(part)];
-    if (old && fresh) {
-      put(old, fresh);
-    }
+  const [old, fresh] = [document.querySelector(".topbar"), page.querySelector(".topbar")];
+  if (old && fresh) {
+    put(old, fresh);
   }
   switchable(chosen);
   redraw();

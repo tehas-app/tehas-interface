@@ -13,13 +13,10 @@
 input:focus-visible { outline: var(--focus); outline-offset: 2px; }
 code { font: 0.92em var(--font-code); background: var(--surface-quiet); border: var(--edge) solid var(--rule); border-radius: calc(var(--radius) / 2); padding: 0 4px; }
 
-/* The top bar */
-.topbar { display: flex; align-items: center; gap: clamp(16px, 2.6vw, 40px); min-height: 56px; padding: 0 clamp(16px, 2.4vw, 32px); }
-.mark { font-weight: 600; font-size: max(var(--type-small), 16px); letter-spacing: -0.03em; white-space: nowrap; }
-.mark img { flex: none; }
-/* The wordmark is sized by its height; its width comes from the file. */
-.mark .wordmark { width: auto; height: 26px; }
-.mark small { padding-left: 11px; margin-left: 0; }
+/* The row below the shell's bar: the front page's sections, the chat's factories */
+.topbar { display: flex; align-items: stretch; gap: clamp(16px, 2.6vw, 40px); min-height: 44px; padding: 0 28px; }
+.topbar > * { flex-shrink: 0; }
+.topbar > .links, .topbar > b { align-self: center; }
 .tabs { display: flex; gap: clamp(14px, 2vw, 28px); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; align-self: stretch; }
 .tab { display: flex; align-items: center; gap: 7px; font: inherit; font-size: max(var(--type-small), 13px); font-weight: 500; color: var(--bar-quiet); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 2px; white-space: nowrap; cursor: pointer; }
 .tab:hover { color: var(--bar-text); }
@@ -30,10 +27,6 @@ a.tab { text-decoration: none; }
 .links { display: flex; align-items: center; gap: 18px; white-space: nowrap; font-size: max(var(--type-small), 13px); }
 .links a { color: var(--bar-quiet); text-decoration: none; }
 .links a:hover { color: var(--bar-text); text-decoration: underline; text-underline-offset: 3px; }
-.who { color: var(--bar-quiet); }
-.signout { margin: 0; }
-.signout button { font: inherit; color: var(--bar-quiet); background: none; border: var(--edge) solid var(--line); border-radius: var(--radius); padding: 3px 10px; cursor: pointer; }
-.signout button:hover { color: var(--bar-text); border-color: var(--bar-quiet); }
 
 /* The panels */
 .panel-head { gap: 8px 16px; padding: 14px 20px 13px; }
@@ -51,7 +44,7 @@ a.tab { text-decoration: none; }
 a.pill:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* The two panels */
-.layout { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 20px; padding: 20px clamp(16px, 2.4vw, 32px); height: calc(100vh - 56px - var(--foot-slim)); height: calc(100dvh - 56px - var(--foot-slim)); }
+.layout { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 20px; padding: 20px clamp(16px, 2.4vw, 32px); height: calc(100vh - 108px - var(--foot-slim)); height: calc(100dvh - 108px - var(--foot-slim)); }
 .layout > .panel, .layout > [data-tehas-island] > .panel { display: flex; flex-direction: column; min-height: 0; }
 .who-here { display: flex; align-items: center; gap: 12px; }
 .take { font: inherit; font-size: max(var(--type-small), 12px); font-weight: 500; color: var(--text-cool); background: var(--surface); border: var(--edge) solid var(--line); border-radius: calc(var(--radius) * 1.33); padding: 4px 10px; cursor: pointer; }
@@ -346,10 +339,11 @@ p.usage-unknown { margin-top: 6px; }
   .landing .pair { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  .topbar { flex-wrap: wrap; gap: 0 14px; padding: 8px 16px 0; }
-  .mark { min-height: 40px; }
-  .links { margin-left: auto; gap: 14px; }
-  .tabs { order: 3; flex-basis: 100%; gap: 22px; }
+  .topbar { gap: 0 14px; padding: 0 16px; }
+  /* A factory may have a long name: the way to its dashboard is cut before the tabs are gone. */
+  .links { margin-left: auto; max-width: 45%; }
+  .links a { overflow: hidden; text-overflow: ellipsis; }
+  .tabs { gap: 20px; }
   .tab { padding: 10px 2px 9px; }
   .layout > .panel.chat, .layout > [data-tehas-island] > .panel.chat { height: 72vh; height: 72dvh; }
   .panel-head { padding: 12px 16px; }

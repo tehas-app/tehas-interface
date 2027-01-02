@@ -23,10 +23,6 @@
 </style>
 </head>
 <body data-adapter="Forge">
-<header class="topbar">
-  <a class="mark" href="/"><img src="favicon.svg" alt="" width="26" height="26"><img class="wordmark" src="tehas-logotype.svg" alt="tehas" width="92" height="26"><small>acme-web</small></a>
-  <nav class="links tk-links"><span class="who">jules</span><form class="signout"><button type="button">Sign out</button></form></nav>
-</header>
 <div id="stage"></div>
 <pre id="report"></pre>
 <script src="ticket.parts.test.js"></script>
@@ -2181,6 +2177,77 @@ check("a_view_in_the_shells_bar_keeps_one_place", () => {
     }
   } finally {
     bar.remove();
+  }
+});
+
+// The bar and the row of a factory as the templates write them, for somebody with as
+// long a name as the code host lets one have, and with more factories than stand by name.
+const way = (className, text, href, current) => {
+  const a = Object.assign(part("a", className, text), { href });
+  if (current) a.setAttribute("aria-current", "page");
+  return a;
+};
+function wholeBar() {
+  const names = ["acme-api", "acme-web", "billing", "docs-site", "mobile-app", "search", "a-factory-with-a-name-of-forty-one-signs"];
+  const list = part("details", "shell-list", part("summary", "shell-nav-btn", "Factories"));
+  list.append(part("div", "shell-list-in", ...names.map((n) => way("shell-nav-btn", n, "/factory/" + n, n === "acme-web"))));
+  const nav = part("nav", "shell-nav", way("shell-nav-btn", "Industry", "/"), way("shell-nav-btn", "Chat", "/chat"), list, way("shell-nav-btn", "Room", "/v/green/main"));
+  const mark = way("shell-mark", "", "/");
+  mark.append(Object.assign(part("img", "shell-logo"), { alt: "" }), Object.assign(part("img", "shell-wordmark"), { alt: "tehas" }), part("span", "shell-repo", "industry"));
+  const out = part("form", "signout", Object.assign(part("button", "", "Sign out"), { type: "button" }));
+  const bar = part("header", "shell-bar", mark, nav, part("span", "shell-user", part("i", "", "A"), "a-login-of-thirty-nine-letters-in-words"), out);
+  const row = part("nav", "topbar tabs factory-row", part("b", "", "acme-web"));
+  for (const text of ["Overview", "Milestones", "Releases", "Chat", "Dashboard \u2197"]) row.append(way("tab", text, "/" + text, text === "Overview"));
+  document.body.prepend(bar, row);
+  return { bar, row, list, out, end: () => [bar, row].forEach((e) => e.remove()) };
+}
+
+// A press of Tab goes from one to the next of these, in the order of the page. Each has
+// to take the keyboard, to show that it has it, and to come into the window with it.
+check("each_way_of_the_bar_takes_the_keyboard_and_is_seen", () => {
+  const { bar, row, list, end } = wholeBar();
+  try {
+    const closed = [...list.querySelectorAll("a")];
+    closed[0].focus();
+    assert(document.activeElement !== closed[0], "a factory of the closed list takes the keyboard");
+    list.querySelector("summary").click();
+    assert(list.open, "the list does not open");
+    if (window.innerWidth <= 600) {
+      // On a phone it has the width of the window, wherever its button stands in the menu.
+      const open = list.querySelector(".shell-list-in").getBoundingClientRect();
+      const page = document.documentElement.clientWidth;
+      assert(open.left <= 16 && open.right >= page - 16, "the open list is at " + open.left + " to " + open.right + " of " + page);
+    }
+    const all = [...bar.querySelectorAll("a, summary, button"), ...row.querySelectorAll("a")];
+    assert(all.length === 18, "there are " + all.length + " ways");
+    for (const el of all) {
+      const of = (el.textContent.trim() || el.className) + ": ";
+      assert(el.tabIndex === 0, of + "it is not in the order of the keyboard");
+      el.focus({ focusVisible: true });
+      assert(document.activeElement === el, of + "it does not take the keyboard");
+      const { left, right, width, height } = el.getBoundingClientRect();
+      assert(width > 0 && height > 0, of + "it is not drawn");
+      assert(left >= 0 && right <= window.innerWidth + 1, of + "it is at " + left + " to " + right + " of " + window.innerWidth);
+      const { outlineStyle, outlineWidth } = getComputedStyle(el);
+      assert(outlineStyle !== "none" && parseFloat(outlineWidth) >= 2, of + "nothing shows that it has the keyboard: " + outlineStyle + " " + outlineWidth);
+    }
+  } finally {
+    end();
+  }
+});
+
+check("the_way_out_is_in_the_window_beside_a_long_name", () => {
+  const { bar, out, end } = wholeBar();
+  try {
+    const { left, right, width } = out.querySelector("button").getBoundingClientRect();
+    assert(width > 0 && left >= 0 && right <= window.innerWidth, "Sign out is at " + left + " to " + right + " of " + window.innerWidth);
+    const mark = bar.querySelector(".shell-mark").getBoundingClientRect();
+    const { top, bottom } = out.querySelector("button").getBoundingClientRect();
+    assert(top < mark.bottom && bottom > mark.top, "Sign out is at " + top + " to " + bottom + ", below the line of the logo, " + mark.top + " to " + mark.bottom);
+    assert(document.documentElement.scrollWidth <= window.innerWidth, "the page is " + document.documentElement.scrollWidth + " wide");
+    assert(bar.scrollWidth <= bar.clientWidth + 1, "the bar is wider than its place: " + bar.scrollWidth);
+  } finally {
+    end();
   }
 });
 

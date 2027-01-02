@@ -242,6 +242,11 @@ async fn every_page_the_program_puts_together_is_as_frozen() {
         ("factory, without history", LANDING, "/factory/acme-api"),
         ("milestones", LANDING, "/factory/acme-web/milestones"),
         ("releases, framed", LANDING, "/factory/acme-web/releases"),
+        (
+            "releases, with the menu",
+            LANDING,
+            "/factory/acme-web/releases?menu",
+        ),
         ("sign-in's own page", LANDING, "/signin"),
         ("room", LANDING, "/room"),
         ("ticket in the shell", LANDING, "/f/acme-web/t/42"),

@@ -38,6 +38,7 @@ mod tickets;
 
 pub(crate) use menu::{is_taken, may_frame};
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -213,15 +214,18 @@ impl Tables {
     }
 
     /// Where whoever has to sign in first for `request` comes back to. The page of a
-    /// view keeps its query, which names the factory it opens for. Every other
+    /// view keeps its query, which names the factory it opens for. The releases keep the
+    /// one word that asks for them with the menu ([`plans::with_menu`]). Every other
     /// address comes back as its path alone.
-    pub(crate) fn way_back<'r>(&self, site: &Site, request: &'r Request) -> &'r str {
+    pub(crate) fn way_back<'r>(&self, site: &Site, request: &'r Request) -> Cow<'r, str> {
         let uri = request.uri();
         let route = self.of(site).and_then(|t| t.find("GET", uri.path()));
-        let of_a_view = route.is_some_and(|(route, _)| route.handler == Handler::ViewPage);
-        match uri.path_and_query() {
-            Some(whole) if of_a_view => whole.as_str(),
-            _ => uri.path(),
+        match (route.map(|(route, _)| route.handler), uri.path_and_query()) {
+            (Some(Handler::ViewPage), Some(whole)) => whole.as_str().into(),
+            (Some(Handler::ReleasesPage), _) if plans::with_menu(uri) => {
+                format!("{}?{}", uri.path(), menu::WITH_MENU).into()
+            }
+            _ => uri.path().into(),
         }
     }
 
@@ -383,7 +387,6 @@ async fn landing(
     path: &str,
     session: Option<&Session>,
 ) -> Result<Response, InsideError> {
-    let login = login_of(session);
     let call = call_of(session);
     let now = (state.now)();
     let (status, use_read, activity, line, plugins) = tokio::join!(
@@ -431,7 +434,6 @@ async fn landing(
         domain: address_of(&state.origins, &Site::Landing).and_then(domain_of),
         usage: usage_body,
         activity,
-        login: login.map(str::to_owned),
         line,
         annexes: crate::view_page::row_links(state, &plugins),
         shell: Some(shell),
@@ -519,15 +521,11 @@ async fn factory_page(
     let read = apart(state.inside.usage(&call_of(session)).await).0;
     let section = factory_draw(state, &name, read, usage::section)?;
     let shell = bar(state, path, person_of(session), &plugins);
+    let shell = front::of_factory(state, &Site::Landing, shell, path, &name, &plugins);
     Ok(page_under(
         state,
         &shell_policy(&shell),
-        pages::factory(
-            &name,
-            &section,
-            state.milestones.contains(&name),
-            Some(&shell),
-        ),
+        pages::factory(&name, &section, Some(&shell)),
     ))
 }
 
@@ -1079,7 +1077,10 @@ pub(crate) fn bar(
     let shell = shell.of_account(person.and_then(Person::account));
     match login {
         Some(_) => shell.seen(plugins.rights.value(), plugins.rights.waiting()),
-        None => shell,
+        None => pages::Shell {
+            sign_in: Some("/signin".to_owned()),
+            ..shell
+        },
     }
 }
 
