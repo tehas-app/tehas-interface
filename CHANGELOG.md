@@ -5,6 +5,33 @@ Interface begins with this release; there is nothing before it.
 
 ## Unreleased
 
+## [2.4.0-rc.1] (2027-01-02)
+
+The first release candidate of the Interface 2.4. Its pages and its API are those of v2.4.0-beta.1: between the two no line of a program changed. It is for hosts you can do without: 2.3 is the version for the others. The API number is 2, as in 2.3.2.
+
+**Which industry:** Industry v2.4.0-rc.1 will bring this version, and is not out yet. You install nothing here yourself: you update industry once it is out, and its page will have the steps.
+
+**Upgrade steps:** None of its own. When industry's update starts the Interface's program anew, everyone is signed out and signs in again.
+
+**What was tried since v2.4.0-beta.1:** On 1 January 2027 industry v2.4.0-beta.1, which brings the Interface v2.4.0-beta.1, was installed on an empty Ubuntu 26.04 machine with one factory. On 2 January a person signed in there with their own GitHub account and saw the front page with the factory. One issue of that factory went from its label to a pull request, which the same person merged at GitHub.
+
+**Tried with the two programs of industry v2.4.0-alpha.6:** the presses, the three addresses of a ticket, an annex's view and the refusals, with a made-up factory and a made-up sign-in. [The page of v2.4.0-beta.1](https://github.com/tehas-app/tehas-interface/releases/tag/v2.4.0-beta.1) says which. The code of the pages is the same, and they were not done again.
+
+**Not tried:** a day of use, for one was still running when this version was made; the page of a running cycle and its console on an installed industry; more than one person at the pages at once on an installed industry; a second factory there; and a phone in a person's hand. The whole test chain was not run on 2.4 yet; it is run before the final v2.4.0.
+
+What does not work yet:
+
+- When a factory's status is old, or it did not answer, the number of running cycles on the dashboard is the last one known, and the page does not say so beside the number. It says beside the factory's name that something is wrong.
+- While industry's workshop does not answer, a page of a factory, of its chat or of a ticket shows who is signed in a line of technical text with the number 502, and the dashboard names a command that does not help then. Wait, or look at the workshop's service on the host. Once the workshop answers again, load the page anew.
+- The front page, the chat and a ticket's page show two bars, one above the other, as in 2.3. Both work, and the button to sign out is in the lower one.
+- On a phone the button to sign out can stand past the edge of the chat's page.
+- With an industry of another API number, or that was built with another version of the Interface, the program stops at its start, with exit code 78.
+- When industry answers slowly, an entry of an annex can be missing from the menu.
+
+### Changes
+
+- None since v2.4.0-beta.1, but for the version.
+
 ## [2.4.0-beta.1] (2027-01-01)
 
 The first beta of the Interface 2.4. Its aim is that every page works with the API of industry 2.4. Of that API nothing goes or changes until the final; a call or a field may still be added. Run it on a host you can do without: 2.3 is the version for the others. The API number is 2, as in 2.3.2.
